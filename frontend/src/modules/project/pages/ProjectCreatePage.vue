@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElButton, ElInput } from 'element-plus'
 import { useProjectStore, type ProjectType } from '../stores/project.store'
 
 const router = useRouter()
@@ -83,27 +84,27 @@ async function submit() {
         <div class="form-fields">
           <label class="field">
             <span>项目名称</span>
-            <input v-model="form.name" required placeholder="例如：订单服务重构" />
+            <ElInput v-model="form.name" required placeholder="例如：订单服务重构" />
           </label>
           <label class="field">
             <span>项目描述</span>
-            <textarea v-model="form.description" rows="4" placeholder="描述这个项目的用途和边界"></textarea>
+            <ElInput v-model="form.description" type="textarea" :rows="4" placeholder="描述这个项目的用途和边界" />
           </label>
-          <label v-if="selectedType === 'git'" class="field">
-            <span>远程 Git 仓库地址</span>
-            <input v-model="form.source" required placeholder="https://git.example.com/group/repository.git" />
+          <label v-if="selectedType !== 'blank'" class="field">
+            <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
+            <ElInput
+              v-model="form.source"
+              required
+              :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
+            />
           </label>
-          <label v-else-if="selectedType === 'folder'" class="field">
-            <span>项目目录名称</span>
-            <input v-model="form.source" required placeholder="例如：payment-exploration" />
-          </label>
-          <p v-else class="field-hint">系统会在配置的根目录下创建一个新的空白项目目录。</p>
+          <p v-if="selectedType === 'blank'" class="field-hint">系统会在配置的根目录下创建一个新的空白项目目录。</p>
         </div>
         <div class="form-actions">
           <RouterLink class="form-actions__cancel" to="/projects">取消</RouterLink>
-          <button class="form-actions__submit" type="submit" :disabled="isSubmitting">
+          <ElButton class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting">
             {{ isSubmitting ? '正在创建…' : '创建项目' }}
-          </button>
+          </ElButton>
         </div>
         <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }} 当前输入已保留，请重试。</p>
       </section>
@@ -163,7 +164,7 @@ async function submit() {
   padding: clamp(1rem, 2.5vw, 1.35rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: rgba(17, 24, 39, 0.72);
+  background: var(--color-surface);
 }
 
 .surface-panel__heading {
@@ -197,8 +198,8 @@ async function submit() {
 
 .type-option:hover,
 .type-option--active {
-  border-color: rgba(110, 231, 183, 0.38);
-  background: rgba(110, 231, 183, 0.08);
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
 }
 
 .type-option__radio {
@@ -232,21 +233,9 @@ async function submit() {
   font-weight: 700;
 }
 
-.field input,
-.field textarea {
-  width: 100%;
-  padding: 0.75rem 0.8rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.72);
-  color: var(--color-text-primary);
-  resize: vertical;
-}
-
-.field input:focus,
-.field textarea:focus {
-  border-color: var(--color-accent);
-  outline: none;
+.field :deep(.el-input__wrapper),
+.field :deep(.el-textarea__inner) {
+  background: var(--color-surface-inset);
 }
 
 .field-hint {
@@ -275,9 +264,13 @@ async function submit() {
   border: 0;
   border-radius: var(--radius-md);
   background: var(--color-accent);
-  color: #0b1120;
-  cursor: pointer;
+  color: var(--color-on-accent);
   font-weight: 800;
+}
+
+.form-actions__submit:hover:not(:disabled) {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
 }
 
 .form-actions__submit:disabled {

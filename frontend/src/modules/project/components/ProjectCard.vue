@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { projectTypeLabels, useProjectStore } from '../stores/project.store'
+import { ElButton } from 'element-plus'
 
 interface Props {
   projectId: string
@@ -15,7 +16,7 @@ const project = store.getProjectById(props.projectId)
     <div class="project-card__topline">
       <span class="project-card__accent" :style="{ background: project.accent }" aria-hidden="true"></span>
       <span class="project-card__type">{{ projectTypeLabels[project.type] }}</span>
-      <button class="project-card__more" type="button" :aria-label="`打开${project.name}菜单`">•••</button>
+      <ElButton class="project-card__more" text :aria-label="`打开${project.name}菜单`">•••</ElButton>
     </div>
     <h2>{{ project.name }}</h2>
     <p>{{ project.description }}</p>
@@ -35,14 +36,14 @@ const project = store.getProjectById(props.projectId)
   padding: 1.1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: rgba(17, 24, 39, 0.72);
+  background: var(--color-surface);
   transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 
 .project-card:hover {
   transform: translateY(-0.15rem);
   border-color: var(--color-border-strong);
-  background: rgba(31, 41, 55, 0.82);
+  background: var(--color-surface-raised);
 }
 
 .project-card__topline,

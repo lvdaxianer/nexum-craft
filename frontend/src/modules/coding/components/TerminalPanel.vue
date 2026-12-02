@@ -19,20 +19,20 @@ const statusLabel = computed(() => ({ idle: '空闲', running: '执行中', succ
 </template>
 
 <style lang="scss" scoped>
-.panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: rgba(17, 24, 39, 0.78); }
+.panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .terminal-panel { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
 .panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 0.5rem; padding: 0.8rem 1rem; border-bottom: 1px solid var(--color-border); }
 .panel-kicker { color: var(--color-accent); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em; }
 .panel-heading h2 { margin: 0.35rem 0 0; color: var(--color-text-primary); font-size: 0.9rem; }
 .terminal-actions { display: flex; align-items: center; gap: 0.35rem; }
 .terminal-actions :deep(.el-button) { font-size: 0.68rem; }
-.terminal-actions :deep(.terminal-run) { min-height: 1.8rem; padding: 0 0.6rem; border-radius: var(--radius-sm); background: rgba(110, 231, 183, 0.1); color: var(--color-accent); }
+.terminal-actions :deep(.terminal-run) { min-height: 1.8rem; padding: 0 0.6rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
 .terminal-status { color: var(--color-text-muted); font-size: 0.65rem; }
 .terminal-status.is-success { color: var(--color-accent); }
-.terminal-status.is-running { color: #fbbf24; }
+.terminal-status.is-running { color: var(--color-warning); }
 .terminal-status.is-failed { color: var(--color-danger); }
-.terminal-body { min-height: 7rem; flex: 1; overflow: auto; padding: 0.8rem 1rem; background: #08101d; color: #a8b4c7; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.7rem; line-height: 1.7; }
-.terminal-line.is-command { color: #d7e0ee; }
+.terminal-body { min-height: 7rem; flex: 1; overflow: auto; padding: 0.8rem 1rem; background: var(--color-code-bg); color: var(--color-text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.7rem; line-height: 1.7; }
+.terminal-line.is-command { color: var(--color-code-text); }
 .terminal-line.is-success { color: var(--color-accent); }
 .terminal-line.is-error { color: var(--color-danger); }
 .terminal-empty { color: var(--color-text-muted); }

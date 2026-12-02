@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
+import { ElButton } from 'element-plus'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
 interface Props { workspaceId: string }
@@ -38,15 +39,15 @@ async function restoreSnapshot(snapshotId: string) {
         <span class="detail-card__kicker">SAFE POINTS</span>
         <h2>工作区快照</h2>
       </div>
-      <button type="button" :disabled="isCreating" @click="createSnapshot">
+      <ElButton :disabled="isCreating" @click="createSnapshot">
         {{ isCreating ? '创建中…' : '创建快照' }}
-      </button>
+      </ElButton>
     </div>
     <div v-if="snapshots.length" class="snapshot-list">
       <div v-for="snapshot in snapshots" :key="snapshot.id" class="snapshot-row">
         <span class="snapshot-row__icon" aria-hidden="true">◇</span>
         <span class="snapshot-row__main"><strong>{{ snapshot.name }}</strong><small>{{ snapshot.createdAt }} · {{ snapshot.size }}</small></span>
-        <button type="button" :disabled="Boolean(restoringSnapshotId)" @click="restoreSnapshot(snapshot.id)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</button>
+        <ElButton :disabled="Boolean(restoringSnapshotId)" @click="restoreSnapshot(snapshot.id)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
       </div>
     </div>
     <p v-else class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
@@ -58,11 +59,11 @@ async function restoreSnapshot(snapshotId: string) {
 .snapshot-panel__heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--color-border); }
 .detail-card__kicker { color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .snapshot-panel h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.1rem; }
-.snapshot-panel__heading button, .snapshot-row button { border: 1px solid rgba(110, 231, 183, 0.25); border-radius: var(--radius-sm); background: rgba(110, 231, 183, 0.08); color: var(--color-accent); cursor: pointer; font-size: 0.7rem; font-weight: 800; }
+.snapshot-panel__heading button, .snapshot-row button { border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); cursor: pointer; font-size: 0.7rem; font-weight: 800; }
 .snapshot-panel__heading button { padding: 0.55rem 0.7rem; }
 .snapshot-panel button:disabled { cursor: wait; opacity: 0.6; }
 .snapshot-list { display: grid; }
-.snapshot-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.85rem 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); }
+.snapshot-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.85rem 0; border-bottom: 1px solid var(--color-fill); }
 .snapshot-row:last-child { border-bottom: 0; }
 .snapshot-row__icon { color: var(--color-accent); }
 .snapshot-row__main { display: grid; gap: 0.25rem; min-width: 0; }

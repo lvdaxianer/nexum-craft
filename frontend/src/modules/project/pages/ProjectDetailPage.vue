@@ -114,7 +114,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
   justify-content: space-between;
   gap: 1.25rem;
   padding: clamp(1.25rem, 4vw, 2.25rem);
-  background: linear-gradient(135deg, rgba(110, 231, 183, 0.1), var(--color-surface) 48%);
+  background: linear-gradient(135deg, var(--color-accent-soft), var(--color-surface) 48%);
 }
 
 .detail-hero__eyebrow,
@@ -141,16 +141,16 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 .primary-action {
   flex: 0 0 auto;
   padding: 0.8rem 1rem;
-  border: 1px solid rgba(110, 231, 183, 0.3);
+  border: 1px solid var(--color-accent-line);
   border-radius: var(--radius-md);
-  background: rgba(110, 231, 183, 0.08);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 0.78rem;
   font-weight: 800;
   text-decoration: none;
 }
 
-.primary-action:hover { background: rgba(110, 231, 183, 0.14); }
+.primary-action:hover { background: var(--color-accent-soft-strong); }
 
 .detail-grid {
   display: grid;
@@ -169,8 +169,8 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 
 .source-badge {
   padding: 0.25rem 0.5rem;
-  border-radius: 999px;
-  background: rgba(110, 231, 183, 0.1);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 0.65rem;
   font-weight: 800;
@@ -218,7 +218,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
   align-items: center;
   gap: 0.8rem;
   padding: 1rem 0;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  border-bottom: 1px solid var(--color-fill);
   color: inherit;
   text-decoration: none;
 }
@@ -227,7 +227,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 .workspace-row:hover strong, .workspace-row:hover .workspace-row__arrow { color: var(--color-accent); }
 .workspace-row__status { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--color-text-muted); }
 .workspace-row__status.is-ready { background: var(--color-accent); }
-.workspace-row__status.is-running { background: #fbbf24; box-shadow: 0 0 0 0.2rem rgba(251, 191, 36, 0.1); }
+.workspace-row__status.is-running { background: var(--color-warning); box-shadow: 0 0 0 0.2rem var(--color-warning-soft); }
 .workspace-row__main { display: grid; gap: 0.25rem; min-width: 0; }
 .workspace-row__main strong { color: var(--color-text-primary); font-size: 0.82rem; }
 .workspace-row__main small { overflow: hidden; color: var(--color-text-muted); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }

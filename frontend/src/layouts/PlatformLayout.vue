@@ -44,10 +44,10 @@ function closeSidebar() {
 }
 
 .platform-layout__main {
-  width: min(100%, 110rem);
+  width: min(100%, 96rem);
   flex: 1;
   margin: 0 auto;
-  padding: clamp(1rem, 3vw, 2.2rem);
+  padding: clamp(1.25rem, 3vw, 2.2rem);
 }
 
 .platform-layout__scrim {
@@ -55,6 +55,6 @@ function closeSidebar() {
   z-index: 10;
   inset: 0;
   border: 0;
-  background: rgba(2, 6, 23, 0.68);
+  background: var(--color-overlay);
 }
 </style>

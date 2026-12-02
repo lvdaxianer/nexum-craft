@@ -25,8 +25,8 @@ const title = computed(() => String(route.meta.title || '功能页面'))
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background:
-    linear-gradient(120deg, rgba(110, 231, 183, 0.08), transparent 48%),
-    rgba(17, 24, 39, 0.72);
+    linear-gradient(120deg, var(--color-accent-soft), transparent 48%),
+    var(--color-surface);
 }
 
 .placeholder-page__eyebrow {

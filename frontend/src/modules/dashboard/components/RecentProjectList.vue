@@ -65,15 +65,14 @@ const typeLabels = {
 }
 
 .project-row:hover {
-  transform: translateX(0.15rem);
   border-color: var(--color-border-strong);
-  background: rgba(148, 163, 184, 0.08);
+  background: var(--color-fill-subtle);
 }
 
 .project-row__accent {
   width: 0.5rem;
   height: 2.3rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
 }
 
 .project-row__main {

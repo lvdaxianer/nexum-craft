@@ -1,59 +1,64 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElTree } from 'element-plus'
 import { useOrganizationStore } from '../stores/organization.store'
 
+interface DepartmentNode {
+  id: string
+  name: string
+  memberCount: number
+  children?: DepartmentNode[]
+}
+
 const store = useOrganizationStore()
-const roots = computed(() => store.departmentState.filter((department) => department.id === 'dept-rd' || department.id === 'dept-product'))
+
+const treeData = computed<DepartmentNode[]>(() =>
+  store.departmentState
+    .filter((department) => department.id === 'dept-rd' || department.id === 'dept-product')
+    .map((department) => ({
+      id: department.id,
+      name: department.name,
+      memberCount: department.memberCount,
+      children: department.children
+        .map((childId) => store.getDepartmentById(childId))
+        .filter((child): child is NonNullable<typeof child> => Boolean(child))
+        .map((child) => ({ id: child.id, name: child.name, memberCount: child.memberCount })),
+    })),
+)
 
 /**
  * 选择部门并同步人员目录。
  *
- * @param id 部门标识
+ * @param node 被点击的部门节点
  * @returns void
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function selectDepartment(id: string) {
-  store.selectDepartment(id)
+function selectDepartment(node: DepartmentNode) {
+  store.selectDepartment(node.id)
 }
 </script>
 
 <template>
-  <div class="department-tree" role="tree" aria-label="部门树">
-    <template v-if="roots.length">
-      <div v-for="department in roots" :key="department.id" class="department-tree__branch">
-        <button
-          class="department-node department-node--root"
-          :class="{ 'department-node--active': store.activeDepartmentId === department.id }"
-          type="button"
-          role="treeitem"
-          :aria-selected="store.activeDepartmentId === department.id"
-          @click="selectDepartment(department.id)"
-        >
-          <span class="department-node__chevron" aria-hidden="true">{{ department.children.length ? '⌄' : '·' }}</span>
-          <span class="department-node__name">{{ department.name }}</span>
-          <span class="department-node__count">{{ department.memberCount }}</span>
-        </button>
-
-        <div v-if="department.children.length" class="department-tree__children" role="group">
-          <template v-for="childId in department.children" :key="childId">
-            <button
-              v-if="store.getDepartmentById(childId)"
-              class="department-node"
-              :class="{ 'department-node--active': store.activeDepartmentId === childId }"
-              type="button"
-              role="treeitem"
-              :aria-selected="store.activeDepartmentId === childId"
-              @click="selectDepartment(childId)"
-            >
-              <span class="department-node__chevron" aria-hidden="true">↳</span>
-              <span class="department-node__name">{{ store.getDepartmentById(childId)?.name }}</span>
-              <span class="department-node__count">{{ store.getDepartmentById(childId)?.memberCount }}</span>
-            </button>
-          </template>
-        </div>
-      </div>
-    </template>
+  <div class="department-tree" aria-label="部门树">
+    <ElTree
+      v-if="treeData.length"
+      :data="treeData"
+      node-key="id"
+      :props="{ label: 'name' }"
+      :current-node-key="store.activeDepartmentId"
+      default-expand-all
+      highlight-current
+      :expand-on-click-node="false"
+      @node-click="selectDepartment"
+    >
+      <template #default="{ data }">
+        <span class="department-node">
+          <span class="department-node__name">{{ data.name }}</span>
+          <span class="department-node__count">{{ data.memberCount }}</span>
+        </span>
+      </template>
+    </ElTree>
     <div v-else class="department-tree__empty" role="status">暂无可访问的部门</div>
   </div>
 </template>
@@ -64,48 +69,45 @@ function selectDepartment(id: string) {
   gap: 0.5rem;
 }
 
-.department-tree__branch {
-  display: grid;
-  gap: 0.3rem;
+.department-tree :deep(.el-tree) {
+  --el-tree-node-content-height: 2.55rem;
+  --el-tree-node-hover-bg-color: var(--color-accent-soft);
+  --el-tree-text-color: var(--color-text-secondary);
+  background: transparent;
 }
 
-.department-tree__children {
-  display: grid;
-  gap: 0.25rem;
-  padding-left: 1rem;
-}
-
-.department-node {
-  display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
-  align-items: center;
+.department-tree :deep(.el-tree-node__content) {
   gap: 0.45rem;
-  width: 100%;
-  min-height: 2.55rem;
-  padding: 0.45rem 0.6rem;
+  padding: 0 0.6rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  text-align: left;
 }
 
-.department-node:hover,
-.department-node--active {
-  border-color: rgba(110, 231, 183, 0.2);
-  background: rgba(110, 231, 183, 0.08);
+.department-tree :deep(.el-tree-node__content:hover) {
+  border-color: var(--color-accent-soft-strong);
+}
+
+.department-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  border-color: var(--color-accent-soft-strong);
+  background: var(--color-accent-soft);
   color: var(--color-text-primary);
 }
 
-.department-node--active .department-node__name {
+.department-tree :deep(.el-tree-node.is-current > .el-tree-node__content .department-node__name) {
   color: var(--color-accent);
 }
 
-.department-node__chevron,
-.department-node__count {
+.department-tree :deep(.el-tree-node__expand-icon) {
   color: var(--color-text-muted);
-  font-size: 0.7rem;
+}
+
+.department-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
 }
 
 .department-node__name {
@@ -113,6 +115,11 @@ function selectDepartment(id: string) {
   font-size: 0.82rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.department-node__count {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
 }
 
 .department-tree__empty {

@@ -22,6 +22,26 @@ body {
   min-width: 20rem;
   min-height: 100vh;
   margin: 0;
+  background:
+    radial-gradient(60rem 22rem at 50% -10rem, rgba(180, 98, 42, 0.04), transparent 70%),
+    var(--color-canvas);
+}
+
+body::before {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(60, 50, 32, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(60, 50, 32, 0.022) 1px, transparent 1px);
+  background-size: 3rem 3rem;
+  content: '';
+  pointer-events: none;
+}
+
+#app {
+  position: relative;
+  z-index: 1;
 }
 
 button,
@@ -37,4 +57,52 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   @include mixins.focus-ring;
+}
+
+::selection {
+  background: var(--color-accent-soft-strong);
+  color: var(--color-text-primary);
+}
+
+/* Element Plus 变量对齐暖色令牌 */
+:root {
+  --el-color-primary: var(--color-accent);
+  --el-color-primary-light-3: var(--color-accent-strong);
+  --el-color-primary-light-5: var(--color-accent-line);
+  --el-color-primary-light-7: var(--color-accent-soft-strong);
+  --el-color-primary-light-8: var(--color-accent-soft);
+  --el-color-primary-light-9: var(--color-accent-soft);
+  --el-color-primary-dark-2: var(--color-accent-strong);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
+  --el-bg-color: var(--color-surface);
+  --el-bg-color-page: var(--color-canvas);
+  --el-bg-color-overlay: var(--color-surface-raised);
+  --el-text-color-primary: var(--color-text-primary);
+  --el-text-color-regular: var(--color-text-secondary);
+  --el-text-color-secondary: var(--color-text-muted);
+  --el-text-color-placeholder: var(--color-text-muted);
+  --el-border-color: var(--color-border-strong);
+  --el-border-color-light: var(--color-border);
+  --el-border-color-lighter: var(--color-border);
+  --el-border-color-extra-light: var(--color-border);
+  --el-fill-color: var(--color-surface-raised);
+  --el-fill-color-light: var(--color-surface-inset);
+  --el-fill-color-lighter: var(--color-surface-inset);
+  --el-fill-color-blank: var(--color-surface);
+  --el-mask-color: var(--color-overlay);
+  --el-border-radius-base: var(--radius-md);
+  --el-font-size-base: 0.82rem;
+  --el-input-bg-color: var(--color-surface-inset);
+  --el-input-border-color: var(--color-border-strong);
+  --el-input-hover-border-color: var(--color-accent-line);
+  --el-input-focus-border-color: var(--color-accent);
+  --el-input-text-color: var(--color-text-primary);
+  --el-input-placeholder-color: var(--color-text-muted);
+  --el-disabled-bg-color: var(--color-surface-inset);
+  --el-disabled-text-color: var(--color-text-muted);
+  --el-disabled-border-color: var(--color-border);
+  --el-pagination-button-bg-color: transparent;
+  --el-pagination-button-disabled-bg-color: transparent;
+  --el-pagination-hover-color: var(--color-accent);
 }

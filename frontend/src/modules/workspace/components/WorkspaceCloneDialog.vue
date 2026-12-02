@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
+import { ElButton, ElDialog, ElInput } from 'element-plus'
 
 interface Props {
   open: boolean
@@ -24,46 +25,51 @@ function confirm() {
 </script>
 
 <template>
-  <div v-if="open" class="dialog-layer" role="presentation" @click.self="emit('close')">
-    <section class="clone-dialog" role="dialog" aria-modal="true" aria-labelledby="clone-title">
+  <ElDialog
+    :model-value="open"
+    class="clone-dialog"
+    :show-close="false"
+    :teleported="false"
+    @close="emit('close')"
+  >
+    <template #header>
       <div class="clone-dialog__heading">
         <div>
           <p>WORKSPACE FORK</p>
-          <h2 id="clone-title">克隆工作区</h2>
+          <h2>克隆工作区</h2>
         </div>
-        <button type="button" aria-label="关闭克隆对话框" @click="emit('close')">×</button>
+        <ElButton text aria-label="关闭克隆对话框" @click="emit('close')">×</ElButton>
       </div>
-      <p class="clone-dialog__description">将复制代码、资源、标签和配置，创建一个完全独立的新工作区。</p>
-      <label class="clone-dialog__field">
-        <span>新工作区名称</span>
-        <input v-model="form.name" autofocus />
-      </label>
-      <div class="clone-dialog__actions">
-        <button type="button" @click="emit('close')">取消</button>
-        <button type="button" :disabled="submitting" @click="confirm">{{ submitting ? '正在克隆…' : '确认克隆' }}</button>
-      </div>
-    </section>
-  </div>
+    </template>
+    <p class="clone-dialog__description">将复制代码、资源、标签和配置，创建一个完全独立的新工作区。</p>
+    <label class="clone-dialog__field">
+      <span>新工作区名称</span>
+      <ElInput v-model="form.name" autofocus />
+    </label>
+    <div class="clone-dialog__actions">
+      <ElButton @click="emit('close')">取消</ElButton>
+      <ElButton type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? '正在克隆…' : '确认克隆' }}</ElButton>
+    </div>
+  </ElDialog>
 </template>
 
 <style lang="scss" scoped>
-.dialog-layer {
-  position: fixed;
-  z-index: 40;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgba(2, 6, 23, 0.72);
-}
-
-.clone-dialog {
-  width: min(100%, 31rem);
+.clone-dialog :deep(.el-dialog) {
+  width: min(100% - 2rem, 31rem);
   padding: 1.35rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
-  background: #111827;
+  background: var(--color-surface);
   box-shadow: var(--shadow-xl);
+}
+
+.clone-dialog :deep(.el-dialog__header) {
+  margin: 0;
+  padding: 0;
+}
+
+.clone-dialog :deep(.el-dialog__body) {
+  padding: 0;
 }
 
 .clone-dialog__heading,
@@ -82,18 +88,17 @@ function confirm() {
   letter-spacing: 0.12em;
 }
 
-.clone-dialog h2 {
+.clone-dialog__heading h2 {
   margin: 0;
   color: var(--color-text-primary);
   font-size: 1.25rem;
 }
 
-.clone-dialog__heading > button {
-  border: 0;
-  background: transparent;
+.clone-dialog__heading :deep(.el-button) {
+  padding: 0;
   color: var(--color-text-muted);
-  cursor: pointer;
   font-size: 1.4rem;
+  line-height: 1;
 }
 
 .clone-dialog__description {
@@ -111,13 +116,9 @@ function confirm() {
   font-weight: 700;
 }
 
-.clone-dialog__field input {
+.clone-dialog__field :deep(.el-input__wrapper) {
   min-height: 2.7rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.78);
-  color: var(--color-text-primary);
+  background: var(--color-surface-inset);
 }
 
 .clone-dialog__actions {
@@ -125,25 +126,21 @@ function confirm() {
   margin-top: 1.4rem;
 }
 
-.clone-dialog__actions button {
+.clone-dialog__actions .el-button {
   min-height: 2.45rem;
   padding: 0 0.85rem;
-  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
+  font-weight: 700;
 }
 
-.clone-dialog__actions button:last-child {
-  border-color: transparent;
+.clone-dialog__actions .el-button--primary {
+  border: 0;
   background: var(--color-accent);
-  color: #0b1120;
+  color: var(--color-on-accent);
   font-weight: 800;
 }
 
-.clone-dialog__actions button:disabled {
-  cursor: wait;
-  opacity: 0.6;
+.clone-dialog__actions .el-button--primary:hover:not(:disabled) {
+  background: var(--color-accent-strong);
 }
 </style>

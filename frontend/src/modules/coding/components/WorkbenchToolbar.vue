@@ -37,17 +37,17 @@ const saveLabel = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-.workbench-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 0; padding: 0.8rem 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: rgba(17, 24, 39, 0.88); }
+.workbench-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 0; padding: 0.8rem 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .workbench-toolbar__context, .workbench-toolbar__actions { display: flex; align-items: center; min-width: 0; gap: 0.6rem; }
 .workbench-toolbar__context { overflow: hidden; color: var(--color-text-secondary); font-size: 0.75rem; }
 .workbench-toolbar__context a { color: var(--color-text-muted); text-decoration: none; }
 .workbench-toolbar__context a:hover { color: var(--color-accent); }
 .workbench-toolbar__context strong { overflow: hidden; color: var(--color-text-primary); text-overflow: ellipsis; white-space: nowrap; }
 .workbench-toolbar__divider { color: var(--color-text-muted); }
-.workbench-toolbar__branch { overflow: hidden; max-width: 15rem; padding: 0.25rem 0.45rem; border-radius: 999px; background: rgba(148, 163, 184, 0.1); color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.65rem; text-overflow: ellipsis; white-space: nowrap; }
+.workbench-toolbar__branch { overflow: hidden; max-width: 15rem; padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.65rem; text-overflow: ellipsis; white-space: nowrap; }
 .workbench-toolbar__actions :deep(.el-button) { min-height: 2rem; border-radius: var(--radius-sm); font-size: 0.7rem; }
 .workbench-toolbar__actions :deep(.el-button:not(.el-button--primary)) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
-.workbench-toolbar__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: #0b1120; }
+.workbench-toolbar__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 .save-state { border-color: transparent; font-size: 0.65rem; }
 @media (max-width: 56rem) { .workbench-toolbar__branch, .workbench-toolbar__divider { display: none; } }
 @media (max-width: 40rem) { .workbench-toolbar { align-items: stretch; flex-direction: column; } .workbench-toolbar__actions { justify-content: flex-end; } .workbench-toolbar__actions :deep(.el-tag) { margin-right: auto; } }

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { workspaceStatusLabels, useWorkspaceStore } from '../stores/workspace.store'
 import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
+import { ElButton } from 'element-plus'
 
 interface Props {
   workspaceId: string
@@ -31,7 +32,7 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
     <div class="workspace-card__footer">
       <span>{{ workspace.updatedAt }}</span>
       <div>
-        <button data-action="clone" type="button" @click="emit('clone', workspace.id)">克隆</button>
+        <ElButton data-action="clone" @click="emit('clone', workspace.id)">克隆</ElButton>
         <RouterLink :to="`/workspaces/${workspace.id}`">进入工作区 ↗</RouterLink>
       </div>
     </div>
@@ -45,7 +46,7 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
   padding: 1.1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: rgba(17, 24, 39, 0.72);
+  background: var(--color-surface);
 }
 
 .workspace-card__topline,
@@ -76,11 +77,11 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
 
 .workspace-card__status--running > span {
   background: var(--color-accent);
-  box-shadow: 0 0 0 0.25rem rgba(110, 231, 183, 0.11);
+  box-shadow: 0 0 0 0.25rem var(--color-accent-soft);
 }
 
 .workspace-card__status--paused > span {
-  background: #fbbf24;
+  background: var(--color-warning);
 }
 
 .workspace-card__type {
@@ -130,8 +131,8 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
 
 .workspace-card__tags span {
   padding: 0.25rem 0.4rem;
-  border-radius: 99px;
-  background: rgba(148, 163, 184, 0.1);
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
   color: var(--color-text-muted);
   font-size: 0.65rem;
 }

@@ -5,6 +5,7 @@ import DashboardStatCard from '../components/DashboardStatCard.vue'
 import RecentProjectList from '../components/RecentProjectList.vue'
 import ActivityTimeline from '../components/ActivityTimeline.vue'
 import { useDashboardStore } from '../stores/dashboard.store'
+import { ElButton } from 'element-plus'
 
 const dashboardStore = useDashboardStore()
 const { activeTaskCount, errorMessage, isRefreshing, projectCount, projectsState, activitiesState, workspaceCount } = storeToRefs(dashboardStore)
@@ -16,30 +17,33 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 <template>
   <div class="dashboard-page">
     <section class="dashboard-hero" aria-labelledby="dashboard-title">
-      <div>
-        <p class="dashboard-hero__eyebrow">MONDAY / PRIVATE INSTANCE</p>
-        <h1 id="dashboard-title">工作台</h1>
-        <p>从一个工作区开始，把想法变成可以运行的代码。</p>
+      <div class="dashboard-hero__title">
+        <span class="dashboard-hero__bar" aria-hidden="true"></span>
+        <div>
+          <p class="dashboard-hero__eyebrow">MONDAY / PRIVATE INSTANCE</p>
+          <h1 id="dashboard-title">工作台</h1>
+          <p>从一个工作区开始，把想法变成可以运行的代码。</p>
+        </div>
       </div>
       <RouterLink class="dashboard-hero__action" to="/projects/new">新建项目 <span aria-hidden="true">↗</span></RouterLink>
     </section>
 
     <section class="dashboard-toolbar" aria-label="工作台数据操作">
       <span>数据来自当前私有化平台实例</span>
-      <button data-testid="dashboard-refresh" type="button" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">
+      <ElButton data-testid="dashboard-refresh" link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">
         {{ isRefreshing ? '刷新中…' : '刷新数据' }}
-      </button>
+      </ElButton>
     </section>
 
     <p v-if="errorMessage" class="dashboard-error" role="alert">
       {{ errorMessage }}
-      <button type="button" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">重试</button>
+      <ElButton link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">重试</ElButton>
     </p>
 
     <section class="stats-grid" aria-label="平台概览">
       <DashboardStatCard label="项目" :value="String(projectCount)" hint="当前可访问的项目" tone="accent" />
-      <DashboardStatCard label="工作区" :value="String(workspaceCount)" hint="分布在全部项目中" tone="blue" />
-      <DashboardStatCard label="运行中的任务" :value="String(activeTaskCount)" hint="Agent 正在处理需求" tone="pink" />
+      <DashboardStatCard label="工作区" :value="String(workspaceCount)" hint="分布在全部项目中" tone="cool" />
+      <DashboardStatCard label="运行中的任务" :value="String(activeTaskCount)" hint="Agent 正在处理需求" tone="neutral" />
     </section>
 
     <div class="dashboard-grid">
@@ -51,7 +55,9 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           </div>
           <RouterLink to="/projects">查看全部</RouterLink>
         </div>
-        <RecentProjectList :project-ids="projectIds" />
+        <div class="dashboard-panel__body">
+          <RecentProjectList :project-ids="projectIds" />
+        </div>
       </section>
 
       <section class="dashboard-panel" aria-labelledby="activity-title">
@@ -62,7 +68,9 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           </div>
           <RouterLink to="/audit">审计记录</RouterLink>
         </div>
-        <ActivityTimeline :activity-ids="activityIds" />
+        <div class="dashboard-panel__body dashboard-panel__body--timeline">
+          <ActivityTimeline :activity-ids="activityIds" />
+        </div>
       </section>
     </div>
 
@@ -80,7 +88,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 <style lang="scss" scoped>
 .dashboard-page {
   display: grid;
-  gap: clamp(1.25rem, 3vw, 2rem);
+  gap: clamp(1.25rem, 3vw, 1.6rem);
 }
 
 .dashboard-hero {
@@ -91,55 +99,72 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   padding: clamp(0.25rem, 1vw, 0.75rem) 0;
 }
 
+.dashboard-hero__title {
+  display: flex;
+  gap: 1.1rem;
+}
+
+.dashboard-hero__bar {
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-accent), transparent 130%);
+  box-shadow: 0 0 1.2rem var(--color-accent-line);
+}
+
 .dashboard-hero__eyebrow,
 .dashboard-panel__eyebrow {
-  margin: 0 0 0.65rem;
+  margin: 0 0 0.6rem;
   color: var(--color-accent);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 800;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.18em;
 }
 
 .dashboard-hero h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 3.6rem);
-  letter-spacing: -0.07em;
+  font-size: clamp(2rem, 5vw, 2.6rem);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
 }
 
 .dashboard-hero p:last-child {
-  margin: 0.75rem 0 0;
+  margin: 0.7rem 0 0;
   color: var(--color-text-secondary);
-  font-size: clamp(0.88rem, 2vw, 1rem);
+  font-size: clamp(0.88rem, 2vw, 0.95rem);
 }
 
 .dashboard-hero__action,
 .quick-start__link {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-  border: 1px solid rgba(110, 231, 183, 0.32);
-  border-radius: var(--radius-md);
-  background: rgba(110, 231, 183, 0.1);
-  color: var(--color-accent);
-  font-size: 0.82rem;
+  gap: 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
+  box-shadow:
+    0 0.6rem 1.6rem var(--color-accent-soft),
+    var(--highlight-panel);
+  color: var(--color-on-accent);
+  font-size: 0.86rem;
   font-weight: 800;
   text-decoration: none;
+  transition: filter 160ms ease;
 }
 
 .dashboard-hero__action {
-  padding: 0.8rem 1rem;
+  padding: 0.85rem 1.3rem;
 }
 
 .dashboard-hero__action:hover,
 .quick-start__link:hover {
-  background: rgba(110, 231, 183, 0.16);
+  filter: brightness(1.08);
 }
 
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: 1rem;
 }
 
 .dashboard-toolbar {
@@ -147,10 +172,12 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.8rem;
-  border-bottom: 1px solid var(--color-border);
+  padding: 0.75rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
   color: var(--color-text-muted);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
 }
 
 .dashboard-toolbar button,
@@ -159,7 +186,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   background: transparent;
   color: var(--color-accent);
   cursor: pointer;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 800;
 }
 
@@ -172,9 +199,9 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 .dashboard-error {
   margin: 0;
   padding: 0.7rem 0.8rem;
-  border: 1px solid rgba(251, 113, 133, 0.28);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
   border-radius: var(--radius-sm);
-  background: rgba(251, 113, 133, 0.08);
+  background: color-mix(in srgb, var(--color-danger) 9%, transparent);
   color: var(--color-danger);
   font-size: 0.72rem;
 }
@@ -182,24 +209,35 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.9fr);
-  gap: 0.85rem;
+  gap: 1rem;
 }
 
 .dashboard-panel,
 .quick-start {
   min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.35rem);
+  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: rgba(17, 24, 39, 0.72);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel), var(--highlight-panel);
 }
 
 .dashboard-panel__heading {
   display: flex;
-  align-items: start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  padding: 1.05rem 1.4rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+}
+
+.dashboard-panel__body {
+  padding: 0.6rem 0.7rem;
+}
+
+.dashboard-panel__body--timeline {
+  padding: 1.1rem 1.4rem 1.2rem;
 }
 
 .dashboard-panel__heading h2,
@@ -207,7 +245,13 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   margin: 0;
   color: var(--color-text-primary);
   font-size: 1.05rem;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
+}
+
+.dashboard-panel__heading .dashboard-panel__eyebrow {
+  margin-bottom: 0.35rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
 }
 
 .dashboard-panel__heading a {
@@ -225,9 +269,11 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   align-items: center;
   justify-content: space-between;
   gap: 1.25rem;
+  padding: 1.3rem 1.5rem;
+  border-color: var(--color-accent-line);
   background:
-    linear-gradient(110deg, rgba(110, 231, 183, 0.1), transparent 48%),
-    rgba(17, 24, 39, 0.72);
+    linear-gradient(100deg, var(--color-accent-soft), transparent 55%),
+    var(--color-surface);
 }
 
 .quick-start p:last-child {
@@ -238,7 +284,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 
 .quick-start__link {
   flex: 0 0 auto;
-  padding: 0.75rem 0.9rem;
+  padding: 0.8rem 1.1rem;
 }
 
 @media (max-width: 56rem) {

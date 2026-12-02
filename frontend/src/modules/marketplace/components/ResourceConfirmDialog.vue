@@ -49,7 +49,7 @@ const emit = defineEmits<{ close: []; confirm: [] }>()
 .confirm-dialog__actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.1rem; }
 .confirm-dialog__actions :deep(.el-button) { min-height: 2.35rem; border-radius: var(--radius-sm); font-size: 0.72rem; font-weight: 800; }
 .confirm-dialog__actions :deep(.el-button:not(.el-button--primary):not(.el-button--danger)) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
-.confirm-dialog__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: #0b1120; }
-.confirm-dialog__actions :deep(.el-button--danger) { border-color: rgba(251, 113, 133, 0.45); background: transparent; color: var(--color-danger); }
+.confirm-dialog__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+.confirm-dialog__actions :deep(.el-button--danger) { border-color: var(--color-danger-line); background: transparent; color: var(--color-danger); }
 @media (max-width: 40rem) { .resource-confirm-dialog :deep(.el-dialog) { margin-top: 10vh; } }
 </style>

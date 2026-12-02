@@ -14,7 +14,7 @@
   overflow: hidden;
   place-items: center;
   padding: clamp(1rem, 4vw, 3rem);
-  background: #0b1120;
+  background: var(--color-canvas);
 }
 
 .auth-layout__glow {
@@ -29,12 +29,12 @@
 .auth-layout__glow--top {
   top: -30%;
   left: -14%;
-  background: radial-gradient(circle, rgba(110, 231, 183, 0.2), transparent 68%);
+  background: radial-gradient(circle, var(--color-accent-soft-strong), transparent 68%);
 }
 
 .auth-layout__glow--bottom {
   right: -14%;
   bottom: -30%;
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.2), transparent 68%);
+  background: radial-gradient(circle, var(--color-cool-soft), transparent 68%);
 }
 </style>

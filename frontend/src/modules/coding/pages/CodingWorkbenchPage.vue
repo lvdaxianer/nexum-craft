@@ -9,6 +9,7 @@ import TerminalPanel from '../components/TerminalPanel.vue'
 import DiffPanel from '../components/DiffPanel.vue'
 import { useCodingStore } from '../stores/coding.store'
 import { useWorkbenchLayout, workbenchPanels } from '../composables/useWorkbenchLayout'
+import { ElButton } from 'element-plus'
 
 const route = useRoute()
 const codingStore = useCodingStore()
@@ -63,7 +64,7 @@ function retryWorkspaceLoad() {
 
     <WorkbenchToolbar :workspace-id="workspaceId" @save="saveFile" @run="runChecks" />
     <p v-if="codingStore.isLoading" class="workbench-feedback" role="status">正在同步工作区文件…</p>
-    <p v-if="codingStore.loadError" class="workbench-feedback workbench-feedback--error" role="alert">{{ codingStore.loadError }} <button type="button" @click="retryWorkspaceLoad">重试</button></p>
+    <p v-if="codingStore.loadError" class="workbench-feedback workbench-feedback--error" role="alert">{{ codingStore.loadError }} <ElButton link type="primary" @click="retryWorkspaceLoad">重试</ElButton></p>
 
     <nav class="mobile-panel-tabs" aria-label="Coding 面板切换" role="tablist">
       <button v-for="panel in workbenchPanels" :key="panel.id" :data-panel-tab="panel.id" type="button" role="tab" :aria-selected="activePanel === panel.id" @click="layout.selectPanel(panel.id)">{{ panel.label }}</button>
@@ -90,9 +91,9 @@ function retryWorkspaceLoad() {
 .workbench-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(1.8rem, 4vw, 2.7rem); letter-spacing: -0.07em; }
 .workbench-heading p:last-child { margin: 0.6rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
 .workbench-heading__hint { color: var(--color-text-muted); font-size: 0.68rem; }
-.workbench-feedback { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid rgba(110, 231, 183, 0.22); border-radius: var(--radius-sm); background: rgba(110, 231, 183, 0.06); color: var(--color-accent); font-size: 0.72rem; }
-.workbench-feedback--error { border-color: rgba(251, 113, 133, 0.28); background: rgba(251, 113, 133, 0.08); color: var(--color-danger); }
-.workbench-feedback button { margin-left: 0.45rem; border: 0; background: transparent; color: inherit; cursor: pointer; font-weight: 800; text-decoration: underline; }
+.workbench-feedback { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
+.workbench-feedback--error { border-color: var(--color-danger-line); background: var(--color-danger-soft); color: var(--color-danger); }
+.workbench-feedback .el-button { margin-left: 0.45rem; border: 0; background: transparent; color: inherit; cursor: pointer; font-weight: 800; text-decoration: underline; }
 .workbench-grid { display: grid; min-height: 0; grid-template-columns: minmax(12rem, 0.72fr) minmax(28rem, 1.7fr) minmax(19rem, 1fr); gap: 0.75rem; }
 .panel-region, .workbench-column { min-width: 0; min-height: 0; }
 .panel-region { display: flex; }
@@ -109,9 +110,9 @@ function retryWorkspaceLoad() {
 @media (max-width: 40rem) {
   .workbench-heading { align-items: stretch; flex-direction: column; }
   .workbench-heading__hint { align-self: flex-start; }
-  .mobile-panel-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: rgba(17, 24, 39, 0.72); }
+  .mobile-panel-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
   .mobile-panel-tabs button { min-height: 2.3rem; padding: 0.25rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.62rem; }
-  .mobile-panel-tabs button[aria-selected='true'] { background: rgba(110, 231, 183, 0.12); color: var(--color-accent); font-weight: 800; }
+  .mobile-panel-tabs button[aria-selected='true'] { background: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
   .workbench-grid { display: block; }
   .workbench-column { display: contents; }
   .panel-region { display: none; min-height: 28rem; }

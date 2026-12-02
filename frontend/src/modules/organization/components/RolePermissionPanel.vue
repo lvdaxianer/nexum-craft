@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useOrganizationStore } from '../stores/organization.store'
+import { ElButton } from 'element-plus'
 
 const store = useOrganizationStore()
 </script>
@@ -13,7 +14,7 @@ const store = useOrganizationStore()
         <span>{{ role.scope }} · {{ role.permissionCount }} 项权限</span>
         <small>{{ role.memberCount }} 位成员</small>
       </div>
-      <button class="role-card__action" type="button" :aria-label="`配置${role.name}`">配置</button>
+      <ElButton class="role-card__action" text :aria-label="`配置${role.name}`">配置</ElButton>
     </article>
   </div>
   <div v-else class="role-empty" role="status">
@@ -37,13 +38,13 @@ const store = useOrganizationStore()
   padding: 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: rgba(17, 24, 39, 0.64);
+  background: var(--color-surface);
 }
 
 .role-card__accent {
   width: 0.35rem;
   min-height: 2.5rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
 }
 
 .role-card__body {

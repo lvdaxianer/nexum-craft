@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElButton, ElInput } from 'element-plus'
 import { useAuthStore } from '../stores/auth.store'
 
 const router = useRouter()
@@ -37,7 +38,7 @@ async function submit() {
       <form class="login-form" @submit.prevent="submit">
         <label class="field">
           <span>用户名</span>
-          <input
+          <ElInput
             v-model="form.username"
             name="username"
             autocomplete="username"
@@ -48,22 +49,28 @@ async function submit() {
 
         <label class="field">
           <span>密码</span>
-          <input
+          <ElInput
             v-model="form.password"
             name="password"
             type="password"
             autocomplete="current-password"
             placeholder="请输入密码"
+            show-password
             required
           />
         </label>
 
         <p v-if="errorMessage" class="login-form__error" role="alert">{{ errorMessage }}</p>
 
-        <button class="login-form__submit" type="submit" :disabled="authStore.isSubmitting">
-          <span v-if="authStore.isSubmitting">正在验证…</span>
-          <span v-else>进入工作台</span>
-        </button>
+        <ElButton
+          class="login-form__submit"
+          type="primary"
+          native-type="submit"
+          :loading="authStore.isSubmitting"
+          :disabled="authStore.isSubmitting"
+        >
+          {{ authStore.isSubmitting ? '正在验证…' : '进入工作台' }}
+        </ElButton>
       </form>
 
       <p class="login-card__note">账号由平台管理员创建和维护</p>
@@ -82,9 +89,8 @@ async function submit() {
   padding: clamp(1.5rem, 6vw, 3rem);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-xl);
-  background: rgba(17, 24, 39, 0.88);
-  box-shadow: var(--shadow-xl);
-  backdrop-filter: blur(1.5rem);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl), var(--highlight-panel);
 }
 
 .login-card__brand {
@@ -102,10 +108,12 @@ async function submit() {
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border-radius: 0.65rem;
-  background: var(--color-accent);
-  color: #0b1120;
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
+  box-shadow: var(--highlight-panel);
+  color: var(--color-on-accent);
   font-size: 1.1rem;
+  font-weight: 900;
   letter-spacing: normal;
 }
 
@@ -152,24 +160,15 @@ async function submit() {
   font-weight: 600;
 }
 
-.field input {
+.field :deep(.el-input__wrapper) {
   min-height: 3rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.76);
-  color: var(--color-text-primary);
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  padding: 0 0.9rem;
+  background: var(--color-surface-inset);
+  box-shadow: 0 0 0 1px var(--color-border-strong) inset;
 }
 
-.field input::placeholder {
-  color: var(--color-text-muted);
-}
-
-.field input:focus {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 0.2rem rgba(110, 231, 183, 0.12);
-  outline: none;
+.field :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--color-accent) inset, 0 0 0 0.2rem var(--color-accent-soft);
 }
 
 .login-form__error {
@@ -179,20 +178,23 @@ async function submit() {
 }
 
 .login-form__submit {
+  width: 100%;
   min-height: 3.1rem;
   margin-top: 0.35rem;
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--color-accent);
-  color: #0b1120;
-  cursor: pointer;
+  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
+  box-shadow:
+    0 0.6rem 1.6rem var(--color-accent-soft),
+    var(--highlight-panel);
+  color: var(--color-on-accent);
   font-weight: 800;
-  transition: transform 160ms ease, background 160ms ease, opacity 160ms ease;
+  transition: filter 160ms ease, opacity 160ms ease;
 }
 
 .login-form__submit:hover:not(:disabled) {
-  background: #a7f3d0;
-  transform: translateY(-1px);
+  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
+  filter: brightness(1.08);
 }
 
 .login-form__submit:disabled {

@@ -85,13 +85,13 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
 .user-pagination :deep(.el-pager li),
 .user-pagination :deep(.btn-prev),
 .user-pagination :deep(.btn-next) {
-  background: rgba(15, 23, 42, 0.75);
+  background: var(--color-surface-inset);
   color: var(--color-text-secondary);
 }
 
 .user-pagination :deep(.el-pager li.is-active) {
   background: var(--color-accent);
-  color: #0b1120;
+  color: var(--color-on-accent);
 }
 
 .user-row {
@@ -107,7 +107,7 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
 
 .user-row:hover {
   border-color: var(--color-border);
-  background: rgba(148, 163, 184, 0.06);
+  background: var(--color-fill-subtle);
 }
 
 .user-row__avatar {
@@ -116,8 +116,8 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
   height: 2rem;
   place-items: center;
   border-radius: 50%;
-  background: rgba(147, 197, 253, 0.12);
-  color: #bfdbfe;
+  background: var(--color-cool-soft);
+  color: var(--color-cool);
   font-size: 0.78rem;
   font-weight: 800;
 }
@@ -145,18 +145,18 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
 
 .user-row__status {
   padding: 0.25rem 0.45rem;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   font-size: 0.65rem;
   white-space: nowrap;
 }
 
 .user-row__status--active {
-  background: rgba(110, 231, 183, 0.1);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 
 .user-row__status--disabled {
-  background: rgba(148, 163, 184, 0.12);
+  background: var(--color-fill);
   color: var(--color-text-muted);
 }
 

@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
+import { ElButton } from 'element-plus'
 
 const store = useWorkspaceStore()
 const { workspaceState } = storeToRefs(store)
@@ -46,10 +47,10 @@ async function confirmClone(name: string) {
     <section class="workspace-toolbar" aria-label="工作区筛选">
       <span>全部工作区 <strong>{{ workspaceState.length }}</strong></span>
       <span class="workspace-toolbar__note">物理路径隔离 / 项目级权限</span>
-      <button type="button" :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</button>
+      <ElButton :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</ElButton>
     </section>
 
-    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <button type="button" @click="store.loadWorkspaces()">重试</button></p>
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadWorkspaces()">重试</ElButton></p>
 
     <section class="workspace-grid" aria-label="工作区列表">
       <WorkspaceCard v-for="workspace in workspaceState" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
@@ -100,9 +101,9 @@ async function confirmClone(name: string) {
 
 .page-heading__action {
   padding: 0.8rem 1rem;
-  border: 1px solid rgba(110, 231, 183, 0.3);
+  border: 1px solid var(--color-accent-line);
   border-radius: var(--radius-md);
-  background: rgba(110, 231, 183, 0.08);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 0.78rem;
   font-weight: 800;
@@ -139,7 +140,7 @@ async function confirmClone(name: string) {
 
 .workspace-toolbar button:disabled { cursor: wait; opacity: 0.55; }
 
-.inline-error { margin: 0; padding: 0.7rem 0.8rem; border: 1px solid rgba(251, 113, 133, 0.28); border-radius: var(--radius-sm); background: rgba(251, 113, 133, 0.08); color: var(--color-danger); font-size: 0.72rem; }
+.inline-error { margin: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.72rem; }
 
 .workspace-grid {
   display: grid;

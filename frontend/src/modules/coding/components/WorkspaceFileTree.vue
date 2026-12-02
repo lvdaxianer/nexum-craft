@@ -32,7 +32,7 @@ const files = computed(() => fileState.value.filter((file) => file.kind === 'fil
 </template>
 
 <style lang="scss" scoped>
-.panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: rgba(17, 24, 39, 0.78); }
+.panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .file-tree { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
 .panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 0.5rem; padding: 1rem; border-bottom: 1px solid var(--color-border); }
 .panel-kicker { color: var(--color-accent); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.12em; }
@@ -42,9 +42,9 @@ const files = computed(() => fileState.value.filter((file) => file.kind === 'fil
 .tree-folder, .tree-file { display: flex; align-items: center; width: 100%; gap: 0.5rem; padding: 0.55rem 0.55rem; border: 0; border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: 0.75rem; text-align: left; }
 .tree-folder { color: var(--color-text-muted); font-weight: 800; }
 .tree-file { padding-left: 1.35rem; background: transparent; cursor: pointer; }
-.tree-file:hover, .tree-file.is-active { background: rgba(110, 231, 183, 0.09); color: var(--color-text-primary); }
+.tree-file:hover, .tree-file.is-active { background: var(--color-accent-soft); color: var(--color-text-primary); }
 .tree-icon { width: 1rem; color: var(--color-accent); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.65rem; text-align: center; }
 .tree-file__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-file__dirty { margin-left: auto; color: #fbbf24; }
+.tree-file__dirty { margin-left: auto; color: var(--color-warning); }
 .tree-footer { display: flex; justify-content: space-between; margin-top: auto; padding: 0.8rem 1rem; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 0.65rem; }
 </style>

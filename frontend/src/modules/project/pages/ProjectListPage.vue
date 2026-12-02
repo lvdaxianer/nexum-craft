@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import ProjectCard from '../components/ProjectCard.vue'
 import { useProjectStore } from '../stores/project.store'
+import { ElButton } from 'element-plus'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -23,10 +24,10 @@ onMounted(() => { void store.loadProjects() })
     <section class="project-toolbar" aria-label="项目筛选">
       <span>全部项目 <strong>{{ projectState.length }}</strong></span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <button type="button" :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</button>
+      <ElButton :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</ElButton>
     </section>
 
-    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <button type="button" @click="store.loadProjects()">重试</button></p>
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
 
     <section class="project-grid" aria-label="项目列表">
       <ProjectCard v-for="project in projectState" :key="project.id" :project-id="project.id" />
@@ -70,9 +71,9 @@ onMounted(() => { void store.loadProjects() })
 
 .page-heading__action {
   padding: 0.8rem 1rem;
-  border: 1px solid rgba(110, 231, 183, 0.3);
+  border: 1px solid var(--color-accent-line);
   border-radius: var(--radius-md);
-  background: rgba(110, 231, 183, 0.08);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 0.78rem;
   font-weight: 800;
@@ -80,7 +81,7 @@ onMounted(() => { void store.loadProjects() })
 }
 
 .page-heading__action:hover {
-  background: rgba(110, 231, 183, 0.14);
+  background: var(--color-accent-soft-strong);
 }
 
 .project-toolbar {
@@ -117,9 +118,9 @@ onMounted(() => { void store.loadProjects() })
 .inline-error {
   margin: 0;
   padding: 0.7rem 0.8rem;
-  border: 1px solid rgba(251, 113, 133, 0.28);
+  border: 1px solid var(--color-danger-line);
   border-radius: var(--radius-sm);
-  background: rgba(251, 113, 133, 0.08);
+  background: var(--color-danger-soft);
   color: var(--color-danger);
   font-size: 0.72rem;
 }

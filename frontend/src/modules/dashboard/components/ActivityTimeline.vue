@@ -56,7 +56,7 @@ const activities = computed(() => props.activityIds.map((id) => dashboardStore.g
 }
 
 .activity-item__dot--blue {
-  background: #93c5fd;
+  background: var(--color-cool);
 }
 
 .activity-item__dot--muted {

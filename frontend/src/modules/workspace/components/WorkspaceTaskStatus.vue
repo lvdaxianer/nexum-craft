@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ElProgress } from 'element-plus'
+import { ElButton, ElProgress } from 'element-plus'
 import { useWorkspaceStore, workspaceTaskStatusLabels } from '../stores/workspace.store'
 
 interface Props {
@@ -51,20 +51,20 @@ function retryTask() {
     </div>
     <p>{{ task.message }}</p>
     <div v-if="task.canCancel || task.status === 'failed' || task.status === 'cancelled'" class="workspace-task__actions">
-      <button
+      <ElButton
         v-if="task.canCancel && (task.status === 'queued' || task.status === 'processing')"
         data-action="task-cancel"
-        type="button"
+       
         :disabled="isPending"
         @click="cancelTask"
-      >{{ isPending ? '处理中…' : '取消任务' }}</button>
-      <button
+      >{{ isPending ? '处理中…' : '取消任务' }}</ElButton>
+      <ElButton
         v-if="task.status === 'failed' || task.status === 'cancelled'"
         data-action="task-retry"
-        type="button"
+       
         :disabled="isPending"
         @click="retryTask"
-      >{{ isPending ? '提交中…' : '重试任务' }}</button>
+      >{{ isPending ? '提交中…' : '重试任务' }}</ElButton>
     </div>
   </article>
 </template>
@@ -77,12 +77,12 @@ function retryTask() {
   padding: 0.85rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.48);
+  background: var(--color-surface-inset);
 }
 
-.workspace-task--processing { border-color: rgba(110, 231, 183, 0.32); }
-.workspace-task--failed { border-color: rgba(251, 113, 133, 0.35); }
-.workspace-task--cancelled { border-color: rgba(148, 163, 184, 0.28); }
+.workspace-task--processing { border-color: var(--color-accent-line); }
+.workspace-task--failed { border-color: var(--color-danger-line); }
+.workspace-task--cancelled { border-color: var(--color-border-strong); }
 
 .workspace-task__heading,
 .workspace-task__progress-row,
@@ -99,7 +99,7 @@ function retryTask() {
 .workspace-task--failed .workspace-task__status { color: var(--color-danger); }
 .workspace-task--cancelled .workspace-task__status { color: var(--color-text-muted); }
 .workspace-task__progress-row :deep(.el-progress) { flex: 1; }
-.workspace-task__progress-row :deep(.el-progress-bar__outer) { background: rgba(148, 163, 184, 0.14); }
+.workspace-task__progress-row :deep(.el-progress-bar__outer) { background: var(--color-fill); }
 .workspace-task__progress-row strong { min-width: 2.4rem; color: var(--color-text-secondary); font-size: 0.68rem; text-align: right; }
 .workspace-task p { margin: 0; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.5; }
 .workspace-task__actions { justify-content: flex-end; gap: 0.45rem; }
