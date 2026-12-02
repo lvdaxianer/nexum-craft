@@ -6,6 +6,10 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.domain.UserRole;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
@@ -30,6 +34,8 @@ public class AdminProvisioningService implements ApplicationRunner {
     private final PlatformProperties platformProperties;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
+    private final PermissionRepository permissionRepository;
+    private final RolePermissionRepository rolePermissionRepository;
 
     /**
      * 创建管理员预置服务。
@@ -49,13 +55,17 @@ public class AdminProvisioningService implements ApplicationRunner {
             AuthProperties authProperties,
             PlatformProperties platformProperties,
             RoleRepository roleRepository,
-            UserRoleRepository userRoleRepository) {
+            UserRoleRepository userRoleRepository,
+            PermissionRepository permissionRepository,
+            RolePermissionRepository rolePermissionRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authProperties = authProperties;
         this.platformProperties = platformProperties;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
+        this.permissionRepository = permissionRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
     }
 
     /**
@@ -127,6 +137,7 @@ public class AdminProvisioningService implements ApplicationRunner {
                 null,
                 UserStatus.ENABLED));
         Role role = ensureAdminRole();
+        ensureUserManagementPermission(role);
         if (!userRoleRepository.existsByPlatformIdAndUserIdAndRoleId(
                 platformProperties.getPlatformId(), user.getId(), role.getId())) {
             userRoleRepository.save(new UserRole(
@@ -150,5 +161,26 @@ public class AdminProvisioningService implements ApplicationRunner {
                         "平台管理员",
                         "私有化平台初始管理员角色",
                         true)));
+    }
+
+    /**
+     * 确保初始管理员具备平台用户管理权限。
+     *
+     * @param role 管理员角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void ensureUserManagementPermission(Role role) {
+        String platformId = platformProperties.getPlatformId();
+        Permission permission = permissionRepository.findByPlatformIdAndCode(
+                        platformId, "platform:user:manage")
+                .orElseGet(() -> permissionRepository.saveAndFlush(new Permission(
+                        platformId, "platform:user:manage", "用户管理",
+                        "平台组织管理权限")));
+        if (!rolePermissionRepository.findByPlatformIdAndRoleId(platformId, role.getId())
+                .stream().anyMatch(item -> item.getPermissionId().equals(permission.getId()))) {
+            rolePermissionRepository.save(new RolePermission(
+                    platformId, role.getId(), permission.getId()));
+        }
     }
 }

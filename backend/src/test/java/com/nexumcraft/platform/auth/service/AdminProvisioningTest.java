@@ -3,6 +3,8 @@ package com.nexumcraft.platform.auth.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,12 @@ class AdminProvisioningTest {
     @Autowired
     private UserRoleRepository userRoleRepository;
 
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+
     /**
      * 验证管理员账号以密码摘要形式预置且可按平台范围查询。
      *
@@ -44,7 +52,15 @@ class AdminProvisioningTest {
                     assertThat(user.getDisplayName()).isEqualTo("初始管理员");
                     assertThat(user.getPasswordHash()).isNotEqualTo("bootstrap-password");
                     assertThat(userRoleRepository.findByPlatformIdAndUserId(
-                            "test-platform", user.getId())).hasSize(1);
+                            "test-platform", user.getId())).singleElement().satisfies(userRole -> {
+                                assertThat(rolePermissionRepository
+                                        .findByPlatformIdAndRoleId(
+                                                "test-platform", userRole.getRoleId()))
+                                        .singleElement()
+                                        .extracting(item -> permissionRepository.findById(
+                                                item.getPermissionId()).orElseThrow().getCode())
+                                        .isEqualTo("platform:user:manage");
+                            });
                 });
     }
 }

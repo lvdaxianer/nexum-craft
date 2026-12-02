@@ -18,8 +18,12 @@
 | `OrganizationQueryController` | `GET /api/v1/organization/users` | [用户分页](#22-用户分页) | 已覆盖 |
 | `OrganizationQueryController` | `GET /api/v1/organization/roles` | [角色分页](#23-角色分页) | 已覆盖 |
 | `OrganizationQueryController` | `GET /api/v1/organization/permissions` | [权限分页](#24-权限分页) | 已覆盖 |
+| `OrganizationCommandController` | `POST /api/v1/admin/users` | [创建用户](#61-创建用户) | 已覆盖 |
+| `OrganizationCommandController` | `PATCH /api/v1/admin/users/{userId}/status` | [变更用户状态](#62-变更用户状态) | 已覆盖 |
+| `OrganizationCommandController` | `PUT /api/v1/admin/users/{userId}/roles/{roleId}` | [分配用户角色](#63-分配用户角色) | 已覆盖 |
+| `OrganizationCommandController` | `PUT /api/v1/admin/roles/{roleId}/permissions` | [替换角色权限](#64-替换角色权限) | 已覆盖 |
 
-当前阶段仅提供只读查询；用户写入、状态变更、角色分配和权限分配接口待 3.2 实现。
+写接口需要 `platform:user:manage`；所有资源标识都按服务端当前平台校验。
 
 ### 1.2 通用请求约定
 
@@ -184,7 +188,65 @@ GET https://<platform-host>/api/v1/organization/permissions?page=1&pageSize=20
 
 查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name` 和 `description`。
 
-## 6. 通用错误响应
+## 6. 组织管理写接口
+
+所有写接口均需要 `Authorization: Bearer <ACCESS_TOKEN>`，并要求 `platform:user:manage`。写入成功后由服务端产生审计记录；密码只保存不可逆摘要，不返回或写入日志。重复的角色分配和相同状态更新是幂等成功。
+
+### 6.1 创建用户
+
+```http
+POST https://<platform-host>/api/v1/admin/users
+Content-Type: application/json
+```
+
+```json
+{
+  "username": "alice",
+  "password": "<PASSWORD>",
+  "displayName": "Alice",
+  "departmentId": 2,
+  "roleIds": [3]
+}
+```
+
+成功返回 `201 Created` 和用户摘要；用户名重复返回 `409 CONFLICT`，部门或角色不属于当前平台返回 `404 NOT_FOUND`。
+
+### 6.2 变更用户状态
+
+```http
+PATCH https://<platform-host>/api/v1/admin/users/10/status
+Content-Type: application/json
+```
+
+```json
+{"status":"DISABLED"}
+```
+
+`status` 仅允许 `ENABLED` 或 `DISABLED`，成功返回 `200 OK` 和用户摘要。禁用会撤销目标用户全部现有会话；旧令牌后续返回 `401 SESSION_INVALID`。并发版本冲突返回 `409 CONFLICT`。
+
+### 6.3 分配用户角色
+
+```http
+PUT https://<platform-host>/api/v1/admin/users/10/roles/3
+Authorization: Bearer <ACCESS_TOKEN>
+```
+
+成功返回 `200 OK` 和更新后的用户摘要；重复请求不会产生重复关系，目标用户或角色不属于当前平台返回 `404 NOT_FOUND`。
+
+### 6.4 替换角色权限
+
+```http
+PUT https://<platform-host>/api/v1/admin/roles/3/permissions
+Content-Type: application/json
+```
+
+```json
+{"permissionIds":[7,8]}
+```
+
+成功返回 `200 OK`：`{"roleId":3,"permissionIds":[7,8]}`。提交空数组表示清空权限；权限或角色不属于当前平台返回 `404 NOT_FOUND`。
+
+## 7. 通用错误响应
 
 ```json
 {
@@ -205,7 +267,7 @@ GET https://<platform-host>/api/v1/organization/permissions?page=1&pageSize=20
 | `404` | `NOT_FOUND` | 部门不存在或不属于当前平台 | 清理过期选择，不探测资源 |
 | `500` | `INTERNAL_ERROR` | 服务端未预期错误 | 携带 `traceId` 联系管理员 |
 
-## 7. 可运行示例
+## 8. 可运行示例
 
 ```bash
 curl --request GET 'https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&pageSize=20' \
@@ -214,4 +276,4 @@ curl --request GET 'https://<platform-host>/api/v1/organization/users?department
   --header 'X-Trace-Id: trace_org_001'
 ```
 
-组织查询不写入数据，不需要 `Idempotency-Key`；服务端始终从部署配置取得平台范围，不信任客户端提交的 platform 参数。
+服务端始终从部署配置取得平台范围，不信任客户端提交的 platform 参数；当前写接口不需要 `Idempotency-Key`，幂等语义由资源唯一约束和事务保证。

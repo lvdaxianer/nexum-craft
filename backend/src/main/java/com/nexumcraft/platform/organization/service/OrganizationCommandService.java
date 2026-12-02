@@ -1,0 +1,313 @@
+package com.nexumcraft.platform.organization.service;
+
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserSession;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.repository.AuditLogRepository;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.common.web.TraceContext;
+import com.nexumcraft.platform.organization.domain.Department;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.DepartmentRepository;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.web.CreateUserRequest;
+import com.nexumcraft.platform.organization.web.RolePermissionResponse;
+import com.nexumcraft.platform.organization.web.RolePermissionUpdateRequest;
+import com.nexumcraft.platform.organization.web.UserResponse;
+import com.nexumcraft.platform.organization.web.UserStatusRequest;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 平台组织管理写服务。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@Service
+public class OrganizationCommandService {
+    private final PlatformProperties platformProperties;
+    private final PlatformUserRepository userRepository;
+    private final UserSessionRepository sessionRepository;
+    private final DepartmentRepository departmentRepository;
+    private final RoleRepository roleRepository;
+    private final PermissionRepository permissionRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final RolePermissionRepository rolePermissionRepository;
+    private final AuditLogRepository auditLogRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    /**
+     * 创建组织管理写服务。
+     *
+     * @param platformProperties 平台配置
+     * @param userRepository 用户仓储
+     * @param sessionRepository 会话仓储
+     * @param departmentRepository 部门仓储
+     * @param roleRepository 角色仓储
+     * @param permissionRepository 权限仓储
+     * @param userRoleRepository 用户角色仓储
+     * @param rolePermissionRepository 角色权限仓储
+     * @param auditLogRepository 审计仓储
+     * @param passwordEncoder 密码摘要器
+     * @param clock 时间来源
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public OrganizationCommandService(
+            PlatformProperties platformProperties,
+            PlatformUserRepository userRepository,
+            UserSessionRepository sessionRepository,
+            DepartmentRepository departmentRepository,
+            RoleRepository roleRepository,
+            PermissionRepository permissionRepository,
+            UserRoleRepository userRoleRepository,
+            RolePermissionRepository rolePermissionRepository,
+            AuditLogRepository auditLogRepository,
+            PasswordEncoder passwordEncoder,
+            Clock clock) {
+        this.platformProperties = platformProperties;
+        this.userRepository = userRepository;
+        this.sessionRepository = sessionRepository;
+        this.departmentRepository = departmentRepository;
+        this.roleRepository = roleRepository;
+        this.permissionRepository = permissionRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
+        this.auditLogRepository = auditLogRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+    }
+
+    /**
+     * 创建启用用户并绑定初始角色。
+     *
+     * @param actor 操作者
+     * @param request 创建请求
+     * @return 用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public UserResponse createUser(AuthenticatedUser actor, CreateUserRequest request) {
+        String platformId = platformId();
+        if (userRepository.findByPlatformIdAndUsername(
+                platformId, request.username()).isPresent()) {
+            throw new OrganizationException(ApiErrorCode.CONFLICT);
+        }
+        Department department = findDepartment(platformId, request.departmentId());
+        List<Role> roles = findRoles(platformId, request.roleIds());
+        PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
+                platformId, request.username(), passwordEncoder.encode(request.password()),
+                request.displayName(), department == null ? null : department.getId(),
+                UserStatus.ENABLED));
+        saveUserRoles(platformId, user, roles);
+        audit(actor, "USER_CREATED", "USER", user.getId(), "SUCCESS",
+                "{\"username\":\"" + request.username() + "\"}");
+        return toUserResponse(user, department, roles);
+    }
+
+    /**
+     * 变更用户状态，禁用时撤销该用户全部会话。
+     *
+     * @param actor 操作者
+     * @param userId 目标用户
+     * @param request 状态请求
+     * @return 用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public UserResponse changeUserStatus(
+            AuthenticatedUser actor, Long userId, UserStatusRequest request) {
+        String platformId = platformId();
+        PlatformUser user = findUser(platformId, userId);
+        if (user.getStatus() != request.status()) {
+            user.changeStatus(request.status());
+            userRepository.saveAndFlush(user);
+            if (request.status() == UserStatus.DISABLED) {
+                revokeSessions(platformId, userId);
+            }
+            audit(actor, "USER_STATUS_CHANGED", "USER", userId, "SUCCESS",
+                    "{\"status\":\"" + request.status().name() + "\"}");
+        }
+        Department department = findDepartment(platformId, user.getDepartmentId());
+        return toUserResponse(user, department, findUserRoles(platformId, userId));
+    }
+
+    /**
+     * 为用户分配角色，重复提交保持幂等。
+     *
+     * @param actor 操作者
+     * @param userId 用户主键
+     * @param roleId 角色主键
+     * @return 用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public UserResponse assignUserRole(AuthenticatedUser actor, Long userId, Long roleId) {
+        String platformId = platformId();
+        PlatformUser user = findUser(platformId, userId);
+        Role role = findRole(platformId, roleId);
+        if (!userRoleRepository.existsByPlatformIdAndUserIdAndRoleId(platformId, userId, roleId)) {
+            userRoleRepository.saveAndFlush(new UserRole(platformId, userId, roleId));
+            audit(actor, "USER_ROLE_ASSIGNED", "USER", userId, "SUCCESS",
+                    "{\"roleId\":" + roleId + "}");
+        }
+        Department department = findDepartment(platformId, user.getDepartmentId());
+        return toUserResponse(user, department, findUserRoles(platformId, userId));
+    }
+
+    /**
+     * 替换角色权限集合，重复提交保持幂等。
+     *
+     * @param actor 操作者
+     * @param roleId 角色主键
+     * @param request 权限集合请求
+     * @return 角色权限摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public RolePermissionResponse replaceRolePermissions(
+            AuthenticatedUser actor, Long roleId, RolePermissionUpdateRequest request) {
+        String platformId = platformId();
+        findRole(platformId, roleId);
+        List<Long> permissionIds = distinctIds(request.permissionIds());
+        List<Permission> permissions = findPermissions(platformId, permissionIds);
+        Set<Long> current = rolePermissionRepository.findByPlatformIdAndRoleId(platformId, roleId)
+                .stream().map(RolePermission::getPermissionId).collect(Collectors.toSet());
+        if (!current.equals(new HashSet<>(permissionIds))) {
+            rolePermissionRepository.deleteByPlatformIdAndRoleId(platformId, roleId);
+            rolePermissionRepository.flush();
+            rolePermissionRepository.saveAll(permissionIds.stream()
+                    .map(permissionId -> new RolePermission(platformId, roleId, permissionId))
+                    .toList());
+            rolePermissionRepository.flush();
+            audit(actor, "ROLE_PERMISSIONS_REPLACED", "ROLE", roleId, "SUCCESS",
+                    "{\"permissionCount\":" + permissions.size() + "}");
+        }
+        return new RolePermissionResponse(roleId, permissionIds);
+    }
+
+    private String platformId() {
+        return platformProperties.getPlatformId();
+    }
+
+    private PlatformUser findUser(String platformId, Long userId) {
+        return userRepository.findByPlatformIdAndId(platformId, userId)
+                .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private Department findDepartment(String platformId, Long departmentId) {
+        if (departmentId == null) {
+            return null;
+        }
+        return departmentRepository.findByPlatformIdAndId(platformId, departmentId)
+                .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private Role findRole(String platformId, Long roleId) {
+        return roleRepository.findByPlatformIdAndIdIn(platformId, Set.of(roleId)).stream()
+                .findFirst()
+                .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private List<Role> findRoles(String platformId, List<Long> roleIds) {
+        List<Long> ids = distinctIds(roleIds);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<Role> roles = roleRepository.findByPlatformIdAndIdIn(platformId, ids);
+        if (roles.size() != ids.size()) {
+            throw new OrganizationException(ApiErrorCode.NOT_FOUND);
+        }
+        return roles;
+    }
+
+    private List<Permission> findPermissions(String platformId, List<Long> permissionIds) {
+        if (permissionIds.isEmpty()) {
+            return List.of();
+        }
+        List<Permission> permissions = permissionRepository
+                .findByPlatformIdAndIdIn(platformId, permissionIds);
+        if (permissions.size() != permissionIds.size()) {
+            throw new OrganizationException(ApiErrorCode.NOT_FOUND);
+        }
+        return permissions;
+    }
+
+    private List<Long> distinctIds(List<Long> ids) {
+        if (ids == null) {
+            return List.of();
+        }
+        if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new OrganizationException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        return new ArrayList<>(new java.util.LinkedHashSet<>(ids));
+    }
+
+    private void saveUserRoles(String platformId, PlatformUser user, List<Role> roles) {
+        userRoleRepository.saveAll(roles.stream()
+                .map(role -> new UserRole(platformId, user.getId(), role.getId()))
+                .toList());
+    }
+
+    private void revokeSessions(String platformId, Long userId) {
+        List<UserSession> sessions = sessionRepository
+                .findByPlatformIdAndUserId(platformId, userId);
+        sessions.forEach(session -> session.revoke(clock.instant()));
+        sessionRepository.saveAll(sessions);
+    }
+
+    private List<Role> findUserRoles(String platformId, Long userId) {
+        Set<Long> roleIds = userRoleRepository.findByPlatformIdAndUserId(platformId, userId)
+                .stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        if (roleIds.isEmpty()) {
+            return List.of();
+        }
+        return roleRepository.findByPlatformIdAndIdIn(platformId, roleIds);
+    }
+
+    private UserResponse toUserResponse(
+            PlatformUser user, Department department, List<Role> roles) {
+        List<String> roleNames = roles.stream().map(Role::getName).toList();
+        return new UserResponse(
+                user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
+                department == null ? "" : department.getName(),
+                roleNames.stream().findFirst().orElse(""), roleNames,
+                user.getStatus() == UserStatus.ENABLED ? "active" : "disabled", "");
+    }
+
+    private void audit(
+            AuthenticatedUser actor,
+            String action,
+            String targetType,
+            Long targetId,
+            String result,
+            String details) {
+        auditLogRepository.save(new AuditLog(
+                platformId(), actor.id(), action, targetType, targetId.toString(), result,
+                TraceContext.current().orElse(""), details));
+    }
+}
