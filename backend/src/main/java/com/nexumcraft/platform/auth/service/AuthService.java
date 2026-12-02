@@ -9,12 +9,17 @@ import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.web.LoginRequest;
 import com.nexumcraft.platform.auth.web.LoginResponse;
 import com.nexumcraft.platform.auth.web.UserSummary;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.organization.domain.Role;
 import com.nexumcraft.platform.organization.domain.UserRole;
 import com.nexumcraft.platform.organization.repository.DepartmentRepository;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.RolePermission;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -46,6 +51,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final DepartmentRepository departmentRepository;
     private final RoleRepository roleRepository;
+    private final RolePermissionRepository rolePermissionRepository;
+    private final PermissionRepository permissionRepository;
     private final UserRoleRepository userRoleRepository;
     private final AuthProperties properties;
     private final Clock clock;
@@ -59,6 +66,8 @@ public class AuthService {
      * @param passwordEncoder 密码摘要器
      * @param departmentRepository 部门仓储
      * @param roleRepository 角色仓储
+     * @param rolePermissionRepository 角色权限仓储
+     * @param permissionRepository 权限仓储
      * @param userRoleRepository 用户角色仓储
      * @param properties 认证配置
      * @param clock 时间来源
@@ -71,6 +80,8 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             DepartmentRepository departmentRepository,
             RoleRepository roleRepository,
+            RolePermissionRepository rolePermissionRepository,
+            PermissionRepository permissionRepository,
             UserRoleRepository userRoleRepository,
             AuthProperties properties,
             Clock clock) {
@@ -79,6 +90,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.departmentRepository = departmentRepository;
         this.roleRepository = roleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
+        this.permissionRepository = permissionRepository;
         this.userRoleRepository = userRoleRepository;
         this.properties = properties;
         this.clock = clock;
@@ -135,6 +148,24 @@ public class AuthService {
         UserSession session = activeSession(authorization, platformId);
         session.revoke(clock.instant());
         sessionRepository.save(session);
+    }
+
+    /**
+     * 校验会话并生成 Spring Security 使用的主体。
+     *
+     * @param authorization Authorization 请求头
+     * @param platformId 平台标识
+     * @return 已认证用户
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public AuthenticatedUser authenticate(String authorization, String platformId) {
+        UserSession session = activeSession(authorization, platformId);
+        PlatformUser user = findSessionUser(platformId, session);
+        session.markSeen(clock.instant());
+        sessionRepository.save(session);
+        return securityUser(user);
     }
 
     /**
@@ -244,6 +275,32 @@ public class AuthService {
                 .stream().map(Role::getName).toList();
         return new UserSummary(user.getId(), user.getUsername(), user.getDisplayName(),
                 departmentName, roleNames);
+    }
+
+    /**
+     * 加载主体角色和权限编码。
+     *
+     * @param user 用户
+     * @return SecurityContext 主体
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private AuthenticatedUser securityUser(PlatformUser user) {
+        List<UserRole> userRoles = userRoleRepository
+                .findByPlatformIdAndUserId(user.getPlatformId(), user.getId());
+        Set<Long> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        List<Role> roles = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds);
+        Set<Long> permissionIds = rolePermissionRepository
+                .findByPlatformIdAndRoleIdIn(user.getPlatformId(), roleIds)
+                .stream().map(RolePermission::getPermissionId).collect(Collectors.toSet());
+        List<Permission> permissions = permissionRepository
+                .findByPlatformIdAndIdIn(user.getPlatformId(), permissionIds);
+        return new AuthenticatedUser(
+                user.getId(),
+                user.getPlatformId(),
+                user.getUsername(),
+                roles.stream().map(Role::getCode).collect(Collectors.toSet()),
+                permissions.stream().map(Permission::getCode).collect(Collectors.toSet()));
     }
 
     /**

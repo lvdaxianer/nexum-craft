@@ -87,6 +87,11 @@ class AuthEndpointTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
 
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(token)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));

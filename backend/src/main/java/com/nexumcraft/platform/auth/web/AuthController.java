@@ -1,6 +1,10 @@
 package com.nexumcraft.platform.auth.web;
 
 import com.nexumcraft.platform.auth.service.AuthService;
+import com.nexumcraft.platform.auth.security.LoginRateLimiter;
+import com.nexumcraft.platform.auth.service.AuthException;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -22,20 +26,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
+    private final LoginRateLimiter loginRateLimiter;
     private final String platformId;
 
     /**
      * 创建认证控制器。
      *
      * @param authService 认证服务
+     * @param loginRateLimiter 登录限流器
      * @param platformId 当前平台标识
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
     public AuthController(
             AuthService authService,
+            LoginRateLimiter loginRateLimiter,
             @Value("${nexum.platform-id}") String platformId) {
         this.authService = authService;
+        this.loginRateLimiter = loginRateLimiter;
         this.platformId = platformId;
     }
 
@@ -43,13 +51,21 @@ public class AuthController {
      * 处理用户登录。
      *
      * @param request 登录请求
+     * @param servletRequest HTTP 请求
      * @return 登录凭证和用户摘要
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request, platformId);
+    public LoginResponse login(
+            @Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+        String remoteAddress = servletRequest.getRemoteAddr();
+        if (!loginRateLimiter.tryAcquire(remoteAddress, request.username())) {
+            throw new AuthException(ApiErrorCode.RATE_LIMITED);
+        }
+        LoginResponse response = authService.login(request, platformId);
+        loginRateLimiter.reset(remoteAddress, request.username());
+        return response;
     }
 
     /**
