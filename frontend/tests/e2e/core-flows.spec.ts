@@ -1,9 +1,20 @@
 import { test, expect, type Page } from '@playwright/test'
 
+async function readCaptchaCode(page: Page) {
+  return page.getByTestId('captcha-image').evaluate((image) => {
+    const source = (image as HTMLImageElement).src
+    const encodedSvg = source.split(',')[1] ?? ''
+    const svg = window.atob(encodedSvg)
+    return svg.match(/<text[^>]*>([^<]+)<\/text>/)?.[1] ?? ''
+  })
+}
+
 async function login(page: Page) {
   await page.goto('/login')
   await page.getByLabel('用户名').fill('admin')
   await page.getByLabel('密码').fill('demo-password')
+  await expect(page.getByTestId('captcha-image')).toBeVisible()
+  await page.getByLabel('验证码').fill(await readCaptchaCode(page))
   await page.getByRole('button', { name: '进入工作台' }).click()
   await expect(page).toHaveURL(/\/$/)
 }
