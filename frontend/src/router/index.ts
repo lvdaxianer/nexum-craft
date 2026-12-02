@@ -13,6 +13,9 @@ import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
 import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
+import MarketplacePage from '@/modules/marketplace/pages/MarketplacePage.vue'
+import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
+import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -41,9 +44,9 @@ const router = createRouter({
         { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
         { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
         { path: 'organization', name: 'organization', component: OrganizationPage, meta: { title: '组织管理' } },
-        { path: 'marketplace', name: 'marketplace', component: FeaturePlaceholderPage, meta: { title: '资源广场' } },
-        { path: 'audit', name: 'audit', component: FeaturePlaceholderPage, meta: { title: '审计记录' } },
-        { path: 'settings', name: 'settings', component: FeaturePlaceholderPage, meta: { title: '平台设置' } },
+        { path: 'marketplace', name: 'marketplace', component: MarketplacePage, meta: { title: '资源广场' } },
+        { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录' } },
+        { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置' } },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
