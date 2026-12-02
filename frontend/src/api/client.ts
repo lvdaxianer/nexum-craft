@@ -1,4 +1,4 @@
-export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface ApiRequest<TBody = unknown> {
   method: ApiMethod
@@ -88,6 +88,19 @@ export class ApiClient {
    */
   put<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
     return this.request<TResponse>({ method: 'PUT', path, body, ...options })
+  }
+
+  /**
+   * 发送 PATCH 请求。
+   * @param path API 路径
+   * @param body 请求体
+   * @param options 查询参数
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  patch<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+    return this.request<TResponse>({ method: 'PATCH', path, body, ...options })
   }
 
   /**

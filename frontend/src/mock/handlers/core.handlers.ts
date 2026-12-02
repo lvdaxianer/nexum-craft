@@ -4,7 +4,6 @@ import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
-import { demoUser } from '../fixtures/auth.fixture'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
@@ -12,7 +11,7 @@ import { projectFixtures } from '../fixtures/project.fixture'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '../fixtures/workspace.fixture'
 import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
-
+import { createAuthHandlers } from './auth.handlers'
 const PROJECT_PATH = /^\/projects$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
@@ -23,7 +22,6 @@ const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
-
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -76,7 +74,6 @@ function createId(prefix: string) {
 function readBody<T>(request: ApiRequest) {
   return (request.body || {}) as T
 }
-
 /**
  * 初始化 Mock 数据库。
  * @return Mock 数据库
@@ -150,19 +147,6 @@ function createWorkspace(request: ApiRequest, database: MockDatabase) {
  */
 function cloneWorkspace(source: WorkspaceRecord, name: string): WorkspaceRecord {
   return { ...source, id: createId('workspace'), name, branch: source.type === 'git' ? `workspace/${name.replaceAll(' ', '-').toLowerCase()}` : source.branch, path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
-}
-
-/**
- * 处理登录请求。
- * @param request 登录请求
- * @return 登录用户
- * @author lvdaxianer@yeah.net
- * @date 2026-12-02
- */
-function handleLogin(request: ApiRequest) {
-  const body = readBody<{ username?: string; password?: string }>(request)
-  if (!body.username || !body.password) throw new ApiError(400, 'INVALID_CREDENTIALS', '请输入用户名和密码')
-  return { ...demoUser, username: body.username }
 }
 
 /**
@@ -348,7 +332,7 @@ export function createCoreHandlers(): MockRoute[] {
   return [
     ...createDashboardHandlers(),
     ...createOrganizationHandlers(),
-    { method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin },
+    ...createAuthHandlers(),
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
