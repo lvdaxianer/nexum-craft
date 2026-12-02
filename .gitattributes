@@ -18,4 +18,5 @@
 *.jar binary
 *.woff binary
 *.woff2 binary
+package-lock.json merge=union
 # <<< project-hygiene (managed) <<<
