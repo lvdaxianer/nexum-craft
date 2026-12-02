@@ -1,24 +1,55 @@
 <script setup lang="ts">
-import { reactive, shallowRef } from 'vue'
+import { onMounted, reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton, ElInput } from 'element-plus'
+import { ApiError } from '@/api'
+import { getCaptchaRequest } from '../api'
 import { useAuthStore } from '../stores/auth.store'
 
 const router = useRouter()
 const authStore = useAuthStore()
-const form = reactive({ username: 'admin', password: '' })
+const form = reactive({ username: 'admin', password: '', captchaCode: '' })
 const errorMessage = shallowRef('')
+const captchaId = shallowRef('')
+const captchaImageData = shallowRef('')
+const isCaptchaLoading = shallowRef(false)
+
+async function refreshCaptcha() {
+  if (isCaptchaLoading.value) return
+  isCaptchaLoading.value = true
+  form.captchaCode = ''
+
+  try {
+    const captcha = await getCaptchaRequest()
+    captchaId.value = captcha.captchaId
+    captchaImageData.value = captcha.imageData
+  } catch (error) {
+    captchaId.value = ''
+    captchaImageData.value = ''
+    errorMessage.value = error instanceof Error ? error.message : '验证码加载失败，请重试'
+  } finally {
+    isCaptchaLoading.value = false
+  }
+}
 
 async function submit() {
   errorMessage.value = ''
 
+  if (!captchaId.value) {
+    errorMessage.value = '验证码尚未加载，请点击换一张重试'
+    return
+  }
+
   try {
-    await authStore.login(form)
+    await authStore.login({ ...form, captchaId: captchaId.value })
     await router.push({ name: 'dashboard' })
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试'
+    if (error instanceof ApiError && error.code === 'CAPTCHA_INVALID') await refreshCaptcha()
   }
 }
+
+onMounted(() => { void refreshCaptcha() })
 </script>
 
 <template>
@@ -58,6 +89,40 @@ async function submit() {
             show-password
             required
           />
+        </label>
+
+        <label class="field">
+          <span>验证码</span>
+          <div class="captcha-field">
+            <ElInput
+              v-model="form.captchaCode"
+              name="captchaCode"
+              autocomplete="one-time-code"
+              placeholder="请输入验证码"
+              maxlength="6"
+              required
+            />
+            <div class="captcha-preview" aria-live="polite">
+              <img
+                v-if="captchaImageData"
+                data-testid="captcha-image"
+                :src="captchaImageData"
+                alt="登录验证码"
+              />
+              <span v-else data-testid="captcha-placeholder">验证码加载中…</span>
+              <ElButton
+                data-testid="captcha-refresh"
+                native-type="button"
+                link
+                type="primary"
+                :loading="isCaptchaLoading"
+                :disabled="isCaptchaLoading || authStore.isSubmitting"
+                @click="refreshCaptcha"
+              >
+                {{ isCaptchaLoading ? '加载中…' : '换一张' }}
+              </ElButton>
+            </div>
+          </div>
         </label>
 
         <p v-if="errorMessage" class="login-form__error" role="alert">{{ errorMessage }}</p>
@@ -171,6 +236,44 @@ async function submit() {
   box-shadow: 0 0 0 1px var(--color-accent) inset, 0 0 0 0.2rem var(--color-accent-soft);
 }
 
+.captcha-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.captcha-preview {
+  display: grid;
+  min-width: 8.5rem;
+  gap: 0.15rem;
+  justify-items: center;
+}
+
+.captcha-preview img {
+  display: block;
+  width: 7.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  object-fit: cover;
+}
+
+.captcha-preview span {
+  min-height: 2.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  line-height: 2.5rem;
+  white-space: nowrap;
+}
+
+.captcha-preview :deep(.el-button) {
+  min-height: 1.2rem;
+  padding: 0;
+  font-size: 0.7rem;
+}
+
 .login-form__error {
   margin: 0;
   color: var(--color-danger);
@@ -206,5 +309,16 @@ async function submit() {
   margin: 1.25rem 0 0;
   font-size: 0.78rem;
   text-align: center;
+}
+
+@media (max-width: 40rem) {
+  .captcha-field {
+    grid-template-columns: 1fr;
+  }
+
+  .captcha-preview {
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+  }
 }
 </style>
