@@ -1,0 +1,16 @@
+@mixin tablet-and-below {
+  @media (max-width: 56rem) {
+    @content;
+  }
+}
+
+@mixin mobile-only {
+  @media (max-width: 40rem) {
+    @content;
+  }
+}
+
+@mixin focus-ring {
+  outline: 0.15rem solid color-mix(in srgb, var(--color-accent) 75%, transparent);
+  outline-offset: 0.2rem;
+}
