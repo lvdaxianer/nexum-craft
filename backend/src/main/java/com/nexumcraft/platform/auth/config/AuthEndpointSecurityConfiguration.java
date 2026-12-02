@@ -1,13 +1,18 @@
 package com.nexumcraft.platform.auth.config;
 
+import com.nexumcraft.platform.auth.security.ApiAccessDeniedHandler;
+import com.nexumcraft.platform.auth.security.ApiAuthenticationEntryPoint;
+import com.nexumcraft.platform.auth.security.SessionBearerAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 /**
- * 认证接口阶段性安全配置，Bearer 授权链在后续权限任务中收紧。
+ * 平台 API 的无状态 Bearer 认证与权限配置。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
@@ -15,20 +20,77 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class AuthEndpointSecurityConfiguration {
     /**
-     * 关闭默认表单和 Basic 登录，避免默认安全配置拦截登录接口。
+     * 关闭默认登录机制并配置平台 API 的认证、权限与统一错误响应。
      *
      * @param http Spring Security HTTP 配置器
+     * @param bearerFilter Bearer 会话过滤器
+     * @param entryPoint 未认证处理器
+     * @param accessDeniedHandler 无权限处理器
      * @return 当前阶段的安全过滤链
      * @throws Exception 安全配置失败
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
     @Bean
-    public SecurityFilterChain authEndpointSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain authEndpointSecurityFilterChain(
+            HttpSecurity http,
+            SessionBearerAuthenticationFilter bearerFilter,
+            ApiAuthenticationEntryPoint entryPoint,
+            ApiAccessDeniedHandler accessDeniedHandler) throws Exception {
+        configureDefaults(http);
+        configureAuthorization(http, bearerFilter, entryPoint, accessDeniedHandler);
+        return http.build();
+    }
+
+    /**
+     * 配置无状态 API 的基础安全策略。
+     *
+     * @param http Spring Security HTTP 配置器
+     * @throws Exception 安全配置失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void configureDefaults(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
-        return http.build();
+                .sessionManagement(session -> session.sessionCreationPolicy(
+                        SessionCreationPolicy.STATELESS));
+    }
+
+    /**
+     * 配置 API 的错误处理、Bearer 过滤器和权限边界。
+     *
+     * @param http Spring Security HTTP 配置器
+     * @param bearerFilter Bearer 会话过滤器
+     * @param entryPoint 未认证处理器
+     * @param accessDeniedHandler 无权限处理器
+     * @throws Exception 安全配置失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void configureAuthorization(
+            HttpSecurity http,
+            SessionBearerAuthenticationFilter bearerFilter,
+            ApiAuthenticationEntryPoint entryPoint,
+            ApiAccessDeniedHandler accessDeniedHandler) throws Exception {
+        http.exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .addFilterBefore(bearerFilter, AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/me",
+                                "/api/v1/auth/logout",
+                                "/actuator/health",
+                                "/actuator/info")
+                        .permitAll()
+                        .requestMatchers("/api/v1/admin/**")
+                        .hasAuthority("platform:user:manage")
+                        .requestMatchers("/api/v1/**")
+                        .authenticated()
+                        .anyRequest()
+                        .permitAll());
     }
 }

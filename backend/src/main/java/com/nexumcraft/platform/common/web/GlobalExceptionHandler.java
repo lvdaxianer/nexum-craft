@@ -54,6 +54,8 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ApiErrorResponse> handleAuthException(AuthException exception) {
+        LOG.warn("[认证拒绝] authentication request rejected errorCode={}",
+                exception.getErrorCode().code());
         return response(exception.getErrorCode(), Map.of());
     }
 

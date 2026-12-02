@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
 import com.nexumcraft.platform.organization.domain.RolePermission;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -21,4 +22,15 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @date 2026-12-02
      */
     List<RolePermission> findByPlatformIdAndRoleId(String platformId, Long roleId);
+
+    /**
+     * 按平台范围批量查询角色权限关系。
+     *
+     * @param platformId 平台标识
+     * @param roleIds 角色主键集合
+     * @return 角色权限关系
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    List<RolePermission> findByPlatformIdAndRoleIdIn(String platformId, Collection<Long> roleIds);
 }

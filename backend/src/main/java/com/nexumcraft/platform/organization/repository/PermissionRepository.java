@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
 import com.nexumcraft.platform.organization.domain.Permission;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,4 +33,15 @@ public interface PermissionRepository extends JpaRepository<Permission, Long> {
      * @date 2026-12-02
      */
     List<Permission> findByPlatformIdOrderByIdAsc(String platformId);
+
+    /**
+     * 按平台范围批量查询权限。
+     *
+     * @param platformId 平台标识
+     * @param ids 权限主键集合
+     * @return 平台权限
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    List<Permission> findByPlatformIdAndIdIn(String platformId, Collection<Long> ids);
 }

@@ -1,0 +1,178 @@
+package com.nexumcraft.platform.auth.security;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 验证安全链按平台权限编码做出授权决策。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(PermissionAuthorizationTest.ProbeController.class)
+class PermissionAuthorizationTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String PASSWORD = "correct-password";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private PlatformUserRepository userRepository;
+
+    @Autowired
+    private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    /**
+     * 创建一个具备用户管理权限的测试主体。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @BeforeEach
+    void prepareAuthorizedUser() {
+        sessionRepository.deleteAll();
+        rolePermissionRepository.deleteAll();
+        userRoleRepository.deleteAll();
+        userRepository.deleteAll();
+        permissionRepository.deleteAll();
+        roleRepository.deleteAll();
+        PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "operator", passwordEncoder.encode(PASSWORD), "用户管理员", null,
+                UserStatus.ENABLED));
+        Role role = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "operator", "用户管理员", "测试角色", false));
+        Permission permission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, "platform:user:manage", "用户管理", "测试权限"));
+        userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, user.getId(), role.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "member", passwordEncoder.encode(PASSWORD), "普通成员", null,
+                UserStatus.ENABLED));
+    }
+
+    /**
+     * 验证具有权限的用户可以访问管理员探针。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldAllowUserWithPermission() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/admin/security-probe")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    /**
+     * 验证已认证但没有管理权限的用户会被拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRejectUserWithoutPermission() throws Exception {
+        String token = login("member");
+
+        mockMvc.perform(get("/api/v1/admin/security-probe")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 登录并返回访问凭证。
+     *
+     * @return 访问凭证
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private String login(String username) throws Exception {
+        String body = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                                "/api/v1/auth/login")
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .content("{\"username\":\"" + username
+                                        + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(body).get("accessToken").asText();
+    }
+
+    /**
+     * 为测试提供管理员路径探针。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    /**
+     * 为测试提供管理员路径探针。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @RestController
+    static class ProbeController {
+        /**
+         * 提供需要用户管理权限的探针路由。
+         *
+         * @return 成功文本
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-02
+         */
+        @GetMapping("/api/v1/admin/security-probe")
+        public String probe() {
+            return "ok";
+        }
+    }
+}
