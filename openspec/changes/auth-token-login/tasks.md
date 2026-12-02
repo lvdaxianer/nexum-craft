@@ -10,7 +10,7 @@
 
 - [x] 2.1 改造登录接口，要求验证码并签发短 Access Token 与长 Refresh Token；通过 MockMvc 测试验证 Cookie 属性、响应字段、失败不建会话和敏感字段不泄露。
 - [x] 2.2 实现 Refresh Token 轮换、重放撤销、`/me` 认证和退出登录撤销；通过集成测试验证刷新成功、旧 Token 失败、退出后双 Token 均失效。
-- [ ] 2.3 更新 `apis/auth.md`，记录验证码、双 Token、Cookie、安全错误和刷新/退出契约；通过 OpenSpec/API 文档校验确认 Controller 路由覆盖完整。
+- [x] 2.3 更新 `apis/auth.md`，记录验证码、双 Token、Cookie、安全错误和刷新/退出契约；通过 OpenSpec/API 文档校验确认 Controller 路由覆盖完整。
 
 ## 3. 前端真实接口接入
 
