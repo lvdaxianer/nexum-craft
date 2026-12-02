@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
+import { ElPagination } from 'element-plus'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
-const { activeDepartment, activeUsers } = storeToRefs(store)
+const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
 </script>
 
 <template>
@@ -12,7 +13,7 @@ const { activeDepartment, activeUsers } = storeToRefs(store)
       <span>{{ activeDepartment?.name || '全部部门' }}</span>
       <span>{{ activeUsers.length }} 位成员</span>
     </div>
-    <div class="user-table__list" role="table" aria-label="人员目录">
+    <div v-if="activeUsers.length" class="user-table__list" role="table" aria-label="人员目录">
       <div v-for="user in activeUsers" :key="user.id" class="user-row" role="row">
         <span class="user-row__avatar" aria-hidden="true">{{ user.name.slice(0, 1) }}</span>
         <span class="user-row__name">
@@ -26,6 +27,21 @@ const { activeDepartment, activeUsers } = storeToRefs(store)
         <span class="user-row__time">{{ user.lastActive }}</span>
       </div>
     </div>
+    <div v-else class="empty-state" role="status">
+      <strong>当前部门暂无成员</strong>
+      <span>可以切换部门或联系管理员添加成员。</span>
+    </div>
+    <ElPagination
+      v-if="userPage.totalPages > 1"
+      class="user-pagination"
+      background
+      layout="prev, pager, next"
+      :current-page="userPage.page"
+      :page-size="userPage.pageSize"
+      :total="userPage.total"
+      :disabled="isRefreshing || isUsersRefreshing"
+      @current-change="store.loadUsers"
+    />
   </div>
 </template>
 
@@ -45,6 +61,37 @@ const { activeDepartment, activeUsers } = storeToRefs(store)
 .user-table__list {
   display: grid;
   gap: 0.35rem;
+}
+
+.empty-state {
+  display: grid;
+  place-items: center;
+  gap: 0.4rem;
+  min-height: 8rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.empty-state strong {
+  color: var(--color-text-primary);
+}
+
+.user-pagination {
+  justify-content: end;
+  margin-top: 0.2rem;
+}
+
+.user-pagination :deep(.el-pager li),
+.user-pagination :deep(.btn-prev),
+.user-pagination :deep(.btn-next) {
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--color-text-secondary);
+}
+
+.user-pagination :deep(.el-pager li.is-active) {
+  background: var(--color-accent);
+  color: #0b1120;
 }
 
 .user-row {

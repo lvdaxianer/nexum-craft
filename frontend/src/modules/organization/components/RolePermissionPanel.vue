@@ -5,7 +5,7 @@ const store = useOrganizationStore()
 </script>
 
 <template>
-  <div class="role-grid">
+  <div v-if="store.roleState.length" class="role-grid">
     <article v-for="role in store.roleState" :key="role.id" class="role-card">
       <span class="role-card__accent" :style="{ background: role.accent }" aria-hidden="true"></span>
       <div class="role-card__body">
@@ -15,6 +15,10 @@ const store = useOrganizationStore()
       </div>
       <button class="role-card__action" type="button" :aria-label="`配置${role.name}`">配置</button>
     </article>
+  </div>
+  <div v-else class="role-empty" role="status">
+    <strong>暂无可用角色</strong>
+    <span>当前组织还没有配置角色。</span>
   </div>
 </template>
 
@@ -73,6 +77,20 @@ const store = useOrganizationStore()
 
 .role-card__action:hover {
   color: var(--color-accent);
+}
+
+.role-empty {
+  display: grid;
+  place-items: center;
+  gap: 0.4rem;
+  min-height: 8rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.role-empty strong {
+  color: var(--color-text-primary);
 }
 
 @media (max-width: 56rem) {

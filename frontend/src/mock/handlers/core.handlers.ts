@@ -2,10 +2,16 @@ import { ApiError, type ApiRequest } from '@/api/client'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot } from '@/modules/workspace/stores/workspace.store'
+import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
+import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import { demoUser } from '../fixtures/auth.fixture'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
+import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
+import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
 import { projectFixtures } from '../fixtures/project.fixture'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '../fixtures/workspace.fixture'
+import { createDashboardHandlers } from './dashboard.handlers'
+import { createOrganizationHandlers } from './organization.handlers'
 
 const PROJECT_PATH = /^\/projects$/
 const WORKSPACE_PATH = /^\/workspaces$/
@@ -18,6 +24,12 @@ const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
 
 export interface MockDatabase {
+  dashboardProjects: DashboardProject[]
+  dashboardActivities: DashboardActivity[]
+  dashboardActiveTaskCount: number
+  departments: Department[]
+  organizationUsers: OrganizationUser[]
+  roles: OrganizationRole[]
   projects: ProjectRecord[]
   workspaces: WorkspaceRecord[]
   snapshots: WorkspaceSnapshot[]
@@ -72,6 +84,12 @@ function readBody<T>(request: ApiRequest) {
  */
 export function createMockDatabase(): MockDatabase {
   return {
+    dashboardProjects: clone(dashboardProjectFixtures),
+    dashboardActivities: clone(dashboardActivityFixtures),
+    dashboardActiveTaskCount: dashboardStatsFixture.activeTaskCount,
+    departments: clone(organizationDepartmentFixtures),
+    organizationUsers: clone(organizationUserFixtures),
+    roles: clone(organizationRoleFixtures),
     projects: clone(projectFixtures),
     workspaces: clone(workspaceFixtures),
     snapshots: clone(workspaceSnapshotFixtures),
@@ -280,6 +298,8 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
  */
 export function createCoreHandlers(): MockRoute[] {
   return [
+    ...createDashboardHandlers(),
+    ...createOrganizationHandlers(),
     { method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },

@@ -21,6 +21,7 @@ const activities = computed(() => props.activityIds.map((id) => dashboardStore.g
       </div>
       <time>{{ activity?.timestamp }}</time>
     </article>
+    <div v-if="!activities.length" class="activity-list__empty" role="status">暂无最近动态</div>
   </div>
 </template>
 
@@ -28,6 +29,13 @@ const activities = computed(() => props.activityIds.map((id) => dashboardStore.g
 .activity-list {
   display: grid;
   gap: 1rem;
+}
+
+.activity-list__empty {
+  padding: 2rem 1rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .activity-item {

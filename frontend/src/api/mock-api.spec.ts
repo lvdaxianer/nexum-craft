@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiClient } from './index'
 import { resetMockApi } from './mock-api'
+import type { PageResult } from './pagination'
+import type { OrganizationUser } from '@/modules/organization/stores/organization.store'
+import type { DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
 
@@ -29,5 +32,15 @@ describe('mock api', () => {
     expect(workspace.name).toBe('验收副本')
     expect(workspace.id).not.toBe('workspace-main')
     expect(workspace.tags).toContain('克隆')
+  })
+
+  it('returns explicit pagination metadata for dashboard and organization lists', async () => {
+    const projects = await apiClient.get<PageResult<DashboardProject>>('/dashboard/projects', { query: { page: 1, pageSize: 2 } })
+    const users = await apiClient.get<PageResult<OrganizationUser>>('/organization/users', { query: { departmentId: 'dept-rd', page: 1, pageSize: 1 } })
+
+    expect(projects).toMatchObject({ page: 1, pageSize: 2, total: expect.any(Number), totalPages: expect.any(Number) })
+    expect(projects.items).toHaveLength(2)
+    expect(users).toMatchObject({ page: 1, pageSize: 1, total: expect.any(Number), totalPages: expect.any(Number) })
+    expect(users.items).toHaveLength(1)
   })
 })

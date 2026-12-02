@@ -1,0 +1,40 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ApiError } from '@/api'
+import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { useOrganizationStore } from './organization.store'
+
+describe('organization store list lifecycle', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    resetMockApi()
+    mockApiControl.setDelay(0)
+  })
+
+  it('keeps user rows mounted while a paginated refresh is pending', async () => {
+    const store = useOrganizationStore()
+    const firstUserId = store.userState[0].id
+    mockApiControl.setDelay(40)
+
+    const refresh = store.loadUsers()
+
+    expect(store.isUsersRefreshing).toBe(true)
+    expect(store.userState[0].id).toBe(firstUserId)
+    await refresh
+    expect(store.isUsersRefreshing).toBe(false)
+    expect(store.userPage.pageSize).toBeGreaterThan(0)
+  })
+
+  it('exposes permission denial and recovers through the same retry action', async () => {
+    const store = useOrganizationStore()
+    mockApiControl.failNext('/organization/users', new ApiError(403, 'FORBIDDEN', '当前账号没有组织目录权限'))
+
+    await expect(store.loadUsers()).resolves.toBe(false)
+    expect(store.isPermissionDenied).toBe(true)
+    expect(store.errorMessage).toContain('组织目录权限')
+
+    await expect(store.loadUsers()).resolves.toBe(true)
+    expect(store.isPermissionDenied).toBe(false)
+    expect(store.errorMessage).toBe('')
+  })
+})

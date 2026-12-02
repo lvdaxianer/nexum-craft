@@ -55,6 +55,26 @@ test.describe('Nexum Craft 核心流程', () => {
     await expect(page.getByRole('button', { name: '正在克隆…' })).toBeDisabled()
     await expect(page.getByText('E2E 克隆工作区', { exact: true })).toBeVisible()
   })
+
+  test('组织目录支持分页并在移动端保持可用', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await login(page)
+
+    await page.goto('/organization')
+    await expect(page.locator('main').getByRole('heading', { name: '组织管理' })).toBeVisible()
+    await expect(page.getByTestId('organization-refresh')).toBeEnabled()
+    await page.getByLabel('page 2').click()
+    await expect(page.locator('.user-row')).toHaveCount(1)
+    await expect(page.getByText('叶青', { exact: true })).toBeVisible()
+
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+    }))
+    expect(widths.scrollWidth).toBeLessThanOrEqual(widths.viewport)
+    expect(widths.bodyWidth).toBeLessThanOrEqual(widths.viewport)
+  })
 })
 
 for (const viewport of [
@@ -75,5 +95,28 @@ for (const viewport of [
     }))
     expect(widths.scrollWidth).toBeLessThanOrEqual(widths.viewport)
     expect(widths.bodyWidth).toBeLessThanOrEqual(widths.viewport)
+  })
+}
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'tablet', width: 834, height: 1112 },
+  { name: 'mobile', width: 390, height: 844 },
+]) {
+  test(`首页与组织管理 ${viewport.name} 视口不产生横向溢出`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await login(page)
+
+    for (const path of ['/', '/organization']) {
+      await page.goto(path)
+      await expect(page.locator('main').getByRole('heading').first()).toBeVisible()
+      const widths = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+      }))
+      expect(widths.scrollWidth).toBeLessThanOrEqual(widths.viewport)
+      expect(widths.bodyWidth).toBeLessThanOrEqual(widths.viewport)
+    }
   })
 }
