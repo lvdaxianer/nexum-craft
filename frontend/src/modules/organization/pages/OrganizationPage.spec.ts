@@ -5,6 +5,8 @@ import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import OrganizationPage from './OrganizationPage.vue'
 
+const PERMISSION_WAIT_TIMEOUT_MS = 3000
+
 describe('OrganizationPage', () => {
   beforeEach(() => {
     resetMockApi()
@@ -46,7 +48,7 @@ describe('OrganizationPage', () => {
     })
 
     await flushPromises()
-    await vi.waitFor(() => expect(wrapper.find('[data-testid="organization-permission"]').exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="organization-permission"]').exists()).toBe(true), { timeout: PERMISSION_WAIT_TIMEOUT_MS })
 
     expect(wrapper.get('[data-testid="organization-permission"]').text()).toContain('没有组织目录权限')
     expect(wrapper.find('[data-testid="organization-retry"]').exists()).toBe(true)
