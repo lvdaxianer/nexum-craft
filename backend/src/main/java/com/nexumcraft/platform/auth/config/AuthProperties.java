@@ -18,6 +18,9 @@ public class AuthProperties {
     private String refreshCookiePath = "/api/v1/auth";
     private boolean refreshCookieSecure;
     private String refreshCookieSameSite = "Lax";
+    private Duration captchaTtl = Duration.ofMinutes(2);
+    private int captchaMaxAttempts = 5;
+    private Duration captchaCleanupInterval = Duration.ofMinutes(10);
     private Duration loginWindow = Duration.ofMinutes(1);
     private int loginMaxAttempts = 10;
     private AdminProperties admin = new AdminProperties();
@@ -174,6 +177,72 @@ public class AuthProperties {
      */
     public void setRefreshCookieSameSite(String refreshCookieSameSite) {
         this.refreshCookieSameSite = refreshCookieSameSite;
+    }
+
+    /**
+     * 返回验证码有效期。
+     *
+     * @return 验证码有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Duration getCaptchaTtl() {
+        return captchaTtl;
+    }
+
+    /**
+     * 设置验证码有效期。
+     *
+     * @param captchaTtl 验证码有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setCaptchaTtl(Duration captchaTtl) {
+        this.captchaTtl = captchaTtl;
+    }
+
+    /**
+     * 返回验证码最大失败次数。
+     *
+     * @return 最大失败次数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public int getCaptchaMaxAttempts() {
+        return captchaMaxAttempts;
+    }
+
+    /**
+     * 设置验证码最大失败次数。
+     *
+     * @param captchaMaxAttempts 最大失败次数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setCaptchaMaxAttempts(int captchaMaxAttempts) {
+        this.captchaMaxAttempts = captchaMaxAttempts;
+    }
+
+    /**
+     * 返回验证码清理间隔。
+     *
+     * @return 清理间隔
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Duration getCaptchaCleanupInterval() {
+        return captchaCleanupInterval;
+    }
+
+    /**
+     * 设置验证码清理间隔。
+     *
+     * @param captchaCleanupInterval 清理间隔
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setCaptchaCleanupInterval(Duration captchaCleanupInterval) {
+        this.captchaCleanupInterval = captchaCleanupInterval;
     }
 
     /**

@@ -27,5 +27,8 @@ class AuthPropertiesTest {
         assertThat(properties.getRefreshCookieName()).isEqualTo("NEXUM_REFRESH_TOKEN");
         assertThat(properties.getRefreshCookiePath()).isEqualTo("/api/v1/auth");
         assertThat(properties.getRefreshCookieSameSite()).isEqualTo("Lax");
+        assertThat(properties.getCaptchaTtl()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(properties.getCaptchaMaxAttempts()).isEqualTo(5);
+        assertThat(properties.getCaptchaCleanupInterval()).isEqualTo(Duration.ofMinutes(10));
     }
 }
