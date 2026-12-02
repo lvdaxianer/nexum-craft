@@ -1,59 +1,155 @@
 # 前端 API Transport 契约
 
-## 目的
+## 1. 分层约束
 
 前端页面和 Pinia store 只依赖 `ApiClient` 与业务 API 方法，不直接依赖
-Mock handler 或浏览器 `fetch`。当前原型使用 `mockApiTransport`，后续接入
-Spring Boot 时只替换 `ApiTransport` 实现，页面状态模型保持不变。
+`fetch` 或 Mock handler。业务 API 使用 `/auth/login`、`/projects` 等相对路径，
+由 transport 统一决定请求到 Mock 还是 Spring Boot。
 
-## 当前与后续切换点
+```text
+页面 / Pinia Store
+        ↓
+业务 API（frontend/src/modules/*/api.ts）
+        ↓
+ApiClient（认证头、401 刷新重试）
+        ↓
+HttpApiTransport 或 mockApiTransport
+```
 
-| 位置 | 当前实现 | 真实接口阶段的切换要求 |
+当前实现入口：
+
+| 文件 | 职责 |
+| --- | --- |
+| `frontend/src/api/index.ts` | 按 `VITE_API_MODE` 选择 transport |
+| `frontend/src/api/client.ts` | 统一请求方法、内存 Access Token、401 单次重试和并发刷新合并 |
+| `frontend/src/api/http-transport.ts` | 拼接 API 前缀、序列化 JSON、携带 Cookie、解析错误 |
+| `frontend/src/api/mock-api.ts` | 原型阶段的本地 Mock transport |
+| `frontend/src/modules/auth/api.ts` | 验证码、登录、刷新、当前身份和退出 API |
+| `frontend/src/modules/auth/stores/auth.store.ts` | 会话状态、启动恢复和本地清理 |
+
+## 2. 环境变量
+
+环境变量模板位于仓库根目录 `.env.example`。前端 Vite 只暴露以 `VITE_` 开头
+的变量；后端数据库、认证和工作区变量由 Spring Boot 读取。
+
+| 变量 | 示例 | 说明 |
 | --- | --- | --- |
-| `frontend/src/api/index.ts` | `new ApiClient(mockApiTransport)` | 改为注入 HTTP transport，业务 API 文件不改路径调用方式 |
-| `frontend/src/api/client.ts` | 统一封装 GET/POST/PUT/PATCH/DELETE | HTTP transport 负责序列化 body、拼接 query、解析状态码 |
-| API 路径 | 使用 `/auth/login`、`/organization/users` 等业务相对路径 | HTTP transport 统一添加 `/api/v1`，禁止各业务模块重复拼接 |
-| 认证 | Mock 仅返回演示 token，当前页面 store 只持久化用户摘要 | 真实 transport 需要从登录响应保存 token，并为受保护请求注入 `Authorization: Bearer <token>` |
-| 错误 | Mock 直接抛出 `ApiError` | HTTP transport 将 `{ errorCode, message, traceId, details }` 映射为 `ApiError(status, code, message)`，保留 traceId 供诊断 |
+| `VITE_API_MODE` | `mock` / `http` | `mock` 使用本地 handler；`http` 使用真实 HTTP transport。未设置时默认为 `mock` |
+| `VITE_API_BASE_URL` | `/api/v1` | HTTP 模式的 API 前缀，可填写同源路径或完整后端 URL；默认 `/api/v1` |
 
-## 字段语义归一化
+### 2.1 Mock 模式
 
-真实后端使用 Java `Long` 主键，页面模型使用字符串主键。归一化必须发生在
-API 模块边界，不能把数值 ID 直接写入页面状态。
+```dotenv
+VITE_API_MODE=mock
+VITE_API_BASE_URL=/api/v1
+```
 
-| 后端字段 | 页面字段 | 处理方式 |
-| --- | --- | --- |
-| `LoginResponse.user.id` | `AuthUser.id` | `String(id)` |
-| `UserSummary.displayName` | `AuthUser.name` | 直接映射 |
-| `UserSummary.roleNames[0]` | `AuthUser.roleName` | 取首个角色；空数组映射为空字符串 |
-| `DepartmentResponse.id` | `Department.id` | `String(id)` |
-| `DepartmentResponse.children[]` | `Department.children[]` | 每个子部门 ID 转字符串 |
-| `UserResponse.id`、`departmentId` | `OrganizationUser.id`、`departmentId` | 分别转字符串 |
-| `RoleResponse.id` | `OrganizationRole.id` | `String(id)` |
+Mock 模式用于页面原型和单元测试。演示用户摘要只保存在浏览器本地存储，
+这不是生产认证方式；Mock Token 不能用于真实后端。
 
-已实现的归一化入口：
+### 2.2 HTTP 模式
 
-- `frontend/src/modules/auth/api.ts`：`normalizeAuthUser`
-- `frontend/src/modules/organization/api.ts`：部门、用户、角色分页归一化
+同源部署时推荐：
 
-角色的 `code`、`description`、`builtIn`，部门的 `parentId`、`sortOrder` 以及
-用户的完整 `roleNames` 暂由页面模型保留在后端响应层，当前原型页面只消费
-展示字段。后续打开角色编辑、权限矩阵或组织树排序时，再扩展页面模型，不应
-绕过 API 边界直接读取原始响应。
+```dotenv
+VITE_API_MODE=http
+VITE_API_BASE_URL=/api/v1
+```
 
-## 分页与请求方法
+前后端分离部署时可以填写完整地址，例如：
 
-前端和后端都使用 `page`、`pageSize` 查询参数，响应都使用
-`items`、`page`、`pageSize`、`total`、`totalPages`。后端分页上限由服务端
-强制，HTTP transport 不应在前端复制权限或范围判断。
+```dotenv
+VITE_API_MODE=http
+VITE_API_BASE_URL=https://api.example.internal/api/v1
+```
 
-管理员禁用用户接口使用 `PATCH /api/v1/admin/users/{userId}/status`，因此
-`ApiMethod` 和 `ApiClient` 已包含 `PATCH`。资源 ID 必须放在 path，状态等资源
-数据放在 body。
+跨域部署必须同时配置后端 CORS、允许携带凭证，并将 Refresh Cookie 的
+`Secure`、`SameSite` 和域策略配置为符合部署拓扑的值。不要把 Refresh Token
+写入任何 `VITE_` 变量、LocalStorage、SessionStorage 或前端日志。
 
-## 本阶段边界
+## 3. HTTP 请求行为
 
-本阶段完成 Mock 与真实响应的字段语义审计、必要的 API 边界归一化和切换说明，
-没有实现真实 HTTP transport、token 刷新或页面管理写入动作。这些内容属于后续
-接口接入阶段，接入时应以本文档和 `apis/auth.md`、`apis/organization.md`
-为共同契约。
+`HttpApiTransport` 对每个请求执行以下约定：
+
+- 将相对业务路径拼接到 `VITE_API_BASE_URL`；查询参数使用 URL 编码。
+- JSON body 使用 `Content-Type: application/json`，响应接受 JSON。
+- 始终使用 `credentials: "include"`，使浏览器自动发送和接收 HttpOnly Refresh Cookie。
+- `ApiClient` 只在内存中保存 Access Token，并为普通请求注入
+  `Authorization: Bearer <ACCESS_TOKEN>`。
+- 登录、验证码和刷新请求显式跳过 Access Token 与自动刷新；退出请求跳过自动刷新，
+  但会携带当前 Access Token。
+- `204 No Content` 返回 `undefined`，不强行解析空响应体。
+
+业务模块不得重复拼接 `/api/v1`，也不得自行读取 Refresh Cookie。
+
+## 4. 认证生命周期
+
+### 4.1 登录
+
+1. 登录页调用 `GET /auth/captcha`，展示 `imageData` 并保存 `captchaId`。
+2. 提交用户名、密码、`captchaId` 和 `captchaCode` 到 `POST /auth/login`。
+3. 后端通过 JSON 返回短期 Access Token，通过 HttpOnly Cookie 设置长期 Refresh Token。
+4. Pinia store 将 Access Token 写入 `ApiClient` 内存，将用户摘要写入状态；HTTP 模式不写入本地存储。
+
+完整字段和错误码以 [认证 REST API](./auth.md) 为准。
+
+### 4.2 启动恢复
+
+进入受保护路由前，路由守卫只执行一次会话初始化：
+
+1. HTTP 模式调用 `POST /auth/refresh`，浏览器自动携带 Refresh Cookie。
+2. 刷新成功后轮换 Cookie、更新内存 Access Token 和用户摘要。
+3. 没有有效 Cookie 或刷新失败时清理内存状态并跳转登录页，不把刷新失败当作未捕获异常。
+4. Mock 模式只恢复 Mock 演示用户，避免向不存在的后端发起刷新请求。
+
+### 4.3 401 单次刷新重试
+
+受保护请求收到 `401` 时，`ApiClient` 会共享同一个刷新 Promise：
+
+```text
+业务请求 ──401──> POST /auth/refresh ──成功──> 更新 Access Token ──> 原请求重试一次
+                      │
+                      └─失败──> 清理会话，原请求返回 401
+```
+
+同一时间的多个 401 只触发一次刷新；刷新请求本身、登录、验证码和退出请求不允许递归刷新。
+原请求最多重试一次，避免失效会话形成无限循环。
+
+### 4.4 退出
+
+退出按钮调用 `POST /auth/logout`，服务端撤销会话并清理 Refresh Cookie。无论网络请求
+成功或失败，前端都会清理内存 Access Token、Pinia 用户状态和 Mock 本地存储，并返回登录页。
+
+## 5. 错误映射
+
+后端错误响应按 `{ errorCode, message, traceId, details }` 解析为：
+
+```ts
+new ApiError(response.status, errorCode, message)
+```
+
+当前 transport 保留稳定的 HTTP 状态、错误码和用户提示；`traceId` 由后续诊断上下文
+扩展时传递，不得把密码、Access Token、Refresh Token 或完整 Authorization 头写入日志。
+
+常见前端恢复策略：
+
+| 错误 | 页面行为 |
+| --- | --- |
+| `CAPTCHA_INVALID` | 提示验证码错误并自动获取新验证码 |
+| `AUTHENTICATION_FAILED` | 保留表单，提示账号或密码错误 |
+| `SESSION_INVALID` | 自动刷新失败后清理会话；后续受保护路由导航时返回登录页 |
+| `RATE_LIMITED` | 提示稍后重试，避免自动重放登录 |
+
+## 6. 本地验证
+
+```bash
+cd frontend
+npm ci
+npm run test:unit
+npm run typecheck
+npm run build
+```
+
+真实接口联调前，将 `VITE_API_MODE` 设置为 `http`，确认后端已启动、基础地址可达，
+并检查浏览器 Network 面板中请求带有 Cookie、普通请求带有 Bearer Access Token，
+同时确认 Refresh Token 从未出现在响应 JSON 或前端存储中。
