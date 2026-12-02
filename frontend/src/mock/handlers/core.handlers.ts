@@ -1,0 +1,297 @@
+import { ApiError, type ApiRequest } from '@/api/client'
+import type { CodingFile } from '@/modules/coding/api'
+import type { ProjectRecord } from '@/modules/project/stores/project.store'
+import type { WorkspaceRecord, WorkspaceSnapshot } from '@/modules/workspace/stores/workspace.store'
+import { demoUser } from '../fixtures/auth.fixture'
+import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
+import { projectFixtures } from '../fixtures/project.fixture'
+import { workspaceFixtures, workspaceSnapshotFixtures } from '../fixtures/workspace.fixture'
+
+const PROJECT_PATH = /^\/projects$/
+const WORKSPACE_PATH = /^\/workspaces$/
+const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
+const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
+const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
+const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
+const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
+const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
+const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
+
+export interface MockDatabase {
+  projects: ProjectRecord[]
+  workspaces: WorkspaceRecord[]
+  snapshots: WorkspaceSnapshot[]
+  codingFilesByWorkspace: Record<string, CodingFile[]>
+}
+
+export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
+export interface MockRoute {
+  method: ApiRequest['method']
+  pattern: RegExp
+  handler: MockHandler
+}
+
+/**
+ * 创建独立的 Mock 数据副本，避免请求之间共享 fixture 引用。
+ * @param value 待复制值
+ * @return 深复制后的值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+/**
+ * 创建唯一的 Mock 资源标识。
+ * @param prefix 资源前缀
+ * @return 新标识
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function createId(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+/**
+ * 读取并类型化 Mock 请求体。
+ * @param request API 请求
+ * @return 请求体
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function readBody<T>(request: ApiRequest) {
+  return (request.body || {}) as T
+}
+
+/**
+ * 初始化 Mock 数据库。
+ * @return Mock 数据库
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function createMockDatabase(): MockDatabase {
+  return {
+    projects: clone(projectFixtures),
+    workspaces: clone(workspaceFixtures),
+    snapshots: clone(workspaceSnapshotFixtures),
+    codingFilesByWorkspace: clone(codingFilesByWorkspace),
+  }
+}
+
+/**
+ * 从请求路径提取动态路由参数。
+ * @param path 请求路径
+ * @param pattern 路由正则
+ * @return 路由匹配结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function getPathMatch(path: string, pattern: RegExp) {
+  return path.match(pattern)
+}
+
+/**
+ * 创建项目记录并写入 Mock 数据库。
+ * @param request 创建请求
+ * @param database Mock 数据库
+ * @return 新项目
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function createProject(request: ApiRequest, database: MockDatabase) {
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source'>>(request)
+  const project: ProjectRecord = { ...body, id: createId('project'), workspaceCount: 0, memberCount: 1, updatedAt: '刚刚', accent: body.type === 'git' ? '#6ee7b7' : body.type === 'folder' ? '#93c5fd' : '#f9a8d4' }
+  database.projects.unshift(project)
+  return clone(project)
+}
+
+/**
+ * 创建工作区记录并写入 Mock 数据库。
+ * @param request 创建请求
+ * @param database Mock 数据库
+ * @return 新工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function createWorkspace(request: ApiRequest, database: MockDatabase) {
+  const body = readBody<Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>>(request)
+  const workspace: WorkspaceRecord = { ...body, id: createId('workspace'), status: 'ready', updatedAt: '刚刚' }
+  database.workspaces.unshift(workspace)
+  return clone(workspace)
+}
+
+/**
+ * 根据源工作区生成独立副本。
+ * @param source 源工作区
+ * @param name 新工作区名称
+ * @return 克隆工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function cloneWorkspace(source: WorkspaceRecord, name: string): WorkspaceRecord {
+  return { ...source, id: createId('workspace'), name, branch: source.type === 'git' ? `workspace/${name.replaceAll(' ', '-').toLowerCase()}` : source.branch, path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
+}
+
+/**
+ * 处理登录请求。
+ * @param request 登录请求
+ * @return 登录用户
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleLogin(request: ApiRequest) {
+  const body = readBody<{ username?: string; password?: string }>(request)
+  if (!body.username || !body.password) throw new ApiError(400, 'INVALID_CREDENTIALS', '请输入用户名和密码')
+  return { ...demoUser, username: body.username }
+}
+
+/**
+ * 处理工作区克隆请求。
+ * @param request 克隆请求
+ * @param database Mock 数据库
+ * @return 克隆后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleClone(request: ApiRequest, database: MockDatabase) {
+  const sourceId = getPathMatch(request.path, CLONE_PATH)?.[1]
+  const source = database.workspaces.find((workspace) => workspace.id === sourceId)
+  const name = readBody<{ name?: string }>(request).name?.trim()
+  if (!source || !name) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
+  const workspace = cloneWorkspace(source, name)
+  database.workspaces.unshift(workspace)
+  return clone(workspace)
+}
+
+/**
+ * 处理工作区删除请求。
+ * @param request 删除请求
+ * @param database Mock 数据库
+ * @return 删除结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleDelete(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
+  if (!database.workspaces.some((workspace) => workspace.id === workspaceId)) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
+  database.workspaces = database.workspaces.filter((workspace) => workspace.id !== workspaceId)
+  database.snapshots = database.snapshots.filter((snapshot) => snapshot.workspaceId !== workspaceId)
+  return { deleted: true }
+}
+
+/**
+ * 查询工作区快照。
+ * @param request 查询请求
+ * @param database Mock 数据库
+ * @return 快照列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleListSnapshots(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, SNAPSHOT_PATH)?.[1]
+  return clone(database.snapshots.filter((snapshot) => snapshot.workspaceId === workspaceId))
+}
+
+/**
+ * 创建工作区快照。
+ * @param request 创建请求
+ * @param database Mock 数据库
+ * @return 新快照
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleCreateSnapshot(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, SNAPSHOT_PATH)?.[1]
+  const name = readBody<{ name?: string }>(request).name?.trim()
+  if (!workspaceId || !name) throw new ApiError(400, 'INVALID_SNAPSHOT', '快照名称不能为空')
+  const snapshot: WorkspaceSnapshot = { id: createId('snapshot'), workspaceId, name, createdAt: '刚刚', size: '计算中' }
+  database.snapshots.unshift(snapshot)
+  return clone(snapshot)
+}
+
+/**
+ * 恢复工作区快照。
+ * @param request 恢复请求
+ * @param database Mock 数据库
+ * @return 恢复后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleRestore(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, RESTORE_PATH)
+  const workspace = database.workspaces.find((item) => item.id === match?.[1])
+  const snapshot = database.snapshots.find((item) => item.id === match?.[2] && item.workspaceId === match?.[1])
+  if (!workspace || !snapshot) throw new ApiError(404, 'SNAPSHOT_NOT_FOUND', '快照不存在')
+  Object.assign(workspace, { status: 'ready', updatedAt: '刚刚', agentTask: undefined })
+  return clone(workspace)
+}
+
+/**
+ * 获取 Coding 工作区数据。
+ * @param request Coding 请求
+ * @param database Mock 数据库
+ * @return Coding 工作区数据
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleCoding(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, CODING_PATH)?.[1] || 'workspace-main'
+  return { files: clone(database.codingFilesByWorkspace[workspaceId] || codingFilesByWorkspace['workspace-main']), terminalLines: clone(terminalFixtures), diffLines: clone(diffFixtures) }
+}
+
+/**
+ * 执行终端命令并返回输出。
+ * @param request 终端请求
+ * @return 终端输出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleTerminal(request: ApiRequest) {
+  const command = readBody<{ command?: string }>(request).command?.trim()
+  if (!command) throw new ApiError(400, 'INVALID_COMMAND', '命令不能为空')
+  return [{ id: createId('terminal'), type: 'output', content: `正在执行 ${command}…` }, { id: createId('terminal'), type: 'success', content: '✓ 命令执行完成，所有检查通过' }] as const
+}
+
+/**
+ * 保存工作区文件。
+ * @param request 保存请求
+ * @param database Mock 数据库
+ * @return 保存后的文件
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleSaveFile(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, FILE_PATH)
+  const body = readBody<CodingFile>(request)
+  if (body.content?.includes('SAVE_FAILED')) throw new ApiError(422, 'SAVE_FAILED', '模拟保存失败')
+  const workspaceId = match?.[1] || 'workspace-main'
+  const files = database.codingFilesByWorkspace[workspaceId] || []
+  const savedFile = { ...body, saveStatus: 'saved' as const }
+  database.codingFilesByWorkspace[workspaceId] = files.map((file) => file.id === match?.[2] ? savedFile : file)
+  return clone(savedFile)
+}
+
+/**
+ * 创建核心页面使用的 Mock 路由处理器集合。
+ * @return Mock 路由处理器集合
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function createCoreHandlers(): MockRoute[] {
+  return [
+    { method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin },
+    { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
+    { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
+    { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
+    { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
+    { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
+    { method: 'DELETE', pattern: WORKSPACE_ID_PATH, handler: handleDelete },
+    { method: 'GET', pattern: SNAPSHOT_PATH, handler: handleListSnapshots },
+    { method: 'POST', pattern: SNAPSHOT_PATH, handler: handleCreateSnapshot },
+    { method: 'POST', pattern: RESTORE_PATH, handler: handleRestore },
+    { method: 'GET', pattern: CODING_PATH, handler: handleCoding },
+    { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
+    { method: 'PUT', pattern: FILE_PATH, handler: handleSaveFile },
+  ]
+}

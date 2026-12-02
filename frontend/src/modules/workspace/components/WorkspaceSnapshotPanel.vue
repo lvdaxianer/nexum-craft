@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
 interface Props { workspaceId: string }
@@ -8,13 +8,13 @@ const store = useWorkspaceStore()
 const snapshots = computed(() => store.getSnapshots(props.workspaceId))
 const isCreating = shallowRef(false)
 const restoringSnapshotId = shallowRef<string | null>(null)
+onMounted(() => { void store.loadSnapshots(props.workspaceId) })
 
 async function createSnapshot() {
   if (isCreating.value) return
   isCreating.value = true
   try {
-    await new Promise((resolve) => window.setTimeout(resolve, 240))
-    store.createSnapshot(props.workspaceId, `工作区快照 ${snapshots.value.length + 1}`)
+    await store.createSnapshot(props.workspaceId, `工作区快照 ${snapshots.value.length + 1}`)
   } finally {
     isCreating.value = false
   }
@@ -24,8 +24,7 @@ async function restoreSnapshot(snapshotId: string) {
   if (restoringSnapshotId.value) return
   restoringSnapshotId.value = snapshotId
   try {
-    await new Promise((resolve) => window.setTimeout(resolve, 240))
-    store.restoreSnapshot(props.workspaceId, snapshotId)
+    await store.restoreSnapshot(props.workspaceId, snapshotId)
   } finally {
     restoringSnapshotId.value = null
   }

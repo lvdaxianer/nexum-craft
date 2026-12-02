@@ -1,0 +1,104 @@
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
+
+export interface ApiRequest<TBody = unknown> {
+  method: ApiMethod
+  path: string
+  body?: TBody
+  query?: Record<string, string | number | boolean | undefined>
+}
+
+export interface ApiTransport {
+  request<TResponse>(request: ApiRequest): Promise<TResponse>
+}
+
+/**
+ * 表示 API 层可识别的业务错误。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+/**
+ * 统一封装页面与数据传输层之间的请求契约。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export class ApiClient {
+  /**
+   * 使用指定传输器创建 Client。
+   * @param transport API 传输器
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  constructor(private readonly transport: ApiTransport) {}
+
+  /**
+   * 发送统一格式请求。
+   * @param request API 请求
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  request<TResponse>(request: ApiRequest) {
+    return this.transport.request<TResponse>(request)
+  }
+
+  /**
+   * 发送 GET 请求。
+   * @param path API 路径
+   * @param options 查询参数
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query'>) {
+    return this.request<TResponse>({ method: 'GET', path, ...options })
+  }
+
+  /**
+   * 发送 POST 请求。
+   * @param path API 路径
+   * @param body 请求体
+   * @param options 查询参数
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  post<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+    return this.request<TResponse>({ method: 'POST', path, body, ...options })
+  }
+
+  /**
+   * 发送 PUT 请求。
+   * @param path API 路径
+   * @param body 请求体
+   * @param options 查询参数
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  put<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+    return this.request<TResponse>({ method: 'PUT', path, body, ...options })
+  }
+
+  /**
+   * 发送 DELETE 请求。
+   * @param path API 路径
+   * @param options 查询参数
+   * @return API 响应 Promise
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query'>) {
+    return this.request<TResponse>({ method: 'DELETE', path, ...options })
+  }
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 import WorkspaceSnapshotPanel from '../components/WorkspaceSnapshotPanel.vue'
@@ -10,13 +10,13 @@ const store = useWorkspaceStore()
 const workspace = computed(() => store.getWorkspaceById(String(route.params.id)))
 const showDeleteConfirm = shallowRef(false)
 const isDeleting = shallowRef(false)
+onMounted(() => { void store.loadWorkspaces() })
 
 async function deleteCurrentWorkspace() {
   if (!workspace.value) return
   isDeleting.value = true
   try {
-    await new Promise((resolve) => window.setTimeout(resolve, 180))
-    store.deleteWorkspace(workspace.value.id)
+    await store.deleteWorkspace(workspace.value.id)
     await router.push('/workspaces')
   } finally {
     isDeleting.value = false

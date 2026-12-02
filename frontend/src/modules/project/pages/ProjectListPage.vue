@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import ProjectCard from '../components/ProjectCard.vue'
 import { useProjectStore } from '../stores/project.store'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
+onMounted(() => { void store.loadProjects() })
 </script>
 
 <template>
@@ -21,7 +23,10 @@ const { projectState } = storeToRefs(store)
     <section class="project-toolbar" aria-label="项目筛选">
       <span>全部项目 <strong>{{ projectState.length }}</strong></span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
+      <button type="button" :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</button>
     </section>
+
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <button type="button" @click="store.loadProjects()">重试</button></p>
 
     <section class="project-grid" aria-label="项目列表">
       <ProjectCard v-for="project in projectState" :key="project.id" :project-id="project.id" />
@@ -95,6 +100,28 @@ const { projectState } = storeToRefs(store)
 .project-toolbar__note {
   color: var(--color-text-muted);
   font-size: 0.7rem;
+}
+
+.project-toolbar button,
+.inline-error button {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.project-toolbar button:disabled { cursor: wait; opacity: 0.55; }
+
+.inline-error {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--color-danger);
+  font-size: 0.72rem;
 }
 
 .project-grid {

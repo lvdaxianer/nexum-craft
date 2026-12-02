@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useProjectStore, projectTypeLabels } from '../stores/project.store'
@@ -10,6 +10,10 @@ const projectStore = useProjectStore()
 const workspaceStore = useWorkspaceStore()
 const { projectState } = storeToRefs(projectStore)
 const { workspaceState } = storeToRefs(workspaceStore)
+onMounted(() => {
+  void projectStore.loadProjects()
+  void workspaceStore.loadWorkspaces()
+})
 
 const project = computed(() => projectStore.getProjectById(String(route.params.id)))
 const projectWorkspaces = computed(() => workspaceState.value.filter((workspace) => workspace.projectId === project.value?.id))

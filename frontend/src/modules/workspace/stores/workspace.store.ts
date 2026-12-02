@@ -1,5 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { cloneWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, type WorkspaceInput } from '../api'
+import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
 
 export type WorkspaceStatus = 'ready' | 'running' | 'paused'
 
@@ -25,19 +27,6 @@ export interface WorkspaceSnapshot {
   size: string
 }
 
-const seedWorkspaces: WorkspaceRecord[] = [
-  { id: 'workspace-main', name: '主线开发', projectId: 'project-nexum', projectName: 'Nexum Craft 平台', type: 'git', branch: 'develop', path: '/data/nexum/projects/nexum/workspaces/main', status: 'ready', tags: ['开发', '主线'], updatedAt: '12 分钟前' },
-  { id: 'workspace-auth', name: '登录流程探索', projectId: 'project-nexum', projectName: 'Nexum Craft 平台', type: 'git', branch: 'feat/auth-prototype', path: '/data/nexum/projects/nexum/workspaces/auth', status: 'running', tags: ['探索', 'Agent 运行中'], updatedAt: '28 分钟前', agentTask: '整理登录和权限交互' },
-  { id: 'workspace-payment', name: 'API 重构', projectId: 'project-payment', projectName: '支付流程探索', type: 'folder', branch: '无 Git 分支', path: '/data/nexum/projects/payment/workspaces/api', status: 'paused', tags: ['重构', '待继续'], updatedAt: '昨天' },
-  { id: 'workspace-lab', name: '空白实验', projectId: 'project-template', projectName: '研发模板实验室', type: 'blank', branch: '无 Git 分支', path: '/data/nexum/projects/lab/workspaces/blank', status: 'ready', tags: ['实验', '模板'], updatedAt: '3 天前' },
-]
-
-const seedSnapshots: WorkspaceSnapshot[] = [
-  { id: 'snapshot-main-1', workspaceId: 'workspace-main', name: '初始工作区', createdAt: '今天 09:40', size: '18.4 MB' },
-  { id: 'snapshot-main-2', workspaceId: 'workspace-main', name: '完成导航原型', createdAt: '今天 14:20', size: '24.8 MB' },
-  { id: 'snapshot-auth-1', workspaceId: 'workspace-auth', name: '登录流程基线', createdAt: '昨天 18:12', size: '21.2 MB' },
-]
-
 export const workspaceStatusLabels: Record<WorkspaceStatus, string> = {
   ready: '就绪',
   running: '运行中',
@@ -45,42 +34,45 @@ export const workspaceStatusLabels: Record<WorkspaceStatus, string> = {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
-  const workspaceState = shallowRef([...seedWorkspaces])
-  const snapshotState = shallowRef([...seedSnapshots])
+  const workspaceState = shallowRef([...workspaceFixtures])
+  const snapshotState = shallowRef([...workspaceSnapshotFixtures])
+  const isRefreshing = shallowRef(false)
+  const errorMessage = shallowRef('')
   const workspaceCount = computed(() => workspaceState.value.length)
+
+  /**
+   * 从 API 刷新工作区列表，并保留刷新前的内容。
+   * @return 是否刷新成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadWorkspaces() {
+    if (isRefreshing.value) return false
+    isRefreshing.value = true
+    errorMessage.value = ''
+    try {
+      workspaceState.value = await listWorkspacesRequest()
+      return true
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '工作区列表加载失败，请重试。'
+      return false
+    } finally {
+      isRefreshing.value = false
+    }
+  }
 
   function getWorkspaceById(id: string) {
     return workspaceState.value.find((workspace) => workspace.id === id)
   }
 
-  function cloneWorkspace(id: string, name: string) {
-    const source = getWorkspaceById(id)
-    if (!source) return undefined
-
-    const clone: WorkspaceRecord = {
-      ...source,
-      id: `workspace-${Date.now()}`,
-      name,
-      branch: source.type === 'git' ? `workspace/${name.replaceAll(' ', '-').toLowerCase()}` : source.branch,
-      path: `${source.path}-clone`,
-      status: 'ready',
-      tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')],
-      updatedAt: '刚刚',
-      agentTask: undefined,
-    }
-
+  async function cloneWorkspace(id: string, name: string) {
+    const clone = await cloneWorkspaceRequest(id, name)
     workspaceState.value = [clone, ...workspaceState.value]
     return clone
   }
 
-  function createWorkspace(input: Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>) {
-    const workspace: WorkspaceRecord = {
-      ...input,
-      id: `workspace-${Date.now()}`,
-      status: 'ready',
-      updatedAt: '刚刚',
-    }
-
+  async function createWorkspace(input: WorkspaceInput) {
+    const workspace = await createWorkspaceRequest(input)
     workspaceState.value = [workspace, ...workspaceState.value]
     return workspace
   }
@@ -89,36 +81,37 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return snapshotState.value.filter((snapshot) => snapshot.workspaceId === workspaceId)
   }
 
-  function createSnapshot(workspaceId: string, name: string) {
-    const snapshot: WorkspaceSnapshot = {
-      id: `snapshot-${Date.now()}`,
-      workspaceId,
-      name,
-      createdAt: '刚刚',
-      size: '计算中',
-    }
+  /**
+   * 从 API 刷新指定工作区快照，并保留其他工作区数据。
+   * @param workspaceId 工作区标识
+   * @return 指定工作区快照
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadSnapshots(workspaceId: string) {
+    const snapshots = await listSnapshotsRequest(workspaceId)
+    snapshotState.value = [...snapshotState.value.filter((snapshot) => snapshot.workspaceId !== workspaceId), ...snapshots]
+    return snapshots
+  }
 
+  async function createSnapshot(workspaceId: string, name: string) {
+    const snapshot = await createSnapshotRequest(workspaceId, name)
     snapshotState.value = [snapshot, ...snapshotState.value]
     return snapshot
   }
 
-  function restoreSnapshot(workspaceId: string, snapshotId: string) {
-    const workspace = getWorkspaceById(workspaceId)
-    const snapshot = snapshotState.value.find((item) => item.id === snapshotId && item.workspaceId === workspaceId)
-    if (!workspace || !snapshot) return false
-
-    workspaceState.value = workspaceState.value.map((item) => item.id === workspaceId
-      ? { ...item, status: 'ready', updatedAt: '刚刚', agentTask: undefined }
-      : item)
+  async function restoreSnapshot(workspaceId: string, snapshotId: string) {
+    const restored = await restoreSnapshotRequest(workspaceId, snapshotId)
+    workspaceState.value = workspaceState.value.map((item) => item.id === workspaceId ? restored : item)
     return true
   }
 
-  function deleteWorkspace(id: string) {
-    if (!getWorkspaceById(id)) return false
+  async function deleteWorkspace(id: string) {
+    await deleteWorkspaceRequest(id)
     workspaceState.value = workspaceState.value.filter((workspace) => workspace.id !== id)
     snapshotState.value = snapshotState.value.filter((snapshot) => snapshot.workspaceId !== id)
     return true
   }
 
-  return { cloneWorkspace, createSnapshot, createWorkspace, deleteWorkspace, getSnapshots, getWorkspaceById, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
+  return { cloneWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getSnapshots, getWorkspaceById, isRefreshing, loadSnapshots, loadWorkspaces, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
 })

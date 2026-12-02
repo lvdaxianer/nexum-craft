@@ -1,5 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { createProjectRequest, listProjectsRequest, type ProjectInput } from '../api'
+import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
 
@@ -15,12 +17,6 @@ export interface ProjectRecord {
   accent: string
 }
 
-const seedProjects: ProjectRecord[] = [
-  { id: 'project-nexum', name: 'Nexum Craft 平台', description: '企业私有化 AI Coding 平台原型', type: 'git', source: 'github.com/lvdaxianer/nexum-craft', workspaceCount: 4, memberCount: 12, updatedAt: '12 分钟前', accent: '#6ee7b7' },
-  { id: 'project-payment', name: '支付流程探索', description: '用于快速验证支付流程的探索型项目', type: 'folder', source: '/data/nexum/projects/payment', workspaceCount: 2, memberCount: 6, updatedAt: '昨天', accent: '#93c5fd' },
-  { id: 'project-template', name: '研发模板实验室', description: '不绑定 Git 的空白实验项目', type: 'blank', source: '空白目录', workspaceCount: 1, memberCount: 3, updatedAt: '3 天前', accent: '#f9a8d4' },
-]
-
 export const projectTypeLabels: Record<ProjectType, string> = {
   git: 'Git 仓库',
   folder: '普通文件夹',
@@ -28,26 +24,48 @@ export const projectTypeLabels: Record<ProjectType, string> = {
 }
 
 export const useProjectStore = defineStore('project', () => {
-  const projectState = shallowRef([...seedProjects])
+  const projectState = shallowRef([...projectFixtures])
+  const isRefreshing = shallowRef(false)
+  const errorMessage = shallowRef('')
   const projectCount = computed(() => projectState.value.length)
+
+  /**
+   * 从 API 刷新项目列表，并保留刷新前的内容。
+   * @return 是否刷新成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadProjects() {
+    if (isRefreshing.value) return false
+    isRefreshing.value = true
+    errorMessage.value = ''
+    try {
+      projectState.value = await listProjectsRequest()
+      return true
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '项目列表加载失败，请重试。'
+      return false
+    } finally {
+      isRefreshing.value = false
+    }
+  }
 
   function getProjectById(id: string) {
     return projectState.value.find((project) => project.id === id)
   }
 
-  function createProject(input: Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source'>) {
-    const project: ProjectRecord = {
-      ...input,
-      id: `project-${Date.now()}`,
-      workspaceCount: 0,
-      memberCount: 1,
-      updatedAt: '刚刚',
-      accent: input.type === 'git' ? '#6ee7b7' : input.type === 'folder' ? '#93c5fd' : '#f9a8d4',
-    }
-
+  /**
+   * 通过 API 创建项目，并在成功后增量更新列表。
+   * @param input 项目资料
+   * @return 新项目
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function createProject(input: ProjectInput) {
+    const project = await createProjectRequest(input)
     projectState.value = [project, ...projectState.value]
     return project
   }
 
-  return { createProject, getProjectById, projectCount, projectState }
+  return { createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState }
 })

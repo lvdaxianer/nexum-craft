@@ -1,16 +1,18 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { getMockDiffLines, getMockFiles, getMockTerminalLines, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus, type TerminalLine } from '../api'
-
-const TERMINAL_DELAY_MS = 300
+import { getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus, type TerminalLine } from '../api'
+import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '@/mock/fixtures/coding.fixture'
 
 export const useCodingStore = defineStore('coding', () => {
   const workspaceId = shallowRef('workspace-main')
-  const fileState = shallowRef<CodingFile[]>(getMockFiles(workspaceId.value))
+  const fileState = shallowRef<CodingFile[]>(codingFilesByWorkspace[workspaceId.value].map((file) => ({ ...file })))
   const activeFileId = shallowRef('file-app')
-  const terminalState = shallowRef<TerminalLine[]>(getMockTerminalLines())
-  const diffState = shallowRef<DiffLine[]>(getMockDiffLines())
+  const terminalState = shallowRef<TerminalLine[]>(terminalFixtures.map((line) => ({ ...line })))
+  const diffState = shallowRef<DiffLine[]>(diffFixtures.map((line) => ({ ...line })))
   const terminalStatus = shallowRef<'idle' | 'running' | 'success' | 'failed'>('success')
+  const isLoading = shallowRef(false)
+  const loadError = shallowRef('')
+  let loadRun = 0
 
   const fileStateById = computed(() => new Map(fileState.value.map((file) => [file.id, file])))
   const activeFile = computed(() => fileStateById.value.get(activeFileId.value))
@@ -22,13 +24,24 @@ export const useCodingStore = defineStore('coding', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  function loadWorkspace(id: string) {
-    if (workspaceId.value === id && fileState.value.length) return
+  async function loadWorkspace(id: string) {
+    if (workspaceId.value === id && fileState.value.length && loadRun > 0) return
+    const currentRun = ++loadRun
     workspaceId.value = id
-    fileState.value = getMockFiles(id)
-    activeFileId.value = fileState.value.find((file) => file.kind === 'file')?.id || ''
-    terminalState.value = getMockTerminalLines()
-    diffState.value = getMockDiffLines()
+    isLoading.value = true
+    loadError.value = ''
+    try {
+      const data = await getCodingWorkspace(id)
+      if (currentRun !== loadRun) return
+      fileState.value = data.files
+      activeFileId.value = data.files.find((file) => file.kind === 'file')?.id || ''
+      terminalState.value = data.terminalLines
+      diffState.value = data.diffLines
+    } catch (error) {
+      if (currentRun === loadRun) loadError.value = error instanceof Error ? error.message : 'Coding 工作区加载失败，请重试。'
+    } finally {
+      if (currentRun === loadRun) isLoading.value = false
+    }
   }
 
   /**
@@ -100,9 +113,14 @@ export const useCodingStore = defineStore('coding', () => {
     if (terminalStatus.value === 'running') return
     terminalStatus.value = 'running'
     terminalState.value = [...terminalState.value, { id: `terminal-${Date.now()}`, type: 'command', content: `$ ${command}` }]
-    await new Promise((resolve) => window.setTimeout(resolve, TERMINAL_DELAY_MS))
-    terminalState.value = [...terminalState.value, { id: `terminal-${Date.now()}-result`, type: 'success', content: '✓ 命令执行完成，所有检查通过' }]
-    terminalStatus.value = 'success'
+    try {
+      const output = await runTerminalRequest(workspaceId.value, command)
+      terminalState.value = [...terminalState.value, ...output]
+      terminalStatus.value = 'success'
+    } catch (error) {
+      terminalState.value = [...terminalState.value, { id: `terminal-${Date.now()}-error`, type: 'error', content: error instanceof Error ? error.message : '命令执行失败，请重试' }]
+      terminalStatus.value = 'failed'
+    }
   }
 
   /**
@@ -116,5 +134,5 @@ export const useCodingStore = defineStore('coding', () => {
     terminalStatus.value = 'idle'
   }
 
-  return { activeFile, activeFileId, clearTerminal, diffState, fileState, loadWorkspace, runTerminal, saveFile, selectFile, terminalState, terminalStatus, updateFileContent }
+  return { activeFile, activeFileId, clearTerminal, diffState, fileState, isLoading, loadError, loadWorkspace, runTerminal, saveFile, selectFile, terminalState, terminalStatus, updateFileContent }
 })

@@ -1,0 +1,79 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function login(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('用户名').fill('admin')
+  await page.getByLabel('密码').fill('demo-password')
+  await page.getByRole('button', { name: '进入工作台' }).click()
+  await expect(page).toHaveURL(/\/$/)
+}
+
+test.describe('Nexum Craft 核心流程', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login')
+    await page.evaluate(() => window.localStorage.clear())
+  })
+
+  test('登录后可以创建项目、工作区并进入 Coding 工作台', async ({ page }) => {
+    await login(page)
+
+    await page.goto('/projects/new')
+    await page.getByLabel('项目名称').fill('E2E 接口验收项目')
+    await page.getByLabel('项目描述').fill('验证统一 Mock API 核心流程')
+    await page.locator('[data-type="blank"]').click()
+    await page.getByRole('button', { name: '创建项目' }).click()
+    await expect(page).toHaveURL(/\/projects\/project-/)
+    await expect(page.getByRole('heading', { name: 'E2E 接口验收项目' })).toBeVisible()
+
+    await page.getByRole('link', { name: /新建工作区/ }).click()
+    await expect(page).toHaveURL(/\/workspaces\/new\?project=/)
+    await page.getByLabel('工作区名称').fill('E2E Coding 工作区')
+    await page.getByLabel('工作区标签').fill('验收, 自动化')
+    await page.getByRole('button', { name: '创建工作区' }).click()
+    await expect(page).toHaveURL(/\/workspaces\/workspace-/)
+    await page.getByRole('link', { name: /进入 Coding 工作台/ }).click()
+
+    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: 'Coding 工作台' })).toBeVisible()
+    await expect(page.locator('[data-file-id="file-app"]')).toBeVisible()
+    await page.locator('[data-file-id="file-app"]').click()
+    await page.getByLabel('编辑 App.vue').fill('const e2eReady = true')
+    await page.getByRole('button', { name: '保存' }).click()
+    await expect(page.locator('.editor-status').filter({ hasText: '已保存' })).toBeVisible()
+    await page.getByRole('button', { name: '运行检查' }).click()
+    await expect(page.getByText('命令执行完成')).toBeVisible()
+  })
+
+  test('工作区克隆在慢请求下只提交一次并显示新工作区', async ({ page }) => {
+    await login(page)
+
+    await page.goto('/workspaces')
+    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区' })).toBeVisible()
+    await page.locator('[data-action="clone"]').first().click()
+    await page.getByLabel('新工作区名称').fill('E2E 克隆工作区')
+    const cloneButton = page.getByRole('button', { name: '确认克隆' })
+    await cloneButton.click()
+    await expect(page.getByRole('button', { name: '正在克隆…' })).toBeDisabled()
+    await expect(page.getByText('E2E 克隆工作区', { exact: true })).toBeVisible()
+  })
+})
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'tablet', width: 834, height: 1112 },
+  { name: 'mobile', width: 390, height: 844 },
+]) {
+  test(`Coding 工作台 ${viewport.name} 视口不产生横向溢出`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await login(page)
+    await page.goto('/workspaces/workspace-main/coding')
+    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: 'Coding 工作台' })).toBeVisible()
+
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+    }))
+    expect(widths.scrollWidth).toBeLessThanOrEqual(widths.viewport)
+    expect(widths.bodyWidth).toBeLessThanOrEqual(widths.viewport)
+  })
+}
