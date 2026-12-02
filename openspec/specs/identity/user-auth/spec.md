@@ -7,43 +7,55 @@
 
 ### Requirement: Platform login is administrator-provisioned
 
-系统 SHALL 仅允许已由管理员创建且处于启用状态的用户登录，不得提供公开注册或自助创建平台账号的接口。
+系统 SHALL 仅允许已由管理员创建且处于启用状态的用户登录，不得提供公开注册或自助创建平台账号的接口；登录还必须通过一次性验证码校验。
 
 #### Scenario: Enabled user logs in successfully
-- **WHEN** 用户提交有效的用户名和密码
-- **THEN** 系统返回可用于后续请求的访问凭证和当前用户摘要，且不返回密码或密码摘要
+- **WHEN** 用户提交有效的用户名、密码和未消费验证码
+- **THEN** 系统返回短期访问凭证、过期信息和当前用户摘要，并设置长期刷新凭证，且不返回密码或密码摘要
 
 #### Scenario: Unknown or invalid credentials are rejected
 - **WHEN** 用户名不存在或密码不正确
-- **THEN** 系统返回统一的认证失败错误，不泄露用户名是否存在
+- **THEN** 系统返回统一的认证失败错误，不泄露用户名是否存在，也不创建会话
+
+#### Scenario: Invalid captcha is rejected
+- **WHEN** 用户提交无效、过期或已消费验证码
+- **THEN** 系统拒绝登录，不执行密码认证并返回稳定的验证码错误
 
 #### Scenario: Disabled user cannot log in
-- **WHEN** 已被管理员禁用的用户提交正确密码
+- **WHEN** 已被管理员禁用的用户提交正确密码和有效验证码
 - **THEN** 系统拒绝登录并返回统一的账号不可用错误
 
 ### Requirement: Authenticated requests carry a revocable session
 
-系统 SHALL 使用请求中的 Bearer 访问凭证建立当前用户上下文，并支持退出使当前凭证失效；失效凭证不得访问受保护资源。
+系统 SHALL 使用短期 Bearer Access Token 建立当前用户上下文，并使用长期 Refresh Token 刷新访问凭证；系统必须支持退出撤销整条会话，失效凭证不得访问受保护资源。
 
 #### Scenario: Authenticated user reads current identity
-- **WHEN** 请求携带有效访问凭证调用当前用户接口
+- **WHEN** 请求携带有效 Access Token 调用当前用户接口
 - **THEN** 系统返回用户、部门和角色摘要
 
+#### Scenario: User refreshes an expired access credential
+- **WHEN** 客户端携带有效 Refresh Token 调用刷新接口
+- **THEN** 系统返回新的 Access Token，并轮换 Refresh Token，旧 Refresh Token 不能再次使用
+
 #### Scenario: User logs out
-- **WHEN** 用户携带有效访问凭证调用退出接口
-- **THEN** 系统使该凭证失效并返回成功结果，重复使用该凭证访问受保护接口时返回未认证错误
+- **WHEN** 用户携带有效 Access Token 调用退出接口
+- **THEN** 系统撤销当前会话、清理刷新凭证并返回成功结果，原有双 Token 均不能继续使用
 
 #### Scenario: Missing or expired credential is rejected
-- **WHEN** 请求未携带凭证或凭证已过期、已撤销
+- **WHEN** 请求未携带凭证，或凭证已过期、已撤销或已轮换
 - **THEN** 系统返回稳定的未认证错误结构并拒绝业务处理
 
 ### Requirement: Administrator can provision users
 
-系统 SHALL 允许具备用户管理权限的管理员创建、禁用和重新启用平台用户，并在服务端校验用户名、密码、部门和角色等输入。
+系统 SHALL 允许具备用户管理权限的管理员创建、禁用和重新启用平台用户，并在服务端统一校验用户名、密码复杂度、部门和角色等输入。
 
 #### Scenario: Administrator creates a user
-- **WHEN** 管理员提交唯一用户名、合规密码、有效部门和角色
+- **WHEN** 管理员提交唯一用户名、满足密码策略的初始密码、有效部门和角色
 - **THEN** 系统创建启用用户并返回用户摘要，密码只以不可逆摘要形式保存
+
+#### Scenario: Weak password is rejected
+- **WHEN** 管理员提交长度不足、字符类别不足、包含用户名或命中常见弱密码的密码
+- **THEN** 系统返回密码策略错误且不创建或修改用户数据
 
 #### Scenario: Duplicate username is rejected safely
 - **WHEN** 管理员提交已存在的用户名或并发请求创建相同用户名
