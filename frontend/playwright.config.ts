@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/e2e',
+  testIgnore: 'auth-real.spec.ts',
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,
@@ -16,6 +17,7 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173/login',
     reuseExistingServer: false,
     timeout: 120_000,
+    env: { VITE_API_MODE: 'mock' },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })

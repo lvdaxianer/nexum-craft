@@ -1,0 +1,40 @@
+# Spec Delta
+
+## Purpose
+
+为私有化平台提供可重复的前端真实认证联调入口，让开发环境能够连接 Spring Boot，并以浏览器可观察行为验证登录、刷新恢复和退出登录。
+
+## ADDED Requirements
+
+### Requirement: Development requests reach the configured backend
+
+开发模式下，前端 MUST 使用真实 HTTP API，并将 `/api` 请求转发到配置的 Spring Boot 地址；测试模式 MUST 保持可重复的 Mock transport。
+
+#### Scenario: Development server proxies the API
+
+- **WHEN** developer starts the frontend in development mode and requests `/api/v1/auth/captcha`
+- **THEN** the request reaches the configured Spring Boot origin with the `/api/v1` path preserved
+
+#### Scenario: Test mode remains isolated
+
+- **WHEN** frontend unit tests run without a live backend
+- **THEN** authentication requests use Mock transport and the suite does not require a network service
+
+#### Scenario: Development mode restores a session after reload
+
+- **WHEN** the frontend runs in development mode without an explicit transport override and the user reloads after login
+- **THEN** the application uses HTTP transport consistently and restores the session through the HttpOnly Refresh Cookie
+
+### Requirement: Browser authentication is verifiable against Spring Boot
+
+真实浏览器流程 MUST 能够获取验证码、完成登录、使用 Refresh Cookie 恢复会话，并在退出后清理本地状态。
+
+#### Scenario: User logs in through the real API
+
+- **WHEN** user enters the configured admin credentials and the displayed captcha code
+- **THEN** the browser reaches the dashboard and subsequent protected requests carry the in-memory Access Token
+
+#### Scenario: User logs out through the real API
+
+- **WHEN** authenticated user clicks the logout action
+- **THEN** the browser returns to the login page, clears the local session, and a later protected request cannot use the revoked session

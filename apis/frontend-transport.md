@@ -34,8 +34,9 @@ HttpApiTransport 或 mockApiTransport
 
 | 变量 | 示例 | 说明 |
 | --- | --- | --- |
-| `VITE_API_MODE` | `mock` / `http` | `mock` 使用本地 handler；`http` 使用真实 HTTP transport。未设置时默认为 `mock` |
+| `VITE_API_MODE` | `mock` / `http` | `mock` 使用本地 handler；`http` 使用真实 HTTP transport。开发模式未设置时默认为 `http`，测试模式默认为 `mock` |
 | `VITE_API_BASE_URL` | `/api/v1` | HTTP 模式的 API 前缀，可填写同源路径或完整后端 URL；默认 `/api/v1` |
+| `VITE_DEV_API_ORIGIN` | `http://localhost:8080` | Vite 开发服务器 `/api` 代理的 Spring Boot 地址，不参与生产构建 |
 
 ### 2.1 Mock 模式
 
@@ -44,7 +45,7 @@ VITE_API_MODE=mock
 VITE_API_BASE_URL=/api/v1
 ```
 
-Mock 模式用于页面原型和单元测试。演示用户摘要只保存在浏览器本地存储，
+Mock 模式用于页面原型和单元测试，需要显式设置 `VITE_API_MODE=mock`。演示用户摘要只保存在浏览器本地存储，
 这不是生产认证方式；Mock Token 不能用于真实后端。
 
 ### 2.2 HTTP 模式
@@ -54,6 +55,7 @@ Mock 模式用于页面原型和单元测试。演示用户摘要只保存在浏
 ```dotenv
 VITE_API_MODE=http
 VITE_API_BASE_URL=/api/v1
+VITE_DEV_API_ORIGIN=http://localhost:8080
 ```
 
 前后端分离部署时可以填写完整地址，例如：
@@ -150,6 +152,44 @@ npm run typecheck
 npm run build
 ```
 
-真实接口联调前，将 `VITE_API_MODE` 设置为 `http`，确认后端已启动、基础地址可达，
+真实接口联调前，确认 `VITE_API_MODE=http`、Vite 代理目标和后端已启动，
 并检查浏览器 Network 面板中请求带有 Cookie、普通请求带有 Bearer Access Token，
 同时确认 Refresh Token 从未出现在响应 JSON 或前端存储中。
+
+### 6.1 启动真实认证联调
+
+8080 已被其他服务占用时，可以使用 18080 启动 Nexum Craft 后端：
+
+```bash
+cd backend
+SPRING_PROFILES_ACTIVE=test \
+NEXUM_AUTH_ADMIN_USERNAME=admin \
+NEXUM_AUTH_ADMIN_PASSWORD='NexumDemo#2026!' \
+mvn -q spring-boot:run \
+  -Dspring-boot.run.profiles=test \
+  -Dspring-boot.run.useTestClasspath=true \
+  -Dspring-boot.run.arguments='--server.port=18080'
+```
+
+`test` profile 使用 H2 和 Flyway；`useTestClasspath` 用于加载测试作用域的 H2 驱动，
+不代表生产包需要 H2。另开终端启动前端：
+
+```bash
+cd frontend
+VITE_API_MODE=http \
+VITE_API_BASE_URL=/api/v1 \
+VITE_DEV_API_ORIGIN=http://localhost:18080 \
+npm run dev
+```
+
+启动后检查 `http://localhost:18080/actuator/health` 返回 `200`，再访问
+`http://localhost:5173/login`。开发模式下 `/api` 由 Vite 代理到配置的后端地址。
+
+### 6.2 Mock 原型验证
+
+需要只验证前端原型时显式使用 Mock：
+
+```bash
+cd frontend
+VITE_API_MODE=mock npm run test:unit
+```
