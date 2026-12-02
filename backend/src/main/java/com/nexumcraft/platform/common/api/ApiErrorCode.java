@@ -23,6 +23,8 @@ public enum ApiErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权限"),
     /** 用户名或密码校验失败。 */
     AUTHENTICATION_FAILED(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_FAILED", "用户名或密码错误"),
+    /** 验证码缺失、错误、过期或已消费。 */
+    CAPTCHA_INVALID(HttpStatus.BAD_REQUEST, "CAPTCHA_INVALID", "验证码无效"),
     /** 用户已被管理员禁用。 */
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号不可用"),
     /** 会话缺失、过期或已撤销。 */
