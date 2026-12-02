@@ -1,0 +1,84 @@
+package com.nexumcraft.platform.organization.domain;
+
+import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
+/**
+ * 平台组织部门，使用 parentId 表示有界树结构。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@Entity
+@Table(name = "departments")
+public class Department extends BasePlatformEntity {
+    @Column(name = "parent_id")
+    private Long parentId;
+
+    @Column(nullable = false, length = 128)
+    private String name;
+
+    @Column(name = "sort_order", nullable = false)
+    private Integer sortOrder;
+
+    /**
+     * 提供给 JPA 的无参构造函数。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    protected Department() {
+    }
+
+    /**
+     * 创建部门。
+     *
+     * @param platformId 平台标识
+     * @param parentId 父部门主键
+     * @param name 部门名称
+     * @param sortOrder 排序值
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Department(String platformId, Long parentId, String name, Integer sortOrder) {
+        super(platformId);
+        this.parentId = parentId;
+        this.name = name;
+        this.sortOrder = sortOrder;
+    }
+
+    /**
+     * 返回父部门主键。
+     *
+     * @return 父部门主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Long getParentId() {
+        return parentId;
+    }
+
+    /**
+     * 返回部门名称。
+     *
+     * @return 部门名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getName() {
+        return name;
+    }
+
+    /**
+     * 返回排序值。
+     *
+     * @return 排序值
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Integer getSortOrder() {
+        return sortOrder;
+    }
+}
