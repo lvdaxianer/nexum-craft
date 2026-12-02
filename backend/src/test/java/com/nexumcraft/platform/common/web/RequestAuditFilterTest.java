@@ -2,6 +2,7 @@ package com.nexumcraft.platform.common.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -33,22 +34,27 @@ class RequestAuditFilterTest {
         Logger logger = (Logger) LoggerFactory.getLogger(RequestAuditFilter.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
         logger.addAppender(appender);
+        try {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/health");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            new TraceIdFilter().doFilter(request, response, (servletRequest, servletResponse) ->
+                    new RequestAuditFilter().doFilter(servletRequest, servletResponse,
+                            (nestedRequest, nestedResponse) ->
+                                    ((MockHttpServletResponse) nestedResponse).setStatus(204)));
 
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/health");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new TraceIdFilter().doFilter(request, response, (servletRequest, servletResponse) ->
-                new RequestAuditFilter().doFilter(servletRequest, servletResponse,
-                        (nestedRequest, nestedResponse) ->
-                                ((MockHttpServletResponse) nestedResponse).setStatus(204)));
-
-        assertThat(appender.list).hasSize(2);
-        assertThat(appender.list.get(0).getFormattedMessage()).contains("GET", "/health");
-        assertThat(appender.list.get(1).getFormattedMessage())
-                .contains("status=204", "durationMs=");
-        assertThat(appender.list).allSatisfy(event ->
-                assertThat(event.getMDCPropertyMap()).containsKey(TraceContext.TRACE_ID_KEY));
-        logger.detachAppender(appender);
-        assertThat(MDC.get(TraceContext.TRACE_ID_KEY)).isNull();
+            assertThat(appender.list).hasSize(2);
+            assertThat(appender.list.get(0).getFormattedMessage()).contains("GET", "/health");
+            assertThat(appender.list.get(1).getFormattedMessage())
+                    .contains("status=204", "durationMs=");
+            assertThat(appender.list).allSatisfy(event ->
+                    assertThat(event.getMDCPropertyMap()).containsKey(TraceContext.TRACE_ID_KEY));
+            assertThat(MDC.get(TraceContext.TRACE_ID_KEY)).isNull();
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+        }
     }
 }

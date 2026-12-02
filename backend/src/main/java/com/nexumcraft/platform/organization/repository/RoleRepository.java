@@ -1,0 +1,35 @@
+package com.nexumcraft.platform.organization.repository;
+
+import com.nexumcraft.platform.organization.domain.Role;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/**
+ * 角色数据访问接口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+public interface RoleRepository extends JpaRepository<Role, Long> {
+    /**
+     * 按平台和编码查询角色。
+     *
+     * @param platformId 平台标识
+     * @param code 角色编码
+     * @return 角色结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Optional<Role> findByPlatformIdAndCode(String platformId, String code);
+
+    /**
+     * 查询平台范围内的角色。
+     *
+     * @param platformId 平台标识
+     * @return 平台角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    List<Role> findByPlatformIdOrderByIdAsc(String platformId);
+}
