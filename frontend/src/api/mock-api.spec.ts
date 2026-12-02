@@ -43,4 +43,13 @@ describe('mock api', () => {
     expect(users).toMatchObject({ page: 1, pageSize: 1, total: expect.any(Number), totalPages: expect.any(Number) })
     expect(users.items).toHaveLength(1)
   })
+
+  it('updates workspace task status through cancel and retry endpoints', async () => {
+    const cancelled = await apiClient.post<WorkspaceRecord>('/workspaces/workspace-auth/tasks/task-auth/cancel')
+    const retried = await apiClient.post<WorkspaceRecord>('/workspaces/workspace-auth/tasks/task-auth/retry')
+
+    expect(cancelled.agentTask?.status).toBe('cancelled')
+    expect(retried.agentTask?.status).toBe('queued')
+    expect(retried.agentTask?.progress).toBe(0)
+  })
 })

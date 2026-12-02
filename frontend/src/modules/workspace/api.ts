@@ -37,6 +37,32 @@ export function cloneWorkspaceRequest(workspaceId: string, name: string): Promis
 }
 
 /**
+ * 取消工作区任务。
+ *
+ * @param workspaceId 工作区标识
+ * @param taskId 任务标识
+ * @returns 更新后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function cancelWorkspaceTaskRequest(workspaceId: string, taskId: string): Promise<WorkspaceRecord> {
+  return apiClient.post<WorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/cancel`)
+}
+
+/**
+ * 重试工作区任务。
+ *
+ * @param workspaceId 工作区标识
+ * @param taskId 任务标识
+ * @returns 更新后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function retryWorkspaceTaskRequest(workspaceId: string, taskId: string): Promise<WorkspaceRecord> {
+  return apiClient.post<WorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/retry`)
+}
+
+/**
  * 删除工作区。
  * @param workspaceId 工作区标识
  * @return 删除结果
