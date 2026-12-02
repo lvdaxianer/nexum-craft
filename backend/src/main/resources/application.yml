@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: nexum-craft-backend
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: false
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  main:
+    banner-mode: off
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+nexum:
+  platform-id: ${NEXUM_PLATFORM_ID}
+  auth:
+    session-ttl: ${NEXUM_AUTH_SESSION_TTL:PT8H}
+    login-window: ${NEXUM_AUTH_LOGIN_WINDOW:PT1M}
+    login-max-attempts: ${NEXUM_AUTH_LOGIN_MAX_ATTEMPTS:10}
