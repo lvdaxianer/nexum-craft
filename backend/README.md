@@ -15,6 +15,10 @@ export NEXUM_PLATFORM_ID='company-demo'
 mvn spring-boot:run
 ```
 
+生产 profile 会把 `/actuator/loggers` 绑定到独立的管理地址，默认仅监听
+`127.0.0.1:8081`；如需远程调试，必须通过受控运维代理暴露，并在完成诊断后恢复日志级别。
+生产日志默认写入 `LOG_DIRECTORY`，由归档任务按 `LOGGING_TIME_ZONE` 生成固定结构的日归档包。
+
 ## 测试与构建
 
 ```bash

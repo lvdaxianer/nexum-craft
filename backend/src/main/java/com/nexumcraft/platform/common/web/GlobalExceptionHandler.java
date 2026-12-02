@@ -1,0 +1,199 @@
+package com.nexumcraft.platform.common.web;
+
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.ApiErrorResponse;
+import jakarta.validation.ConstraintViolationException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+/**
+ * 将框架异常收敛为稳定、安全的公共错误响应。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String INVALID_PARAMETER_MESSAGE = "参数不合法";
+
+    /**
+     * 处理请求体字段校验失败。
+     *
+     * @param exception 校验异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception) {
+        return validationResponse(validationDetails(exception));
+    }
+
+    /**
+     * 处理方法参数约束失败。
+     *
+     * @param exception 约束异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleConstraintViolation(
+            ConstraintViolationException exception) {
+        Map<String, Object> details = exception.getConstraintViolations().stream()
+                .collect(Collectors.toMap(
+                        violation -> violation.getPropertyPath().toString(),
+                        violation -> INVALID_PARAMETER_MESSAGE,
+                        (first, ignored) -> first,
+                        LinkedHashMap::new));
+        return validationResponse(details);
+    }
+
+    /**
+     * 处理无法解析的 JSON 请求体。
+     *
+     * @param exception 消息解析异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
+            HttpMessageNotReadableException exception) {
+        LOG.warn("[请求校验] request body is unreadable");
+        return response(ApiErrorCode.VALIDATION_ERROR, Map.of("body", "请求体格式不正确"));
+    }
+
+    /**
+     * 处理不支持的请求媒体类型。
+     *
+     * @param exception 媒体类型异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(
+            HttpMediaTypeNotSupportedException exception) {
+        LOG.warn("[请求校验] unsupported media type");
+        return response(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, Map.of());
+    }
+
+    /**
+     * 处理缺失的查询参数。
+     *
+     * @param exception 参数缺失异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException exception) {
+        Map<String, Object> details = Map.of("parameter", exception.getParameterName());
+        return validationResponse(details);
+    }
+
+    /**
+     * 处理不支持的 HTTP 方法。
+     *
+     * @param exception 方法异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException exception) {
+        LOG.warn("[请求校验] method is not supported");
+        return response(ApiErrorCode.METHOD_NOT_ALLOWED, Map.of());
+    }
+
+    /**
+     * 处理找不到的资源。
+     *
+     * @param exception 资源异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleResourceNotFound(NoResourceFoundException exception) {
+        LOG.warn("[请求校验] resource is not found");
+        return response(ApiErrorCode.NOT_FOUND, Map.of());
+    }
+
+    /**
+     * 兜底处理未预期异常，记录完整堆栈但不向调用方泄露内部细节。
+     *
+     * @param exception 未预期异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception) {
+        LOG.error("[全局异常] unexpected request failure", exception);
+        return response(ApiErrorCode.INTERNAL_ERROR, Map.of());
+    }
+
+    /**
+     * 将字段错误转换成不包含原始输入值的安全详情。
+     *
+     * @param exception 校验异常
+     * @return 字段到安全提示的映射
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private Map<String, Object> validationDetails(MethodArgumentNotValidException exception) {
+        return exception.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(
+                        fieldError -> fieldError.getField(),
+                        ignored -> INVALID_PARAMETER_MESSAGE,
+                        (first, ignored) -> first,
+                        LinkedHashMap::new));
+    }
+
+    /**
+     * 记录安全的校验摘要并构建校验响应。
+     *
+     * @param details 字段到安全提示的映射
+     * @return 校验错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private ResponseEntity<ApiErrorResponse> validationResponse(Map<String, Object> details) {
+        LOG.warn("[请求校验] validation failed fields={}", details.keySet());
+        return response(ApiErrorCode.VALIDATION_ERROR, details);
+    }
+
+    /**
+     * 构建带 traceId 的响应实体。
+     *
+     * @param errorCode 错误码
+     * @param details 安全详情
+     * @return 错误响应实体
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private ResponseEntity<ApiErrorResponse> response(
+            ApiErrorCode errorCode, Map<String, Object> details) {
+        String traceId = TraceContext.current().orElseGet(() -> TraceContext.resolve(null));
+        return ResponseEntity.status(errorCode.status())
+                .body(ApiErrorResponse.of(errorCode, traceId, details));
+    }
+}
