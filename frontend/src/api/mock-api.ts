@@ -1,0 +1,74 @@
+import { ApiError, type ApiRequest, type ApiTransport } from './client'
+import { createCoreHandlers, createMockDatabase, type MockDatabase } from '@/mock/handlers/core.handlers'
+
+const DEFAULT_DELAY_MS = 220
+let database: MockDatabase = createMockDatabase()
+let delayMs = DEFAULT_DELAY_MS
+const failures = new Map<string, ApiError>()
+const handlers = createCoreHandlers()
+
+/**
+ * 模拟网络等待。
+ * @param milliseconds 等待毫秒数
+ * @return 等待完成 Promise
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function wait(milliseconds: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+}
+
+/**
+ * 使用 Mock handler 执行 API 请求的传输器。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export const mockApiTransport: ApiTransport = {
+  async request<TResponse>(request: ApiRequest) {
+    await wait(delayMs)
+    const failure = failures.get(request.path)
+    if (failure) {
+      failures.delete(request.path)
+      throw failure
+    }
+    const route = handlers.find((item) => item.method === request.method && item.pattern.test(request.path))
+    if (!route) throw new ApiError(404, 'NOT_FOUND', `Mock API 未找到：${request.method} ${request.path}`)
+    return route.handler(request, database) as TResponse
+  },
+}
+
+export const mockApiControl = {
+  /**
+   * 让指定路径的下一次请求失败。
+   * @param path API 路径
+   * @param error 结构化 API 错误
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  failNext(path: string, error: ApiError) {
+    failures.set(path, error)
+  },
+  /**
+   * 设置 Mock 请求延时。
+   * @param milliseconds 延时毫秒数
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  setDelay(milliseconds: number) {
+    delayMs = milliseconds
+  },
+}
+
+/**
+ * 重置 Mock 数据库与请求控制参数。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function resetMockApi() {
+  database = createMockDatabase()
+  delayMs = DEFAULT_DELAY_MS
+  failures.clear()
+}

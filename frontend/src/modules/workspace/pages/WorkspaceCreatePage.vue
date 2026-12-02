@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/modules/project/stores/project.store'
@@ -12,15 +12,18 @@ const workspaceStore = useWorkspaceStore()
 const { projectState } = storeToRefs(projectStore)
 const selectedProjectId = shallowRef(String(route.query.project || projectState.value[0]?.id || ''))
 const isSubmitting = shallowRef(false)
+const errorMessage = shallowRef('')
 const form = reactive({ name: '', branch: '', tags: '' })
 const selectedProject = computed(() => projectStore.getProjectById(selectedProjectId.value))
+onMounted(() => { void projectStore.loadProjects() })
 
 async function submit() {
   if (!form.name.trim() || !selectedProject.value) return
   isSubmitting.value = true
+  errorMessage.value = ''
   try {
     const project = selectedProject.value
-    const workspace = workspaceStore.createWorkspace({
+    const workspace = await workspaceStore.createWorkspace({
       name: form.name.trim(),
       projectId: project.id,
       projectName: project.name,
@@ -29,8 +32,9 @@ async function submit() {
       path: `/data/nexum/projects/${project.id.replace('project-', '')}/workspaces/${form.name.trim().toLowerCase().replaceAll(' ', '-')}`,
       tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
     })
-    await new Promise((resolve) => window.setTimeout(resolve, 180))
     await router.push(`/workspaces/${workspace.id}`)
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '工作区创建失败，请重试。'
   } finally {
     isSubmitting.value = false
   }
@@ -65,6 +69,7 @@ async function submit() {
           <div class="path-preview"><span>物理隔离路径</span><code>/data/nexum/projects/{{ selectedProject?.id?.replace('project-', '') || 'project' }}/workspaces/{{ form.name.trim().toLowerCase().replaceAll(' ', '-') || 'workspace' }}</code></div>
         </div>
         <div class="form-actions"><RouterLink class="form-actions__cancel" to="/workspaces">取消</RouterLink><button class="form-actions__submit" type="submit" :disabled="isSubmitting">{{ isSubmitting ? '正在创建…' : '创建工作区' }}</button></div>
+        <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }} 当前输入已保留，请重试。</p>
       </section>
     </form>
   </div>
@@ -90,6 +95,7 @@ async function submit() {
 .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; margin-top: 1.25rem; }
 .form-actions__submit { min-height: 2.55rem; padding: 0 0.9rem; border: 0; border-radius: var(--radius-md); background: var(--color-accent); color: #0b1120; cursor: pointer; font-weight: 800; }
 .form-actions__submit:disabled { cursor: wait; opacity: 0.6; }
+.form-error { margin: 0.85rem 0 0; color: var(--color-danger); font-size: 0.74rem; line-height: 1.5; }
 @media (max-width: 56rem) { .create-layout { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) { .page-heading { align-items: stretch; flex-direction: column; } .page-heading__back { align-self: flex-start; } }
 </style>

@@ -1,3 +1,5 @@
+import { apiClient } from '@/api'
+
 export interface LoginPayload {
   username: string
   password: string
@@ -11,20 +13,13 @@ export interface AuthUser {
   departmentName: string
 }
 
-const DEMO_USER: AuthUser = {
-  id: 'user-001',
-  name: '林墨',
-  username: 'admin',
-  roleName: '平台管理员',
-  departmentName: '研发中心',
-}
-
-export async function loginRequest(payload: LoginPayload): Promise<AuthUser> {
-  await new Promise((resolve) => window.setTimeout(resolve, 220))
-
-  if (!payload.username || !payload.password) {
-    throw new Error('请输入用户名和密码')
-  }
-
-  return { ...DEMO_USER, username: payload.username }
+/**
+ * 通过统一 API Client 执行平台登录。
+ * @param payload 登录凭据
+ * @return 登录用户
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export function loginRequest(payload: LoginPayload): Promise<AuthUser> {
+  return apiClient.post<AuthUser, LoginPayload>('/auth/login', payload)
 }

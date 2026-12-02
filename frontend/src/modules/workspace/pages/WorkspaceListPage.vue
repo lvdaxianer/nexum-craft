@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
@@ -10,6 +10,7 @@ const { workspaceState } = storeToRefs(store)
 const cloneSourceId = shallowRef<string | null>(null)
 const isCloning = shallowRef(false)
 const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
+onMounted(() => { void store.loadWorkspaces() })
 
 function openClone(id: string) {
   cloneSourceId.value = id
@@ -23,8 +24,7 @@ async function confirmClone(name: string) {
   if (!cloneSourceId.value) return
   isCloning.value = true
   try {
-    await new Promise((resolve) => window.setTimeout(resolve, 320))
-    store.cloneWorkspace(cloneSourceId.value, name)
+    await store.cloneWorkspace(cloneSourceId.value, name)
     cloneSourceId.value = null
   } finally {
     isCloning.value = false
@@ -46,7 +46,10 @@ async function confirmClone(name: string) {
     <section class="workspace-toolbar" aria-label="工作区筛选">
       <span>全部工作区 <strong>{{ workspaceState.length }}</strong></span>
       <span class="workspace-toolbar__note">物理路径隔离 / 项目级权限</span>
+      <button type="button" :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</button>
     </section>
+
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <button type="button" @click="store.loadWorkspaces()">重试</button></p>
 
     <section class="workspace-grid" aria-label="工作区列表">
       <WorkspaceCard v-for="workspace in workspaceState" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
@@ -123,6 +126,20 @@ async function confirmClone(name: string) {
   color: var(--color-text-muted);
   font-size: 0.7rem;
 }
+
+.workspace-toolbar button,
+.inline-error button {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.workspace-toolbar button:disabled { cursor: wait; opacity: 0.55; }
+
+.inline-error { margin: 0; padding: 0.7rem 0.8rem; border: 1px solid rgba(251, 113, 133, 0.28); border-radius: var(--radius-sm); background: rgba(251, 113, 133, 0.08); color: var(--color-danger); font-size: 0.72rem; }
 
 .workspace-grid {
   display: grid;

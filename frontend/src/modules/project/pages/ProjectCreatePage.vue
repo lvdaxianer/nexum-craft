@@ -7,6 +7,7 @@ const router = useRouter()
 const store = useProjectStore()
 const selectedType = shallowRef<ProjectType>('git')
 const isSubmitting = shallowRef(false)
+const errorMessage = shallowRef('')
 const form = reactive({ name: '', description: '', source: '' })
 
 const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> = [
@@ -18,16 +19,18 @@ const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> =
 async function submit() {
   if (!form.name.trim()) return
   isSubmitting.value = true
+  errorMessage.value = ''
 
   try {
-    const project = store.createProject({
+    const project = await store.createProject({
       name: form.name.trim(),
       description: form.description.trim() || '暂无项目描述',
       type: selectedType.value,
       source: form.source.trim() || (selectedType.value === 'blank' ? '空白目录' : '待配置'),
     })
-    await new Promise((resolve) => window.setTimeout(resolve, 180))
     await router.push(`/projects/${project.id}`)
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '项目创建失败，请重试。'
   } finally {
     isSubmitting.value = false
   }
@@ -102,6 +105,7 @@ async function submit() {
             {{ isSubmitting ? '正在创建…' : '创建项目' }}
           </button>
         </div>
+        <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }} 当前输入已保留，请重试。</p>
       </section>
     </form>
   </div>
@@ -262,6 +266,8 @@ async function submit() {
   gap: 1rem;
   margin-top: 1.25rem;
 }
+
+.form-error { margin: 0.85rem 0 0; color: var(--color-danger); font-size: 0.74rem; line-height: 1.5; }
 
 .form-actions__submit {
   min-height: 2.55rem;

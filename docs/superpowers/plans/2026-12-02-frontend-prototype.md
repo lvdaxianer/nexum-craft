@@ -136,17 +136,41 @@
 
 **Files:**
 - Create: `frontend/src/api/client.ts`
+- Create: `frontend/src/api/index.ts`
 - Create: `frontend/src/api/mock-api.ts`
-- Create: `frontend/src/mock/fixtures/*.ts`
-- Create: `frontend/src/mock/handlers/*.ts`
-- Create: `frontend/tests/unit/*.spec.ts`
+- Create: `frontend/src/api/client.spec.ts`
+- Create: `frontend/src/api/mock-api.spec.ts`
+- Create: `frontend/src/mock/fixtures/auth.fixture.ts`
+- Create: `frontend/src/mock/fixtures/coding.fixture.ts`
+- Create: `frontend/src/mock/fixtures/project.fixture.ts`
+- Create: `frontend/src/mock/fixtures/workspace.fixture.ts`
+- Create: `frontend/src/mock/handlers/core.handlers.ts`
+- Create: `frontend/src/modules/project/api.ts`
+- Create: `frontend/src/modules/workspace/api.ts`
+- Create: `frontend/src/modules/project/pages/ProjectListPage.spec.ts`
+- Create: `frontend/src/modules/project/stores/project.store.spec.ts`
+- Create: `frontend/playwright.config.ts`
 - Create: `frontend/tests/e2e/core-flows.spec.ts`
+- Modify: `frontend/src/modules/auth/api.ts`
+- Modify: `frontend/src/modules/coding/api.ts`
+- Modify: `frontend/src/modules/coding/stores/coding.store.ts`
+- Modify: `frontend/src/modules/project/pages/ProjectCreatePage.vue`
+- Modify: `frontend/src/modules/project/pages/ProjectDetailPage.vue`
+- Modify: `frontend/src/modules/project/pages/ProjectListPage.vue`
+- Modify: `frontend/src/modules/project/stores/project.store.ts`
+- Modify: `frontend/src/modules/workspace/components/WorkspaceSnapshotPanel.vue`
+- Modify: `frontend/src/modules/workspace/pages/WorkspaceCreatePage.vue`
+- Modify: `frontend/src/modules/workspace/pages/WorkspaceDetailPage.vue`
+- Modify: `frontend/src/modules/workspace/pages/WorkspaceListPage.vue`
+- Modify: `frontend/src/modules/workspace/stores/workspace.store.ts`
+- Modify: `frontend/vitest.config.ts`
+- Modify: `.gitignore`
 
-- [ ] 统一页面对 API Client 的调用，禁止页面直接读取 fixture。
-- [ ] 覆盖登录、创建项目、创建工作区、克隆工作区和 Coding 工作台核心状态。
-- [ ] 验证慢请求下按钮防重复提交、列表刷新不闪烁和失败可恢复。
-- [ ] 使用 Playwright 验证桌面、平板和窄屏视口布局无横向溢出。
-- [ ] 运行类型检查、单元测试、端到端测试和生产构建。
+- [x] 统一核心页面经 Pinia/API 适配层调用 API Client，页面不直接读取 fixture。
+- [x] 覆盖登录、创建项目、创建工作区、克隆工作区和 Coding 工作台核心状态。
+- [x] 验证慢请求下按钮防重复提交、列表刷新不闪烁和失败可恢复。
+- [x] 使用 Playwright 验证桌面、平板和窄屏视口布局无横向溢出。
+- [x] 运行类型检查、单元测试、端到端测试和生产构建。
 
 ## 后续接口接入顺序
 
