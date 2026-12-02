@@ -21,4 +21,15 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, Long
      * @date 2026-12-02
      */
     Optional<PlatformUser> findByPlatformIdAndUsername(String platformId, String username);
+
+    /**
+     * 按平台和用户主键查询用户，防止跨平台主键引用被错误解析。
+     *
+     * @param platformId 平台标识
+     * @param id 用户主键
+     * @return 用户结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Optional<PlatformUser> findByPlatformIdAndId(String platformId, Long id);
 }

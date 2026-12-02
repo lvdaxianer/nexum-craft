@@ -1,0 +1,154 @@
+package com.nexumcraft.platform.auth.service;
+
+import com.nexumcraft.platform.auth.config.AuthProperties;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * 按部署配置幂等预置首个管理员，不提供公开注册入口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@Component
+public class AdminProvisioningService implements ApplicationRunner {
+    private final PlatformUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthProperties authProperties;
+    private final PlatformProperties platformProperties;
+    private final RoleRepository roleRepository;
+    private final UserRoleRepository userRoleRepository;
+
+    /**
+     * 创建管理员预置服务。
+     *
+     * @param userRepository 用户仓储
+     * @param passwordEncoder 密码摘要器
+     * @param authProperties 认证配置
+     * @param platformProperties 平台配置
+     * @param roleRepository 角色仓储
+     * @param userRoleRepository 用户角色仓储
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public AdminProvisioningService(
+            PlatformUserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            AuthProperties authProperties,
+            PlatformProperties platformProperties,
+            RoleRepository roleRepository,
+            UserRoleRepository userRoleRepository) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.authProperties = authProperties;
+        this.platformProperties = platformProperties;
+        this.roleRepository = roleRepository;
+        this.userRoleRepository = userRoleRepository;
+    }
+
+    /**
+     * 应用启动后执行一次管理员预置。
+     *
+     * @param arguments 应用启动参数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Override
+    public void run(ApplicationArguments arguments) {
+        provisionIfConfigured();
+    }
+
+    /**
+     * 配置完整时创建管理员，已存在账号保持不变。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional
+    public void provisionIfConfigured() {
+        AuthProperties.AdminProperties admin = authProperties.getAdmin();
+        if (!hasCompleteAdminConfig(admin) || adminExists(admin)) {
+            return;
+        }
+        provisionAdmin(admin);
+    }
+
+    /**
+     * 判断管理员配置是否具备用户名和密码。
+     *
+     * @param admin 管理员配置
+     * @return 配置是否完整
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private boolean hasCompleteAdminConfig(AuthProperties.AdminProperties admin) {
+        return StringUtils.hasText(admin.getUsername()) && StringUtils.hasText(admin.getPassword());
+    }
+
+    /**
+     * 判断平台内是否已经存在同名管理员。
+     *
+     * @param admin 管理员配置
+     * @return 是否已存在
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private boolean adminExists(AuthProperties.AdminProperties admin) {
+        return userRepository.findByPlatformIdAndUsername(
+                platformProperties.getPlatformId(), admin.getUsername()).isPresent();
+    }
+
+    /**
+     * 创建管理员并绑定内置管理员角色。
+     *
+     * @param admin 管理员配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void provisionAdmin(AuthProperties.AdminProperties admin) {
+        String passwordHash = passwordEncoder.encode(admin.getPassword());
+        PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
+                platformProperties.getPlatformId(),
+                admin.getUsername(),
+                passwordHash,
+                admin.getDisplayName(),
+                null,
+                UserStatus.ENABLED));
+        Role role = ensureAdminRole();
+        if (!userRoleRepository.existsByPlatformIdAndUserIdAndRoleId(
+                platformProperties.getPlatformId(), user.getId(), role.getId())) {
+            userRoleRepository.save(new UserRole(
+                    platformProperties.getPlatformId(), user.getId(), role.getId()));
+        }
+    }
+
+    /**
+     * 获取或创建平台内置管理员角色。
+     *
+     * @return 内置管理员角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private Role ensureAdminRole() {
+        return roleRepository.findByPlatformIdAndCode(
+                        platformProperties.getPlatformId(), "platform-admin")
+                .orElseGet(() -> roleRepository.saveAndFlush(new Role(
+                        platformProperties.getPlatformId(),
+                        "platform-admin",
+                        "平台管理员",
+                        "私有化平台初始管理员角色",
+                        true)));
+    }
+}

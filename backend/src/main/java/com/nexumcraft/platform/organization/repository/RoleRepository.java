@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
 import com.nexumcraft.platform.organization.domain.Role;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,4 +33,15 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
      * @date 2026-12-02
      */
     List<Role> findByPlatformIdOrderByIdAsc(String platformId);
+
+    /**
+     * 按平台范围批量查询角色。
+     *
+     * @param platformId 平台标识
+     * @param ids 角色主键集合
+     * @return 平台角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    List<Role> findByPlatformIdAndIdIn(String platformId, Collection<Long> ids);
 }

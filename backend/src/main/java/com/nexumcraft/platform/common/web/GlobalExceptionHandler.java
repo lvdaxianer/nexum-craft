@@ -2,6 +2,7 @@ package com.nexumcraft.platform.common.web;
 
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.ApiErrorResponse;
+import com.nexumcraft.platform.auth.service.AuthException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -41,6 +42,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception) {
         return validationResponse(validationDetails(exception));
+    }
+
+    /**
+     * 处理认证流程中的安全业务异常。
+     *
+     * @param exception 认证业务异常
+     * @return 统一认证错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(AuthException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthException(AuthException exception) {
+        return response(exception.getErrorCode(), Map.of());
     }
 
     /**

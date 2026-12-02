@@ -1,0 +1,83 @@
+package com.nexumcraft.platform.auth.web;
+
+import com.nexumcraft.platform.auth.service.AuthService;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 平台登录、当前身份和退出接口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+    private final AuthService authService;
+    private final String platformId;
+
+    /**
+     * 创建认证控制器。
+     *
+     * @param authService 认证服务
+     * @param platformId 当前平台标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public AuthController(
+            AuthService authService,
+            @Value("${nexum.platform-id}") String platformId) {
+        this.authService = authService;
+        this.platformId = platformId;
+    }
+
+    /**
+     * 处理用户登录。
+     *
+     * @param request 登录请求
+     * @return 登录凭证和用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request, platformId);
+    }
+
+    /**
+     * 返回当前认证用户摘要。
+     *
+     * @param authorization Authorization 请求头
+     * @return 当前用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @GetMapping("/me")
+    public UserSummary me(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return authService.currentUser(authorization, platformId);
+    }
+
+    /**
+     * 撤销当前认证会话。
+     *
+     * @param authorization Authorization 请求头
+     * @return 无正文成功响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        authService.logout(authorization, platformId);
+        return ResponseEntity.noContent().build();
+    }
+}
