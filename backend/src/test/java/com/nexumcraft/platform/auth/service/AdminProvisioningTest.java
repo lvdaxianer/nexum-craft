@@ -22,7 +22,7 @@ import org.springframework.test.context.TestPropertySource;
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
     "nexum.auth.admin.username=bootstrap-admin",
-    "nexum.auth.admin.password=bootstrap-password",
+    "nexum.auth.admin.password=Bootstrap-Init-123",
     "nexum.auth.admin.display-name=初始管理员"
 })
 class AdminProvisioningTest {
@@ -50,7 +50,7 @@ class AdminProvisioningTest {
                 .get()
                 .satisfies(user -> {
                     assertThat(user.getDisplayName()).isEqualTo("初始管理员");
-                    assertThat(user.getPasswordHash()).isNotEqualTo("bootstrap-password");
+                    assertThat(user.getPasswordHash()).isNotEqualTo("Bootstrap-Init-123");
                     assertThat(userRoleRepository.findByPlatformIdAndUserId(
                             "test-platform", user.getId())).singleElement().satisfies(userRole -> {
                                 assertThat(rolePermissionRepository

@@ -164,7 +164,7 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"alice\",\"password\":\"alice-password\","
+                        .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
                                 + "\"displayName\":\"Alice\",\"departmentId\":" + departmentId
                                 + ",\"roleIds\":[" + targetRoleId + "]}"))
                 .andExpect(status().isCreated())
@@ -174,7 +174,7 @@ class OrganizationCommandEndpointTest {
         PlatformUser user = userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "alice")
                 .orElseThrow();
         org.assertj.core.api.Assertions.assertThat(user.getPasswordHash())
-                .isNotEqualTo("alice-password");
+                .isNotEqualTo("Initial-User-123");
         org.assertj.core.api.Assertions.assertThat(userRoleRepository
                 .findByPlatformIdAndUserId(PLATFORM_ID, user.getId()))
                 .extracting(UserRole::getRoleId)
@@ -183,6 +183,26 @@ class OrganizationCommandEndpointTest {
                 .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
                 .anyMatch(log -> log.getAction().equals("USER_CREATED")
                         && log.getTargetId().equals(user.getId().toString()));
+    }
+
+    /**
+     * 验证创建用户时拒绝不符合安全策略的密码。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRejectUserPasswordThatViolatesPolicy() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"alice-password\","
+                                + "\"displayName\":\"Alice\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PASSWORD_POLICY_VIOLATION"));
     }
 
     /**
@@ -195,7 +215,7 @@ class OrganizationCommandEndpointTest {
     @Test
     void shouldRejectDuplicateUsername() throws Exception {
         String token = login("operator");
-        String body = "{\"username\":\"member\",\"password\":\"new-password\","
+        String body = "{\"username\":\"member\",\"password\":\"Fresh-Account-123\","
                 + "\"displayName\":\"重复成员\"}";
 
         mockMvc.perform(post("/api/v1/admin/users")
@@ -224,7 +244,7 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"alice\",\"password\":\"alice-password\","
+                        .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
                                 + "\"displayName\":\"Alice\",\"departmentId\":"
                                 + foreignDepartmentId + "}"))
                 .andExpect(status().isNotFound())
