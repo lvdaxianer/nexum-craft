@@ -6,6 +6,8 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.auth.service.PasswordPolicy;
+import com.nexumcraft.platform.auth.service.PasswordPolicyViolationException;
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
@@ -54,6 +56,7 @@ public class OrganizationCommandService {
     private final RolePermissionRepository rolePermissionRepository;
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
     private final Clock clock;
 
     /**
@@ -69,6 +72,7 @@ public class OrganizationCommandService {
      * @param rolePermissionRepository 角色权限仓储
      * @param auditLogRepository 审计仓储
      * @param passwordEncoder 密码摘要器
+     * @param passwordPolicy 密码策略
      * @param clock 时间来源
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
@@ -84,6 +88,7 @@ public class OrganizationCommandService {
             RolePermissionRepository rolePermissionRepository,
             AuditLogRepository auditLogRepository,
             PasswordEncoder passwordEncoder,
+            PasswordPolicy passwordPolicy,
             Clock clock) {
         this.platformProperties = platformProperties;
         this.userRepository = userRepository;
@@ -95,6 +100,7 @@ public class OrganizationCommandService {
         this.rolePermissionRepository = rolePermissionRepository;
         this.auditLogRepository = auditLogRepository;
         this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
         this.clock = clock;
     }
 
@@ -110,6 +116,11 @@ public class OrganizationCommandService {
     @Transactional
     public UserResponse createUser(AuthenticatedUser actor, CreateUserRequest request) {
         String platformId = platformId();
+        try {
+            passwordPolicy.validate(request.username(), request.password());
+        } catch (PasswordPolicyViolationException exception) {
+            throw new OrganizationException(ApiErrorCode.PASSWORD_POLICY_VIOLATION);
+        }
         if (userRepository.findByPlatformIdAndUsername(
                 platformId, request.username()).isPresent()) {
             throw new OrganizationException(ApiErrorCode.CONFLICT);

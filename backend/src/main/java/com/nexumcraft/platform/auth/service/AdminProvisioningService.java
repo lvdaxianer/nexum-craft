@@ -30,6 +30,7 @@ import org.springframework.util.StringUtils;
 public class AdminProvisioningService implements ApplicationRunner {
     private final PlatformUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
     private final AuthProperties authProperties;
     private final PlatformProperties platformProperties;
     private final RoleRepository roleRepository;
@@ -42,6 +43,7 @@ public class AdminProvisioningService implements ApplicationRunner {
      *
      * @param userRepository 用户仓储
      * @param passwordEncoder 密码摘要器
+     * @param passwordPolicy 密码策略
      * @param authProperties 认证配置
      * @param platformProperties 平台配置
      * @param roleRepository 角色仓储
@@ -52,6 +54,7 @@ public class AdminProvisioningService implements ApplicationRunner {
     public AdminProvisioningService(
             PlatformUserRepository userRepository,
             PasswordEncoder passwordEncoder,
+            PasswordPolicy passwordPolicy,
             AuthProperties authProperties,
             PlatformProperties platformProperties,
             RoleRepository roleRepository,
@@ -60,6 +63,7 @@ public class AdminProvisioningService implements ApplicationRunner {
             RolePermissionRepository rolePermissionRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
         this.authProperties = authProperties;
         this.platformProperties = platformProperties;
         this.roleRepository = roleRepository;
@@ -89,10 +93,30 @@ public class AdminProvisioningService implements ApplicationRunner {
     @Transactional
     public void provisionIfConfigured() {
         AuthProperties.AdminProperties admin = authProperties.getAdmin();
-        if (!hasCompleteAdminConfig(admin) || adminExists(admin)) {
+        if (!hasCompleteAdminConfig(admin)) {
+            return;
+        }
+        validateConfiguredPassword(admin);
+        if (adminExists(admin)) {
             return;
         }
         provisionAdmin(admin);
+    }
+
+    /**
+     * 在启动时校验显式管理员密码，避免平台以弱初始凭据启动。
+     *
+     * @param admin 管理员配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void validateConfiguredPassword(AuthProperties.AdminProperties admin) {
+        try {
+            passwordPolicy.validate(admin.getUsername(), admin.getPassword());
+        } catch (PasswordPolicyViolationException exception) {
+            throw new IllegalStateException(
+                    "Configured admin password does not meet password policy", exception);
+        }
     }
 
     /**
