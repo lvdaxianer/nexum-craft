@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 import WorkspaceSnapshotPanel from '../components/WorkspaceSnapshotPanel.vue'
+import WorkspaceTaskStatus from '../components/WorkspaceTaskStatus.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,9 +65,10 @@ async function deleteCurrentWorkspace() {
       <dl class="context-list">
         <div><dt>所属项目</dt><dd><RouterLink :to="`/projects/${workspace.projectId}`">{{ workspace.projectName }}</RouterLink></dd></div>
         <div><dt>工作区标签</dt><dd class="tag-list"><span v-for="tag in workspace.tags" :key="tag">{{ tag }}</span></dd></div>
-        <div v-if="workspace.agentTask"><dt>Agent 任务</dt><dd>{{ workspace.agentTask }}</dd></div>
       </dl>
     </section>
+
+    <WorkspaceTaskStatus :workspace-id="workspace.id" />
 
     <WorkspaceSnapshotPanel :workspace-id="workspace.id" />
 

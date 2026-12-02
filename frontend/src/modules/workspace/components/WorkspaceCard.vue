@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { workspaceStatusLabels, useWorkspaceStore } from '../stores/workspace.store'
+import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 
 interface Props {
   workspaceId: string
@@ -7,7 +9,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const store = useWorkspaceStore()
-const workspace = store.getWorkspaceById(props.workspaceId)
+const workspace = computed(() => store.getWorkspaceById(props.workspaceId))
 const emit = defineEmits<{ clone: [workspaceId: string] }>()
 </script>
 
@@ -25,6 +27,7 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
     <div class="workspace-card__tags">
       <span v-for="tag in workspace.tags" :key="tag">#{{ tag }}</span>
     </div>
+    <WorkspaceTaskStatus :workspace-id="workspace.id" />
     <div class="workspace-card__footer">
       <span>{{ workspace.updatedAt }}</span>
       <div>

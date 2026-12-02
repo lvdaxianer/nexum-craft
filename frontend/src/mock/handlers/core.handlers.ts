@@ -1,7 +1,7 @@
 import { ApiError, type ApiRequest } from '@/api/client'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
-import type { WorkspaceRecord, WorkspaceSnapshot } from '@/modules/workspace/stores/workspace.store'
+import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import { demoUser } from '../fixtures/auth.fixture'
@@ -17,6 +17,7 @@ const PROJECT_PATH = /^\/projects$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
+const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
@@ -183,6 +184,53 @@ function handleClone(request: ApiRequest, database: MockDatabase) {
 }
 
 /**
+ * 处理工作区长任务的取消和重试动作。
+ *
+ * @param request 任务动作请求
+ * @param database Mock 数据库
+ * @returns 更新后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function handleTaskAction(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, TASK_ACTION_PATH)
+  const workspace = database.workspaces.find((item) => item.id === match?.[1])
+  const task = workspace?.agentTask
+  if (!workspace || !task || task.id !== match?.[2]) throw new ApiError(404, 'TASK_NOT_FOUND', '工作区任务不存在')
+  const action = match?.[3]
+  const nextTask: WorkspaceTask = action === 'cancel' ? createCancelledTask(task) : createQueuedTask(task)
+  workspace.agentTask = nextTask
+  workspace.updatedAt = '刚刚'
+  return clone(workspace)
+}
+
+/**
+ * 创建取消后的任务状态。
+ *
+ * @param task 当前任务
+ * @returns 取消后的任务
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function createCancelledTask(task: WorkspaceTask): WorkspaceTask {
+  if (!['queued', 'processing'].includes(task.status)) throw new ApiError(409, 'TASK_NOT_CANCELLABLE', '当前任务无法取消')
+  return { ...task, status: 'cancelled', message: '任务已取消，工作区内容未改变。', canCancel: false }
+}
+
+/**
+ * 创建重试后的任务状态。
+ *
+ * @param task 当前任务
+ * @returns 重新排队的任务
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function createQueuedTask(task: WorkspaceTask): WorkspaceTask {
+  if (!['failed', 'cancelled'].includes(task.status)) throw new ApiError(409, 'TASK_NOT_RETRYABLE', '当前任务无需重试')
+  return { ...task, status: 'queued', progress: 0, message: '任务已重新排队，等待 Agent 调度资源。', canCancel: true }
+}
+
+/**
  * 处理工作区删除请求。
  * @param request 删除请求
  * @param database Mock 数据库
@@ -306,6 +354,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
     { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
+    { method: 'POST', pattern: TASK_ACTION_PATH, handler: handleTaskAction },
     { method: 'DELETE', pattern: WORKSPACE_ID_PATH, handler: handleDelete },
     { method: 'GET', pattern: SNAPSHOT_PATH, handler: handleListSnapshots },
     { method: 'POST', pattern: SNAPSHOT_PATH, handler: handleCreateSnapshot },

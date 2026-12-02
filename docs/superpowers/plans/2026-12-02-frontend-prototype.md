@@ -79,14 +79,16 @@
 - Create: `frontend/src/modules/workspace/components/WorkspaceCard.vue`
 - Create: `frontend/src/modules/workspace/components/WorkspaceCloneDialog.vue`
 - Create: `frontend/src/modules/workspace/components/WorkspaceSnapshotPanel.vue`
+- Create: `frontend/src/modules/workspace/components/WorkspaceTaskStatus.vue`
 - Create: `frontend/src/modules/workspace/stores/workspace.store.ts`
+- Create: `frontend/src/modules/workspace/stores/workspace.store.spec.ts`
 - Create: `frontend/src/modules/workspace/api.ts`
 
 - [x] 支持 Git、普通文件夹和空白探索三种项目类型。
 - [x] 根据项目类型显示或隐藏 Git 操作。
 - [x] 实现工作区创建、标签、克隆、快照和恢复的 Mock 交互。
 - [x] 删除工作区必须经过明确确认，并使用一致的危险操作样式。
-- [ ] 长任务显示 queued、processing、completed、failed 和 cancelled 状态。
+- [x] 长任务显示 queued、processing、completed、failed 和 cancelled 状态。
 
 ### Task 5: Coding 工作台
 

@@ -56,6 +56,26 @@ test.describe('Nexum Craft 核心流程', () => {
     await expect(page.getByText('E2E 克隆工作区', { exact: true })).toBeVisible()
   })
 
+  test('工作区显示长任务状态并支持取消与重试', async ({ page }) => {
+    await login(page)
+
+    await page.goto('/workspaces')
+    await expect(page.locator('[data-task-status]')).toHaveCount(5)
+    await expect(page.getByText('排队中', { exact: true })).toBeVisible()
+    await expect(page.getByText('处理中', { exact: true })).toBeVisible()
+    await expect(page.getByText('已完成', { exact: true })).toBeVisible()
+    await expect(page.getByText('失败', { exact: true })).toBeVisible()
+    await expect(page.getByText('已取消', { exact: true })).toBeVisible()
+
+    const processingTask = page.locator('[data-task-status]').filter({ hasText: '整理登录和权限交互' })
+    await processingTask.getByRole('button', { name: '取消任务' }).click()
+    await expect(processingTask).toContainText('已取消')
+
+    const failedTask = page.locator('[data-task-status]').filter({ hasText: '检查支付接口契约' })
+    await failedTask.getByRole('button', { name: '重试任务' }).click()
+    await expect(failedTask).toContainText('排队中')
+  })
+
   test('组织目录支持分页并在移动端保持可用', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await login(page)
