@@ -1,0 +1,130 @@
+<script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import ProjectCard from '../components/ProjectCard.vue'
+import { useProjectStore } from '../stores/project.store'
+
+const store = useProjectStore()
+const { projectState } = storeToRefs(store)
+</script>
+
+<template>
+  <div class="project-list-page">
+    <section class="page-heading">
+      <div>
+        <p class="page-heading__eyebrow">PROJECTS / SOURCE BOUNDARIES</p>
+        <h1>项目</h1>
+        <p>每个项目可以绑定 Git，也可以作为普通文件夹或空白探索空间。</p>
+      </div>
+      <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    </section>
+
+    <section class="project-toolbar" aria-label="项目筛选">
+      <span>全部项目 <strong>{{ projectState.length }}</strong></span>
+      <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
+    </section>
+
+    <section class="project-grid" aria-label="项目列表">
+      <ProjectCard v-for="project in projectState" :key="project.id" :project-id="project.id" />
+    </section>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.project-list-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.page-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-heading__eyebrow {
+  margin: 0 0 0.6rem;
+  color: var(--color-accent);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.page-heading h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.07em;
+}
+
+.page-heading p:last-child {
+  margin: 0.7rem 0 0;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.page-heading__action {
+  padding: 0.8rem 1rem;
+  border: 1px solid rgba(110, 231, 183, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(110, 231, 183, 0.08);
+  color: var(--color-accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.page-heading__action:hover {
+  background: rgba(110, 231, 183, 0.14);
+}
+
+.project-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.project-toolbar strong {
+  color: var(--color-accent);
+}
+
+.project-toolbar__note {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 56rem) {
+  .project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .page-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-heading__action {
+    text-align: center;
+  }
+
+  .project-toolbar__note {
+    display: none;
+  }
+
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -5,6 +5,13 @@ import PlatformLayout from '@/layouts/PlatformLayout.vue'
 import LoginPage from '@/modules/auth/pages/LoginPage.vue'
 import DashboardPage from '@/modules/dashboard/pages/DashboardPage.vue'
 import FeaturePlaceholderPage from '@/pages/FeaturePlaceholderPage.vue'
+import OrganizationPage from '@/modules/organization/pages/OrganizationPage.vue'
+import ProjectListPage from '@/modules/project/pages/ProjectListPage.vue'
+import ProjectCreatePage from '@/modules/project/pages/ProjectCreatePage.vue'
+import ProjectDetailPage from '@/modules/project/pages/ProjectDetailPage.vue'
+import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
+import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
+import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -25,11 +32,14 @@ const router = createRouter({
           component: DashboardPage,
           meta: { title: '工作台' },
         },
-        { path: 'projects', name: 'projects', component: FeaturePlaceholderPage, meta: { title: '项目' } },
-        { path: 'projects/new', name: 'project-create', component: FeaturePlaceholderPage, meta: { title: '新建项目' } },
-        { path: 'workspaces', name: 'workspaces', component: FeaturePlaceholderPage, meta: { title: '工作区' } },
-        { path: 'workspaces/new', name: 'workspace-create', component: FeaturePlaceholderPage, meta: { title: '新建工作区' } },
-        { path: 'organization', name: 'organization', component: FeaturePlaceholderPage, meta: { title: '组织管理' } },
+        { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目' } },
+        { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目' } },
+        { path: 'projects/:id', name: 'project-detail', component: ProjectDetailPage, meta: { title: '项目详情' } },
+        { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
+        { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
+        { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
+        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: FeaturePlaceholderPage, meta: { title: 'Coding 工作台' } },
+        { path: 'organization', name: 'organization', component: OrganizationPage, meta: { title: '组织管理' } },
         { path: 'marketplace', name: 'marketplace', component: FeaturePlaceholderPage, meta: { title: '资源广场' } },
         { path: 'audit', name: 'audit', component: FeaturePlaceholderPage, meta: { title: '审计记录' } },
         { path: 'settings', name: 'settings', component: FeaturePlaceholderPage, meta: { title: '平台设置' } },
