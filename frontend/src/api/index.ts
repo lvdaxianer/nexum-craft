@@ -5,7 +5,10 @@ import { mockApiTransport } from './mock-api'
 export * from './client'
 export * from './http-transport'
 
-const transport = import.meta.env.VITE_API_MODE === 'http'
+const apiMode = import.meta.env.VITE_API_MODE
+  || (import.meta.env.MODE === 'development' ? 'http' : 'mock')
+
+const transport = apiMode === 'http'
   ? new HttpApiTransport(import.meta.env.VITE_API_BASE_URL || '/api/v1')
   : mockApiTransport
 
