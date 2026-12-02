@@ -7,6 +7,7 @@ export interface ApiRequest<TBody = unknown> {
   query?: Record<string, string | number | boolean | undefined>
   headers?: Record<string, string>
   skipAuth?: boolean
+  skipRefresh?: boolean
 }
 
 export interface ApiTransport {
@@ -36,6 +37,8 @@ export class ApiError extends Error {
  */
 export class ApiClient {
   private accessToken: string | null = null
+  private refreshHandler: (() => Promise<string | null>) | null = null
+  private refreshPromise: Promise<string | null> | null = null
 
   /**
    * 使用指定传输器创建 Client。
@@ -66,13 +69,33 @@ export class ApiClient {
   }
 
   /**
+   * 设置 401 响应使用的会话刷新处理器。
+   * @param handler 刷新处理器，传入 null 表示清理
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  setRefreshHandler(handler: (() => Promise<string | null>) | null) {
+    this.refreshHandler = handler
+  }
+
+  private refreshAccessToken() {
+    if (!this.refreshHandler) return Promise.resolve<string | null>(null)
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.refreshHandler().finally(() => {
+        this.refreshPromise = null
+      })
+    }
+    return this.refreshPromise
+  }
+
+  /**
    * 发送统一格式请求。
    * @param request API 请求
    * @return API 响应 Promise
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  request<TResponse>(request: ApiRequest) {
+  async request<TResponse>(request: ApiRequest, hasRetried = false): Promise<TResponse> {
     const headers = { ...request.headers }
     if (this.accessToken && !request.skipAuth) {
       headers.Authorization = `Bearer ${this.accessToken}`
@@ -80,7 +103,23 @@ export class ApiClient {
     const authenticatedRequest = Object.keys(headers).length > 0
       ? { ...request, headers }
       : request
-    return this.transport.request<TResponse>(authenticatedRequest)
+
+    try {
+      return await this.transport.request<TResponse>(authenticatedRequest)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401 || request.skipRefresh || hasRetried || !this.refreshHandler) {
+        throw error
+      }
+
+      try {
+        const accessToken = await this.refreshAccessToken()
+        if (!accessToken) throw error
+        this.accessToken = accessToken
+        return await this.request<TResponse>(request, true)
+      } catch {
+        throw error
+      }
+    }
   }
 
   /**
@@ -91,7 +130,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>) {
+  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh'>) {
     return this.request<TResponse>({ method: 'GET', path, ...options })
   }
 
@@ -107,7 +146,7 @@ export class ApiClient {
   post<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh'>,
   ) {
     return this.request<TResponse>({ method: 'POST', path, body, ...options })
   }
@@ -124,7 +163,7 @@ export class ApiClient {
   put<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh'>,
   ) {
     return this.request<TResponse>({ method: 'PUT', path, body, ...options })
   }
@@ -141,7 +180,7 @@ export class ApiClient {
   patch<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh'>,
   ) {
     return this.request<TResponse>({ method: 'PATCH', path, body, ...options })
   }
@@ -154,7 +193,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>) {
+  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh'>) {
     return this.request<TResponse>({ method: 'DELETE', path, ...options })
   }
 }

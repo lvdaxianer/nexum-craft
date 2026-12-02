@@ -4,6 +4,7 @@ import { createCoreHandlers, createMockDatabase, type MockDatabase } from '@/moc
 const DEFAULT_DELAY_MS = 220
 let database: MockDatabase = createMockDatabase()
 let delayMs = DEFAULT_DELAY_MS
+let requestGeneration = 0
 const failures = new Map<string, ApiError>()
 const handlers = createCoreHandlers()
 
@@ -25,7 +26,11 @@ function wait(milliseconds: number) {
  */
 export const mockApiTransport: ApiTransport = {
   async request<TResponse>(request: ApiRequest) {
+    const generation = requestGeneration
     await wait(delayMs)
+    if (generation !== requestGeneration) {
+      throw new ApiError(499, 'MOCK_REQUEST_CANCELLED', 'Mock 请求已因测试边界重置而取消')
+    }
     const failure = failures.get(request.path)
     if (failure) {
       failures.delete(request.path)
@@ -68,6 +73,7 @@ export const mockApiControl = {
  * @date 2026-12-02
  */
 export function resetMockApi() {
+  requestGeneration += 1
   database = createMockDatabase()
   delayMs = DEFAULT_DELAY_MS
   failures.clear()

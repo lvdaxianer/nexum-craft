@@ -4,6 +4,8 @@ import type { MockRoute } from './core.handlers'
 
 const MOCK_ACCESS_TOKEN = 'mock-access-token'
 const MOCK_EXPIRES_AT = '2026-12-03T02:39:00.000Z'
+const MOCK_CAPTCHA_ID = 'mock-captcha'
+const MOCK_CAPTCHA_IMAGE = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iNDAiPjxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iNDAiIGZpbGwtPSIjZjNmNGY2Ii8+PHRleHQgeD0iNjAiIHk9IjI3IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LXNpemU9IjE4Ij5BQkNEPC90ZXh0Pjwvc3ZnPg=='
 
 /**
  * 处理登录请求并返回后端登录响应结构。
@@ -13,8 +15,11 @@ const MOCK_EXPIRES_AT = '2026-12-03T02:39:00.000Z'
  * @date 2026-12-02
  */
 function handleLogin(request: ApiRequest) {
-  const body = (request.body || {}) as { username?: string; password?: string }
+  const body = (request.body || {}) as { username?: string; password?: string; captchaId?: string; captchaCode?: string }
   if (!body.username || !body.password) throw new ApiError(400, 'INVALID_CREDENTIALS', '请输入用户名和密码')
+  if (body.captchaId && body.captchaId !== MOCK_CAPTCHA_ID || body.captchaCode && body.captchaCode.toUpperCase() !== 'ABCD') {
+    throw new ApiError(400, 'CAPTCHA_INVALID', '验证码无效或已过期')
+  }
   return {
     accessToken: MOCK_ACCESS_TOKEN,
     expiresAt: MOCK_EXPIRES_AT,
@@ -28,6 +33,22 @@ function handleLogin(request: ApiRequest) {
   }
 }
 
+function handleCaptcha() {
+  return { captchaId: MOCK_CAPTCHA_ID, imageData: MOCK_CAPTCHA_IMAGE, expiresAt: MOCK_EXPIRES_AT }
+}
+
+function handleMe() {
+  return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleNames: [demoUser.roleName] }
+}
+
+function handleRefresh() {
+  return { accessToken: MOCK_ACCESS_TOKEN, expiresAt: MOCK_EXPIRES_AT, user: handleMe() }
+}
+
+function handleLogout() {
+  return undefined
+}
+
 /**
  * 创建认证 Mock 路由。
  * @return 认证 Mock 路由
@@ -35,5 +56,11 @@ function handleLogin(request: ApiRequest) {
  * @date 2026-12-02
  */
 export function createAuthHandlers(): MockRoute[] {
-  return [{ method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin }]
+  return [
+    { method: 'GET', pattern: /^\/auth\/captcha$/, handler: handleCaptcha },
+    { method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin },
+    { method: 'POST', pattern: /^\/auth\/refresh$/, handler: handleRefresh },
+    { method: 'GET', pattern: /^\/auth\/me$/, handler: handleMe },
+    { method: 'POST', pattern: /^\/auth\/logout$/, handler: handleLogout },
+  ]
 }

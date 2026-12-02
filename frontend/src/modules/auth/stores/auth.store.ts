@@ -1,11 +1,13 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { loginRequest, type AuthUser, type LoginPayload } from '../api'
+import { apiClient } from '@/api'
+import { loginRequest, logoutRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
 
 const AUTH_STORAGE_KEY = 'nexum-craft.mock-user'
+const isHttpMode = import.meta.env.VITE_API_MODE === 'http'
 
 function readStoredUser(): AuthUser | null {
-  if (typeof window === 'undefined') return null
+  if (isHttpMode || typeof window === 'undefined') return null
 
   const value = window.localStorage.getItem(AUTH_STORAGE_KEY)
   if (!value) return null
@@ -21,30 +23,102 @@ function readStoredUser(): AuthUser | null {
 export const useAuthStore = defineStore('auth', () => {
   const currentUser = shallowRef<AuthUser | null>(readStoredUser())
   const isSubmitting = shallowRef(false)
+  const isLoggingOut = shallowRef(false)
+  const isInitialized = shallowRef(false)
+  let initializationPromise: Promise<boolean> | null = null
 
   const isAuthenticated = computed(() => currentUser.value !== null)
+
+  function clearSession() {
+    apiClient.setAccessToken(null)
+    currentUser.value = null
+    if (!isHttpMode) window.localStorage.removeItem(AUTH_STORAGE_KEY)
+  }
+
+  function applySession(response: Awaited<ReturnType<typeof loginRequest>>) {
+    apiClient.setAccessToken(response.accessToken)
+    currentUser.value = normalizeAuthUser(response)
+    if (!isHttpMode) window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser.value))
+  }
+
+  apiClient.setRefreshHandler(async () => {
+    try {
+      const response = await refreshRequest()
+      applySession(response)
+      return response.accessToken
+    } catch {
+      clearSession()
+      return null
+    }
+  })
 
   async function login(payload: LoginPayload) {
     isSubmitting.value = true
 
     try {
-      currentUser.value = await loginRequest(payload)
-      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser.value))
+      const response = await loginRequest(payload)
+      applySession(response)
+      isInitialized.value = true
     } finally {
       isSubmitting.value = false
     }
   }
 
-  function logout() {
-    currentUser.value = null
-    window.localStorage.removeItem(AUTH_STORAGE_KEY)
+  async function refreshSession() {
+    try {
+      const response = await refreshRequest()
+      applySession(response)
+      return true
+    } catch {
+      clearSession()
+      return false
+    }
+  }
+
+  async function initialize() {
+    if (isInitialized.value) return isAuthenticated.value
+    if (initializationPromise) return initializationPromise
+
+    initializationPromise = (async () => {
+      if (!isHttpMode) {
+        isInitialized.value = true
+        return isAuthenticated.value
+      }
+
+      const restored = await refreshSession()
+      isInitialized.value = true
+      return restored
+    })().finally(() => {
+      initializationPromise = null
+    })
+
+    return initializationPromise
+  }
+
+  async function logout() {
+    if (isLoggingOut.value) return
+    isLoggingOut.value = true
+
+    try {
+      if (apiClient.getAccessToken() || currentUser.value) await logoutRequest()
+    } catch {
+      // 本地会话必须清理，避免服务端网络异常让用户继续停留在受保护页面。
+    } finally {
+      clearSession()
+      isInitialized.value = true
+      isLoggingOut.value = false
+    }
   }
 
   return {
     currentUser,
     isAuthenticated,
     isSubmitting,
+    isLoggingOut,
+    isInitialized,
+    initialize,
     login,
+    refreshSession,
     logout,
   }
 })
