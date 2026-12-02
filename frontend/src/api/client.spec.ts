@@ -22,4 +22,17 @@ describe('ApiClient', () => {
 
     await expect(client.get('/settings')).rejects.toMatchObject({ status: 422, code: 'INVALID_PATH', message: '路径无效' })
   })
+
+  it('forwards PATCH requests required by administrative status changes', async () => {
+    const transport = { request: vi.fn().mockResolvedValue({ status: 'active' }) }
+    const client = new ApiClient(transport)
+
+    await expect(client.patch('/admin/users/42/status', { status: 'active' })).resolves.toEqual({ status: 'active' })
+
+    expect(transport.request).toHaveBeenCalledWith({
+      method: 'PATCH',
+      path: '/admin/users/42/status',
+      body: { status: 'active' },
+    } satisfies ApiRequest)
+  })
 })

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiClient } from './index'
 import { resetMockApi } from './mock-api'
+import { loginRequest, type BackendLoginResponse } from '@/modules/auth/api'
 import type { PageResult } from './pagination'
 import type { OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
@@ -12,10 +13,32 @@ describe('mock api', () => {
     resetMockApi()
   })
 
-  it('authenticates a private-platform user through the same client contract', async () => {
-    const user = await apiClient.post<{ username: string }>('/auth/login', { username: 'admin', password: 'demo-password' })
+  it('returns the backend login envelope from the Mock transport', async () => {
+    const response = await apiClient.post<BackendLoginResponse>('/auth/login', { username: 'admin', password: 'demo-password' })
 
-    expect(user.username).toBe('admin')
+    expect(response).toMatchObject({
+      accessToken: expect.any(String),
+      expiresAt: expect.any(String),
+      user: {
+        id: 1,
+        username: 'admin',
+        displayName: '林墨',
+        departmentName: '研发中心',
+        roleNames: ['平台管理员'],
+      },
+    })
+  })
+
+  it('normalizes the backend login envelope into the existing page user model', async () => {
+    const user = await loginRequest({ username: 'admin', password: 'demo-password' })
+
+    expect(user).toEqual({
+      id: '1',
+      name: '林墨',
+      username: 'admin',
+      roleName: '平台管理员',
+      departmentName: '研发中心',
+    })
   })
 
   it('persists project creation and workspace cloning in the mock boundary', async () => {
