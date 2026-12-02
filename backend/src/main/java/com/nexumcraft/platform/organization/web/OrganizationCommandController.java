@@ -1,0 +1,112 @@
+package com.nexumcraft.platform.organization.web;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.organization.service.OrganizationCommandService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 平台组织管理写接口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@RestController
+@Validated
+@RequestMapping("/api/v1/admin")
+public class OrganizationCommandController {
+    private final OrganizationCommandService commandService;
+
+    /**
+     * 创建组织管理写控制器。
+     *
+     * @param commandService 组织管理写服务
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public OrganizationCommandController(OrganizationCommandService commandService) {
+        this.commandService = commandService;
+    }
+
+    /**
+     * 创建平台用户。
+     *
+     * @param actor 当前管理员
+     * @param request 创建请求
+     * @return 新用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PostMapping("/users")
+    public ResponseEntity<UserResponse> createUser(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody CreateUserRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(commandService.createUser(actor, request));
+    }
+
+    /**
+     * 变更用户启用状态。
+     *
+     * @param actor 当前管理员
+     * @param userId 目标用户
+     * @param request 状态请求
+     * @return 用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PatchMapping("/users/{userId}/status")
+    public UserResponse changeUserStatus(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long userId,
+            @Valid @RequestBody UserStatusRequest request) {
+        return commandService.changeUserStatus(actor, userId, request);
+    }
+
+    /**
+     * 为用户分配角色。
+     *
+     * @param actor 当前管理员
+     * @param userId 用户主键
+     * @param roleId 角色主键
+     * @return 用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PutMapping("/users/{userId}/roles/{roleId}")
+    public UserResponse assignUserRole(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long userId,
+            @PathVariable @Positive Long roleId) {
+        return commandService.assignUserRole(actor, userId, roleId);
+    }
+
+    /**
+     * 替换角色权限集合。
+     *
+     * @param actor 当前管理员
+     * @param roleId 角色主键
+     * @param request 权限集合请求
+     * @return 角色权限摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PutMapping("/roles/{roleId}/permissions")
+    public RolePermissionResponse replaceRolePermissions(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long roleId,
+            @Valid @RequestBody RolePermissionUpdateRequest request) {
+        return commandService.replaceRolePermissions(actor, roleId, request);
+    }
+}

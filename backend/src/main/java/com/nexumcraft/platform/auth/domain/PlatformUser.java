@@ -130,6 +130,17 @@ public class PlatformUser extends BasePlatformEntity {
     }
 
     /**
+     * 更新用户状态。
+     *
+     * @param status 新状态
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void changeStatus(UserStatus status) {
+        this.status = status;
+    }
+
+    /**
      * 返回乐观锁版本。
      *
      * @return 版本号

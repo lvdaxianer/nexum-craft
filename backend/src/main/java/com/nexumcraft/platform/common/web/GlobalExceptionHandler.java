@@ -11,6 +11,8 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -154,6 +156,36 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException exception) {
         return validationResponse(Map.of("parameter", exception.getName()));
+    }
+
+    /**
+     * 处理数据库唯一约束冲突。
+     *
+     * @param exception 数据完整性异常
+     * @return 统一冲突响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception) {
+        LOG.warn("[请求冲突] database constraint rejected request");
+        return response(ApiErrorCode.CONFLICT, Map.of());
+    }
+
+    /**
+     * 处理乐观锁版本冲突。
+     *
+     * @param exception 乐观锁异常
+     * @return 统一冲突响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleOptimisticLockConflict(
+            ObjectOptimisticLockingFailureException exception) {
+        LOG.warn("[请求冲突] optimistic version rejected request");
+        return response(ApiErrorCode.CONFLICT, Map.of());
     }
 
     /**

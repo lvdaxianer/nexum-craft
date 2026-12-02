@@ -33,4 +33,14 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @date 2026-12-02
      */
     List<RolePermission> findByPlatformIdAndRoleIdIn(String platformId, Collection<Long> roleIds);
+
+    /**
+     * 删除平台范围内角色的全部权限关系。
+     *
+     * @param platformId 平台标识
+     * @param roleId 角色主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    void deleteByPlatformIdAndRoleId(String platformId, Long roleId);
 }

@@ -100,6 +100,17 @@ public class AuditLog extends BasePlatformEntity {
     }
 
     /**
+     * 返回目标资源标识。
+     *
+     * @return 目标资源标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getTargetId() {
+        return targetId;
+    }
+
+    /**
      * 返回审计结果。
      *
      * @return 审计结果
