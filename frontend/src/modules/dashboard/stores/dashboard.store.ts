@@ -1,5 +1,10 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { createPageResult, DEFAULT_PAGE, mergePageItems, type PageResult } from '@/api/pagination'
+import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '@/mock/fixtures/dashboard.fixture'
+import { getDashboardActivities, getDashboardProjects, getDashboardStats } from '../api'
+
+const DASHBOARD_PAGE_SIZE = 3
 
 export interface DashboardProject {
   id: string
@@ -18,80 +23,147 @@ export interface DashboardActivity {
   tone: 'accent' | 'blue' | 'muted'
 }
 
-const projects: DashboardProject[] = [
-  {
-    id: 'project-nexum',
-    name: 'Nexum Craft 平台',
-    type: 'git',
-    workspaceCount: 4,
-    updatedAt: '12 分钟前',
-    accent: '#6ee7b7',
-  },
-  {
-    id: 'project-explore',
-    name: '支付流程探索',
-    type: 'folder',
-    workspaceCount: 2,
-    updatedAt: '昨天',
-    accent: '#93c5fd',
-  },
-  {
-    id: 'project-template',
-    name: '研发模板实验室',
-    type: 'blank',
-    workspaceCount: 1,
-    updatedAt: '3 天前',
-    accent: '#f9a8d4',
-  },
-]
+export interface DashboardStats {
+  projectCount: number
+  workspaceCount: number
+  activeTaskCount: number
+}
 
-const activities: DashboardActivity[] = [
-  {
-    id: 'activity-1',
-    title: '工作区快照已创建',
-    detail: '支付流程探索 / API 重构',
-    timestamp: '12 分钟前',
-    tone: 'accent',
-  },
-  {
-    id: 'activity-2',
-    title: 'Agent 任务已完成',
-    detail: 'Nexum Craft 平台 / 登录流程',
-    timestamp: '28 分钟前',
-    tone: 'blue',
-  },
-  {
-    id: 'activity-3',
-    title: 'Skill 已被项目引用',
-    detail: '代码审查助手 / Nexum Craft 平台',
-    timestamp: '1 小时前',
-    tone: 'muted',
-  },
-]
+interface DashboardResponse {
+  projects: PageResult<DashboardProject>
+  activities: PageResult<DashboardActivity>
+  stats: DashboardStats
+}
+
+interface DashboardStateRefs {
+  projectsState: { value: DashboardProject[] }
+  activitiesState: { value: DashboardActivity[] }
+  projectPage: { value: PageResult<DashboardProject> }
+  activityPage: { value: PageResult<DashboardActivity> }
+  statsState: { value: DashboardStats }
+}
+
+/**
+ * 将未知异常转换为用户可执行的首页错误提示。
+ *
+ * @param error API 异常
+ * @returns 用户可读错误信息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : '工作台数据加载失败，请重试。'
+}
+
+/**
+ * 并行读取首页的分页列表和统计数据。
+ *
+ * @returns 首页接口聚合结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+async function fetchDashboardData(): Promise<DashboardResponse> {
+  const [projects, activities, stats] = await Promise.all([
+    getDashboardProjects(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
+    getDashboardActivities(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
+    getDashboardStats(),
+  ])
+  return { projects, activities, stats }
+}
+
+/**
+ * 将首页接口结果按稳定标识合并到当前状态。
+ *
+ * @param data 首页接口聚合结果
+ * @param state 首页状态引用
+ * @returns void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function applyDashboardData(
+  data: DashboardResponse,
+  state: DashboardStateRefs,
+) {
+  state.projectsState.value = mergePageItems(state.projectsState.value, data.projects.items)
+  state.activitiesState.value = mergePageItems(state.activitiesState.value, data.activities.items)
+  state.projectPage.value = data.projects
+  state.activityPage.value = data.activities
+  state.statsState.value = data.stats
+}
 
 export const useDashboardStore = defineStore('dashboard', () => {
-  const isLoading = shallowRef(false)
-  const projectsState = shallowRef(projects)
-  const activitiesState = shallowRef(activities)
-  const projectCount = computed(() => projectsState.value.length)
-  const workspaceCount = computed(() =>
-    projectsState.value.reduce((total, project) => total + project.workspaceCount, 0),
-  )
+  const isRefreshing = shallowRef(false)
+  const errorMessage = shallowRef('')
+  const projectsState = shallowRef([...dashboardProjectFixtures])
+  const activitiesState = shallowRef([...dashboardActivityFixtures])
+  const statsState = shallowRef({ ...dashboardStatsFixture })
+  const projectPage = shallowRef<PageResult<DashboardProject>>(createPageResult(projectsState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
+  const activityPage = shallowRef<PageResult<DashboardActivity>>(createPageResult(activitiesState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
+  const projectCount = computed(() => statsState.value.projectCount)
+  const workspaceCount = computed(() => statsState.value.workspaceCount)
+  const activeTaskCount = computed(() => statsState.value.activeTaskCount)
+  let requestSequence = 0
 
+  /**
+   * 通过分页 API 刷新首页数据，并在请求期间保留原有内容。
+   *
+   * @returns 是否刷新成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadDashboard(): Promise<boolean> {
+    if (isRefreshing.value) return false
+    const currentSequence = ++requestSequence
+    isRefreshing.value = true
+    errorMessage.value = ''
+    try {
+      const data = await fetchDashboardData()
+      if (currentSequence !== requestSequence) return false
+      applyDashboardData(data, { projectsState, activitiesState, projectPage, activityPage, statsState })
+      return true
+    } catch (error) {
+      if (currentSequence === requestSequence) errorMessage.value = getErrorMessage(error)
+      return false
+    } finally {
+      if (currentSequence === requestSequence) isRefreshing.value = false
+    }
+  }
+
+  /**
+   * 按标识读取首页项目，供展示组件解析稳定引用。
+   *
+   * @param id 项目标识
+   * @returns 项目或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
   function getProjectById(id: string) {
     return projectsState.value.find((project) => project.id === id)
   }
 
+  /**
+   * 按标识读取首页动态，供展示组件解析稳定引用。
+   *
+   * @param id 动态标识
+   * @returns 动态或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
   function getActivityById(id: string) {
     return activitiesState.value.find((activity) => activity.id === id)
   }
 
   return {
+    activeTaskCount,
     activitiesState,
+    activityPage,
+    errorMessage,
     getActivityById,
     getProjectById,
-    isLoading,
+    isRefreshing,
+    loadDashboard,
     projectCount,
+    projectPage,
     projectsState,
     workspaceCount,
   }

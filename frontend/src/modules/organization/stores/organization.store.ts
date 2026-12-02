@@ -1,5 +1,13 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { ApiError } from '@/api'
+import { createPageResult, DEFAULT_PAGE, mergePageItems, type PageResult } from '@/api/pagination'
+import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '@/mock/fixtures/organization.fixture'
+import { getDepartments, getOrganizationRoles, getOrganizationUsers } from '../api'
+
+const DEPARTMENT_PAGE_SIZE = 50
+const USER_PAGE_SIZE = 3
+const ROLE_PAGE_SIZE = 4
 
 export interface Department {
   id: string
@@ -29,55 +37,191 @@ export interface OrganizationRole {
   accent: string
 }
 
-const departments: Department[] = [
-  { id: 'dept-rd', name: '研发中心', leadName: '周明', memberCount: 28, children: ['dept-frontend', 'dept-backend', 'dept-test'] },
-  { id: 'dept-frontend', name: '前端组', leadName: '陈曦', memberCount: 8, children: [] },
-  { id: 'dept-backend', name: '后端组', leadName: '周明', memberCount: 14, children: ['dept-payment'] },
-  { id: 'dept-payment', name: '支付小组', leadName: '唐宁', memberCount: 5, children: [] },
-  { id: 'dept-test', name: '测试组', leadName: '叶青', memberCount: 6, children: [] },
-  { id: 'dept-product', name: '产品中心', leadName: '林夏', memberCount: 10, children: [] },
-]
+interface OrganizationResponse {
+  departments: PageResult<Department>
+  roles: PageResult<OrganizationRole>
+}
 
-const users: OrganizationUser[] = [
-  { id: 'user-001', name: '林墨', username: 'admin', departmentId: 'dept-rd', departmentName: '研发中心', roleName: '平台管理员', status: 'active', lastActive: '刚刚' },
-  { id: 'user-002', name: '陈曦', username: 'chenxi', departmentId: 'dept-frontend', departmentName: '前端组', roleName: '项目管理员', status: 'active', lastActive: '8 分钟前' },
-  { id: 'user-003', name: '唐宁', username: 'tangning', departmentId: 'dept-payment', departmentName: '支付小组', roleName: '开发成员', status: 'active', lastActive: '1 小时前' },
-  { id: 'user-004', name: '叶青', username: 'yeqing', departmentId: 'dept-test', departmentName: '测试组', roleName: '只读成员', status: 'disabled', lastActive: '3 天前' },
-]
+interface OrganizationStateRefs {
+  departmentState: { value: Department[] }
+  roleState: { value: OrganizationRole[] }
+  departmentPage: { value: PageResult<Department> }
+  rolePage: { value: PageResult<OrganizationRole> }
+}
 
-const roles: OrganizationRole[] = [
-  { id: 'role-admin', name: '平台管理员', scope: '组织级', permissionCount: 24, memberCount: 2, accent: '#6ee7b7' },
-  { id: 'role-project-admin', name: '项目管理员', scope: '项目级', permissionCount: 16, memberCount: 8, accent: '#93c5fd' },
-  { id: 'role-developer', name: '开发成员', scope: '工作区级', permissionCount: 11, memberCount: 32, accent: '#f9a8d4' },
-  { id: 'role-viewer', name: '只读成员', scope: '工作区级', permissionCount: 5, memberCount: 12, accent: '#c4b5fd' },
-]
+/**
+ * 将未知异常转换为组织页的用户提示。
+ *
+ * @param error API 异常
+ * @returns 用户可读错误信息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : '组织数据加载失败，请重试。'
+}
+
+/**
+ * 并行读取部门和角色分页数据。
+ *
+ * @returns 组织接口聚合结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+async function fetchOrganizationData(): Promise<OrganizationResponse> {
+  const [departments, roles] = await Promise.all([
+    getDepartments(DEFAULT_PAGE, DEPARTMENT_PAGE_SIZE),
+    getOrganizationRoles(DEFAULT_PAGE, ROLE_PAGE_SIZE),
+  ])
+  return { departments, roles }
+}
+
+/**
+ * 将部门与角色响应合并到页面状态。
+ *
+ * @param data 组织接口聚合结果
+ * @param state 组织状态引用
+ * @returns void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function applyOrganizationData(data: OrganizationResponse, state: OrganizationStateRefs) {
+  state.departmentState.value = mergePageItems(state.departmentState.value, data.departments.items)
+  state.roleState.value = mergePageItems(state.roleState.value, data.roles.items)
+  state.departmentPage.value = data.departments
+  state.rolePage.value = data.roles
+}
+
+/**
+ * 应用人员分页响应，保留未变化行的对象引用。
+ *
+ * @param result 人员分页结果
+ * @param userState 人员状态引用
+ * @param userPage 人员分页引用
+ * @returns void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+function applyUserData(result: PageResult<OrganizationUser>, userState: { value: OrganizationUser[] }, userPage: { value: PageResult<OrganizationUser> }) {
+  userState.value = mergePageItems(userState.value, result.items)
+  userPage.value = result
+}
 
 export const useOrganizationStore = defineStore('organization', () => {
-  const departmentState = shallowRef(departments)
-  const userState = shallowRef(users)
-  const roleState = shallowRef(roles)
+  const departmentState = shallowRef([...organizationDepartmentFixtures])
+  const userState = shallowRef([...organizationUserFixtures])
+  const roleState = shallowRef([...organizationRoleFixtures])
   const activeDepartmentId = shallowRef('dept-rd')
+  const userPage = shallowRef<PageResult<OrganizationUser>>(createPageResult(userState.value, DEFAULT_PAGE, USER_PAGE_SIZE))
+  const departmentPage = shallowRef<PageResult<Department>>(createPageResult(departmentState.value, DEFAULT_PAGE, DEPARTMENT_PAGE_SIZE))
+  const rolePage = shallowRef<PageResult<OrganizationRole>>(createPageResult(roleState.value, DEFAULT_PAGE, ROLE_PAGE_SIZE))
+  const isRefreshing = shallowRef(false)
+  const isUsersRefreshing = shallowRef(false)
+  const isPermissionDenied = shallowRef(false)
+  const errorMessage = shallowRef('')
   const activeDepartment = computed(() => departmentState.value.find((item) => item.id === activeDepartmentId.value))
-  const activeUsers = computed(() =>
-    userState.value.filter((user) => user.departmentId === activeDepartmentId.value || activeDepartment.value?.children.includes(user.departmentId)),
-  )
+  const activeUsers = computed(() => userState.value)
+  let userRequestSequence = 0
+  let organizationRequestSequence = 0
 
-  function selectDepartment(id: string) {
-    activeDepartmentId.value = id
-  }
-
+  /**
+   * 读取部门树中的一个节点。
+   *
+   * @param id 部门标识
+   * @returns 部门或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
   function getDepartmentById(id: string) {
     return departmentState.value.find((department) => department.id === id)
+  }
+
+  /**
+   * 选择部门并从第一页加载对应人员。
+   *
+   * @param id 部门标识
+   * @returns void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  function selectDepartment(id: string) {
+    if (!getDepartmentById(id)) return
+    activeDepartmentId.value = id
+    void loadUsers(DEFAULT_PAGE)
+  }
+
+  /**
+   * 按部门和页码刷新人员目录，忽略已经过期的响应。
+   *
+   * @param page 目标页码
+   * @returns 是否刷新成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadUsers(page = userPage.value.page): Promise<boolean> {
+    const currentSequence = ++userRequestSequence
+    isUsersRefreshing.value = true
+    errorMessage.value = ''
+    isPermissionDenied.value = false
+    try {
+      const result = await getOrganizationUsers(activeDepartmentId.value, page, USER_PAGE_SIZE)
+      if (currentSequence !== userRequestSequence) return false
+      applyUserData(result, userState, userPage)
+      return true
+    } catch (error) {
+      if (currentSequence !== userRequestSequence) return false
+      errorMessage.value = getErrorMessage(error)
+      isPermissionDenied.value = error instanceof ApiError && error.status === 403
+      return false
+    } finally {
+      if (currentSequence === userRequestSequence) isUsersRefreshing.value = false
+    }
+  }
+
+  /**
+   * 刷新部门、角色和当前人员目录。
+   *
+   * @returns 是否刷新成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  async function loadOrganization(): Promise<boolean> {
+    if (isRefreshing.value) return false
+    const currentSequence = ++organizationRequestSequence
+    const userSequenceAtStart = userRequestSequence
+    isRefreshing.value = true
+    errorMessage.value = ''
+    try {
+      const { departments, roles } = await fetchOrganizationData()
+      if (currentSequence !== organizationRequestSequence) return false
+      applyOrganizationData({ departments, roles }, { departmentState, roleState, departmentPage, rolePage })
+      if (userSequenceAtStart !== userRequestSequence) return !errorMessage.value
+      return await loadUsers()
+    } catch (error) {
+      if (currentSequence === organizationRequestSequence) errorMessage.value = getErrorMessage(error)
+      return false
+    } finally {
+      if (currentSequence === organizationRequestSequence) isRefreshing.value = false
+    }
   }
 
   return {
     activeDepartment,
     activeDepartmentId,
     activeUsers,
+    departmentPage,
     departmentState,
+    errorMessage,
     getDepartmentById,
+    isPermissionDenied,
+    isRefreshing,
+    isUsersRefreshing,
+    loadOrganization,
+    loadUsers,
+    rolePage,
     roleState,
     selectDepartment,
+    userPage,
     userState,
   }
 })

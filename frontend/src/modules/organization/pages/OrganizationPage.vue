@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import DepartmentTree from '../components/DepartmentTree.vue'
 import UserTable from '../components/UserTable.vue'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
+import { useOrganizationStore } from '../stores/organization.store'
+
+const store = useOrganizationStore()
+const { errorMessage, isPermissionDenied, isRefreshing, isUsersRefreshing } = storeToRefs(store)
+onMounted(() => { void store.loadOrganization() })
 </script>
 
 <template>
@@ -14,6 +21,24 @@ import RolePermissionPanel from '../components/RolePermissionPanel.vue'
       </div>
       <button class="page-heading__action" type="button">添加用户 <span aria-hidden="true">＋</span></button>
     </section>
+
+    <section class="organization-toolbar" aria-label="组织数据操作">
+      <span>目录、角色和权限均受当前组织作用域控制</span>
+      <button data-testid="organization-refresh" type="button" :disabled="isRefreshing || isUsersRefreshing" @click="store.loadOrganization()">
+        {{ isRefreshing || isUsersRefreshing ? '刷新中…' : '刷新目录' }}
+      </button>
+    </section>
+
+    <p v-if="errorMessage && !isPermissionDenied" class="organization-error" role="alert">
+      {{ errorMessage }}
+      <button data-testid="organization-retry" type="button" :disabled="isRefreshing" @click="store.loadOrganization()">重试</button>
+    </p>
+
+    <div v-if="isPermissionDenied" data-testid="organization-permission" class="permission-state" role="alert">
+      <strong>暂无组织目录权限</strong>
+      <span>{{ errorMessage }}</span>
+      <button data-testid="organization-retry" type="button" :disabled="isRefreshing" @click="store.loadOrganization()">重新检查权限</button>
+    </div>
 
     <div class="organization-grid">
       <section class="surface-panel department-panel" aria-labelledby="department-title">
@@ -35,7 +60,10 @@ import RolePermissionPanel from '../components/RolePermissionPanel.vue'
           </div>
           <button type="button" class="text-action">筛选</button>
         </div>
-        <UserTable />
+        <UserTable v-if="!isPermissionDenied" />
+        <div v-else class="permission-state permission-state--panel" role="status">
+          <span>人员目录暂不可见，请联系平台管理员。</span>
+        </div>
       </section>
     </div>
 
@@ -56,6 +84,61 @@ import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 .organization-page {
   display: grid;
   gap: 1.25rem;
+}
+
+.organization-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.organization-toolbar button,
+.organization-error button,
+.permission-state button {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.organization-toolbar button:disabled,
+.organization-error button:disabled,
+.permission-state button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.organization-error,
+.permission-state {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.permission-state strong {
+  color: var(--color-text-primary);
+}
+
+.permission-state--panel {
+  min-height: 8rem;
+  place-content: center;
+  border-color: var(--color-border);
+  background: rgba(148, 163, 184, 0.05);
+  color: var(--color-text-muted);
+  text-align: center;
 }
 
 .page-heading {
@@ -158,6 +241,11 @@ import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 
   .page-heading__action {
     width: 100%;
+  }
+
+  .organization-toolbar {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 </style>

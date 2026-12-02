@@ -33,6 +33,7 @@ const typeLabels = {
       <span class="project-row__updated">{{ project?.updatedAt }}</span>
       <span class="project-row__arrow" aria-hidden="true">↗</span>
     </RouterLink>
+    <div v-if="!projects.length" class="project-list__empty" role="status">暂无最近项目</div>
   </div>
 </template>
 
@@ -40,6 +41,13 @@ const typeLabels = {
 .project-list {
   display: grid;
   gap: 0.55rem;
+}
+
+.project-list__empty {
+  padding: 2rem 1rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .project-row {

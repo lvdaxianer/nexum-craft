@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import DashboardStatCard from '../components/DashboardStatCard.vue'
 import RecentProjectList from '../components/RecentProjectList.vue'
@@ -6,9 +7,10 @@ import ActivityTimeline from '../components/ActivityTimeline.vue'
 import { useDashboardStore } from '../stores/dashboard.store'
 
 const dashboardStore = useDashboardStore()
-const { projectCount, workspaceCount } = storeToRefs(dashboardStore)
-const projectIds = dashboardStore.projectsState.map((project) => project.id)
-const activityIds = dashboardStore.activitiesState.map((activity) => activity.id)
+const { activeTaskCount, errorMessage, isRefreshing, projectCount, projectsState, activitiesState, workspaceCount } = storeToRefs(dashboardStore)
+const projectIds = computed(() => projectsState.value.map((project) => project.id))
+const activityIds = computed(() => activitiesState.value.map((activity) => activity.id))
+onMounted(() => { void dashboardStore.loadDashboard() })
 </script>
 
 <template>
@@ -22,10 +24,22 @@ const activityIds = dashboardStore.activitiesState.map((activity) => activity.id
       <RouterLink class="dashboard-hero__action" to="/projects/new">新建项目 <span aria-hidden="true">↗</span></RouterLink>
     </section>
 
+    <section class="dashboard-toolbar" aria-label="工作台数据操作">
+      <span>数据来自当前私有化平台实例</span>
+      <button data-testid="dashboard-refresh" type="button" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">
+        {{ isRefreshing ? '刷新中…' : '刷新数据' }}
+      </button>
+    </section>
+
+    <p v-if="errorMessage" class="dashboard-error" role="alert">
+      {{ errorMessage }}
+      <button type="button" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">重试</button>
+    </p>
+
     <section class="stats-grid" aria-label="平台概览">
       <DashboardStatCard label="项目" :value="String(projectCount)" hint="当前可访问的项目" tone="accent" />
       <DashboardStatCard label="工作区" :value="String(workspaceCount)" hint="分布在全部项目中" tone="blue" />
-      <DashboardStatCard label="运行中的任务" value="2" hint="Agent 正在处理需求" tone="pink" />
+      <DashboardStatCard label="运行中的任务" :value="String(activeTaskCount)" hint="Agent 正在处理需求" tone="pink" />
     </section>
 
     <div class="dashboard-grid">
@@ -128,6 +142,43 @@ const activityIds = dashboardStore.activitiesState.map((activity) => activity.id
   gap: 0.85rem;
 }
 
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.dashboard-toolbar button,
+.dashboard-error button {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.dashboard-toolbar button:disabled,
+.dashboard-error button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.dashboard-error {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.9fr);
@@ -210,6 +261,11 @@ const activityIds = dashboardStore.activitiesState.map((activity) => activity.id
 
   .stats-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-toolbar {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 </style>
