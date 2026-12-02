@@ -80,8 +80,8 @@ test.describe('Nexum Craft 核心流程', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await login(page)
 
-    await page.goto('/organization')
-    await expect(page.locator('main').getByRole('heading', { name: '组织管理' })).toBeVisible()
+    await page.goto('/organization/users')
+    await expect(page.locator('main').getByRole('heading', { name: '人员管理' })).toBeVisible()
     await expect(page.getByTestId('organization-refresh')).toBeEnabled()
     await page.getByLabel('page 2').click()
     await expect(page.locator('.user-row')).toHaveCount(1)

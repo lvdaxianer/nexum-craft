@@ -5,7 +5,9 @@ import PlatformLayout from '@/layouts/PlatformLayout.vue'
 import LoginPage from '@/modules/auth/pages/LoginPage.vue'
 import DashboardPage from '@/modules/dashboard/pages/DashboardPage.vue'
 import FeaturePlaceholderPage from '@/pages/FeaturePlaceholderPage.vue'
-import OrganizationPage from '@/modules/organization/pages/OrganizationPage.vue'
+import DepartmentManagePage from '@/modules/organization/pages/DepartmentManagePage.vue'
+import UserManagePage from '@/modules/organization/pages/UserManagePage.vue'
+import RoleManagePage from '@/modules/organization/pages/RoleManagePage.vue'
 import ProjectListPage from '@/modules/project/pages/ProjectListPage.vue'
 import ProjectCreatePage from '@/modules/project/pages/ProjectCreatePage.vue'
 import ProjectDetailPage from '@/modules/project/pages/ProjectDetailPage.vue'
@@ -13,7 +15,9 @@ import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
 import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
-import MarketplacePage from '@/modules/marketplace/pages/MarketplacePage.vue'
+import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
+import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
+import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePage.vue'
 import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 
@@ -43,8 +47,14 @@ const router = createRouter({
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
         { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
         { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
-        { path: 'organization', name: 'organization', component: OrganizationPage, meta: { title: '组织管理' } },
-        { path: 'marketplace', name: 'marketplace', component: MarketplacePage, meta: { title: '资源广场' } },
+        { path: 'organization', redirect: '/organization/departments' },
+        { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理' } },
+        { path: 'organization/users', name: 'organization-users', component: UserManagePage, meta: { title: '人员管理' } },
+        { path: 'organization/roles', name: 'organization-roles', component: RoleManagePage, meta: { title: '角色管理' } },
+        { path: 'marketplace', redirect: '/marketplace/skill' },
+        { path: 'marketplace/skill', name: 'marketplace-skill', component: SkillMarketplacePage, meta: { title: 'Skill 广场' } },
+        { path: 'marketplace/mcp', name: 'marketplace-mcp', component: McpMarketplacePage, meta: { title: 'MCP 广场' } },
+        { path: 'marketplace/model', name: 'marketplace-model', component: ModelMarketplacePage, meta: { title: '模型广场' } },
         { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录' } },
         { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置' } },
       ],
