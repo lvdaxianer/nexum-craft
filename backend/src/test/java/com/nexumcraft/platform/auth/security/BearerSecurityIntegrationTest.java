@@ -11,6 +11,7 @@ import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +29,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.when;
 
 /**
  * 验证 Bearer 会话可以建立统一 SecurityContext，并保护 API 路径。
@@ -63,6 +66,9 @@ class BearerSecurityIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
     /**
      * 准备一个没有特殊权限的启用用户。
      *
@@ -71,6 +77,7 @@ class BearerSecurityIntegrationTest {
      */
     @BeforeEach
     void prepareUser() {
+        when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();
@@ -125,10 +132,17 @@ class BearerSecurityIntegrationTest {
      * @date 2026-12-02
      */
     private String login() throws Exception {
+        String captchaBody = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String captchaId = objectMapper.readTree(captchaBody).get("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"member\",\"password\":\""
-                                + PASSWORD + "\"}"))
+                                + PASSWORD + "\",\"captchaId\":\"" + captchaId
+                                + "\",\"captchaCode\":\"ABCD\"}"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

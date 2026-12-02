@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.auth.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -8,6 +9,8 @@ import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,11 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.when;
 
 /**
  * 验证登录失败次数在有界窗口内受到限制。
@@ -53,6 +58,12 @@ class LoginRateLimitTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
     /**
      * 准备登录用户并清空旧会话。
      *
@@ -61,6 +72,7 @@ class LoginRateLimitTest {
      */
     @BeforeEach
     void prepareUser() {
+        when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();
@@ -100,8 +112,17 @@ class LoginRateLimitTest {
      * @date 2026-12-02
      */
     private org.springframework.test.web.servlet.ResultActions login(String body) throws Exception {
+        String captchaBody = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String captchaId = objectMapper.readTree(captchaBody).get("captchaId").asText();
+        String requestBody = body.substring(0, body.length() - 1)
+                + ",\"captchaId\":\"" + captchaId
+                + "\",\"captchaCode\":\"ABCD\"}";
         return mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+                .content(requestBody));
     }
 }

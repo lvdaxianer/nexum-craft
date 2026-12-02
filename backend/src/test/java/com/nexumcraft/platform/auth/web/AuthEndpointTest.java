@@ -4,22 +4,31 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import static org.mockito.Mockito.when;
 
 /**
  * 验证管理员预置用户的登录、当前身份和可撤销会话 HTTP 契约。
@@ -49,6 +58,9 @@ class AuthEndpointTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
     /**
      * 清理会话和用户，保证每个场景使用独立数据。
      *
@@ -57,6 +69,7 @@ class AuthEndpointTest {
      */
     @BeforeEach
     void cleanUsersAndSessions() {
+        when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
         userRepository.deleteAll();
         userRepository.saveAndFlush(newUser(UserStatus.ENABLED));
@@ -75,9 +88,12 @@ class AuthEndpointTest {
         String token = jsonValue(login, "accessToken");
         String tokenHash = jdbcTemplate.queryForObject(
                 "select token_hash from user_sessions", String.class);
+        String refreshTokenHash = jdbcTemplate.queryForObject(
+                "select refresh_token_hash from user_sessions", String.class);
         org.assertj.core.api.Assertions.assertThat(tokenHash)
                 .hasSize(64)
                 .isNotEqualTo(token);
+        org.assertj.core.api.Assertions.assertThat(refreshTokenHash).hasSize(64);
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
@@ -111,6 +127,24 @@ class AuthEndpointTest {
                         .content(loginBody("wrong-password")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("AUTHENTICATION_FAILED"));
+        org.assertj.core.api.Assertions.assertThat(sessionRepository.count()).isZero();
+    }
+
+    /**
+     * 验证登录必须提供验证码。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRequireCaptchaForLogin() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\""
+                                + PASSWORD + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
     /**
@@ -180,8 +214,14 @@ class AuthEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody(password)))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("NEXUM_REFRESH_TOKEN="),
+                        containsString("HttpOnly"),
+                        containsString("Path=/api/v1/auth"),
+                        containsString("SameSite=Lax"))))
                 .andExpect(jsonPath("$.user.username").value("admin"))
                 .andExpect(jsonPath("$.user.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andReturn();
     }
 
@@ -207,7 +247,19 @@ class AuthEndpointTest {
      * @date 2026-12-02
      */
     private String loginBody(String password) {
-        return "{\"username\":\"admin\",\"password\":\"" + password + "\"}";
+        try {
+            String response = mockMvc.perform(get("/api/v1/auth/captcha"))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            JsonNode captcha = new ObjectMapper().readTree(response);
+            return "{\"username\":\"admin\",\"password\":\"" + password
+                    + "\",\"captchaId\":\"" + captcha.get("captchaId").asText()
+                    + "\",\"captchaCode\":\"ABCD\"}";
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to create test captcha", exception);
+        }
     }
 
     /**

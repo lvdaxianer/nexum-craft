@@ -11,6 +11,7 @@ import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
 import com.nexumcraft.platform.organization.domain.Department;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
@@ -26,11 +27,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.when;
 
 /**
  * 验证组织查询接口的平台隔离、部门树和分页契约。
@@ -79,6 +82,9 @@ class OrganizationQueryEndpointTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
     private Long rootDepartmentId;
     private Long foreignDepartmentId;
 
@@ -90,6 +96,7 @@ class OrganizationQueryEndpointTest {
      */
     @BeforeEach
     void prepareOrganizationData() {
+        when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();
@@ -318,10 +325,18 @@ class OrganizationQueryEndpointTest {
      * @date 2026-12-02
      */
     private String login(String username) throws Exception {
+        String captchaResponse = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String captchaId = objectMapper.readTree(captchaResponse).get("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username
-                                + "\",\"password\":\"" + PASSWORD + "\"}"))
+                                + "\",\"password\":\"" + PASSWORD
+                                + "\",\"captchaId\":\"" + captchaId
+                                + "\",\"captchaCode\":\"ABCD\"}"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
