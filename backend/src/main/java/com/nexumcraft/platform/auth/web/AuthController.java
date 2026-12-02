@@ -83,6 +83,24 @@ public class AuthController {
     }
 
     /**
+     * 轮换 Refresh Token 并返回新的 Access Token。
+     *
+     * @param refreshToken HttpOnly Cookie 中的刷新凭证
+     * @return 新登录凭证和用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponse> refresh(
+            HttpServletRequest servletRequest) {
+        String refreshToken = refreshToken(servletRequest);
+        AuthLoginResult result = authService.refresh(refreshToken, platformId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .body(result.response());
+    }
+
+    /**
      * 生成匿名登录验证码。
      *
      * @return 验证码响应
@@ -131,6 +149,31 @@ public class AuthController {
     public ResponseEntity<Void> logout(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         authService.logout(authorization, platformId);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, clearRefreshCookie())
+                .build();
+    }
+
+    private String clearRefreshCookie() {
+        return ResponseCookie.from(authProperties.getRefreshCookieName(), "")
+                .httpOnly(true)
+                .secure(authProperties.isRefreshCookieSecure())
+                .sameSite(authProperties.getRefreshCookieSameSite())
+                .path(authProperties.getRefreshCookiePath())
+                .maxAge(0)
+                .build()
+                .toString();
+    }
+
+    private String refreshToken(HttpServletRequest request) {
+        if (request.getCookies() == null) {
+            return null;
+        }
+        for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+            if (authProperties.getRefreshCookieName().equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 }

@@ -1,0 +1,168 @@
+package com.nexumcraft.platform.auth.web;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserSession;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.RefreshTokenRecordRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import static org.mockito.Mockito.when;
+
+/**
+ * 验证 Refresh Token 轮换、重放撤销和退出清理契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AuthRefreshEndpointTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String PASSWORD = "correct-password";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PlatformUserRepository userRepository;
+
+    @Autowired
+    private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private RefreshTokenRecordRepository refreshTokenRecordRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
+    @BeforeEach
+    void prepareUser() {
+        when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        refreshTokenRecordRepository.deleteAll();
+        sessionRepository.deleteAll();
+        userRepository.deleteAll();
+        userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "admin", passwordEncoder.encode(PASSWORD), "平台管理员", null,
+                UserStatus.ENABLED));
+    }
+
+    @Test
+    void shouldRotateRefreshTokenAndRevokeSessionOnReplay() throws Exception {
+        MvcResult login = login();
+        String firstAccessToken = accessToken(login);
+        Cookie firstRefreshCookie = refreshCookie(login);
+
+        MvcResult refresh = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(firstRefreshCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE,
+                        containsString("NEXUM_REFRESH_TOKEN=")))
+                .andReturn();
+        String nextAccessToken = accessToken(refresh);
+        Cookie nextRefreshCookie = refreshCookie(refresh);
+
+        org.assertj.core.api.Assertions.assertThat(nextAccessToken)
+                .isNotEqualTo(firstAccessToken);
+        org.assertj.core.api.Assertions.assertThat(nextRefreshCookie.getValue())
+                .isNotEqualTo(firstRefreshCookie.getValue());
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(nextAccessToken)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(firstRefreshCookie))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(nextRefreshCookie))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+
+        UserSession session = sessionRepository.findAll().getFirst();
+        org.assertj.core.api.Assertions.assertThat(session.getRevokeReason())
+                .isEqualTo("REFRESH_TOKEN_REPLAY");
+    }
+
+    @Test
+    void shouldLogoutAndClearBothCredentials() throws Exception {
+        MvcResult login = login();
+        String accessToken = accessToken(login);
+        Cookie refreshCookie = refreshCookie(login);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE,
+                        containsString("Max-Age=0")));
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+        UserSession session = sessionRepository.findAll().getFirst();
+        org.assertj.core.api.Assertions.assertThat(session.getRefreshTokenHash()).isNull();
+    }
+
+    private MvcResult login() throws Exception {
+        String captchaBody = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode captcha = objectMapper.readTree(captchaBody);
+        return mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\""
+                                + PASSWORD + "\",\"captchaId\":\""
+                                + captcha.get("captchaId").asText()
+                                + "\",\"captchaCode\":\"ABCD\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+    }
+
+    private String accessToken(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("accessToken").asText();
+    }
+
+    private Cookie refreshCookie(MvcResult result) {
+        return result.getResponse().getCookie("NEXUM_REFRESH_TOKEN");
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+}
