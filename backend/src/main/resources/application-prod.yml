@@ -14,6 +14,8 @@ spring:
 
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
+  auth:
+    refresh-cookie-secure: ${NEXUM_AUTH_REFRESH_COOKIE_SECURE:true}
 
 management:
   server:
