@@ -1,0 +1,157 @@
+<script setup lang="ts">
+import { computed, shallowRef } from 'vue'
+import { storeToRefs } from 'pinia'
+import WorkspaceCard from '../components/WorkspaceCard.vue'
+import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
+import { useWorkspaceStore } from '../stores/workspace.store'
+
+const store = useWorkspaceStore()
+const { workspaceState } = storeToRefs(store)
+const cloneSourceId = shallowRef<string | null>(null)
+const isCloning = shallowRef(false)
+const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
+
+function openClone(id: string) {
+  cloneSourceId.value = id
+}
+
+function closeClone() {
+  if (!isCloning.value) cloneSourceId.value = null
+}
+
+async function confirmClone(name: string) {
+  if (!cloneSourceId.value) return
+  isCloning.value = true
+  try {
+    await new Promise((resolve) => window.setTimeout(resolve, 320))
+    store.cloneWorkspace(cloneSourceId.value, name)
+    cloneSourceId.value = null
+  } finally {
+    isCloning.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="workspace-list-page">
+    <section class="page-heading">
+      <div>
+        <p class="page-heading__eyebrow">WORKSPACES / ISOLATED ENVIRONMENTS</p>
+        <h1>工作区</h1>
+        <p>每个工作区都是独立的代码、分支、资源和 Agent 执行环境。</p>
+      </div>
+      <RouterLink class="page-heading__action" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+    </section>
+
+    <section class="workspace-toolbar" aria-label="工作区筛选">
+      <span>全部工作区 <strong>{{ workspaceState.length }}</strong></span>
+      <span class="workspace-toolbar__note">物理路径隔离 / 项目级权限</span>
+    </section>
+
+    <section class="workspace-grid" aria-label="工作区列表">
+      <WorkspaceCard v-for="workspace in workspaceState" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
+    </section>
+
+    <WorkspaceCloneDialog
+      :open="Boolean(cloneSource)"
+      :workspace-name="cloneSource?.name || ''"
+      :submitting="isCloning"
+      @close="closeClone"
+      @confirm="confirmClone"
+    />
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.workspace-list-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.page-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-heading__eyebrow {
+  margin: 0 0 0.6rem;
+  color: var(--color-accent);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.page-heading h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.07em;
+}
+
+.page-heading p:last-child {
+  margin: 0.7rem 0 0;
+  color: var(--color-text-secondary);
+}
+
+.page-heading__action {
+  padding: 0.8rem 1rem;
+  border: 1px solid rgba(110, 231, 183, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(110, 231, 183, 0.08);
+  color: var(--color-accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.workspace-toolbar {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.workspace-toolbar strong {
+  color: var(--color-accent);
+}
+
+.workspace-toolbar__note {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 72rem) {
+  .workspace-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .page-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-heading__action {
+    text-align: center;
+  }
+
+  .workspace-toolbar__note {
+    display: none;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

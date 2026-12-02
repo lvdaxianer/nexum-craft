@@ -1,0 +1,248 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
+import { useProjectStore, projectTypeLabels } from '../stores/project.store'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
+
+const route = useRoute()
+const projectStore = useProjectStore()
+const workspaceStore = useWorkspaceStore()
+const { projectState } = storeToRefs(projectStore)
+const { workspaceState } = storeToRefs(workspaceStore)
+
+const project = computed(() => projectStore.getProjectById(String(route.params.id)))
+const projectWorkspaces = computed(() => workspaceState.value.filter((workspace) => workspace.projectId === project.value?.id))
+const hasProject = computed(() => projectState.value.some((item) => item.id === route.params.id))
+</script>
+
+<template>
+  <div v-if="project" class="project-detail-page">
+    <RouterLink class="back-link" to="/projects">← 返回项目</RouterLink>
+
+    <section class="detail-hero">
+      <div>
+        <p class="detail-hero__eyebrow">PROJECT / SOURCE BOUNDARY</p>
+        <h1>{{ project.name }}</h1>
+        <p>{{ project.description }}</p>
+      </div>
+      <RouterLink class="primary-action" :to="`/workspaces/new?project=${project.id}`">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+    </section>
+
+    <section class="detail-grid" aria-label="项目概览">
+      <article class="detail-card detail-card--source">
+        <div class="detail-card__heading">
+          <span class="detail-card__kicker">SOURCE</span>
+          <span class="source-badge">{{ projectTypeLabels[project.type] }}</span>
+        </div>
+        <h2>{{ project.source }}</h2>
+        <p>{{ project.type === 'git' ? '代码源与工作区分支保持清晰边界。' : '项目使用平台分配的物理路径进行隔离。' }}</p>
+      </article>
+
+      <article class="detail-card">
+        <span class="detail-card__kicker">PROJECT HEALTH</span>
+        <div class="metric-row"><strong>{{ project.workspaceCount }}</strong><span>工作区</span></div>
+        <div class="metric-row"><strong>{{ project.memberCount }}</strong><span>项目成员</span></div>
+        <p>最近更新 {{ project.updatedAt }}</p>
+      </article>
+    </section>
+
+    <section class="workspace-section">
+      <div class="section-heading">
+        <div>
+          <span class="detail-card__kicker">PROJECT WORKSPACES</span>
+          <h2>项目工作区</h2>
+        </div>
+        <span class="section-heading__count">{{ projectWorkspaces.length }} 个</span>
+      </div>
+
+      <div v-if="projectWorkspaces.length" class="workspace-list">
+        <RouterLink v-for="workspace in projectWorkspaces" :key="workspace.id" class="workspace-row" :to="`/workspaces/${workspace.id}`">
+          <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
+          <span class="workspace-row__main">
+            <strong>{{ workspace.name }}</strong>
+            <small>{{ workspace.path }}</small>
+          </span>
+          <span class="workspace-row__branch">{{ workspace.branch }}</span>
+          <span class="workspace-row__arrow" aria-hidden="true">↗</span>
+        </RouterLink>
+      </div>
+      <div v-else class="empty-state">
+        <strong>还没有工作区</strong>
+        <span>为这个项目创建一个独立的编码环境。</span>
+      </div>
+    </section>
+  </div>
+
+  <section v-else-if="!hasProject" class="empty-state empty-state--page">
+    <span class="detail-card__kicker">PROJECT NOT FOUND</span>
+    <strong>项目不存在或已被移除</strong>
+    <RouterLink class="primary-action" to="/projects">返回项目列表</RouterLink>
+  </section>
+</template>
+
+<style lang="scss" scoped>
+.project-detail-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.back-link {
+  width: fit-content;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.back-link:hover { color: var(--color-accent); }
+
+.detail-hero,
+.detail-card,
+.workspace-section {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.detail-hero {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.1), var(--color-surface) 48%);
+}
+
+.detail-hero__eyebrow,
+.detail-card__kicker {
+  margin: 0;
+  color: var(--color-accent);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.detail-hero h1 {
+  margin: 0.65rem 0 0;
+  color: var(--color-text-primary);
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.07em;
+}
+
+.detail-hero p:last-child {
+  margin: 0.65rem 0 0;
+  color: var(--color-text-secondary);
+}
+
+.primary-action {
+  flex: 0 0 auto;
+  padding: 0.8rem 1rem;
+  border: 1px solid rgba(110, 231, 183, 0.3);
+  border-radius: var(--radius-md);
+  background: rgba(110, 231, 183, 0.08);
+  color: var(--color-accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.primary-action:hover { background: rgba(110, 231, 183, 0.14); }
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 0.8fr);
+  gap: 0.85rem;
+}
+
+.detail-card { padding: 1.15rem; }
+
+.detail-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.source-badge {
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(110, 231, 183, 0.1);
+  color: var(--color-accent);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.detail-card h2 {
+  margin: 1rem 0 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+}
+
+.detail-card p { color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
+
+.metric-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.metric-row strong { color: var(--color-text-primary); font-size: 1.75rem; letter-spacing: -0.06em; }
+
+.workspace-section { padding: 1.15rem; }
+
+.section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.section-heading h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.1rem; }
+.section-heading__count { color: var(--color-text-muted); font-size: 0.75rem; }
+
+.workspace-list { display: grid; }
+
+.workspace-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(8rem, 0.55fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  color: inherit;
+  text-decoration: none;
+}
+
+.workspace-row:last-child { border-bottom: 0; }
+.workspace-row:hover strong, .workspace-row:hover .workspace-row__arrow { color: var(--color-accent); }
+.workspace-row__status { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--color-text-muted); }
+.workspace-row__status.is-ready { background: var(--color-accent); }
+.workspace-row__status.is-running { background: #fbbf24; box-shadow: 0 0 0 0.2rem rgba(251, 191, 36, 0.1); }
+.workspace-row__main { display: grid; gap: 0.25rem; min-width: 0; }
+.workspace-row__main strong { color: var(--color-text-primary); font-size: 0.82rem; }
+.workspace-row__main small { overflow: hidden; color: var(--color-text-muted); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-row__branch { overflow: hidden; color: var(--color-text-secondary); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-row__arrow { color: var(--color-text-muted); }
+
+.empty-state { display: grid; gap: 0.35rem; padding: 2rem 1rem; color: var(--color-text-secondary); text-align: center; }
+.empty-state strong { color: var(--color-text-primary); }
+.empty-state--page { place-items: center; min-height: 20rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); }
+.empty-state--page .primary-action { margin-top: 0.75rem; }
+
+@media (max-width: 48rem) {
+  .detail-hero { align-items: stretch; flex-direction: column; }
+  .primary-action { text-align: center; }
+  .detail-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 40rem) {
+  .workspace-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .workspace-row__branch { display: none; }
+}
+</style>

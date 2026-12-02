@@ -60,8 +60,8 @@
 - Create: `frontend/src/modules/organization/stores/organization.store.ts`
 - Create: `frontend/src/modules/organization/api.ts`
 
-- [ ] 展示最近项目、工作区、运行任务和审计摘要。
-- [ ] 实现多级部门树、用户列表、角色列表和权限配置 Mock 流程。
+- [x] 展示最近项目、工作区、运行任务和审计摘要。
+- [x] 实现多级部门树、用户列表、角色列表和权限配置 Mock 流程。
 - [ ] 列表使用分页模型，刷新时保留已有内容并显示局部忙碌状态。
 - [ ] 添加空数据、无权限和加载失败恢复路径。
 
@@ -74,6 +74,7 @@
 - Create: `frontend/src/modules/project/components/ProjectCreateForm.vue`
 - Create: `frontend/src/modules/project/components/ProjectCard.vue`
 - Create: `frontend/src/modules/workspace/pages/WorkspaceListPage.vue`
+- Create: `frontend/src/modules/workspace/pages/WorkspaceCreatePage.vue`
 - Create: `frontend/src/modules/workspace/pages/WorkspaceDetailPage.vue`
 - Create: `frontend/src/modules/workspace/components/WorkspaceCard.vue`
 - Create: `frontend/src/modules/workspace/components/WorkspaceCloneDialog.vue`
@@ -81,10 +82,10 @@
 - Create: `frontend/src/modules/workspace/stores/workspace.store.ts`
 - Create: `frontend/src/modules/workspace/api.ts`
 
-- [ ] 支持 Git、普通文件夹和空白探索三种项目类型。
-- [ ] 根据项目类型显示或隐藏 Git 操作。
-- [ ] 实现工作区创建、标签、克隆、快照和恢复的 Mock 交互。
-- [ ] 删除工作区必须经过明确确认，并使用一致的危险操作样式。
+- [x] 支持 Git、普通文件夹和空白探索三种项目类型。
+- [x] 根据项目类型显示或隐藏 Git 操作。
+- [x] 实现工作区创建、标签、克隆、快照和恢复的 Mock 交互。
+- [x] 删除工作区必须经过明确确认，并使用一致的危险操作样式。
 - [ ] 长任务显示 queued、processing、completed、failed 和 cancelled 状态。
 
 ### Task 5: Coding 工作台
