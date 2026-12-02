@@ -265,6 +265,7 @@ Content-Type: application/json
 | `401` | `UNAUTHORIZED` | 缺少或无效 Bearer 会话 | 重新登录 |
 | `403` | `FORBIDDEN` | 已认证但无权限 | 不要重复提交相同请求 |
 | `404` | `NOT_FOUND` | 部门不存在或不属于当前平台 | 清理过期选择，不探测资源 |
+| `409` | `CONFLICT` | 用户名、关系或并发版本冲突 | 刷新资源状态后重试 |
 | `500` | `INTERNAL_ERROR` | 服务端未预期错误 | 携带 `traceId` 联系管理员 |
 
 ## 8. 可运行示例
@@ -274,6 +275,24 @@ curl --request GET 'https://<platform-host>/api/v1/organization/users?department
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Accept: application/json' \
   --header 'X-Trace-Id: trace_org_001'
+```
+
+### 8.2 创建用户 curl
+
+```bash
+curl --request POST 'https://<platform-host>/api/v1/admin/users' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --data '{"username":"alice","password":"<PASSWORD>","displayName":"Alice","departmentId":2,"roleIds":[3]}'
+```
+
+### 8.3 禁用用户 curl
+
+```bash
+curl --request PATCH 'https://<platform-host>/api/v1/admin/users/10/status' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --data '{"status":"DISABLED"}'
 ```
 
 服务端始终从部署配置取得平台范围，不信任客户端提交的 platform 参数；当前写接口不需要 `Idempotency-Key`，幂等语义由资源唯一约束和事务保证。
