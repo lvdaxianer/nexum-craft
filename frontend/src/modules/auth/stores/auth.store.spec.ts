@@ -1,0 +1,50 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { apiClient } from '@/api'
+import { ApiError } from '@/api/client'
+import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { useAuthStore } from './auth.store'
+
+describe('auth store', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    resetMockApi()
+    apiClient.setAccessToken(null)
+    window.localStorage.clear()
+  })
+
+  it('stores the access token after login and clears the session on logout', async () => {
+    const store = useAuthStore()
+
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD' })
+
+    expect(store.isAuthenticated).toBe(true)
+    expect(apiClient.getAccessToken()).toBe('mock-access-token')
+
+    await store.logout()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(apiClient.getAccessToken()).toBeNull()
+  })
+
+  it('restores a mock session once during router initialization', async () => {
+    window.localStorage.setItem('nexum-craft.mock-user', JSON.stringify({
+      id: '1', name: '林墨', username: 'admin', roleName: '平台管理员', departmentName: '研发中心',
+    }))
+    const store = useAuthStore()
+
+    await expect(store.initialize()).resolves.toBe(true)
+    await expect(store.initialize()).resolves.toBe(true)
+    expect(store.isInitialized).toBe(true)
+  })
+
+  it('clears the local session when logout transport fails', async () => {
+    const store = useAuthStore()
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD' })
+    mockApiControl.failNext('/auth/logout', new ApiError(503, 'NETWORK_ERROR', 'network unavailable'))
+
+    await expect(store.logout()).resolves.toBeUndefined()
+    expect(store.isAuthenticated).toBe(false)
+    expect(apiClient.getAccessToken()).toBeNull()
+  })
+})

@@ -9,7 +9,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 async function logout() {
-  authStore.logout()
+  await authStore.logout()
   await router.push({ name: 'login' })
 }
 </script>
@@ -35,7 +35,9 @@ async function logout() {
           <span>{{ authStore.currentUser?.roleName || '未登录' }}</span>
         </div>
       </div>
-      <ElButton class="logout-button" @click="logout">退出</ElButton>
+      <ElButton class="logout-button" :loading="authStore.isLoggingOut" :disabled="authStore.isLoggingOut" @click="logout">
+        {{ authStore.isLoggingOut ? '正在退出…' : '退出' }}
+      </ElButton>
     </div>
   </header>
 </template>

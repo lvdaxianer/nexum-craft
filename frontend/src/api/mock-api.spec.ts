@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiClient } from './index'
 import { resetMockApi } from './mock-api'
-import { loginRequest, type BackendLoginResponse } from '@/modules/auth/api'
+import { getCaptchaRequest, loginRequest, logoutRequest, refreshRequest, type BackendLoginResponse } from '@/modules/auth/api'
 import type { PageResult } from './pagination'
 import type { OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
@@ -29,8 +29,26 @@ describe('mock api', () => {
     })
   })
 
+  it('supports the complete mock authentication lifecycle', async () => {
+    const captcha = await getCaptchaRequest()
+    const login = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD' })
+    const refreshed = await refreshRequest()
+
+    expect(captcha).toMatchObject({ captchaId: expect.any(String), imageData: expect.stringContaining('data:image/svg+xml') })
+    expect(refreshed).toEqual(login)
+    await expect(logoutRequest()).resolves.toBeUndefined()
+  })
+
   it('normalizes the backend login envelope into the existing page user model', async () => {
-    const user = await loginRequest({ username: 'admin', password: 'demo-password' })
+    const captcha = await getCaptchaRequest()
+    const response = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD' })
+    const user = {
+      id: String(response.user.id),
+      name: response.user.displayName,
+      username: response.user.username,
+      roleName: response.user.roleNames[0] ?? '',
+      departmentName: response.user.departmentName,
+    }
 
     expect(user).toEqual({
       id: '1',

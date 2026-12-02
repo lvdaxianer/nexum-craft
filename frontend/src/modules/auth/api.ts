@@ -3,6 +3,14 @@ import { apiClient } from '@/api'
 export interface LoginPayload {
   username: string
   password: string
+  captchaId?: string
+  captchaCode?: string
+}
+
+export interface CaptchaResponse {
+  captchaId: string
+  imageData: string
+  expiresAt: string
 }
 
 export interface AuthUser {
@@ -51,7 +59,48 @@ export function normalizeAuthUser(response: BackendLoginResponse): AuthUser {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-export async function loginRequest(payload: LoginPayload): Promise<AuthUser> {
-  const response = await apiClient.post<BackendLoginResponse, LoginPayload>('/auth/login', payload)
-  return normalizeAuthUser(response)
+export async function getCaptchaRequest(): Promise<CaptchaResponse> {
+  return apiClient.get<CaptchaResponse>('/auth/captcha', { skipAuth: true, skipRefresh: true })
+}
+
+/**
+ * 通过统一 API Client 执行平台登录。
+ * @param payload 登录凭据与验证码
+ * @return 后端登录响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export async function loginRequest(payload: LoginPayload): Promise<BackendLoginResponse> {
+  return apiClient.post<BackendLoginResponse, LoginPayload>('/auth/login', payload, { skipAuth: true, skipRefresh: true })
+}
+
+/**
+ * 使用 HttpOnly Refresh Token 恢复当前会话。
+ * @return 后端刷新响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export async function refreshRequest(): Promise<BackendLoginResponse> {
+  return apiClient.post<BackendLoginResponse>('/auth/refresh', undefined, { skipAuth: true, skipRefresh: true })
+}
+
+/**
+ * 查询当前访问令牌对应的用户摘要。
+ * @return 当前用户摘要
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export async function meRequest(): Promise<AuthUser> {
+  const response = await apiClient.get<BackendUserSummary>('/auth/me', { skipRefresh: false })
+  return normalizeAuthUser({ accessToken: '', expiresAt: '', user: response })
+}
+
+/**
+ * 撤销当前会话并清理服务端 Refresh Cookie。
+ * @return 无正文响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+export async function logoutRequest(): Promise<void> {
+  await apiClient.post<void>('/auth/logout', undefined, { skipRefresh: true })
 }
