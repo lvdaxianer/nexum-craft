@@ -3,6 +3,7 @@ package com.nexumcraft.platform.common.web;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.ApiErrorResponse;
 import com.nexumcraft.platform.auth.service.AuthException;
+import com.nexumcraft.platform.organization.service.OrganizationException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -55,6 +57,22 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ApiErrorResponse> handleAuthException(AuthException exception) {
         LOG.warn("[认证拒绝] authentication request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), Map.of());
+    }
+
+    /**
+     * 处理组织查询中的安全业务异常。
+     *
+     * @param exception 组织业务异常
+     * @return 统一组织错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(OrganizationException.class)
+    public ResponseEntity<ApiErrorResponse> handleOrganizationException(
+            OrganizationException exception) {
+        LOG.warn("[组织拒绝] organization request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), Map.of());
     }
@@ -122,6 +140,20 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException exception) {
         Map<String, Object> details = Map.of("parameter", exception.getParameterName());
         return validationResponse(details);
+    }
+
+    /**
+     * 处理查询参数类型不匹配，避免框架异常泄露为服务端错误。
+     *
+     * @param exception 参数类型异常
+     * @return 统一校验错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception) {
+        return validationResponse(Map.of("parameter", exception.getName()));
     }
 
     /**

@@ -4,6 +4,8 @@ import com.nexumcraft.platform.organization.domain.Permission;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -44,4 +46,15 @@ public interface PermissionRepository extends JpaRepository<Permission, Long> {
      * @date 2026-12-02
      */
     List<Permission> findByPlatformIdAndIdIn(String platformId, Collection<Long> ids);
+
+    /**
+     * 分页查询平台权限。
+     *
+     * @param platformId 平台标识
+     * @param pageable 有界分页参数
+     * @return 权限分页
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Page<Permission> findByPlatformIdOrderByIdAsc(String platformId, Pageable pageable);
 }
