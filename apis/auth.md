@@ -1,122 +1,102 @@
 # 认证 REST API
 
-## 1. 模块概览与覆盖范围
+## 1. 模块概览
 
 | 项目 | 内容 |
 | --- | --- |
 | 业务模块 | 平台认证（`auth`） |
-| 文档路径 | `apis/auth.md` |
-| 模块职责 | 私有化平台管理员预置用户登录、读取当前身份和撤销会话 |
-| 基础 URL / 版本 | `https://<platform-host>/api/v1` |
-| 通用认证与约定 | 登录成功返回服务端可撤销 Bearer 会话；除登录、当前身份和退出接口外，`/api/v1/**` 需要 Bearer 认证。错误响应包含 `errorCode`、`message`、`traceId` 和 `details`。请求 Cookie 不适用。 |
+| 基础 URL | `https://<platform-host>/api/v1` |
+| 账号来源 | 私有化部署由管理员预置或创建，不提供公开注册 |
+| Access Token | 服务端可撤销的不透明 Bearer Token，默认有效期 15 分钟，仅返回 JSON 并由前端保存在内存 |
+| Refresh Token | 服务端可撤销的不透明 Token，默认有效期 7 天，仅通过 HttpOnly Cookie 传输 |
+| Cookie 默认配置 | `NEXUM_REFRESH_TOKEN`、`HttpOnly`、`SameSite=Lax`、`Path=/api/v1/auth`；生产环境默认 `Secure` |
+| 错误结构 | `{ errorCode, message, traceId, details }` |
 
-### 1.1 对外 Controller/route 覆盖表
+刷新 Cookie 的名称、路径、Secure、SameSite 和有效期由服务端配置决定，客户端不得把 Refresh Token 写入 LocalStorage、SessionStorage 或业务日志。跨域前后端部署时，HTTP 客户端必须携带 Cookie credentials。
 
-| Controller / 路由归属 | 对外端点 | 文档章节 | 覆盖状态 |
+### 1.1 Controller 路由覆盖
+
+| Controller | Method | 路由 | 文档章节 |
 | --- | --- | --- | --- |
-| `AuthController` | `POST /api/v1/auth/login` | [登录](#21-登录) | 已覆盖 |
-| `AuthController` | `GET /api/v1/auth/me` | [读取当前身份](#22-读取当前身份) | 已覆盖 |
-| `AuthController` | `POST /api/v1/auth/logout` | [退出会话](#23-退出会话) | 已覆盖 |
+| `AuthController` | `GET` | `/api/v1/auth/captcha` | [获取验证码](#21-获取验证码) |
+| `AuthController` | `POST` | `/api/v1/auth/login` | [登录](#22-登录) |
+| `AuthController` | `POST` | `/api/v1/auth/refresh` | [刷新会话](#23-刷新会话) |
+| `AuthController` | `GET` | `/api/v1/auth/me` | [读取当前身份](#24-读取当前身份) |
+| `AuthController` | `POST` | `/api/v1/auth/logout` | [退出会话](#25-退出会话) |
 
-## 2. 登录
+所有接口均返回 `X-Trace-Id` 响应头。错误响应中的 `traceId` 用于排障，密码、Access Token、Refresh Token 和完整 Authorization 头不得写入日志。
 
-### 2.1 接口概览
+## 2. 认证接口
 
-| 项目 | 内容 |
-| --- | --- |
-| 接口名称 | 管理员用户登录 |
-| 接口用途 | 校验平台管理员添加的用户名和密码，创建可撤销的服务端会话 |
-| 业务场景 | 私有化平台用户进入平台时调用；用户必须已由管理员预置且处于启用状态 |
-| 权限要求 | 不需要 Bearer；平台标识由服务端部署配置确定 |
-| 幂等性 | 非幂等；每次成功请求创建一个新的会话 |
-| 版本 | `/api/v1` |
+### 2.1 获取验证码
 
-### 2.2 请求定义
+#### 2.1.1 请求
 
-#### 2.2.1 Method and URL
+```http
+GET https://<platform-host>/api/v1/auth/captcha
+```
+
+不需要 Bearer Token，不需要请求体或请求 Cookie。
+
+#### 2.1.2 成功响应
+
+状态码：`200 OK`。
+
+```json
+{
+  "captchaId": "fc41f52b45224f4a91c45836876ef4c7",
+  "imageData": "data:image/svg+xml;base64,<SVG_BASE64>",
+  "expiresAt": "2026-12-02T15:14:12Z"
+}
+```
+
+| 字段 | 类型 | 必有 | 说明 |
+| --- | --- | --- | --- |
+| `captchaId` | string | 是 | 本次验证码标识，登录时原样提交 |
+| `imageData` | string | 是 | 可直接设置到 `<img src>` 的 SVG data URL |
+| `expiresAt` | string | 是 | ISO 8601 UTC 过期时间，默认 2 分钟 |
+
+验证码答案只保存摘要，成功校验后立即消费；错误达到默认 5 次后立即消费。验证码错误、过期、已消费或标识不属于当前平台时统一返回 `400 CAPTCHA_INVALID`。
+
+### 2.2 登录
+
+#### 2.2.1 请求
 
 ```http
 POST https://<platform-host>/api/v1/auth/login
+Content-Type: application/json
 ```
 
-| 项目 | 内容 |
-| --- | --- |
-| Method | `POST` |
-| URL | `/api/v1/auth/login` |
-| Content-Type | `application/json` |
-| Accept | `application/json` |
-
-#### 2.2.2 param
-
-路径参数：不适用。
-
-查询参数：不适用。
-
-表单参数：不适用。
-
-#### 2.2.3 Request headers
-
-| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
-| --- | --- | --- | --- | --- | --- |
-| `Content-Type` | 是 | MIME type | `application/json` | 请求体编码 | 按服务端校验返回错误 |
-| `Accept` | 否 | MIME type | `application/json` | 响应媒体类型 | 按客户端默认协商 |
-| `X-Trace-Id` | 否 | 受限字符串 | `trace_login_001` | 请求链路关联 | 非法时服务端生成新的 traceId |
-
-#### 2.2.4 Request cookies
-
-请求 Cookie：不适用。
-
-#### 2.2.5 requestBody
-
-请求体为必填 JSON 对象，未知字段当前由 JSON 映射配置决定，待确认是否在后续统一禁止。
+不需要 Bearer Token。请求来源地址和用户名参与登录失败限流，默认 1 分钟最多 10 次尝试。
 
 ```json
 {
   "username": "admin",
-  "password": "<PASSWORD>"
+  "password": "<PASSWORD>",
+  "captchaId": "fc41f52b45224f4a91c45836876ef4c7",
+  "captchaCode": "ABCD"
 }
 ```
 
-| 字段路径 | 类型 | 必填 | 默认值 | 格式/范围/枚举 | 示例 | 业务说明 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `username` | string | 是 | 无 | 非空 | `admin` | 管理员登录名 |
-| `password` | string | 是 | 无 | 非空；不得在日志中记录 | `<PASSWORD>` | 登录密码 |
-
-#### 2.2.6 限流规则
-
-服务端按“请求来源地址 + 用户名”维护进程内有界失败窗口。默认窗口为 1 分钟、最多 10 次失败尝试；部署可通过 `NEXUM_AUTH_LOGIN_WINDOW` 和 `NEXUM_AUTH_LOGIN_MAX_ATTEMPTS` 调整。超过限制返回 `429 RATE_LIMITED`。成功登录会清除该组合键的失败计数。当前限流状态不跨实例共享，分布式部署的统一限流方案待后续确认。
-
-### 2.3 响应定义
-
-#### 2.3.1 Response overview
-
-| HTTP 状态码 | 业务含义 | 触发条件 | 调用方处理 |
+| 字段 | 类型 | 必有 | 说明 |
 | --- | --- | --- | --- |
-| `200 OK` | 登录成功 | 凭据正确且账号启用 | 保存 `accessToken`，后续请求使用 Bearer |
-| `400 Bad Request` | 参数错误 | 用户名或密码为空、JSON 格式错误等 | 修正请求后重试 |
-| `401 Unauthorized` | 认证失败 | 用户名不存在或密码错误 | 不要向用户透露具体失败原因 |
-| `403 Forbidden` | 账号不可用 | 用户已被禁用 | 联系平台管理员 |
-| `429 Too Many Requests` | 登录限流 | 失败次数超过窗口上限 | 等待窗口结束后重试 |
-| `500 Internal Server Error` | 服务端错误 | 未预期内部异常 | 携带 `traceId` 联系管理员 |
+| `username` | string | 是 | 管理员预置或创建的用户名 |
+| `password` | string | 是 | 原始密码；不得记录到日志 |
+| `captchaId` | string | 是 | [验证码](#21-获取验证码)返回的标识 |
+| `captchaCode` | string | 是 | 用户输入的验证码文本，服务端按不区分大小写校验 |
 
-#### 2.3.2 Response headers
+#### 2.2.2 成功响应
 
-| Header | 出现条件 | 示例 | 用途 |
-| --- | --- | --- | --- |
-| `Content-Type` | `200` 或错误响应有正文时 | `application/json` | 响应媒体类型 |
-| `X-Trace-Id` | 所有请求 | `trace_login_001` | 排障关联 |
-| `Retry-After` | `429` | 待确认 | 当前实现未返回，待后续补充 |
+状态码：`200 OK`。
 
-#### 2.3.3 Response cookies
-
-响应 Cookie：不适用。会话令牌通过 JSON 返回，不写入 Cookie。
-
-#### 2.3.4 Success response
+```http
+Set-Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>; Path=/api/v1/auth; Max-Age=604800; HttpOnly; SameSite=Lax
+```
 
 ```json
 {
   "accessToken": "<ACCESS_TOKEN>",
-  "expiresAt": "2026-12-02T20:00:00Z",
+  "expiresAt": "2026-12-02T15:27:12Z",
   "user": {
     "id": 1,
     "username": "admin",
@@ -127,116 +107,136 @@ POST https://<platform-host>/api/v1/auth/login
 }
 ```
 
-| 字段路径 | 类型 | 必有/可选 | nullable | 示例 | 说明 |
-| --- | --- | --- | --- | --- | --- |
-| `accessToken` | string | 必有 | 否 | `<ACCESS_TOKEN>` | 后续请求使用的 Bearer 令牌；仅返回给调用方 |
-| `expiresAt` | string | 必有 | 否 | `2026-12-02T20:00:00Z` | ISO 8601 UTC 过期时间 |
-| `user.id` | integer | 必有 | 否 | `1` | 用户主键 |
-| `user.username` | string | 必有 | 否 | `admin` | 用户名 |
-| `user.displayName` | string | 必有 | 否 | `平台管理员` | 展示名称 |
-| `user.departmentName` | string | 必有 | 否 | `平台管理部` | 部门名称；无部门时为空字符串 |
-| `user.roleNames` | array<string> | 必有 | 否 | `["平台管理员"]` | 角色名称列表 |
+`accessToken` 用于后续请求的 `Authorization: Bearer <ACCESS_TOKEN>`。Refresh Token 不出现在 JSON 响应，只出现在 HttpOnly Cookie；响应不包含密码或密码摘要。
+
+#### 2.2.3 登录错误
+
+| 状态码 | `errorCode` | 条件 |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | 用户名、密码、验证码标识或验证码为空，或 JSON 格式错误 |
+| `400` | `CAPTCHA_INVALID` | 验证码无效、过期、已消费或超出错误次数 |
+| `401` | `AUTHENTICATION_FAILED` | 用户名不存在或密码错误，不泄露具体原因 |
+| `403` | `ACCOUNT_DISABLED` | 用户已被管理员禁用 |
+| `429` | `RATE_LIMITED` | 登录失败超过限流窗口 |
+
+任何失败登录都不会创建 `user_sessions` 会话。
+
+### 2.3 刷新会话
+
+#### 2.3.1 请求
+
+```http
+POST https://<platform-host>/api/v1/auth/refresh
+Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>
+```
+
+不需要 Access Token。客户端必须携带 Cookie（浏览器 Fetch/Axios 使用 `credentials: "include"`）。Refresh Token 必须是当前会话最新一代且未过期。
+
+#### 2.3.2 成功响应
+
+状态码：`200 OK`。响应 JSON 结构与登录一致，同时通过 `Set-Cookie` 返回新 Refresh Token：
+
+```json
+{
+  "accessToken": "<NEW_ACCESS_TOKEN>",
+  "expiresAt": "2026-12-02T15:42:12Z",
+  "user": {
+    "id": 1,
+    "username": "admin",
+    "displayName": "平台管理员",
+    "departmentName": "平台管理部",
+    "roleNames": ["平台管理员"]
+  }
+}
+```
+
+刷新是轮换操作：旧 Refresh Token 立即消费，不能再次使用。服务端对刷新记录加锁，重复使用旧 Token 会撤销整条会话；此后新旧 Access/Refresh Token 均返回 `401 SESSION_INVALID`。
 
 ### 2.4 读取当前身份
 
-#### 2.4.1 接口概览
-
-| 项目 | 内容 |
-| --- | --- |
-| 接口名称 | 读取当前登录用户 |
-| 接口用途 | 校验当前会话并返回用户展示信息 |
-| 业务场景 | 页面启动、刷新或需要展示当前用户信息时调用 |
-| 权限要求 | `Authorization: Bearer <ACCESS_TOKEN>` |
-| 幂等性 | 幂等只读请求；服务端会刷新会话最后活跃时间 |
-| 版本 | `/api/v1` |
-
-#### 2.4.2 请求定义
+#### 2.4.1 请求
 
 ```http
 GET https://<platform-host>/api/v1/auth/me
+Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-路径参数、查询参数、请求体和请求 Cookie：不适用。
+#### 2.4.2 成功响应
 
-| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
-| --- | --- | --- | --- | --- | --- |
-| `Authorization` | 是 | `Bearer <ACCESS_TOKEN>` | `Bearer <ACCESS_TOKEN>` | 当前会话认证 | 返回 `401 SESSION_INVALID` |
-| `X-Trace-Id` | 否 | 受限字符串 | `trace_me_001` | 请求链路关联 | 非法时服务端生成新的 traceId |
+状态码：`200 OK`，返回登录响应中的 `user` 结构。服务端会更新会话最近使用时间。
 
-成功响应为 `200 OK`，响应体为 `UserSummary`，结构与登录响应中的 `user` 字段一致。响应 Cookie 不适用。
+#### 2.4.3 错误
 
-#### 2.4.3 错误响应
+| 状态码 | `errorCode` | 条件 |
+| --- | --- | --- |
+| `401` | `SESSION_INVALID` | Access Token 缺失、格式错误、过期、已轮换或已撤销 |
+| `403` | `ACCOUNT_DISABLED` | 会话对应账号已被禁用 |
 
-除通用 `400`、`500` 外，当前接口返回 `401 SESSION_INVALID`（令牌缺失、过期、撤销或格式非法）或 `403 ACCOUNT_DISABLED`（账号已被禁用）。错误体示例：
+### 2.5 退出会话
+
+#### 2.5.1 请求
+
+```http
+POST https://<platform-host>/api/v1/auth/logout
+Authorization: Bearer <ACCESS_TOKEN>
+Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>
+```
+
+服务端按 Access Token 定位会话，撤销整条会话并消费当前 Refresh Token。
+
+#### 2.5.2 成功响应
+
+状态码：`204 No Content`，无响应体，并清理 Refresh Cookie：
+
+```http
+Set-Cookie: NEXUM_REFRESH_TOKEN=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Lax
+```
+
+退出后原 Access Token 和 Refresh Token 均不可继续使用。缺失、过期或已撤销的 Access Token 返回 `401 SESSION_INVALID`。
+
+## 3. 通用错误响应
 
 ```json
 {
   "errorCode": "SESSION_INVALID",
   "message": "会话无效",
-  "traceId": "trace_me_002",
+  "traceId": "trace_auth_001",
   "details": {}
 }
 ```
 
-### 2.5 退出会话
+当前认证相关稳定错误码：
 
-#### 2.5.1 接口概览
+| `errorCode` | HTTP | 说明 |
+| --- | ---: | --- |
+| `VALIDATION_ERROR` | 400 | 请求字段或 JSON 不符合契约 |
+| `CAPTCHA_INVALID` | 400 | 验证码无效 |
+| `AUTHENTICATION_FAILED` | 401 | 用户名或密码错误 |
+| `SESSION_INVALID` | 401 | 会话或凭证无效 |
+| `ACCOUNT_DISABLED` | 403 | 账号不可用 |
+| `RATE_LIMITED` | 429 | 请求超过限流边界 |
+| `INTERNAL_ERROR` | 500 | 未预期服务端错误 |
 
-| 项目 | 内容 |
-| --- | --- |
-| 接口名称 | 撤销当前登录会话 |
-| 接口用途 | 立即撤销当前 Bearer 会话 |
-| 业务场景 | 用户主动退出或平台前端清理本地会话时调用 |
-| 权限要求 | `Authorization: Bearer <ACCESS_TOKEN>` |
-| 幂等性 | 对当前有效会话执行一次撤销；重复使用同一令牌返回 `401 SESSION_INVALID` |
-| 版本 | `/api/v1` |
+## 4. cURL 示例
 
-#### 2.5.2 请求定义
-
-```http
-POST https://<platform-host>/api/v1/auth/logout
-```
-
-路径参数、查询参数、请求体和请求 Cookie：不适用。
-
-| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
-| --- | --- | --- | --- | --- | --- |
-| `Authorization` | 是 | `Bearer <ACCESS_TOKEN>` | `Bearer <ACCESS_TOKEN>` | 指定待撤销会话 | 返回 `401 SESSION_INVALID` |
-| `X-Trace-Id` | 否 | 受限字符串 | `trace_logout_001` | 请求链路关联 | 非法时服务端生成新的 traceId |
-
-#### 2.5.3 响应定义
-
-成功返回 `204 No Content`，无响应体、无响应 Cookie。会话撤销后，原令牌不能继续访问当前身份或其他受保护 API。
-
-### 2.6 Complete examples
-
-#### 2.6.1 登录 curl
+验证码需要由人工或前端读取图片后填写答案，以下示例使用占位值：
 
 ```bash
+curl --request GET 'https://<platform-host>/api/v1/auth/captcha'
+
 curl --request POST 'https://<platform-host>/api/v1/auth/login' \
+  --cookie-jar cookies.txt \
   --header 'Content-Type: application/json' \
-  --header 'Accept: application/json' \
-  --header 'X-Trace-Id: trace_login_001' \
-  --data '{"username":"admin","password":"<PASSWORD>"}'
-```
+  --data '{"username":"admin","password":"<PASSWORD>","captchaId":"<CAPTCHA_ID>","captchaCode":"<CAPTCHA_CODE>"}'
 
-#### 2.6.2 Bearer 请求 curl
-
-```bash
 curl --request GET 'https://<platform-host>/api/v1/auth/me' \
-  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
-  --header 'Accept: application/json'
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+
+curl --request POST 'https://<platform-host>/api/v1/auth/refresh' \
+  --cookie cookies.txt \
+  --cookie-jar cookies.txt
+
+curl --request POST 'https://<platform-host>/api/v1/auth/logout' \
+  --cookie cookies.txt \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
-
-#### 2.6.3 错误响应通用结构
-
-```json
-{
-  "errorCode": "RATE_LIMITED",
-  "message": "请求过于频繁",
-  "traceId": "trace_login_003",
-  "details": {}
-}
-```
-
-调用方应根据 `errorCode` 处理分支，并在反馈问题时携带 `traceId`；不要把 `accessToken`、密码或完整 Authorization 头写入日志。
