@@ -81,6 +81,7 @@ public class AuthEndpointSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/captcha",
                                 "/api/v1/auth/me",
                                 "/api/v1/auth/logout",
                                 "/actuator/health",

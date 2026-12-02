@@ -20,14 +20,10 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.RolePermission;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +53,7 @@ public class AuthService {
     private final AuthProperties properties;
     private final Clock clock;
     private final SecureRandom secureRandom;
+    private final CaptchaService captchaService;
 
     /**
      * 创建认证服务。
@@ -71,6 +68,7 @@ public class AuthService {
      * @param userRoleRepository 用户角色仓储
      * @param properties 认证配置
      * @param clock 时间来源
+     * @param captchaService 验证码服务
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
@@ -84,7 +82,8 @@ public class AuthService {
             PermissionRepository permissionRepository,
             UserRoleRepository userRoleRepository,
             AuthProperties properties,
-            Clock clock) {
+            Clock clock,
+            CaptchaService captchaService) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.passwordEncoder = passwordEncoder;
@@ -96,6 +95,7 @@ public class AuthService {
         this.properties = properties;
         this.clock = clock;
         this.secureRandom = new SecureRandom();
+        this.captchaService = captchaService;
     }
 
     /**
@@ -108,13 +108,17 @@ public class AuthService {
      * @date 2026-12-02
      */
     @Transactional
-    public LoginResponse login(LoginRequest request, String platformId) {
+    public AuthLoginResult login(LoginRequest request, String platformId) {
+        captchaService.verifyAndConsume(platformId, request.captchaId(), request.captchaCode());
         PlatformUser user = findUser(platformId, request.username());
         validateLogin(user, request.password());
         String accessToken = newAccessToken();
-        Instant expiresAt = clock.instant().plus(properties.getSessionTtl());
-        saveSession(platformId, user, accessToken, expiresAt);
-        return new LoginResponse(accessToken, expiresAt, summarize(user));
+        String refreshToken = newAccessToken();
+        Instant accessExpiresAt = clock.instant().plus(properties.getAccessTokenTtl());
+        Instant refreshExpiresAt = clock.instant().plus(properties.getRefreshTokenTtl());
+        saveSession(platformId, user, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt);
+        return new AuthLoginResult(
+                new LoginResponse(accessToken, accessExpiresAt, summarize(user)), refreshToken);
     }
 
     /**
@@ -205,14 +209,26 @@ public class AuthService {
      * @param platformId 平台标识
      * @param user 用户
      * @param accessToken 原始访问凭证
-     * @param expiresAt 过期时间
+     * @param accessExpiresAt 访问凭证过期时间
+     * @param refreshToken 原始刷新凭证
+     * @param refreshExpiresAt 刷新凭证过期时间
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
     private void saveSession(
-            String platformId, PlatformUser user, String accessToken, Instant expiresAt) {
+            String platformId,
+            PlatformUser user,
+            String accessToken,
+            Instant accessExpiresAt,
+            String refreshToken,
+            Instant refreshExpiresAt) {
         UserSession session = new UserSession(
-                platformId, user.getId(), hashToken(accessToken), expiresAt);
+                platformId,
+                user.getId(),
+                AuthSecretDigest.hash(accessToken),
+                accessExpiresAt,
+                AuthSecretDigest.hash(refreshToken),
+                refreshExpiresAt);
         sessionRepository.save(session);
     }
 
@@ -228,7 +244,7 @@ public class AuthService {
     private UserSession activeSession(String authorization, String platformId) {
         String accessToken = parseBearer(authorization);
         UserSession session = sessionRepository
-                .findByPlatformIdAndTokenHash(platformId, hashToken(accessToken))
+                .findByPlatformIdAndTokenHash(platformId, AuthSecretDigest.hash(accessToken))
                 .orElseThrow(() -> new AuthException(ApiErrorCode.SESSION_INVALID));
         Instant now = clock.instant();
         if (session.getRevokedAt() != null || !session.getExpiresAt().isAfter(now)) {
@@ -324,16 +340,6 @@ public class AuthService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private String hashToken(String accessToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(accessToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
-    }
-
     /**
      * 解析并校验 Bearer 请求头格式。
      *
