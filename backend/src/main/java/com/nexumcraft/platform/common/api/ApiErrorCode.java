@@ -1,0 +1,82 @@
+package com.nexumcraft.platform.common.api;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 平台统一错误码注册表。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+public enum ApiErrorCode {
+    /** 请求参数不符合服务端契约。 */
+    VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "参数校验失败"),
+    /** 请求媒体类型不受支持。 */
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "不支持的媒体类型"),
+    /** 请求方法不受支持。 */
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "不支持的请求方法"),
+    /** 请求资源不存在。 */
+    NOT_FOUND(HttpStatus.NOT_FOUND, "NOT_FOUND", "资源不存在"),
+    /** 请求缺少有效身份。 */
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "未认证"),
+    /** 当前身份没有操作权限。 */
+    FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权限"),
+    /** 请求与当前资源状态冲突。 */
+    CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "请求冲突"),
+    /** 请求超过服务端限流边界。 */
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
+    /** 服务端发生未预期异常。 */
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "服务暂时不可用");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+
+    /**
+     * 创建统一错误码。
+     *
+     * @param status HTTP 状态
+     * @param code 机器可读错误码
+     * @param message 默认中文提示
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    ApiErrorCode(HttpStatus status, String code, String message) {
+        this.status = status;
+        this.code = code;
+        this.message = message;
+    }
+
+    /**
+     * 返回 HTTP 状态。
+     *
+     * @return HTTP 状态
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public HttpStatus status() {
+        return status;
+    }
+
+    /**
+     * 返回机器可读错误码。
+     *
+     * @return 错误码
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String code() {
+        return code;
+    }
+
+    /**
+     * 返回默认中文提示。
+     *
+     * @return 中文提示
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String message() {
+        return message;
+    }
+}

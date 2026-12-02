@@ -21,5 +21,9 @@ nexum:
   platform-id: test-platform
 
 logging:
+  file:
+    path: ${TEST_LOG_DIRECTORY:./target/test-logs}
+  archive:
+    enabled: false
   level:
     com.nexumcraft: WARN
