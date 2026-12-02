@@ -115,16 +115,22 @@
 - Create: `frontend/src/modules/marketplace/pages/SkillMarketplacePage.vue`
 - Create: `frontend/src/modules/marketplace/pages/McpMarketplacePage.vue`
 - Create: `frontend/src/modules/marketplace/pages/ModelMarketplacePage.vue`
+- Create: `frontend/src/modules/marketplace/pages/MarketplacePage.vue`
+- Create: `frontend/src/modules/marketplace/components/ResourceConfirmDialog.vue`
+- Create: `frontend/src/modules/marketplace/stores/marketplace.store.ts`
 - Create: `frontend/src/modules/settings/pages/PlatformSettingsPage.vue`
+- Create: `frontend/src/modules/settings/stores/settings.store.ts`
 - Create: `frontend/src/modules/audit/pages/AuditLogPage.vue`
-- Create: `frontend/src/modules/marketplace/api.ts`
-- Create: `frontend/src/modules/settings/api.ts`
-- Create: `frontend/src/modules/audit/api.ts`
+- Create: `frontend/src/modules/audit/stores/audit.store.ts`
+- Create: `frontend/src/modules/marketplace/pages/MarketplacePage.spec.ts`
+- Create: `frontend/src/modules/settings/pages/PlatformSettingsPage.spec.ts`
+- Create: `frontend/src/modules/audit/pages/AuditLogPage.spec.ts`
+- Modify: `frontend/src/router/index.ts`
 
-- [ ] 实现公共 Skill、项目引用 Skill、MCP 授权和模型配置页面。
-- [ ] 实现平台根目录、运行环境和资源配额页面。
-- [ ] 实现审计筛选、分页、详情和空状态。
-- [ ] 对发布、启用、禁用和删除操作提供确认、忙碌和失败恢复状态。
+- [x] 实现公共 Skill、项目引用 Skill、MCP 授权和模型配置页面。
+- [x] 实现平台根目录、运行环境和资源配额页面。
+- [x] 实现审计筛选、分页、详情和空状态。
+- [x] 对发布、启用、禁用和删除操作提供确认、忙碌和失败恢复状态。
 
 ### Task 7: Mock API、测试和响应式验收
 
