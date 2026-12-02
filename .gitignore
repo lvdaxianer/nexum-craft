@@ -1,0 +1,39 @@
+# >>> project-hygiene (managed, do not edit by hand) >>>
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+target/
+*.tsbuildinfo
+
+# Local runtime and generated files
+.superpowers/
+.claude/worktrees/
+.codex/
+coverage/
+*.log
+logs/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# Workspace runtime data
+.runtime/
+storage/
+backups/
+# <<< project-hygiene (managed) <<<
