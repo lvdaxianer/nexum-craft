@@ -21,6 +21,12 @@ public enum ApiErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "未认证"),
     /** 当前身份没有操作权限。 */
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权限"),
+    /** 用户名或密码校验失败。 */
+    AUTHENTICATION_FAILED(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_FAILED", "用户名或密码错误"),
+    /** 用户已被管理员禁用。 */
+    ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号不可用"),
+    /** 会话缺失、过期或已撤销。 */
+    SESSION_INVALID(HttpStatus.UNAUTHORIZED, "SESSION_INVALID", "会话无效"),
     /** 请求与当前资源状态冲突。 */
     CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "请求冲突"),
     /** 请求超过服务端限流边界。 */

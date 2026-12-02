@@ -2,6 +2,7 @@ package com.nexumcraft.platform.organization.repository;
 
 import com.nexumcraft.platform.organization.domain.Department;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -22,4 +23,15 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
      */
     List<Department> findByPlatformIdAndParentIdOrderBySortOrderAscIdAsc(
             String platformId, Long parentId);
+
+    /**
+     * 按平台和部门主键查询部门。
+     *
+     * @param platformId 平台标识
+     * @param id 部门主键
+     * @return 部门结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Optional<Department> findByPlatformIdAndId(String platformId, Long id);
 }
