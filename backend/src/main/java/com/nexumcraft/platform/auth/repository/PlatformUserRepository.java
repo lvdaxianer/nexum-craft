@@ -1,8 +1,14 @@
 package com.nexumcraft.platform.auth.repository;
 
 import com.nexumcraft.platform.auth.domain.PlatformUser;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 平台用户数据访问接口。
@@ -32,4 +38,70 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, Long
      * @date 2026-12-02
      */
     Optional<PlatformUser> findByPlatformIdAndId(String platformId, Long id);
+
+    /**
+     * 按平台分页查询用户。
+     *
+     * @param platformId 平台标识
+     * @param pageable 有界分页参数
+     * @return 用户分页
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Page<PlatformUser> findByPlatformIdOrderByIdAsc(String platformId, Pageable pageable);
+
+    /**
+     * 按平台和部门后代范围分页查询用户。
+     *
+     * @param platformId 平台标识
+     * @param departmentIds 部门范围
+     * @param pageable 有界分页参数
+     * @return 用户分页
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Page<PlatformUser> findByPlatformIdAndDepartmentIdInOrderByIdAsc(
+            String platformId, Collection<Long> departmentIds, Pageable pageable);
+
+    /**
+     * 统计平台部门的直接成员数量。
+     *
+     * @param platformId 平台标识
+     * @param departmentIds 部门主键集合
+     * @return 部门成员计数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Query("select u.departmentId as departmentId, count(u.id) as memberCount "
+            + "from PlatformUser u where u.platformId = :platformId "
+            + "and u.departmentId in :departmentIds group by u.departmentId")
+    List<DepartmentMemberCount> countMembersByPlatformIdAndDepartmentIdIn(
+            @Param("platformId") String platformId,
+            @Param("departmentIds") Collection<Long> departmentIds);
+
+    /**
+     * 平台部门直接成员计数投影。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    interface DepartmentMemberCount {
+        /**
+         * 返回部门主键。
+         *
+         * @return 部门主键
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-02
+         */
+        Long getDepartmentId();
+
+        /**
+         * 返回直接成员数量。
+         *
+         * @return 成员数量
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-02
+         */
+        long getMemberCount();
+    }
 }

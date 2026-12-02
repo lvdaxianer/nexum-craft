@@ -1,0 +1,344 @@
+package com.nexumcraft.platform.organization.web;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.organization.domain.Department;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.DepartmentRepository;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 验证组织查询接口的平台隔离、部门树和分页契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class OrganizationQueryEndpointTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String OTHER_PLATFORM_ID = "other-platform";
+    private static final String PASSWORD = "correct-password";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PlatformUserRepository userRepository;
+
+    @Autowired
+    private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private DepartmentRepository departmentRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Long rootDepartmentId;
+    private Long foreignDepartmentId;
+
+    /**
+     * 准备两个平台的部门、用户、角色和权限数据。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @BeforeEach
+    void prepareOrganizationData() {
+        sessionRepository.deleteAll();
+        rolePermissionRepository.deleteAll();
+        userRoleRepository.deleteAll();
+        userRepository.deleteAll();
+        permissionRepository.deleteAll();
+        roleRepository.deleteAll();
+        jdbcTemplate.update("update departments set parent_id = null");
+        departmentRepository.deleteAll();
+
+        Department root = departmentRepository.saveAndFlush(
+                new Department(PLATFORM_ID, null, "研发中心", 1));
+        Department child = departmentRepository.saveAndFlush(
+                new Department(PLATFORM_ID, root.getId(), "后端组", 1));
+        foreignDepartmentId = departmentRepository.saveAndFlush(
+                new Department(OTHER_PLATFORM_ID, null, "其他平台", 1)).getId();
+        rootDepartmentId = root.getId();
+        createUsers(child.getId(), foreignDepartmentId);
+        createRolesAndPermissions();
+    }
+
+    /**
+     * 验证部门树只返回当前平台并保留子部门关系。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldReturnPlatformScopedDepartmentTree() throws Exception {
+        String token = login("alice");
+
+        mockMvc.perform(get("/api/v1/organization/departments")
+                        .param("page", "1")
+                        .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].name").value("研发中心"))
+                .andExpect(jsonPath("$.items[0].children.length()").value(1));
+    }
+
+    /**
+     * 验证按根部门查询用户时包含后代部门且分页字段稳定。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldPageUsersWithinDepartmentDescendants() throws Exception {
+        String token = login("alice");
+
+        mockMvc.perform(get("/api/v1/organization/users")
+                        .param("departmentId", rootDepartmentId.toString())
+                        .param("page", "1")
+                        .param("pageSize", "1")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.pageSize").value(1))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items[0].username").value("alice"));
+    }
+
+    /**
+     * 验证角色和权限目录均按当前平台隔离。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldReturnPlatformScopedRolesAndPermissions() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/organization/roles")
+                        .param("page", "1")
+                        .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].code").value("operator"));
+
+        mockMvc.perform(get("/api/v1/organization/permissions")
+                        .param("page", "1")
+                        .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].code").value("platform:user:manage"));
+    }
+
+    /**
+     * 验证普通用户不能读取角色和权限目录。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRejectDirectoryWithoutPermission() throws Exception {
+        String token = login("alice");
+
+        mockMvc.perform(get("/api/v1/organization/permissions")
+                        .param("page", "1")
+                        .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    /**
+     * 验证超出总页数时返回稳定的空列表而不是空响应。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldReturnEmptyPageBeyondTotal() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/organization/roles")
+                        .param("page", "2")
+                        .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items.length()").value(0));
+    }
+
+    /**
+     * 验证非法分页参数返回字段校验错误。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRejectInvalidPagination() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/organization/roles")
+                        .param("page", "0")
+                        .param("pageSize", "101")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证跨平台部门标识不会泄露目标平台资源。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldRejectCrossPlatformDepartmentQuery() throws Exception {
+        String token = login("alice");
+
+        mockMvc.perform(get("/api/v1/organization/users")
+                        .param("departmentId", foreignDepartmentId.toString())
+                        .param("page", "1")
+                        .param("pageSize", "20")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    /**
+     * 创建两个平台的测试用户。
+     *
+     * @param departmentId 当前平台用户部门
+     * @param otherDepartmentId 其他平台用户部门
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void createUsers(Long departmentId, Long otherDepartmentId) {
+        userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "alice", passwordEncoder.encode(PASSWORD), "Alice", departmentId,
+                UserStatus.ENABLED));
+        userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "operator", passwordEncoder.encode(PASSWORD), "Operator", null,
+                UserStatus.ENABLED));
+        userRepository.saveAndFlush(new PlatformUser(
+                OTHER_PLATFORM_ID, "bob", passwordEncoder.encode(PASSWORD), "Bob",
+                otherDepartmentId, UserStatus.ENABLED));
+    }
+
+    /**
+     * 创建两个平台的角色和权限目录。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private void createRolesAndPermissions() {
+        Role operator = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "operator", "组织管理员",
+                "组织目录管理权限", false));
+        Permission manageUsers = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, "platform:user:manage", "用户管理", "组织目录管理权限"));
+        PlatformUser operatorUser = userRepository.findByPlatformIdAndUsername(
+                PLATFORM_ID, "operator").orElseThrow();
+        userRoleRepository.saveAndFlush(new UserRole(
+                PLATFORM_ID, operatorUser.getId(), operator.getId()));
+        rolePermissionRepository.saveAndFlush(new RolePermission(
+                PLATFORM_ID, operator.getId(), manageUsers.getId()));
+        roleRepository.saveAndFlush(new Role(
+                OTHER_PLATFORM_ID, "other-reader", "其他平台读取者",
+                "其他平台权限", false));
+        permissionRepository.saveAndFlush(new Permission(
+                OTHER_PLATFORM_ID, "other:read", "其他平台读取", "其他平台权限"));
+    }
+
+    /**
+     * 登录并返回访问令牌。
+     *
+     * @param username 登录名
+     * @return Bearer 令牌
+     * @throws Exception 登录请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private String login(String username) throws Exception {
+        String body = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username
+                                + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode response = objectMapper.readTree(body);
+        return response.get("accessToken").asText();
+    }
+
+    /**
+     * 构造 Bearer 认证头。
+     *
+     * @param token 访问令牌
+     * @return Authorization 头值
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+}

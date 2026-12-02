@@ -88,6 +88,10 @@ public class AuthEndpointSecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/api/v1/admin/**")
                         .hasAuthority("platform:user:manage")
+                        .requestMatchers(
+                                "/api/v1/organization/roles",
+                                "/api/v1/organization/permissions")
+                        .hasAuthority("platform:user:manage")
                         .requestMatchers("/api/v1/**")
                         .authenticated()
                         .anyRequest()

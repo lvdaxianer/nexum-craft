@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
 import com.nexumcraft.platform.organization.domain.UserRole;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -21,6 +22,17 @@ public interface UserRoleRepository extends JpaRepository<UserRole, Long> {
      * @date 2026-12-02
      */
     List<UserRole> findByPlatformIdAndUserId(String platformId, Long userId);
+
+    /**
+     * 批量查询平台用户角色关系。
+     *
+     * @param platformId 平台标识
+     * @param userIds 用户主键集合
+     * @return 用户角色关系
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    List<UserRole> findByPlatformIdAndUserIdIn(String platformId, Collection<Long> userIds);
 
     /**
      * 判断平台范围内用户角色关联是否已经存在。
