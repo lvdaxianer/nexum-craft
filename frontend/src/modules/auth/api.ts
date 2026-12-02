@@ -3,8 +3,8 @@ import { apiClient } from '@/api'
 export interface LoginPayload {
   username: string
   password: string
-  captchaId?: string
-  captchaCode?: string
+  captchaId: string
+  captchaCode: string
 }
 
 export interface CaptchaResponse {
@@ -53,9 +53,8 @@ export function normalizeAuthUser(response: BackendLoginResponse): AuthUser {
 }
 
 /**
- * 通过统一 API Client 执行平台登录。
- * @param payload 登录凭据
- * @return 登录用户
+ * 获取登录验证码。
+ * @return 验证码挑战
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
