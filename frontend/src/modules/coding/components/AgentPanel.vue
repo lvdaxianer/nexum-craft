@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { computed, shallowRef } from 'vue'
+import { ElButton, ElTag } from 'element-plus'
+import { useAgentSession, type AgentTaskStatus } from '../composables/useAgentSession'
+
+interface Props { workspaceId: string }
+const props = defineProps<Props>()
+const session = useAgentSession()
+const { connectionStatus, messages, statusMessage, taskStatus } = session
+const prompt = shallowRef('')
+const statusLabels: Record<AgentTaskStatus, string> = { idle: '待命', queued: '排队中', processing: '处理中', completed: '已完成', failed: '失败', cancelled: '已取消' }
+const statusTypes: Record<AgentTaskStatus, 'success' | 'info' | 'warning' | 'danger'> = { idle: 'info', queued: 'warning', processing: 'warning', completed: 'success', failed: 'danger', cancelled: 'info' }
+const statusType = computed(() => statusTypes[taskStatus.value])
+const connectionLabel = computed(() => ({ connected: '已连接', reconnecting: '重连中', disconnected: '已断开' }[session.connectionStatus.value]))
+
+/**
+ * 提交 Agent 输入并保留任务状态反馈。
+ * @return 提交 Promise
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-02
+ */
+async function submitPrompt() {
+  const value = prompt.value.trim()
+  if (!value) return
+  prompt.value = ''
+  await session.sendMessage(value)
+}
+</script>
+
+<template>
+  <section class="agent-panel panel-surface" aria-labelledby="agent-title">
+    <div class="panel-heading"><div><span class="panel-kicker">NEXUM SESSION / {{ props.workspaceId }}</span><h2 id="agent-title">Agent</h2></div><div class="agent-heading__status"><span class="connection-dot" :class="`is-${connectionStatus}`" aria-hidden="true"></span><span>{{ connectionLabel }}</span><button v-if="connectionStatus === 'connected'" class="connection-action" type="button" aria-label="模拟连接断开" @click="session.disconnect">断开</button><ElButton v-else link :loading="connectionStatus === 'reconnecting'" @click="session.reconnect">重连</ElButton></div></div>
+    <div class="agent-status" role="status" aria-live="polite"><ElTag :type="statusType" effect="plain">{{ statusLabels[taskStatus] }}</ElTag><span>{{ statusMessage }}</span></div>
+    <div class="message-list" aria-live="polite"><article v-for="message in messages" :key="message.id" class="message" :class="`is-${message.role}`"><span class="message__role">{{ message.role === 'assistant' ? 'Agent' : message.role === 'tool' ? 'Tool' : '你' }}</span><p>{{ message.content }}</p><time>{{ message.timestamp }}</time></article></div>
+    <div v-if="taskStatus === 'failed'" class="agent-error" role="alert"><span>任务没有完成。</span><ElButton link type="danger" @click="session.retryTask">重试上一次任务</ElButton></div>
+    <div class="agent-composer"><form @submit.prevent="submitPrompt"><textarea v-model="prompt" :disabled="connectionStatus !== 'connected' || session.isBusy()" rows="3" aria-label="发送给 Agent 的指令" placeholder="描述你想完成的编码任务…"></textarea><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="session.cancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
+  </section>
+</template>
+
+<style lang="scss" scoped>
+.panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: rgba(17, 24, 39, 0.78); }
+.agent-panel { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
+.panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 0.5rem; padding: 0.8rem 1rem; border-bottom: 1px solid var(--color-border); }
+.panel-kicker { color: var(--color-accent); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em; }
+.panel-heading h2 { margin: 0.35rem 0 0; color: var(--color-text-primary); font-size: 0.9rem; }
+.agent-heading__status { display: flex; align-items: center; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.65rem; }
+.connection-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--color-text-muted); }
+.connection-dot.is-connected { background: var(--color-accent); }
+.connection-dot.is-reconnecting { background: #fbbf24; }
+.connection-dot.is-disconnected { background: var(--color-danger); }
+.connection-action { padding: 0; border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.65rem; }
+.connection-action:hover { color: var(--color-danger); }
+.agent-heading__status :deep(.el-button) { padding: 0; font-size: 0.65rem; }
+.agent-status { display: flex; align-items: center; gap: 0.55rem; padding: 0.65rem 1rem; border-bottom: 1px solid rgba(148, 163, 184, 0.1); color: var(--color-text-muted); font-size: 0.68rem; }
+.agent-status :deep(.el-tag) { font-size: 0.62rem; }
+.message-list { min-height: 0; flex: 1; overflow: auto; padding: 0.75rem 1rem; }
+.message { margin-bottom: 0.75rem; padding: 0.65rem 0.7rem; border: 1px solid rgba(148, 163, 184, 0.1); border-radius: var(--radius-md); background: rgba(15, 23, 42, 0.6); }
+.message.is-user { margin-left: 1.2rem; border-color: rgba(147, 197, 253, 0.16); background: rgba(30, 64, 175, 0.14); }
+.message.is-tool { border-style: dashed; background: transparent; }
+.message__role { color: var(--color-accent); font-size: 0.62rem; font-weight: 800; }
+.message p { margin: 0.35rem 0; color: var(--color-text-secondary); font-size: 0.75rem; line-height: 1.55; }
+.message time { color: var(--color-text-muted); font-size: 0.6rem; }
+.agent-error { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 1rem; background: rgba(251, 113, 133, 0.08); color: var(--color-danger); font-size: 0.68rem; }
+.agent-error :deep(.el-button) { font-size: 0.68rem; }
+.agent-composer { padding: 0.7rem; border-top: 1px solid var(--color-border); }
+.agent-composer textarea { display: block; width: 100%; min-height: 4rem; padding: 0.65rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: rgba(15, 23, 42, 0.8); color: var(--color-text-primary); font: inherit; font-size: 0.74rem; resize: vertical; }
+.agent-composer textarea:focus { border-color: var(--color-accent); outline: none; }
+.composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; color: var(--color-text-muted); font-size: 0.6rem; }
+.composer-footer > div { display: flex; gap: 0.35rem; }
+.composer-footer :deep(.el-button) { min-height: 1.9rem; border-radius: var(--radius-sm); font-size: 0.68rem; }
+.composer-footer :deep(.send-button) { background: var(--color-accent); color: #0b1120; }
+@media (max-width: 40rem) { .composer-footer { align-items: stretch; flex-direction: column; } .composer-footer > div { justify-content: flex-end; } }
+</style>

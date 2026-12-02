@@ -101,12 +101,13 @@
 - Create: `frontend/src/modules/coding/composables/useWorkbenchLayout.ts`
 - Create: `frontend/src/modules/coding/composables/useAgentSession.ts`
 - Create: `frontend/src/modules/coding/api.ts`
+- Create: `frontend/src/modules/coding/stores/coding.store.ts`
 
-- [ ] 实现文件树、编辑器、Agent、终端、Diff 五个核心区域。
-- [ ] 桌面端使用三栏布局，平板端允许面板折叠，窄屏端使用底部面板切换。
-- [ ] 模拟文件打开、编辑、保存、Agent 消息、工具调用和终端输出。
-- [ ] 区分已保存、保存中、保存失败和未保存状态。
-- [ ] 处理 Agent 长任务、取消、失败重试和连接断开状态。
+- [x] 实现文件树、编辑器、Agent、终端、Diff 五个核心区域。
+- [x] 桌面端使用三栏布局，平板端允许面板折叠，窄屏端使用底部面板切换。
+- [x] 模拟文件打开、编辑、保存、Agent 消息、工具调用和终端输出。
+- [x] 区分已保存、保存中、保存失败和未保存状态。
+- [x] 处理 Agent 长任务、取消、失败重试和连接断开状态。
 
 ### Task 6: Skill、MCP、模型、设置和审计页面
 

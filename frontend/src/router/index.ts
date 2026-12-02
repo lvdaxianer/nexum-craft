@@ -12,6 +12,7 @@ import ProjectDetailPage from '@/modules/project/pages/ProjectDetailPage.vue'
 import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
+import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -38,7 +39,7 @@ const router = createRouter({
         { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
         { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
-        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: FeaturePlaceholderPage, meta: { title: 'Coding 工作台' } },
+        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
         { path: 'organization', name: 'organization', component: OrganizationPage, meta: { title: '组织管理' } },
         { path: 'marketplace', name: 'marketplace', component: FeaturePlaceholderPage, meta: { title: '资源广场' } },
         { path: 'audit', name: 'audit', component: FeaturePlaceholderPage, meta: { title: '审计记录' } },
