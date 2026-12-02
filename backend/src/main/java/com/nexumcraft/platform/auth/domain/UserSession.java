@@ -15,6 +15,9 @@ import java.time.Instant;
 @Entity
 @Table(name = "user_sessions")
 public class UserSession extends BasePlatformEntity {
+    private static final long INITIAL_REFRESH_TOKEN_VERSION = 1L;
+    private static final String DEFAULT_REVOKE_REASON = "USER_LOGOUT";
+
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
@@ -24,8 +27,20 @@ public class UserSession extends BasePlatformEntity {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    @Column(name = "refresh_token_hash", length = 128)
+    private String refreshTokenHash;
+
+    @Column(name = "refresh_expires_at")
+    private Instant refreshExpiresAt;
+
+    @Column(name = "refresh_token_version", nullable = false)
+    private long refreshTokenVersion = INITIAL_REFRESH_TOKEN_VERSION;
+
     @Column(name = "revoked_at")
     private Instant revokedAt;
+
+    @Column(name = "revoke_reason", length = 128)
+    private String revokeReason;
 
     @Column(name = "last_seen_at")
     private Instant lastSeenAt;
@@ -57,6 +72,33 @@ public class UserSession extends BasePlatformEntity {
     }
 
     /**
+     * 创建包含访问凭证和刷新凭证的登录会话。
+     *
+     * @param platformId 平台标识
+     * @param userId 用户主键
+     * @param accessTokenHash 访问令牌哈希
+     * @param accessExpiresAt 访问令牌过期时间
+     * @param refreshTokenHash 刷新令牌哈希
+     * @param refreshExpiresAt 刷新令牌过期时间
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public UserSession(
+            String platformId,
+            Long userId,
+            String accessTokenHash,
+            Instant accessExpiresAt,
+            String refreshTokenHash,
+            Instant refreshExpiresAt) {
+        super(platformId);
+        this.userId = userId;
+        this.tokenHash = accessTokenHash;
+        this.expiresAt = accessExpiresAt;
+        this.refreshTokenHash = refreshTokenHash;
+        this.refreshExpiresAt = refreshExpiresAt;
+    }
+
+    /**
      * 撤销当前会话。
      *
      * @param revokedAt 撤销时间
@@ -64,7 +106,34 @@ public class UserSession extends BasePlatformEntity {
      * @date 2026-12-02
      */
     public void revoke(Instant revokedAt) {
+        revoke(revokedAt, DEFAULT_REVOKE_REASON);
+    }
+
+    /**
+     * 按原因撤销当前会话。
+     *
+     * @param revokedAt 撤销时间
+     * @param reason 撤销原因
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void revoke(Instant revokedAt, String reason) {
         this.revokedAt = revokedAt;
+        this.revokeReason = reason;
+    }
+
+    /**
+     * 轮换刷新令牌摘要和版本。
+     *
+     * @param refreshTokenHash 新刷新令牌哈希
+     * @param refreshExpiresAt 新刷新令牌过期时间
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void rotateRefreshToken(String refreshTokenHash, Instant refreshExpiresAt) {
+        this.refreshTokenHash = refreshTokenHash;
+        this.refreshExpiresAt = refreshExpiresAt;
+        this.refreshTokenVersion++;
     }
 
     /**
@@ -112,6 +181,50 @@ public class UserSession extends BasePlatformEntity {
     }
 
     /**
+     * 返回访问令牌哈希。
+     *
+     * @return 访问令牌哈希
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getAccessTokenHash() {
+        return tokenHash;
+    }
+
+    /**
+     * 返回刷新令牌哈希。
+     *
+     * @return 刷新令牌哈希
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getRefreshTokenHash() {
+        return refreshTokenHash;
+    }
+
+    /**
+     * 返回刷新令牌过期时间。
+     *
+     * @return 刷新令牌过期时间
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Instant getRefreshExpiresAt() {
+        return refreshExpiresAt;
+    }
+
+    /**
+     * 返回刷新令牌轮换版本。
+     *
+     * @return 刷新令牌轮换版本
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public long getRefreshTokenVersion() {
+        return refreshTokenVersion;
+    }
+
+    /**
      * 返回撤销时间。
      *
      * @return 撤销时间，未撤销时为空
@@ -120,6 +233,17 @@ public class UserSession extends BasePlatformEntity {
      */
     public Instant getRevokedAt() {
         return revokedAt;
+    }
+
+    /**
+     * 返回撤销原因。
+     *
+     * @return 撤销原因
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getRevokeReason() {
+        return revokeReason;
     }
 
     /**

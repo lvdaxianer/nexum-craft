@@ -12,6 +12,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "nexum.auth")
 public class AuthProperties {
     private Duration sessionTtl = Duration.ofHours(8);
+    private Duration accessTokenTtl = Duration.ofMinutes(15);
+    private Duration refreshTokenTtl = Duration.ofDays(7);
+    private String refreshCookieName = "NEXUM_REFRESH_TOKEN";
+    private String refreshCookiePath = "/api/v1/auth";
+    private boolean refreshCookieSecure;
+    private String refreshCookieSameSite = "Lax";
     private Duration loginWindow = Duration.ofMinutes(1);
     private int loginMaxAttempts = 10;
     private AdminProperties admin = new AdminProperties();
@@ -36,6 +42,138 @@ public class AuthProperties {
      */
     public void setSessionTtl(Duration sessionTtl) {
         this.sessionTtl = sessionTtl;
+    }
+
+    /**
+     * 返回访问令牌有效期。
+     *
+     * @return 访问令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Duration getAccessTokenTtl() {
+        return accessTokenTtl;
+    }
+
+    /**
+     * 设置访问令牌有效期。
+     *
+     * @param accessTokenTtl 访问令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setAccessTokenTtl(Duration accessTokenTtl) {
+        this.accessTokenTtl = accessTokenTtl;
+    }
+
+    /**
+     * 返回刷新令牌有效期。
+     *
+     * @return 刷新令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public Duration getRefreshTokenTtl() {
+        return refreshTokenTtl;
+    }
+
+    /**
+     * 设置刷新令牌有效期。
+     *
+     * @param refreshTokenTtl 刷新令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setRefreshTokenTtl(Duration refreshTokenTtl) {
+        this.refreshTokenTtl = refreshTokenTtl;
+    }
+
+    /**
+     * 返回刷新令牌 Cookie 名称。
+     *
+     * @return Cookie 名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getRefreshCookieName() {
+        return refreshCookieName;
+    }
+
+    /**
+     * 设置刷新令牌 Cookie 名称。
+     *
+     * @param refreshCookieName Cookie 名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setRefreshCookieName(String refreshCookieName) {
+        this.refreshCookieName = refreshCookieName;
+    }
+
+    /**
+     * 返回刷新令牌 Cookie 路径。
+     *
+     * @return Cookie 路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getRefreshCookiePath() {
+        return refreshCookiePath;
+    }
+
+    /**
+     * 设置刷新令牌 Cookie 路径。
+     *
+     * @param refreshCookiePath Cookie 路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setRefreshCookiePath(String refreshCookiePath) {
+        this.refreshCookiePath = refreshCookiePath;
+    }
+
+    /**
+     * 返回刷新令牌 Cookie 是否启用 Secure。
+     *
+     * @return 是否启用 Secure
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public boolean isRefreshCookieSecure() {
+        return refreshCookieSecure;
+    }
+
+    /**
+     * 设置刷新令牌 Cookie 是否启用 Secure。
+     *
+     * @param refreshCookieSecure 是否启用 Secure
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setRefreshCookieSecure(boolean refreshCookieSecure) {
+        this.refreshCookieSecure = refreshCookieSecure;
+    }
+
+    /**
+     * 返回刷新令牌 Cookie SameSite 属性。
+     *
+     * @return SameSite 属性
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public String getRefreshCookieSameSite() {
+        return refreshCookieSameSite;
+    }
+
+    /**
+     * 设置刷新令牌 Cookie SameSite 属性。
+     *
+     * @param refreshCookieSameSite SameSite 属性
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void setRefreshCookieSameSite(String refreshCookieSameSite) {
+        this.refreshCookieSameSite = refreshCookieSameSite;
     }
 
     /**

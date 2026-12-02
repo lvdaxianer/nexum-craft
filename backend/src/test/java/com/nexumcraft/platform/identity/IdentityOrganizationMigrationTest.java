@@ -56,6 +56,27 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(2);
+        assertThat(appliedMigrations).isEqualTo(3);
+    }
+
+    /**
+     * 验证会话表同时保存访问令牌和刷新令牌的摘要及独立生命周期。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Test
+    void shouldCreateDualTokenSessionColumns() {
+        Set<String> columns = jdbcTemplate.queryForList(
+                        "select column_name from information_schema.columns "
+                                + "where upper(table_schema) = 'PUBLIC' "
+                                + "and upper(table_name) = 'USER_SESSIONS'", String.class)
+                .stream()
+                .map(String::toUpperCase)
+                .collect(Collectors.toSet());
+
+        assertThat(columns).contains(
+                "TOKEN_HASH", "EXPIRES_AT", "REFRESH_TOKEN_HASH", "REFRESH_EXPIRES_AT",
+                "REFRESH_TOKEN_VERSION", "REVOKE_REASON");
     }
 }
