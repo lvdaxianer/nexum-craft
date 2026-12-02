@@ -24,6 +24,17 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
     Optional<UserSession> findByPlatformIdAndTokenHash(String platformId, String tokenHash);
 
     /**
+     * 按平台和会话主键读取会话。
+     *
+     * @param platformId 平台标识
+     * @param id 会话主键
+     * @return 会话结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    Optional<UserSession> findByPlatformIdAndId(String platformId, Long id);
+
+    /**
      * 查询平台范围内指定用户的全部会话。
      *
      * @param platformId 平台标识

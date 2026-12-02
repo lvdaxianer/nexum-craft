@@ -37,7 +37,7 @@ Access Token 默认 15 分钟，Refresh Token 默认 7 天；两个凭证均使�
 
 ### 4. 使用会话行支持 Refresh Token 轮换
 
-扩展现有 `user_sessions`：分别保存 Access/Refresh 摘要、各自过期时间、Refresh 轮换版本和撤销原因，并保留最后活跃时间、客户端 IP 和 User-Agent。刷新事务内校验当前 Refresh 摘要、替换摘要和版本；旧凭证再次出现时撤销整条会话，防止重放。
+扩展现有 `user_sessions`：分别保存 Access/Refresh 摘要、各自过期时间、Refresh 轮换版本和撤销原因，并保留最后活跃时间、客户端 IP 和 User-Agent。另用平台隔离的刷新凭证历史表保存每代 Refresh 摘要及消费时间；刷新事务内锁定当前记录、替换会话摘要和版本，旧凭证再次出现时撤销整条会话，防止重放。
 
 ### 5. 前端 ApiClient 统一处理认证
 

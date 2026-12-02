@@ -21,7 +21,8 @@ import org.springframework.test.context.ActiveProfiles;
 class IdentityOrganizationMigrationTest {
     private static final Set<String> REQUIRED_TABLES = Set.of(
             "DEPARTMENTS", "PLATFORM_USERS", "ROLES", "PERMISSIONS",
-            "USER_ROLES", "ROLE_PERMISSIONS", "USER_SESSIONS", "LOGIN_CAPTCHAS", "AUDIT_LOGS");
+            "USER_ROLES", "ROLE_PERMISSIONS", "USER_SESSIONS", "LOGIN_CAPTCHAS",
+            "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -56,7 +57,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(4);
+        assertThat(appliedMigrations).isEqualTo(5);
     }
 
     /**

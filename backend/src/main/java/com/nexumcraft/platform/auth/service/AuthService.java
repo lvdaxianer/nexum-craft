@@ -2,9 +2,11 @@ package com.nexumcraft.platform.auth.service;
 
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.RefreshTokenRecord;
 import com.nexumcraft.platform.auth.domain.UserSession;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.RefreshTokenRecordRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.web.LoginRequest;
 import com.nexumcraft.platform.auth.web.LoginResponse;
@@ -28,6 +30,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +48,7 @@ public class AuthService {
 
     private final PlatformUserRepository userRepository;
     private final UserSessionRepository sessionRepository;
+    private final RefreshTokenRecordRepository refreshTokenRecordRepository;
     private final PasswordEncoder passwordEncoder;
     private final DepartmentRepository departmentRepository;
     private final RoleRepository roleRepository;
@@ -60,6 +65,7 @@ public class AuthService {
      *
      * @param userRepository 用户仓储
      * @param sessionRepository 会话仓储
+     * @param refreshTokenRecordRepository 刷新凭证仓储
      * @param passwordEncoder 密码摘要器
      * @param departmentRepository 部门仓储
      * @param roleRepository 角色仓储
@@ -75,6 +81,7 @@ public class AuthService {
     public AuthService(
             PlatformUserRepository userRepository,
             UserSessionRepository sessionRepository,
+            RefreshTokenRecordRepository refreshTokenRecordRepository,
             PasswordEncoder passwordEncoder,
             DepartmentRepository departmentRepository,
             RoleRepository roleRepository,
@@ -86,6 +93,7 @@ public class AuthService {
             CaptchaService captchaService) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
+        this.refreshTokenRecordRepository = refreshTokenRecordRepository;
         this.passwordEncoder = passwordEncoder;
         this.departmentRepository = departmentRepository;
         this.roleRepository = roleRepository;
@@ -116,9 +124,72 @@ public class AuthService {
         String refreshToken = newAccessToken();
         Instant accessExpiresAt = clock.instant().plus(properties.getAccessTokenTtl());
         Instant refreshExpiresAt = clock.instant().plus(properties.getRefreshTokenTtl());
-        saveSession(platformId, user, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt);
+        UserSession session = saveSession(
+                platformId, user, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt);
+        refreshTokenRecordRepository.save(new RefreshTokenRecord(
+                platformId,
+                session.getId(),
+                AuthSecretDigest.hash(refreshToken),
+                session.getRefreshTokenVersion(),
+                refreshExpiresAt));
         return new AuthLoginResult(
                 new LoginResponse(accessToken, accessExpiresAt, summarize(user)), refreshToken);
+    }
+
+    /**
+     * 使用刷新凭证轮换访问凭证和刷新凭证。
+     *
+     * @param refreshToken 原始刷新凭证
+     * @param platformId 平台标识
+     * @return 新的登录凭证结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    @Transactional(noRollbackFor = AuthException.class)
+    public AuthLoginResult refresh(String refreshToken, String platformId) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new AuthException(ApiErrorCode.SESSION_INVALID);
+        }
+        String tokenHash = AuthSecretDigest.hash(refreshToken);
+        RefreshTokenRecord tokenRecord = refreshTokenRecordRepository
+                .findByPlatformIdAndTokenHash(platformId, tokenHash)
+                .orElseThrow(() -> new AuthException(ApiErrorCode.SESSION_INVALID));
+        UserSession session = sessionRepository
+                .findByPlatformIdAndId(platformId, tokenRecord.getSessionId())
+                .orElseThrow(() -> new AuthException(ApiErrorCode.SESSION_INVALID));
+        Instant now = clock.instant();
+        if (tokenRecord.getConsumedAt() != null) {
+            revokeForReplay(session, now);
+            throw new AuthException(ApiErrorCode.SESSION_INVALID);
+        }
+        if (session.getRevokedAt() != null
+                || session.getRefreshTokenHash() == null
+                || !MessageDigest.isEqual(
+                        session.getRefreshTokenHash().getBytes(StandardCharsets.UTF_8),
+                        tokenHash.getBytes(StandardCharsets.UTF_8))
+                || !session.getRefreshExpiresAt().isAfter(now)
+                || !tokenRecord.getExpiresAt().isAfter(now)) {
+            throw new AuthException(ApiErrorCode.SESSION_INVALID);
+        }
+        PlatformUser user = findSessionUser(platformId, session);
+        tokenRecord.consume(now);
+        refreshTokenRecordRepository.save(tokenRecord);
+        String nextAccessToken = newAccessToken();
+        String nextRefreshToken = newAccessToken();
+        Instant accessExpiresAt = now.plus(properties.getAccessTokenTtl());
+        Instant refreshExpiresAt = now.plus(properties.getRefreshTokenTtl());
+        session.rotateAccessToken(AuthSecretDigest.hash(nextAccessToken), accessExpiresAt);
+        session.rotateRefreshToken(AuthSecretDigest.hash(nextRefreshToken), refreshExpiresAt);
+        sessionRepository.save(session);
+        refreshTokenRecordRepository.save(new RefreshTokenRecord(
+                platformId,
+                session.getId(),
+                AuthSecretDigest.hash(nextRefreshToken),
+                session.getRefreshTokenVersion(),
+                refreshExpiresAt));
+        return new AuthLoginResult(
+                new LoginResponse(nextAccessToken, accessExpiresAt, summarize(user)),
+                nextRefreshToken);
     }
 
     /**
@@ -150,7 +221,28 @@ public class AuthService {
     @Transactional
     public void logout(String authorization, String platformId) {
         UserSession session = activeSession(authorization, platformId);
-        session.revoke(clock.instant());
+        Instant now = clock.instant();
+        consumeCurrentRefreshToken(platformId, session, now);
+        session.clearRefreshToken();
+        session.revoke(now);
+        sessionRepository.save(session);
+    }
+
+    private void consumeCurrentRefreshToken(String platformId, UserSession session, Instant now) {
+        if (session.getRefreshTokenHash() == null) {
+            return;
+        }
+        refreshTokenRecordRepository.findByPlatformIdAndTokenHash(
+                        platformId, session.getRefreshTokenHash())
+                .ifPresent(record -> {
+                    record.consume(now);
+                    refreshTokenRecordRepository.save(record);
+                });
+    }
+
+    private void revokeForReplay(UserSession session, Instant now) {
+        session.clearRefreshToken();
+        session.revoke(now, "REFRESH_TOKEN_REPLAY");
         sessionRepository.save(session);
     }
 
@@ -215,7 +307,7 @@ public class AuthService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private void saveSession(
+    private UserSession saveSession(
             String platformId,
             PlatformUser user,
             String accessToken,
@@ -229,7 +321,7 @@ public class AuthService {
                 accessExpiresAt,
                 AuthSecretDigest.hash(refreshToken),
                 refreshExpiresAt);
-        sessionRepository.save(session);
+        return sessionRepository.saveAndFlush(session);
     }
 
     /**

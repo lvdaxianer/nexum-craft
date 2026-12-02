@@ -137,6 +137,30 @@ public class UserSession extends BasePlatformEntity {
     }
 
     /**
+     * 轮换访问令牌摘要和过期时间。
+     *
+     * @param accessTokenHash 新访问令牌摘要
+     * @param accessExpiresAt 新访问令牌过期时间
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void rotateAccessToken(String accessTokenHash, Instant accessExpiresAt) {
+        this.tokenHash = accessTokenHash;
+        this.expiresAt = accessExpiresAt;
+    }
+
+    /**
+     * 清理当前刷新凭证引用。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-02
+     */
+    public void clearRefreshToken() {
+        this.refreshTokenHash = null;
+        this.refreshExpiresAt = null;
+    }
+
+    /**
      * 更新会话最近使用时间。
      *
      * @param lastSeenAt 最近使用时间
