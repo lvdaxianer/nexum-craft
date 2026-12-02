@@ -17,7 +17,6 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
-      VITE_API_MODE: 'http',
       VITE_API_BASE_URL: '/api/v1',
       VITE_DEV_API_ORIGIN: 'http://localhost:18080',
     },

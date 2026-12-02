@@ -20,6 +20,11 @@
 - **WHEN** frontend unit tests run without a live backend
 - **THEN** authentication requests use Mock transport and the suite does not require a network service
 
+#### Scenario: Development mode restores a session after reload
+
+- **WHEN** the frontend runs in development mode without an explicit transport override and the user reloads after login
+- **THEN** the application uses HTTP transport consistently and restores the session through the HttpOnly Refresh Cookie
+
 ### Requirement: Browser authentication is verifiable against Spring Boot
 
 真实浏览器流程 MUST 能够获取验证码、完成登录、使用 Refresh Cookie 恢复会话，并在退出后清理本地状态。

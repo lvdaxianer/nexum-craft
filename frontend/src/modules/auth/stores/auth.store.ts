@@ -1,13 +1,12 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { apiClient } from '@/api'
+import { apiClient, isHttpApiMode } from '@/api'
 import { loginRequest, logoutRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
 
 const AUTH_STORAGE_KEY = 'nexum-craft.mock-user'
-const isHttpMode = import.meta.env.VITE_API_MODE === 'http'
 
 function readStoredUser(): AuthUser | null {
-  if (isHttpMode || typeof window === 'undefined') return null
+  if (isHttpApiMode || typeof window === 'undefined') return null
 
   const value = window.localStorage.getItem(AUTH_STORAGE_KEY)
   if (!value) return null
@@ -32,13 +31,13 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     apiClient.setAccessToken(null)
     currentUser.value = null
-    if (!isHttpMode) window.localStorage.removeItem(AUTH_STORAGE_KEY)
+    if (!isHttpApiMode) window.localStorage.removeItem(AUTH_STORAGE_KEY)
   }
 
   function applySession(response: Awaited<ReturnType<typeof loginRequest>>) {
     apiClient.setAccessToken(response.accessToken)
     currentUser.value = normalizeAuthUser(response)
-    if (!isHttpMode) window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser.value))
+    if (!isHttpApiMode) window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser.value))
   }
 
   apiClient.setRefreshHandler(async () => {
@@ -80,7 +79,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (initializationPromise) return initializationPromise
 
     initializationPromise = (async () => {
-      if (!isHttpMode) {
+      if (!isHttpApiMode) {
         isInitialized.value = true
         return isAuthenticated.value
       }

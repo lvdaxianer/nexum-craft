@@ -21,6 +21,11 @@ test('真实 Spring Boot 登录和退出会话', async ({ page }) => {
   await expect(page.locator('#dashboard-title')).toBeVisible()
   await expect(page.locator('.header-user__meta strong')).toHaveText('平台管理员')
 
+  await page.evaluate(() => window.localStorage.clear())
+  await page.reload()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator('#dashboard-title')).toBeVisible()
+
   await page.getByRole('button', { name: '退出' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: '登录 Nexum Craft' })).toBeVisible()
