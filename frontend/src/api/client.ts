@@ -5,6 +5,8 @@ export interface ApiRequest<TBody = unknown> {
   path: string
   body?: TBody
   query?: Record<string, string | number | boolean | undefined>
+  headers?: Record<string, string>
+  skipAuth?: boolean
 }
 
 export interface ApiTransport {
@@ -33,6 +35,8 @@ export class ApiError extends Error {
  * @date 2026-12-02
  */
 export class ApiClient {
+  private accessToken: string | null = null
+
   /**
    * 使用指定传输器创建 Client。
    * @param transport API 传输器
@@ -42,6 +46,26 @@ export class ApiClient {
   constructor(private readonly transport: ApiTransport) {}
 
   /**
+   * 设置当前内存 Access Token。
+   * @param token Access Token，传入 null 表示清理
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  setAccessToken(token: string | null) {
+    this.accessToken = token
+  }
+
+  /**
+   * 返回当前内存 Access Token，供认证恢复流程读取。
+   * @return Access Token 或 null
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-02
+   */
+  getAccessToken() {
+    return this.accessToken
+  }
+
+  /**
    * 发送统一格式请求。
    * @param request API 请求
    * @return API 响应 Promise
@@ -49,7 +73,14 @@ export class ApiClient {
    * @date 2026-12-02
    */
   request<TResponse>(request: ApiRequest) {
-    return this.transport.request<TResponse>(request)
+    const headers = { ...request.headers }
+    if (this.accessToken && !request.skipAuth) {
+      headers.Authorization = `Bearer ${this.accessToken}`
+    }
+    const authenticatedRequest = Object.keys(headers).length > 0
+      ? { ...request, headers }
+      : request
+    return this.transport.request<TResponse>(authenticatedRequest)
   }
 
   /**
@@ -60,7 +91,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query'>) {
+  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>) {
     return this.request<TResponse>({ method: 'GET', path, ...options })
   }
 
@@ -73,7 +104,11 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  post<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+  post<TResponse, TBody = unknown>(
+    path: string,
+    body?: TBody,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+  ) {
     return this.request<TResponse>({ method: 'POST', path, body, ...options })
   }
 
@@ -86,7 +121,11 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  put<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+  put<TResponse, TBody = unknown>(
+    path: string,
+    body?: TBody,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+  ) {
     return this.request<TResponse>({ method: 'PUT', path, body, ...options })
   }
 
@@ -99,7 +138,11 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  patch<TResponse, TBody = unknown>(path: string, body?: TBody, options?: Pick<ApiRequest, 'query'>) {
+  patch<TResponse, TBody = unknown>(
+    path: string,
+    body?: TBody,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>,
+  ) {
     return this.request<TResponse>({ method: 'PATCH', path, body, ...options })
   }
 
@@ -111,7 +154,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query'>) {
+  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth'>) {
     return this.request<TResponse>({ method: 'DELETE', path, ...options })
   }
 }

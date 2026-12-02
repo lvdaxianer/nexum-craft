@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiClient, ApiError } from './client'
+import { HttpApiTransport } from './http-transport'
+
+describe('HttpApiTransport', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('builds JSON requests with credentials and query parameters', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new ApiClient(new HttpApiTransport('https://backend.example/api/v1'))
+    client.setAccessToken('access-token')
+
+    await client.post('/auth/me', { enabled: true }, { query: { page: 1 } })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://backend.example/api/v1/auth/me?page=1',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        body: '{"enabled":true}',
+      }),
+    )
+    const options = fetchMock.mock.calls[0][1]
+    expect(options.headers.get('Authorization')).toBe('Bearer access-token')
+    expect(options.headers.get('Content-Type')).toBe('application/json')
+  })
+
+  it('supports requests that explicitly skip the in-memory token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, { status: 204 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new ApiClient(new HttpApiTransport())
+    client.setAccessToken('access-token')
+
+    await client.post('/auth/refresh', undefined, { skipAuth: true })
+
+    const options = fetchMock.mock.calls[0][1]
+    expect(options.headers.get('Authorization')).toBeNull()
+  })
+
+  it('maps structured backend errors to ApiError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        errorCode: 'SESSION_INVALID',
+        message: '会话无效',
+        traceId: 'trace-1',
+      }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(new HttpApiTransport().request({ method: 'GET', path: '/auth/me' }))
+      .rejects.toEqual(expect.objectContaining({
+        status: 401,
+        code: 'SESSION_INVALID',
+        message: '会话无效',
+      } satisfies Partial<ApiError>))
+  })
+})
