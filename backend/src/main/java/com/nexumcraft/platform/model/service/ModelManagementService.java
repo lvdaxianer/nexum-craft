@@ -68,8 +68,9 @@ public class ModelManagementService {
      */
     @Transactional(readOnly = true)
     public PageResponse<ModelResponse> list(ModelQuery query) {
+        String keyword = query.keyword() == null ? "" : query.keyword();
         Page<ModelConfiguration> page = repository.search(
-                platformId(), query.keyword(), query.type(), query.enabled(),
+                platformId(), keyword, query.type(), query.enabled(),
                 PageRequest.of(query.page() - 1, query.pageSize()));
         List<ModelResponse> items = page.getContent().stream().map(this::toResponse).toList();
         return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
