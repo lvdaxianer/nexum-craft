@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
-import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
 import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
@@ -19,9 +19,11 @@ const formError = shallowRef('')
 const pendingId = shallowRef<string | null>(null)
 const probingId = shallowRef<string | null>(null)
 const deletingModelId = shallowRef<string | null>(null)
+const deletingModelReference = shallowRef<HTMLElement | null>(null)
 const deleteSubmitting = shallowRef(false)
 const deleteError = shallowRef('')
 const togglingModelId = shallowRef<string | null>(null)
+const togglingModelReference = shallowRef<HTMLElement | null>(null)
 const toggleError = shallowRef('')
 const notice = shallowRef('')
 
@@ -44,8 +46,7 @@ const filteredModelIds = computed(() => store.modelState.filter((model) => {
   return matchesKeyword && matchesType && matchesStatus
 }).map((model) => model.id))
 const hasActiveFilters = computed(() => Boolean(filters.keyword.trim()) || filters.type !== 'all' || filters.status !== 'all')
-const deletingModelName = computed(() => store.findModel(deletingModelId.value ?? '')?.name ?? '该模型')
-const deleteDescription = computed(() => deleteError.value || `确认删除“${deletingModelName.value}”？删除后模型将从平台目录移除。`)
+const deleteTitle = computed(() => `确认删除“${store.findModel(deletingModelId.value ?? '')?.name ?? '该模型'}”？`)
 
 /**
  * 创建延迟，用于模拟后端操作的等待状态。
@@ -164,11 +165,11 @@ async function toggleEnabled(id: string): Promise<void> {
     toggleError.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
   } finally {
     pendingId.value = null
-    if (!toggleError.value) togglingModelId.value = null
+    if (!toggleError.value) closeToggleConfirm()
   }
 }
 
-function requestToggleEnabled(id: string): void {
+function requestToggleEnabled(id: string, event: MouseEvent): void {
   const model = store.findModel(id)
   if (!model || !model.enabled) {
     void toggleEnabled(id)
@@ -176,6 +177,7 @@ function requestToggleEnabled(id: string): void {
   }
   toggleError.value = ''
   togglingModelId.value = id
+  togglingModelReference.value = event.currentTarget as HTMLElement
 }
 
 /**
@@ -208,9 +210,20 @@ async function probeModel(id: string): Promise<void> {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
-function requestDelete(id: string): void {
+function requestDelete(id: string, event: MouseEvent): void {
   deletingModelId.value = id
+  deletingModelReference.value = event.currentTarget as HTMLElement
   deleteError.value = ''
+}
+
+function closeDeleteConfirm(): void {
+  deletingModelId.value = null
+  deletingModelReference.value = null
+}
+
+function closeToggleConfirm(): void {
+  togglingModelId.value = null
+  togglingModelReference.value = null
 }
 
 /**
@@ -227,7 +240,7 @@ async function confirmDelete(): Promise<void> {
   try {
     await store.removeModel(deletingModelId.value)
     notice.value = '模型已删除'
-    deletingModelId.value = null
+    closeDeleteConfirm()
   } catch (error) {
     deleteError.value = error instanceof Error ? error.message : '模型删除失败，请重试。'
   } finally {
@@ -306,22 +319,26 @@ onMounted(() => {
       @close="closeDrawer"
       @submit="saveModel"
     />
-    <ActionConfirmDialog
+    <ActionConfirmPopover
       :open="Boolean(deletingModelId)"
-      title="删除模型"
-      :description="deleteDescription"
+      :reference="deletingModelReference"
+      :title="deleteTitle"
+      description="删除后模型将从平台目录移除。"
       :submitting="deleteSubmitting"
+      :error="deleteError"
       danger
-      @close="deletingModelId = null"
+      @close="closeDeleteConfirm"
       @confirm="confirmDelete"
     />
-    <ActionConfirmDialog
+    <ActionConfirmPopover
       :open="Boolean(togglingModelId)"
+      :reference="togglingModelReference"
       title="确认停用模型？"
-      :description="toggleError || '停用后，新的 Agent 会话将不能选择此模型；当前默认模型不能直接停用。'"
+      description="停用后，新的 Agent 会话将不能选择此模型；当前默认模型不能直接停用。"
       :submitting="pendingId === togglingModelId"
+      :error="toggleError"
       danger
-      @close="togglingModelId = null"
+      @close="closeToggleConfirm"
       @confirm="togglingModelId && toggleEnabled(togglingModelId)"
     />
   </section>

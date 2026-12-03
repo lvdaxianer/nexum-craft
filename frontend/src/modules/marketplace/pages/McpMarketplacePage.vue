@@ -2,7 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
-import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 
@@ -10,6 +10,8 @@ const store = useMarketplaceStore()
 const { mcpState } = storeToRefs(store)
 const pendingId = shallowRef<string | null>(null)
 const confirmMcpId = shallowRef<string | null>(null)
+const confirmMcpReference = shallowRef<HTMLElement | null>(null)
+const revokeError = shallowRef('')
 const notice = shallowRef('')
 const confirmMcp = computed(() => mcpState.value.find((mcp) => mcp.id === confirmMcpId.value))
 
@@ -30,7 +32,16 @@ async function authorize(id: string) {
   }
 }
 
-function requestRevoke(id: string) { confirmMcpId.value = id }
+function requestRevoke(id: string, event: MouseEvent) {
+  revokeError.value = ''
+  confirmMcpId.value = id
+  confirmMcpReference.value = event.currentTarget as HTMLElement
+}
+
+function closeRevokeConfirm(): void {
+  confirmMcpId.value = null
+  confirmMcpReference.value = null
+}
 
 async function revoke() {
   if (!confirmMcp.value) return
@@ -39,9 +50,10 @@ async function revoke() {
   try {
     await delay(260)
     store.setMcpAuthorized(confirmMcp.value.id, false)
-    confirmMcpId.value = null
+    closeRevokeConfirm()
     notice.value = 'MCP 授权已撤销'
   } catch (error) {
+    revokeError.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
     notice.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
   } finally {
     pendingId.value = null
@@ -59,10 +71,10 @@ async function revoke() {
         <div class="resource-card__top"><span class="resource-icon">⌘</span><span class="scope-badge" :class="{ 'is-off': !mcp.authorized }">{{ mcp.authorized ? '已授权' : '未授权' }}</span></div>
         <h3>{{ mcp.name }}</h3><p>{{ mcp.description }}</p>
         <dl class="mcp-meta"><div><dt>Endpoint</dt><dd>{{ mcp.endpoint }}</dd></div><div><dt>作用域</dt><dd>{{ mcp.scope }}</dd></div><div><dt>工具数</dt><dd>{{ mcp.tools }}</dd></div></dl>
-        <div class="resource-actions"><ElButton v-if="!mcp.authorized" type="primary" :loading="pendingId === mcp.id" :disabled="pendingId === mcp.id" @click="authorize(mcp.id)">授权使用</ElButton><ElButton v-else class="secondary-action danger-action" type="danger" plain :disabled="pendingId === mcp.id" @click="requestRevoke(mcp.id)">撤销授权</ElButton></div>
+        <div class="resource-actions"><ElButton v-if="!mcp.authorized" type="primary" :loading="pendingId === mcp.id" :disabled="pendingId === mcp.id" @click="authorize(mcp.id)">授权使用</ElButton><ElButton v-else class="secondary-action danger-action" type="danger" plain :disabled="pendingId === mcp.id" @click="requestRevoke(mcp.id, $event)">撤销授权</ElButton></div>
       </article>
     </div>
-    <ActionConfirmDialog :open="Boolean(confirmMcp)" title="撤销 MCP 授权？" description="撤销后，引用该 MCP 的项目和工作区将无法继续调用其工具。" :submitting="Boolean(pendingId)" danger @close="confirmMcpId = null" @confirm="revoke" />
+    <ActionConfirmPopover :open="Boolean(confirmMcp)" :reference="confirmMcpReference" title="撤销 MCP 授权？" description="撤销后，引用该 MCP 的项目和工作区将无法继续调用其工具。" :error="revokeError" :submitting="pendingId === confirmMcpId" danger @close="closeRevokeConfirm" @confirm="revoke" />
   </section>
 </template>
 

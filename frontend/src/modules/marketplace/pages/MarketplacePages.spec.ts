@@ -106,7 +106,6 @@ describe('marketplace pages', () => {
     const deleteButtons = wrapper.findAll('[data-testid="model-delete-button"]')
     await deleteButtons[1].trigger('click')
 
-    expect(wrapper.text()).toContain('删除模型')
     expect(wrapper.text()).toContain('确认删除“Reasoning Large”？')
   })
 

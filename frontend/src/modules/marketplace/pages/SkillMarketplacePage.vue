@@ -2,7 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
-import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 
@@ -11,6 +11,8 @@ const { skillState } = storeToRefs(store)
 const selectedProjectId = shallowRef('project-nexum')
 const pendingId = shallowRef<string | null>(null)
 const confirmSkillId = shallowRef<string | null>(null)
+const confirmSkillReference = shallowRef<HTMLElement | null>(null)
+const publishError = shallowRef('')
 const notice = shallowRef('')
 const confirmSkill = computed(() => skillState.value.find((skill) => skill.id === confirmSkillId.value))
 
@@ -31,7 +33,16 @@ async function referenceSkill(id: string) {
   }
 }
 
-function requestPublish(id: string) { confirmSkillId.value = id }
+function requestPublish(id: string, event: MouseEvent) {
+  publishError.value = ''
+  confirmSkillId.value = id
+  confirmSkillReference.value = event.currentTarget as HTMLElement
+}
+
+function closePublishConfirm(): void {
+  confirmSkillId.value = null
+  confirmSkillReference.value = null
+}
 
 async function publishSkill() {
   if (!confirmSkill.value) return
@@ -40,9 +51,10 @@ async function publishSkill() {
   try {
     await delay(280)
     store.setSkillPublic(confirmSkill.value.id, true)
-    confirmSkillId.value = null
+    closePublishConfirm()
     notice.value = 'Skill 已设为公共 Skill'
   } catch (error) {
+    publishError.value = error instanceof Error ? error.message : 'Skill 发布失败，请重试。'
     notice.value = error instanceof Error ? error.message : 'Skill 发布失败，请重试。'
   } finally {
     pendingId.value = null
@@ -61,10 +73,10 @@ async function publishSkill() {
         <h3>{{ skill.name }}</h3><p>{{ skill.description }}</p>
         <div class="tag-list"><span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span></div>
         <div class="resource-meta"><span>{{ skill.version }}</span><span>{{ skill.installs }} 次引用</span><span>{{ skill.publisher }}</span></div>
-        <div class="resource-actions"><ElButton type="primary" :loading="pendingId === skill.id" :disabled="pendingId === skill.id || skill.referencedProjectIds.includes(selectedProjectId)" @click="referenceSkill(skill.id)">{{ skill.referencedProjectIds.includes(selectedProjectId) ? '当前项目已引用' : '引用到项目' }}</ElButton><ElButton v-if="!skill.public" class="secondary-action" :disabled="pendingId === skill.id" @click="requestPublish(skill.id)">设为公共 Skill</ElButton></div>
+        <div class="resource-actions"><ElButton type="primary" :loading="pendingId === skill.id" :disabled="pendingId === skill.id || skill.referencedProjectIds.includes(selectedProjectId)" @click="referenceSkill(skill.id)">{{ skill.referencedProjectIds.includes(selectedProjectId) ? '当前项目已引用' : '引用到项目' }}</ElButton><ElButton v-if="!skill.public" class="secondary-action" :disabled="pendingId === skill.id" @click="requestPublish(skill.id, $event)">设为公共 Skill</ElButton></div>
       </article>
     </div>
-    <ActionConfirmDialog :open="Boolean(confirmSkill)" title="发布为公共 Skill？" description="发布后所有项目都可以引用此能力，后续变更也会影响公共目录。" :submitting="Boolean(pendingId)" @close="confirmSkillId = null" @confirm="publishSkill" />
+    <ActionConfirmPopover :open="Boolean(confirmSkill)" :reference="confirmSkillReference" title="发布为公共 Skill？" description="发布后所有项目都可以引用此能力，后续变更也会影响公共目录。" :error="publishError" :submitting="pendingId === confirmSkillId" @close="closePublishConfirm" @confirm="publishSkill" />
   </section>
 </template>
 

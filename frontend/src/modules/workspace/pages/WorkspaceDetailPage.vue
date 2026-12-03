@@ -2,7 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
-import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 import WorkspaceSnapshotPanel from '../components/WorkspaceSnapshotPanel.vue'
 import WorkspaceTaskStatus from '../components/WorkspaceTaskStatus.vue'
@@ -12,9 +12,20 @@ const router = useRouter()
 const store = useWorkspaceStore()
 const workspace = computed(() => store.getWorkspaceById(String(route.params.id)))
 const showDeleteConfirm = shallowRef(false)
+const deleteReference = shallowRef<HTMLElement | null>(null)
 const isDeleting = shallowRef(false)
 const deleteError = shallowRef('')
 onMounted(() => { void store.loadWorkspaces() })
+
+function requestDeleteWorkspace(event: MouseEvent): void {
+  showDeleteConfirm.value = true
+  deleteReference.value = event.currentTarget as HTMLElement
+}
+
+function closeDeleteWorkspaceConfirm(): void {
+  showDeleteConfirm.value = false
+  deleteReference.value = null
+}
 
 async function deleteCurrentWorkspace() {
   if (!workspace.value) return
@@ -84,16 +95,18 @@ async function deleteCurrentWorkspace() {
         <h2>删除工作区</h2>
         <p>删除后将移除工作区记录与快照，物理路径需要由管理员按策略清理。</p>
       </div>
-      <ElButton class="danger-zone__action" @click="showDeleteConfirm = true">删除工作区</ElButton>
+      <ElButton class="danger-zone__action" @click="requestDeleteWorkspace">删除工作区</ElButton>
     </section>
 
-    <ActionConfirmDialog
+    <ActionConfirmPopover
       :open="showDeleteConfirm"
+      :reference="deleteReference"
       title="确认删除工作区？"
-      :description="deleteError || `这会从平台中移除工作区“${workspace.name}”的记录和快照，操作不可撤销。`"
+      :description="`这会从平台中移除工作区“${workspace.name}”的记录和快照，操作不可撤销。`"
       :submitting="isDeleting"
+      :error="deleteError"
       danger
-      @close="showDeleteConfirm = false"
+      @close="closeDeleteWorkspaceConfirm"
       @confirm="deleteCurrentWorkspace"
     />
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import { ElButton, ElProgress } from 'element-plus'
-import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useWorkspaceStore, workspaceTaskStatusLabels } from '../stores/workspace.store'
 
 interface Props {
@@ -13,6 +13,7 @@ const store = useWorkspaceStore()
 const task = computed(() => store.getWorkspaceById(props.workspaceId)?.agentTask)
 const isPending = computed(() => store.isTaskPending(props.workspaceId))
 const confirmCancel = shallowRef(false)
+const cancelReference = shallowRef<HTMLElement | null>(null)
 const cancelError = shallowRef('')
 const statusLabel = computed(() => task.value ? workspaceTaskStatusLabels[task.value.status] : '')
 
@@ -23,15 +24,21 @@ const statusLabel = computed(() => task.value ? workspaceTaskStatusLabels[task.v
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function requestCancelTask() {
+function requestCancelTask(event: MouseEvent) {
   cancelError.value = ''
   confirmCancel.value = true
+  cancelReference.value = event.currentTarget as HTMLElement
+}
+
+function closeCancelConfirm(): void {
+  confirmCancel.value = false
+  cancelReference.value = null
 }
 
 async function cancelTask() {
   try {
     await store.cancelTask(props.workspaceId)
-    confirmCancel.value = false
+    closeCancelConfirm()
   } catch (error) {
     cancelError.value = error instanceof Error ? error.message : '取消任务失败，请重试。'
   }
@@ -80,13 +87,15 @@ function retryTask() {
       >{{ isPending ? '提交中…' : '重试任务' }}</ElButton>
     </div>
   </article>
-  <ActionConfirmDialog
+  <ActionConfirmPopover
     :open="confirmCancel"
+    :reference="cancelReference"
     title="确认取消任务？"
-    :description="cancelError || '取消后任务将停止处理，已产生的工作结果可能不完整。'"
+    description="取消后任务将停止处理，已产生的工作结果可能不完整。"
     :submitting="isPending"
+    :error="cancelError"
     danger
-    @close="confirmCancel = false"
+    @close="closeCancelConfirm"
     @confirm="cancelTask"
   />
 </template>

@@ -2,26 +2,33 @@
 import { shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
-import { ElButton, ElDialog } from 'element-plus'
+import { ElButton } from 'element-plus'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 
 const emit = defineEmits<{ toggleSidebar: [] }>()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const isLogoutDialogOpen = shallowRef(false)
+const logoutReference = shallowRef<HTMLElement | null>(null)
 
-function openLogoutDialog() {
-  if (!authStore.isLoggingOut) isLogoutDialogOpen.value = true
+function openLogoutDialog(event: MouseEvent) {
+  if (authStore.isLoggingOut) return
+  isLogoutDialogOpen.value = true
+  logoutReference.value = event.currentTarget as HTMLElement
 }
 
 function closeLogoutDialog() {
-  if (!authStore.isLoggingOut) isLogoutDialogOpen.value = false
+  if (authStore.isLoggingOut) return
+  isLogoutDialogOpen.value = false
+  logoutReference.value = null
 }
 
 async function confirmLogout() {
   if (authStore.isLoggingOut) return
   await authStore.logout()
   isLogoutDialogOpen.value = false
+  logoutReference.value = null
   await router.push({ name: 'login' })
 }
 </script>
@@ -59,24 +66,15 @@ async function confirmLogout() {
     </div>
   </header>
 
-  <ElDialog
-    v-model="isLogoutDialogOpen"
-    class="logout-dialog"
-    data-testid="logout-confirmation"
+  <ActionConfirmPopover
+    :open="isLogoutDialogOpen"
+    :reference="logoutReference"
     title="确认退出登录"
-    :show-close="false"
-    :close-on-click-modal="!authStore.isLoggingOut"
-    :close-on-press-escape="!authStore.isLoggingOut"
-    :teleported="false"
-  >
-    <p class="logout-dialog__description">确定要退出当前账号吗？退出后需要重新登录才能继续使用工作台。</p>
-    <div class="logout-dialog__actions">
-      <ElButton data-testid="logout-cancel" :disabled="authStore.isLoggingOut" @click="closeLogoutDialog">取消</ElButton>
-      <ElButton data-testid="logout-confirm" type="primary" :loading="authStore.isLoggingOut" :disabled="authStore.isLoggingOut" @click="confirmLogout">
-        {{ authStore.isLoggingOut ? '正在退出…' : '确认退出' }}
-      </ElButton>
-    </div>
-  </ElDialog>
+    description="退出后需要重新登录才能继续使用工作台。"
+    :submitting="authStore.isLoggingOut"
+    @close="closeLogoutDialog"
+    @confirm="confirmLogout"
+  />
 </template>
 
 <style lang="scss" scoped>
@@ -141,52 +139,6 @@ async function confirmLogout() {
 .menu-button:hover {
   border-color: var(--color-accent-line);
   color: var(--color-accent);
-}
-
-.logout-dialog :deep(.el-dialog) {
-  width: min(100% - 2rem, 29rem);
-  padding: 1.35rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xl);
-}
-
-.logout-dialog :deep(.el-dialog__header) {
-  margin: 0;
-  padding: 0;
-  color: var(--color-text-primary);
-  font-weight: 800;
-}
-
-.logout-dialog :deep(.el-dialog__body) {
-  padding: 0;
-}
-
-.logout-dialog__description {
-  margin: 1rem 0 1.25rem;
-  color: var(--color-text-secondary);
-  line-height: 1.6;
-}
-
-.logout-dialog__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.7rem;
-}
-
-.logout-dialog__actions .el-button {
-  min-height: 2.45rem;
-  padding: 0 0.85rem;
-  border-radius: var(--radius-md);
-  font-weight: 700;
-}
-
-.logout-dialog__actions .el-button--primary {
-  border: 0;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 800;
 }
 
 .app-header__actions {

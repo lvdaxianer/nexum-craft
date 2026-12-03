@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
+import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useAgentSession, type AgentTaskStatus } from '../composables/useAgentSession'
 
 interface Props { workspaceId: string }
@@ -8,6 +9,10 @@ const props = defineProps<Props>()
 const session = useAgentSession()
 const { connectionStatus, messages, statusMessage, taskStatus } = session
 const prompt = shallowRef('')
+const cancelConfirmOpen = shallowRef(false)
+const cancelReference = shallowRef<HTMLElement | null>(null)
+const disconnectConfirmOpen = shallowRef(false)
+const disconnectReference = shallowRef<HTMLElement | null>(null)
 const statusLabels: Record<AgentTaskStatus, string> = { idle: '待命', queued: '排队中', processing: '处理中', completed: '已完成', failed: '失败', cancelled: '已取消' }
 const statusTypes: Record<AgentTaskStatus, 'success' | 'info' | 'warning' | 'danger'> = { idle: 'info', queued: 'warning', processing: 'warning', completed: 'success', failed: 'danger', cancelled: 'info' }
 const statusType = computed(() => statusTypes[taskStatus.value])
@@ -25,15 +30,47 @@ async function submitPrompt() {
   prompt.value = ''
   await session.sendMessage(value)
 }
+
+function requestCancelTask(event: MouseEvent): void {
+  cancelConfirmOpen.value = true
+  cancelReference.value = event.currentTarget as HTMLElement
+}
+
+function closeCancelConfirm(): void {
+  cancelConfirmOpen.value = false
+  cancelReference.value = null
+}
+
+function confirmCancelTask(): void {
+  session.cancelTask()
+  closeCancelConfirm()
+}
+
+function requestDisconnect(event: MouseEvent): void {
+  disconnectConfirmOpen.value = true
+  disconnectReference.value = event.currentTarget as HTMLElement
+}
+
+function closeDisconnectConfirm(): void {
+  disconnectConfirmOpen.value = false
+  disconnectReference.value = null
+}
+
+function confirmDisconnect(): void {
+  session.disconnect()
+  closeDisconnectConfirm()
+}
 </script>
 
 <template>
   <section class="agent-panel panel-surface" aria-labelledby="agent-title">
-    <div class="panel-heading"><div><span class="panel-kicker">NEXUM SESSION / {{ props.workspaceId }}</span><h2 id="agent-title">Agent</h2></div><div class="agent-heading__status"><span class="connection-dot" :class="`is-${connectionStatus}`" aria-hidden="true"></span><span>{{ connectionLabel }}</span><ElButton v-if="connectionStatus === 'connected'" class="connection-action" link aria-label="模拟连接断开" @click="session.disconnect">断开</ElButton><ElButton v-else link :loading="connectionStatus === 'reconnecting'" @click="session.reconnect">重连</ElButton></div></div>
+    <div class="panel-heading"><div><span class="panel-kicker">NEXUM SESSION / {{ props.workspaceId }}</span><h2 id="agent-title">Agent</h2></div><div class="agent-heading__status"><span class="connection-dot" :class="`is-${connectionStatus}`" aria-hidden="true"></span><span>{{ connectionLabel }}</span><ElButton v-if="connectionStatus === 'connected'" class="connection-action" link aria-label="模拟连接断开" @click="requestDisconnect">断开</ElButton><ElButton v-else link :loading="connectionStatus === 'reconnecting'" @click="session.reconnect">重连</ElButton></div></div>
     <div class="agent-status" role="status" aria-live="polite"><ElTag :type="statusType" effect="plain">{{ statusLabels[taskStatus] }}</ElTag><span>{{ statusMessage }}</span></div>
     <div class="message-list" aria-live="polite"><article v-for="message in messages" :key="message.id" class="message" :class="`is-${message.role}`"><span class="message__role">{{ message.role === 'assistant' ? 'Agent' : message.role === 'tool' ? 'Tool' : '你' }}</span><p>{{ message.content }}</p><time>{{ message.timestamp }}</time></article></div>
     <div v-if="taskStatus === 'failed'" class="agent-error" role="alert"><span>任务没有完成。</span><ElButton link type="danger" @click="session.retryTask">重试上一次任务</ElButton></div>
-    <div class="agent-composer"><form @submit.prevent="submitPrompt"><textarea v-model="prompt" :disabled="connectionStatus !== 'connected' || session.isBusy()" rows="3" aria-label="发送给 Agent 的指令" placeholder="描述你想完成的编码任务…"></textarea><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="session.cancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
+    <div class="agent-composer"><form @submit.prevent="submitPrompt"><textarea v-model="prompt" :disabled="connectionStatus !== 'connected' || session.isBusy()" rows="3" aria-label="发送给 Agent 的指令" placeholder="描述你想完成的编码任务…"></textarea><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="requestCancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
+    <ActionConfirmPopover :open="cancelConfirmOpen" :reference="cancelReference" title="确认取消任务？" description="取消后任务将停止处理，已产生的工作结果可能不完整。" :submitting="false" danger @close="closeCancelConfirm" @confirm="confirmCancelTask" />
+    <ActionConfirmPopover :open="disconnectConfirmOpen" :reference="disconnectReference" title="确认断开 Agent？" description="断开连接会终止当前运行中的任务，需要重连后才能继续使用。" :submitting="false" danger @close="closeDisconnectConfirm" @confirm="confirmDisconnect" />
   </section>
 </template>
 

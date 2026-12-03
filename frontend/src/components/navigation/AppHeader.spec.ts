@@ -38,8 +38,10 @@ describe('AppHeader', () => {
 
     await wrapper.get('.logout-button').trigger('click')
 
-    expect(wrapper.get('[data-testid="logout-confirmation"]').text()).toContain('确定要退出当前账号吗？')
-    await wrapper.get('[data-testid="logout-cancel"]').trigger('click')
+    expect(wrapper.text()).toContain('退出后需要重新登录才能继续使用工作台。')
+    expect(wrapper.get('.logout-button').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('.el-overlay').exists()).toBe(false)
+    await wrapper.get('[data-testid="action-confirm-cancel"]').trigger('click')
 
     expect(logout).not.toHaveBeenCalled()
     expect(router.currentRoute.value.name).toBe('dashboard')
@@ -51,7 +53,7 @@ describe('AppHeader', () => {
     const logout = vi.spyOn(authStore, 'logout').mockResolvedValue()
 
     await wrapper.get('[data-testid="logout-trigger"]').trigger('click')
-    await wrapper.get('[data-testid="logout-confirm"]').trigger('click')
+    await wrapper.get('[data-testid="action-confirm-submit"]').trigger('click')
     await flushPromises()
 
     expect(logout).toHaveBeenCalledOnce()
