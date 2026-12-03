@@ -17,7 +17,6 @@ const store = useMarketplaceStore()
 const formRef = ref<FormInstance>()
 const validationMessage = ref('')
 const modelForm = ref<ModelFormValues>(createEmptyForm())
-const accessUrlInput = ref('')
 const apiKeyInput = ref('')
 const modelTypes: Array<{ value: ModelType; label: string }> = Object.entries(MODEL_TYPE_LABELS).map(([value, label]) => ({ value: value as ModelType, label }))
 const modelServiceSources: Array<{ value: ModelServiceSource; label: string }> = Object.entries(MODEL_SERVICE_SOURCE_LABELS).map(([value, label]) => ({ value: value as ModelServiceSource, label }))
@@ -56,21 +55,20 @@ function createEmptyForm(): ModelFormValues {
  */
 function resetForm(): void {
   const current = props.modelId ? store.findModel(props.modelId) : undefined
-  modelForm.value = current ? { ...current, accessUrl: '', apiKey: '', capabilities: [...current.capabilities] } : createEmptyForm()
-  accessUrlInput.value = current?.accessUrl ?? ''
+  modelForm.value = current ? { ...current, apiKey: '', capabilities: [...current.capabilities] } : createEmptyForm()
   apiKeyInput.value = ''
   validationMessage.value = ''
 }
 
 /**
- * 检查模型表单的业务必填字段。
+ * 检查统一表单校验后的业务必填兜底。
  *
- * @returns 是否满足提交前的必填条件
+ * @returns 是否满足提交条件
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
 function hasRequiredValues(): boolean {
-  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && accessUrlInput.value.trim() && modelForm.value.model.trim() && modelForm.value.type && modelForm.value.contextWindow > 0)
+  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && modelForm.value.accessUrl.trim() && modelForm.value.model.trim() && modelForm.value.type && modelForm.value.contextWindow > 0)
 }
 
 /**
@@ -83,17 +81,17 @@ function hasRequiredValues(): boolean {
 async function submit(): Promise<void> {
   validationMessage.value = ''
   if (!formRef.value) return
-  if (!hasRequiredValues()) {
-    validationMessage.value = '请完善表单后再提交'
-    return
-  }
   try {
-    await formRef.value.validate()
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid || !hasRequiredValues()) {
+      validationMessage.value = '请完善表单后再提交'
+      return
+    }
     if (modelForm.value.isDefault && !modelForm.value.enabled) {
       validationMessage.value = '默认模型必须处于启用状态'
       return
     }
-    emit('submit', { ...modelForm.value, accessUrl: accessUrlInput.value, apiKey: apiKeyInput.value, capabilities: [...modelForm.value.capabilities] })
+    emit('submit', { ...modelForm.value, apiKey: apiKeyInput.value, capabilities: [...modelForm.value.capabilities] })
   } catch {
     validationMessage.value = '请完善表单后再提交'
   }
@@ -135,7 +133,7 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <ElButton text aria-label="关闭模型表单" :disabled="submitting" @click="emit('close')">×</ElButton>
       </header>
 
-      <ElForm ref="formRef" :model="modelForm" :rules="rules" label-position="top" data-testid="model-form" @submit.prevent="submit">
+      <ElForm ref="formRef" :model="modelForm" :rules="rules" :validate-on-rule-change="false" label-position="top" data-testid="model-form" @submit.prevent="submit">
         <ElFormItem label="模型名称" prop="name"><ElInput v-model="modelForm.name" autofocus placeholder="例如：Nexum Code Pro" /></ElFormItem>
         <ElFormItem label="模型标识" prop="model"><ElInput v-model="modelForm.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
         <div class="form-grid">
@@ -143,7 +141,7 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
           <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
         </div>
         <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="modelForm.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-        <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="accessUrlInput" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>
+        <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="modelForm.accessUrl" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>
         <ElFormItem label="API Key"><ElInput v-model="apiKeyInput" type="password" show-password :placeholder="getApiKeyPlaceholder()" /></ElFormItem>
         <ElFormItem label="能力标签"><ElSelect v-model="modelForm.capabilities" multiple filterable collapse-tags placeholder="请选择能力标签"><ElOption v-for="capabilityOption in modelCapabilities" :key="capabilityOption.value" :value="capabilityOption.value" :label="capabilityOption.label" /></ElSelect></ElFormItem>
         <ElFormItem label="模型描述"><ElInput v-model="modelForm.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>

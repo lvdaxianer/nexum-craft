@@ -5,6 +5,7 @@ import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import SkillMarketplacePage from './SkillMarketplacePage.vue'
 import McpMarketplacePage from './McpMarketplacePage.vue'
 import ModelMarketplacePage from './ModelMarketplacePage.vue'
+import { useMarketplaceStore } from '../stores/marketplace.store'
 
 describe('marketplace pages', () => {
   beforeEach(() => {
@@ -91,9 +92,42 @@ describe('marketplace pages', () => {
     })
 
     await wrapper.get('[data-testid="model-create-button"]').trigger('click')
+    await flushPromises()
     await wrapper.get('[data-testid="model-form"]').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('请完善表单后再提交'))
 
     expect(wrapper.find('[data-testid="model-form-drawer"]').exists()).toBe(true)
+  })
+
+  it('does not submit an empty model form before required validation passes', async () => {
+    const wrapper = mount(ModelMarketplacePage, {
+      global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+    })
+
+    await wrapper.get('[data-testid="model-create-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="model-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('请完善表单后再提交')
+    expect(wrapper.text()).not.toContain('模型名称、服务来源和模型标识不能为空')
+  })
+
+  it('validates the URL value that is entered in the form', async () => {
+    const pinia = createPinia()
+    const wrapper = mount(ModelMarketplacePage, {
+      global: { plugins: [pinia], stubs: { RouterLink: true } },
+    })
+    const store = useMarketplaceStore(pinia)
+
+    await wrapper.get('[data-testid="model-create-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('input[placeholder="例如：Nexum Code Pro"]').setValue('Test Model')
+    await wrapper.get('input[placeholder="例如：nexum-code-pro"]').setValue('test-model')
+    await wrapper.get('input[placeholder="例如：https://gateway.example.com/v1"]').setValue('http://localhost:9000/v1')
+    await wrapper.get('[data-testid="model-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(store.modelState.find((model) => model.model === 'test-model')?.accessUrl).toBe('http://localhost:9000/v1')
   })
 })
