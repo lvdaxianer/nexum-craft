@@ -3,6 +3,7 @@ package com.nexumcraft.platform.common.web;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.ApiErrorResponse;
 import com.nexumcraft.platform.auth.service.AuthException;
+import com.nexumcraft.platform.model.service.ModelException;
 import com.nexumcraft.platform.organization.service.OrganizationException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
@@ -75,6 +76,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleOrganizationException(
             OrganizationException exception) {
         LOG.warn("[组织拒绝] organization request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), Map.of());
+    }
+
+    /**
+     * 处理模型管理中的安全业务异常。
+     *
+     * @param exception 模型业务异常
+     * @return 统一模型错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    @ExceptionHandler(ModelException.class)
+    public ResponseEntity<ApiErrorResponse> handleModelException(ModelException exception) {
+        LOG.warn("[模型拒绝] model request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), Map.of());
     }

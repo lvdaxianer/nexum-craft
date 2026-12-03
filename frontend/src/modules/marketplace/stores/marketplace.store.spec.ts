@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useMarketplaceStore, type ModelFormValues } from './marketplace.store'
 
 const multimodalModel: ModelFormValues = {
@@ -17,45 +18,59 @@ const multimodalModel: ModelFormValues = {
 describe('marketplace model store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    resetMockApi()
+    mockApiControl.setDelay(0)
   })
 
-  it('keeps defaults independent for text and multimodal models', () => {
+  it('keeps defaults independent for text and multimodal models', async () => {
     const store = useMarketplaceStore()
-    const created = store.createModel(multimodalModel)
+    const created = await store.createModel(multimodalModel)
 
-    store.setModelDefault(created.id)
+    await store.setModelDefault(created.id)
 
     expect(store.findModel('model-nexum')?.isDefault).toBe(true)
     expect(store.findModel(created.id)?.isDefault).toBe(true)
   })
 
-  it('rejects disabling the current default model', () => {
+  it('rejects disabling the current default model', async () => {
     const store = useMarketplaceStore()
 
-    expect(() => store.setModelEnabled('model-nexum', false)).toThrow('请先设置新的默认模型')
+    await expect(store.setModelEnabled('model-nexum', false)).rejects.toThrow('请先设置新的默认模型')
   })
 
-  it('creates, updates, and removes a non-default model', () => {
+  it('creates, updates, and removes a non-default model', async () => {
     const store = useMarketplaceStore()
-    const created = store.createModel(multimodalModel)
+    const created = await store.createModel(multimodalModel)
 
-    const updated = store.updateModel(created.id, { ...multimodalModel, name: 'Vision Explore Updated' })
+    const updated = await store.updateModel(created.id, { ...multimodalModel, name: 'Vision Explore Updated' })
     expect(updated.name).toBe('Vision Explore Updated')
 
-    store.removeModel(created.id)
+    await store.removeModel(created.id)
     expect(store.findModel(created.id)).toBeUndefined()
   })
 
-  it('rejects using a disabled model as the default', () => {
+  it('rejects using a disabled model as the default', async () => {
     const store = useMarketplaceStore()
-    const created = store.createModel({ ...multimodalModel, enabled: false })
+    const created = await store.createModel({ ...multimodalModel, enabled: false })
 
-    expect(() => store.setModelDefault(created.id)).toThrow('请先启用模型后再设置默认')
+    await expect(store.setModelDefault(created.id)).rejects.toThrow('请先启用模型后再设置默认')
   })
 
-  it('rejects a duplicate model identifier', () => {
+  it('rejects a duplicate model identifier', async () => {
     const store = useMarketplaceStore()
 
-    expect(() => store.createModel({ ...multimodalModel, model: 'NEXUM-CODE-PRO' })).toThrow('模型标识已存在')
+    await expect(store.createModel({ ...multimodalModel, model: 'NEXUM-CODE-PRO' })).rejects.toThrow('模型标识已存在')
+  })
+
+  it('does not let an older model list response erase a completed create', async () => {
+    const store = useMarketplaceStore()
+    mockApiControl.setDelay(30)
+    const loading = store.loadModels()
+    mockApiControl.setDelay(0)
+
+    const created = await store.createModel(multimodalModel)
+    await loading
+
+    expect(store.findModel(created.id)?.name).toBe(multimodalModel.name)
   })
 })

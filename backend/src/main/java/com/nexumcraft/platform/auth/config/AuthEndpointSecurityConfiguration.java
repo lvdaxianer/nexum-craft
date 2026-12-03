@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
@@ -93,6 +94,15 @@ public class AuthEndpointSecurityConfiguration {
                         .requestMatchers(
                                 "/api/v1/organization/roles",
                                 "/api/v1/organization/permissions")
+                        .hasAuthority("platform:user:manage")
+                        .requestMatchers(
+                                HttpMethod.POST, "/api/v1/models", "/api/v1/models/**")
+                        .hasAuthority("platform:user:manage")
+                        .requestMatchers(
+                                HttpMethod.PUT, "/api/v1/models/**")
+                        .hasAuthority("platform:user:manage")
+                        .requestMatchers(
+                                HttpMethod.DELETE, "/api/v1/models/**")
                         .hasAuthority("platform:user:manage")
                         .requestMatchers("/api/v1/**")
                         .authenticated()

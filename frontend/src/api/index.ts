@@ -5,8 +5,9 @@ import { mockApiTransport } from './mock-api'
 export * from './client'
 export * from './http-transport'
 
+const isTestRuntime = Boolean(import.meta.env.VITEST) || import.meta.env.MODE === 'test'
 export const apiMode = import.meta.env.VITE_API_MODE
-  || (import.meta.env.MODE === 'development' ? 'http' : 'mock')
+  || (import.meta.env.MODE === 'development' && !isTestRuntime ? 'http' : 'mock')
 export const isHttpApiMode = apiMode === 'http'
 
 const transport = isHttpApiMode

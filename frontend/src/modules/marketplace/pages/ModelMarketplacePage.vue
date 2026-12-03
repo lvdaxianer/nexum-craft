@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
 import ModelCard from '../components/ModelCard.vue'
@@ -9,9 +9,7 @@ import { MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type Mode
 type ModelTypeFilter = ModelType | 'all'
 type ModelStatusFilter = 'all' | 'enabled' | 'disabled'
 
-const MOCK_ACTION_DELAY_MS = 240
 const store = useMarketplaceStore()
-const modelState = store.modelState
 const filters = reactive<{ keyword: string; type: ModelTypeFilter; status: ModelStatusFilter }>({ keyword: '', type: 'all', status: 'all' })
 const drawerOpen = shallowRef(false)
 const drawerMode = shallowRef<'create' | 'edit'>('create')
@@ -35,7 +33,7 @@ const statusOptions: Array<{ value: ModelStatusFilter; label: string }> = [
   { value: 'disabled', label: '已停用' },
 ]
 
-const filteredModelIds = computed(() => modelState.filter((model) => {
+const filteredModelIds = computed(() => store.modelState.filter((model) => {
   const keyword = filters.keyword.trim().toLowerCase()
   const matchesKeyword = !keyword || [model.name, model.model, model.provider].some((value) => value.toLowerCase().includes(keyword))
   const matchesType = filters.type === 'all' || model.type === filters.type
@@ -53,10 +51,6 @@ const deleteDescription = computed(() => deleteError.value || `确认删除“${
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
-function delay(): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, MOCK_ACTION_DELAY_MS))
-}
-
 /**
  * 打开新增模型抽屉。
  *
@@ -109,12 +103,11 @@ async function saveModel(values: ModelFormValues): Promise<void> {
   formSubmitting.value = true
   formError.value = ''
   try {
-    await delay()
     if (drawerMode.value === 'create') {
-      store.createModel(values)
+      await store.createModel(values)
       notice.value = '模型已创建'
     } else if (editingModelId.value) {
-      store.updateModel(editingModelId.value, values)
+      await store.updateModel(editingModelId.value, values)
       notice.value = '模型已更新'
     } else {
       throw new Error('缺少待编辑的模型')
@@ -138,8 +131,7 @@ async function saveModel(values: ModelFormValues): Promise<void> {
 async function setDefault(id: string): Promise<void> {
   pendingId.value = id
   try {
-    await delay()
-    store.setModelDefault(id)
+    await store.setModelDefault(id)
     notice.value = '默认模型已更新，后续 Agent 会话将优先使用该类型模型。'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '默认模型更新失败，请重试。'
@@ -161,8 +153,7 @@ async function toggleEnabled(id: string): Promise<void> {
   if (!model) return
   pendingId.value = id
   try {
-    await delay()
-    store.setModelEnabled(id, !model.enabled)
+    await store.setModelEnabled(id, !model.enabled)
     notice.value = model.enabled ? '模型已停用' : '模型已启用'
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
@@ -196,8 +187,7 @@ async function confirmDelete(): Promise<void> {
   deleteSubmitting.value = true
   deleteError.value = ''
   try {
-    await delay()
-    store.removeModel(deletingModelId.value)
+    await store.removeModel(deletingModelId.value)
     notice.value = '模型已删除'
     deletingModelId.value = null
   } catch (error) {
@@ -219,6 +209,10 @@ function clearFilters(): void {
   filters.type = 'all'
   filters.status = 'all'
 }
+
+onMounted(() => {
+  void store.loadModels()
+})
 </script>
 
 <template>
@@ -243,6 +237,8 @@ function clearFilters(): void {
     </section>
 
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+    <p v-if="store.modelError" class="notice notice--error" role="alert">{{ store.modelError }}</p>
+    <div v-if="store.modelLoading" class="loading-state" role="status">正在加载模型目录…</div>
     <div v-if="filteredModelIds.length" class="resource-grid">
       <ModelCard
         v-for="id in filteredModelIds"
@@ -255,7 +251,7 @@ function clearFilters(): void {
         @remove="requestDelete"
       />
     </div>
-    <div v-else class="empty-state">
+    <div v-else-if="!store.modelLoading" class="empty-state">
       <strong>没有匹配的模型</strong>
       <span>调整筛选条件，或新建一个模型配置。</span>
       <ElButton v-if="hasActiveFilters" text type="primary" @click="clearFilters">清除筛选</ElButton>
@@ -295,6 +291,8 @@ function clearFilters(): void {
 .model-toolbar :deep(.el-input__wrapper), .model-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
 .model-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
 .notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
+.notice--error { border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
+.loading-state { padding: 2.5rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.75rem; }
 .empty-state { display: grid; justify-items: center; gap: 0.45rem; padding: 3rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
 .empty-state strong { color: var(--color-text-primary); }

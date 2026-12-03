@@ -1,5 +1,8 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
+import { createModelRequest, deleteModelRequest, listModelsRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from '../api'
+import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
 
@@ -57,7 +60,6 @@ export const MODEL_TYPE_LABELS: Record<ModelType, string> = {
   multimodal: '多模态',
 }
 
-const MODEL_ID_PREFIX = 'model-'
 const MODEL_CONTEXT_MIN = 1
 
 const seedSkills: SkillRecord[] = [
@@ -71,23 +73,6 @@ const seedMcps: McpRecord[] = [
   { id: 'mcp-files', name: '工作区文件服务', description: '在分配路径范围内读写文件和资源。', endpoint: 'mcp://workspace-files', authorized: true, scope: '工作区', tools: 12 },
   { id: 'mcp-ci', name: 'CI 检查服务', description: '触发并读取项目质量检查结果。', endpoint: 'mcp://ci.internal', authorized: false, scope: '项目授权', tools: 6 },
 ]
-
-const seedModels: ModelRecord[] = [
-  { id: 'model-nexum', name: 'Nexum Code Pro', provider: '公司统一模型网关', model: 'nexum-code-pro', type: 'text-generation', contextWindow: 131072, capabilities: ['代码生成', '推理'], description: '面向线上 Coding 的公司统一模型。', enabled: true, isDefault: true },
-  { id: 'model-reason', name: 'Reasoning Large', provider: '公司统一模型网关', model: 'reasoning-large', type: 'text-generation', contextWindow: 262144, capabilities: ['复杂推理', '代码分析'], description: '适合复杂分析和长上下文任务。', enabled: true, isDefault: false },
-  { id: 'model-local', name: '本地快速模型', provider: '私有化推理节点', model: 'craft-small', type: 'multimodal', contextWindow: 32768, capabilities: ['文本输入', '图片输入'], description: '部署在私有化推理节点的快速多模态模型。', enabled: false, isDefault: false },
-]
-
-/**
- * 创建模型记录 ID。
- *
- * @returns 新模型的唯一 ID
- * @author lvdaxianer@yeah.net
- * @date 2026-12-03
- */
-function createModelId(): string {
-  return `${MODEL_ID_PREFIX}${Date.now()}`
-}
 
 /**
  * 规范化模型表单数据。
@@ -131,7 +116,10 @@ function validateModelValues(models: ModelRecord[], values: ModelFormValues, cur
 export const useMarketplaceStore = defineStore('marketplace', () => {
   const skillState = shallowRef([...seedSkills])
   const mcpState = shallowRef([...seedMcps])
-  const modelState = shallowRef([...seedModels])
+  const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
+  const modelLoading = shallowRef(false)
+  const modelError = shallowRef('')
+  let modelRevision = 0
   const publicSkillCount = computed(() => skillState.value.filter((skill) => skill.public).length)
 
   function setSkillPublic(id: string, publicValue: boolean) {
@@ -148,18 +136,38 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     mcpState.value = mcpState.value.map((mcp) => mcp.id === id ? { ...mcp, authorized } : mcp)
   }
 
-  function setModelDefault(id: string) {
+  async function loadModels(): Promise<void> {
+    const revision = modelRevision
+    modelLoading.value = true
+    modelError.value = ''
+    try {
+      const result = await listModelsRequest()
+      if (revision === modelRevision) modelState.value = result.items
+    } catch (error) {
+      modelError.value = error instanceof Error ? error.message : '模型加载失败，请重试。'
+    } finally {
+      modelLoading.value = false
+    }
+  }
+
+  async function setModelDefault(id: string): Promise<ModelRecord> {
     const target = modelState.value.find((model) => model.id === id)
     if (!target) throw new Error('模型不存在')
     if (!target.enabled) throw new Error('请先启用模型后再设置默认')
-    modelState.value = modelState.value.map((model) => ({ ...model, isDefault: model.type === target.type ? model.id === id : model.isDefault }))
+    modelRevision += 1
+    const updated = await setModelDefaultRequest(id)
+    modelState.value = modelState.value.map((model) => model.type === updated.type ? { ...model, isDefault: model.id === updated.id } : model)
+    return updated
   }
 
-  function setModelEnabled(id: string, enabled: boolean) {
+  async function setModelEnabled(id: string, enabled: boolean): Promise<ModelRecord> {
     const target = modelState.value.find((model) => model.id === id)
     if (!target) throw new Error('模型不存在')
     if (!enabled && target.isDefault) throw new Error('请先设置新的默认模型')
-    modelState.value = modelState.value.map((model) => model.id === id ? { ...model, enabled } : model)
+    modelRevision += 1
+    const updated = await setModelEnabledRequest(id, enabled)
+    modelState.value = modelState.value.map((model) => model.id === id ? updated : model)
+    return updated
   }
 
   /**
@@ -182,12 +190,14 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-03
    */
-  function createModel(values: ModelFormValues): ModelRecord {
+  async function createModel(values: ModelFormValues): Promise<ModelRecord> {
     const normalized = normalizeModelValues(values)
     validateModelValues(modelState.value, normalized)
-    const record: ModelRecord = { id: createModelId(), ...normalized }
-    modelState.value = [...modelState.value, record]
-    if (record.isDefault) setModelDefault(record.id)
+    modelRevision += 1
+    const record = await createModelRequest(normalized)
+    modelState.value = record.isDefault
+      ? [...modelState.value.map((model) => model.type === record.type ? { ...model, isDefault: false } : model), record]
+      : [...modelState.value, record]
     return record
   }
 
@@ -200,14 +210,15 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-03
    */
-  function updateModel(id: string, values: ModelFormValues): ModelRecord {
+  async function updateModel(id: string, values: ModelFormValues): Promise<ModelRecord> {
     const current = findModel(id)
     if (!current) throw new Error('模型不存在')
     const normalized = normalizeModelValues(values)
     validateModelValues(modelState.value, normalized, id)
-    modelState.value = modelState.value.map((model) => model.id === id ? { ...model, ...normalized } : model)
-    if (normalized.isDefault) setModelDefault(id)
-    return findModel(id) ?? { ...current, ...normalized }
+    modelRevision += 1
+    const updated = await updateModelRequest(id, normalized)
+    modelState.value = modelState.value.map((model) => model.type === updated.type && updated.isDefault ? { ...model, isDefault: false } : model.id === id ? updated : model)
+    return updated
   }
 
   /**
@@ -218,12 +229,14 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-03
    */
-  function removeModel(id: string): void {
+  async function removeModel(id: string): Promise<void> {
     const target = findModel(id)
     if (!target) throw new Error('模型不存在')
     if (target.isDefault) throw new Error('请先设置新的默认模型')
+    modelRevision += 1
+    await deleteModelRequest(id)
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, mcpState, modelState, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
+  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
 })
