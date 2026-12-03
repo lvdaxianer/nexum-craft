@@ -122,6 +122,23 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).not.toContain('模型已停用')
   })
 
+  it('keeps requiring confirmation after a model is re-enabled', async () => {
+    const wrapper = mount(ModelMarketplacePage, {
+      global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+    })
+    const toggleButton = () => wrapper.findAll('[data-testid="model-toggle-enabled-button"]')[1]
+    const confirmButton = () => wrapper.findAll('[data-testid="action-confirm-submit"]')[1]
+
+    await toggleButton().trigger('click')
+    await confirmButton().trigger('click')
+    await vi.waitFor(() => expect(toggleButton().text()).toContain('启用'))
+    await toggleButton().trigger('click')
+    await vi.waitFor(() => expect(toggleButton().text()).toContain('停用'))
+    await toggleButton().trigger('click')
+
+    expect(wrapper.text()).toContain('确认停用模型？')
+  })
+
   it('keeps the create drawer open when required form fields are missing', async () => {
     const wrapper = mount(ModelMarketplacePage, {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },

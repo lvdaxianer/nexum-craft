@@ -155,8 +155,11 @@ async function setDefault(id: string): Promise<void> {
 async function toggleEnabled(id: string): Promise<void> {
   const model = store.findModel(id)
   if (!model) return
-  togglingModelId.value = id
-  toggleError.value = ''
+  const shouldDisable = model.enabled
+  if (shouldDisable) {
+    togglingModelId.value = id
+    toggleError.value = ''
+  }
   pendingId.value = id
   try {
     await store.setModelEnabled(id, !model.enabled)
@@ -165,7 +168,7 @@ async function toggleEnabled(id: string): Promise<void> {
     toggleError.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
   } finally {
     pendingId.value = null
-    if (!toggleError.value) closeToggleConfirm()
+    if (shouldDisable && !toggleError.value) closeToggleConfirm()
   }
 }
 
