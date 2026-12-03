@@ -23,7 +23,11 @@ function closeSidebar() {
     <div class="platform-layout__body">
       <AppHeader @toggle-sidebar="sidebarOpen = true" />
       <main class="platform-layout__main">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <Transition name="page-shift" mode="out-in">
+            <component :is="Component" />
+          </Transition>
+        </RouterView>
       </main>
     </div>
   </div>
@@ -44,10 +48,10 @@ function closeSidebar() {
 }
 
 .platform-layout__main {
-  width: min(100%, 96rem);
+  width: min(100%, 110rem);
   flex: 1;
   margin: 0 auto;
-  padding: clamp(1.25rem, 3vw, 2.2rem);
+  padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 2rem);
 }
 
 .platform-layout__scrim {
@@ -56,5 +60,31 @@ function closeSidebar() {
   inset: 0;
   border: 0;
   background: var(--color-overlay);
+}
+
+/* 路由页面切换过渡 */
+.page-shift-enter-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.page-shift-leave-active {
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.page-shift-enter-from {
+  transform: translateY(0.5rem);
+  opacity: 0;
+}
+
+.page-shift-leave-to {
+  transform: translateY(-0.3rem);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-shift-enter-active,
+  .page-shift-leave-active {
+    transition: none;
+  }
 }
 </style>
