@@ -1,0 +1,374 @@
+package com.nexumcraft.platform.model.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
+import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.model.web.ModelEnabledRequest;
+import com.nexumcraft.platform.model.web.ModelQuery;
+import com.nexumcraft.platform.model.web.ModelRequest;
+import com.nexumcraft.platform.model.web.ModelResponse;
+import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 平台模型管理事务服务。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+@Service
+public class ModelManagementService {
+    private static final String MODEL_CREATED = "MODEL_CREATED";
+    private static final String MODEL_UPDATED = "MODEL_UPDATED";
+    private static final String MODEL_DELETED = "MODEL_DELETED";
+    private static final String MODEL_DEFAULT_CHANGED = "MODEL_DEFAULT_CHANGED";
+    private static final String MODEL_STATUS_CHANGED = "MODEL_STATUS_CHANGED";
+    private static final String SUCCESS = "SUCCESS";
+    private static final String FAILURE = "FAILURE";
+    private final PlatformProperties platformProperties;
+    private final ModelConfigurationRepository repository;
+    private final ModelAuditService auditService;
+    private final ObjectMapper objectMapper;
+
+    /**
+     * 创建模型管理服务。
+     *
+     * @param platformProperties 平台配置
+     * @param repository 模型仓储
+     * @param auditService 审计服务
+     * @param objectMapper JSON 转换器
+     */
+    public ModelManagementService(
+            PlatformProperties platformProperties,
+            ModelConfigurationRepository repository,
+            ModelAuditService auditService,
+            ObjectMapper objectMapper) {
+        this.platformProperties = platformProperties;
+        this.repository = repository;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * 分页查询平台模型。
+     *
+     * @param query 筛选参数
+     * @return 模型分页
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ModelResponse> list(ModelQuery query) {
+        Page<ModelConfiguration> page = repository.search(
+                platformId(), query.keyword(), query.type(), query.enabled(),
+                PageRequest.of(query.page() - 1, query.pageSize()));
+        List<ModelResponse> items = page.getContent().stream().map(this::toResponse).toList();
+        return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
+    }
+
+    /**
+     * 创建模型。
+     *
+     * @param actor 操作者
+     * @param request 创建请求
+     * @return 模型摘要
+     */
+    @Transactional
+    public ModelResponse create(AuthenticatedUser actor, ModelRequest request) {
+        ModelConfigurationDraft draft = draft(request);
+        ensureUniqueModel(actor, draft.model(), null, MODEL_CREATED);
+        ensureDefaultEnabled(actor, draft, MODEL_CREATED);
+        if (draft.isDefault()) {
+            clearDefault(draft.type(), null);
+        }
+        ModelConfiguration model = repository.saveAndFlush(newModel(draft));
+        auditSuccess(actor, MODEL_CREATED, model.getId(), "model=" + draft.model());
+        return toResponse(model);
+    }
+
+    /**
+     * 编辑模型。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     * @param request 编辑请求
+     * @return 模型摘要
+     */
+    @Transactional
+    public ModelResponse update(AuthenticatedUser actor, Long id, ModelRequest request) {
+        ModelConfiguration current = findModel(actor, id, MODEL_UPDATED);
+        ModelConfigurationDraft draft = draft(request);
+        ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
+        ensureDefaultEnabled(actor, draft, MODEL_UPDATED);
+        protectCurrentDefault(actor, current, draft, MODEL_UPDATED);
+        if (draft.isDefault()) {
+            clearDefault(draft.type(), id);
+        }
+        current.update(draft, serialize(draft.capabilities()));
+        ModelConfiguration saved = repository.saveAndFlush(current);
+        auditSuccess(actor, MODEL_UPDATED, id, "model=" + draft.model());
+        return toResponse(saved);
+    }
+
+    /**
+     * 删除非默认模型。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     */
+    @Transactional
+    public void delete(AuthenticatedUser actor, Long id) {
+        ModelConfiguration model = findModel(actor, id, MODEL_DELETED);
+        protectDefault(actor, model, MODEL_DELETED);
+        repository.delete(model);
+        auditSuccess(actor, MODEL_DELETED, id, "model=" + model.getModel());
+    }
+
+    /**
+     * 设置同类型默认模型。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     * @return 模型摘要
+     */
+    @Transactional
+    public ModelResponse setDefault(AuthenticatedUser actor, Long id) {
+        ModelConfiguration model = findModel(actor, id, MODEL_DEFAULT_CHANGED);
+        ensureEnabled(actor, model, MODEL_DEFAULT_CHANGED);
+        clearDefault(model.getType(), id);
+        model.changeDefault(true);
+        ModelConfiguration saved = repository.saveAndFlush(model);
+        auditSuccess(actor, MODEL_DEFAULT_CHANGED, id, "model=" + model.getModel());
+        return toResponse(saved);
+    }
+
+    /**
+     * 切换模型启用状态。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     * @param request 启停请求
+     * @return 模型摘要
+     */
+    @Transactional
+    public ModelResponse setEnabled(
+            AuthenticatedUser actor, Long id, ModelEnabledRequest request) {
+        ModelConfiguration model = findModel(actor, id, MODEL_STATUS_CHANGED);
+        if (!request.enabled()) {
+            protectDefault(actor, model, MODEL_STATUS_CHANGED);
+        }
+        model.changeEnabled(request.enabled());
+        ModelConfiguration saved = repository.saveAndFlush(model);
+        auditSuccess(actor, MODEL_STATUS_CHANGED, id, "enabled=" + request.enabled());
+        return toResponse(saved);
+    }
+
+    /**
+     * 将请求转换为领域值对象。
+     *
+     * @param request 模型请求
+     * @return 领域写入值
+     */
+    private ModelConfigurationDraft draft(ModelRequest request) {
+        return new ModelConfigurationDraft(
+                request.name().trim(), request.provider().trim(), request.model().trim(),
+                request.type(), request.contextWindow(), request.capabilities().stream()
+                        .map(String::trim).filter(value -> !value.isBlank()).toList(),
+                request.description().trim(), request.enabled(), request.isDefault());
+    }
+
+    /**
+     * 创建模型实体。
+     *
+     * @param draft 领域写入值
+     * @return 新实体
+     */
+    private ModelConfiguration newModel(ModelConfigurationDraft draft) {
+        return new ModelConfiguration(platformId(), draft, serialize(draft.capabilities()));
+    }
+
+    /**
+     * 清理同类型旧默认模型。
+     *
+     * @param type 模型类型
+     * @param excludedId 当前目标主键
+     */
+    private void clearDefault(ModelType type, Long excludedId) {
+        repository.findDefaultForUpdate(platformId(), type).ifPresent(current -> {
+            if (!current.getId().equals(excludedId)) {
+                current.changeDefault(false);
+                repository.saveAndFlush(current);
+            }
+        });
+    }
+
+    /**
+     * 查找当前平台模型，不允许跨平台访问。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     * @param action 操作编码
+     * @return 模型实体
+     */
+    private ModelConfiguration findModel(AuthenticatedUser actor, Long id, String action) {
+        return repository.findByPlatformIdAndId(platformId(), id)
+                .orElseThrow(() -> failure(actor, action, id, ApiErrorCode.NOT_FOUND));
+    }
+
+    /**
+     * 校验模型标识在当前平台唯一。
+     *
+     * @param actor 操作者
+     * @param model 模型标识
+     * @param currentId 当前模型主键
+     * @param action 操作编码
+     */
+    private void ensureUniqueModel(
+            AuthenticatedUser actor, String model, Long currentId, String action) {
+        repository.findByPlatformIdAndModelIgnoreCase(platformId(), model)
+                .filter(existing -> !existing.getId().equals(currentId))
+                .ifPresent(existing -> { throw failure(actor, action, existing.getId(), ApiErrorCode.CONFLICT); });
+    }
+
+    /**
+     * 校验默认模型必须启用。
+     *
+     * @param actor 操作者
+     * @param draft 模型写入值
+     * @param action 操作编码
+     */
+    private void ensureDefaultEnabled(
+            AuthenticatedUser actor, ModelConfigurationDraft draft, String action) {
+        if (draft.isDefault() && !draft.enabled()) {
+            throw failure(actor, action, 0L, ApiErrorCode.CONFLICT);
+        }
+    }
+
+    /**
+     * 保护当前默认模型不被直接改为非默认或其他类型。
+     *
+     * @param actor 操作者
+     * @param current 当前模型
+     * @param draft 新值
+     * @param action 操作编码
+     */
+    private void protectCurrentDefault(
+            AuthenticatedUser actor, ModelConfiguration current,
+            ModelConfigurationDraft draft, String action) {
+        if (current.isDefault() && (!draft.isDefault() || draft.type() != current.getType())) {
+            throw failure(actor, action, current.getId(), ApiErrorCode.CONFLICT);
+        }
+    }
+
+    /**
+     * 保护默认模型不被删除或停用。
+     *
+     * @param actor 操作者
+     * @param model 目标模型
+     * @param action 操作编码
+     */
+    private void protectDefault(
+            AuthenticatedUser actor, ModelConfiguration model, String action) {
+        if (model.isDefault()) {
+            throw failure(actor, action, model.getId(), ApiErrorCode.CONFLICT);
+        }
+    }
+
+    /**
+     * 保护未启用模型不成为默认模型。
+     *
+     * @param actor 操作者
+     * @param model 目标模型
+     * @param action 操作编码
+     */
+    private void ensureEnabled(
+            AuthenticatedUser actor, ModelConfiguration model, String action) {
+        if (!model.isEnabled()) {
+            throw failure(actor, action, model.getId(), ApiErrorCode.CONFLICT);
+        }
+    }
+
+    /**
+     * 构建业务失败异常并记录独立事务审计。
+     *
+     * @param actor 操作者
+     * @param action 操作编码
+     * @param targetId 目标主键
+     * @param errorCode 错误码
+     * @return 不会正常返回的业务异常
+     */
+    private ModelException failure(
+            AuthenticatedUser actor, String action, Long targetId, ApiErrorCode errorCode) {
+        auditService.record(actor, new ModelAuditEntry(action, targetId, FAILURE, errorCode.code()));
+        return new ModelException(errorCode);
+    }
+
+    /**
+     * 记录成功审计。
+     *
+     * @param actor 操作者
+     * @param action 操作编码
+     * @param targetId 目标主键
+     * @param details 脱敏详情
+     */
+    private void auditSuccess(
+            AuthenticatedUser actor, String action, Long targetId, String details) {
+        auditService.record(actor, new ModelAuditEntry(action, targetId, SUCCESS, details));
+    }
+
+    /**
+     * 转换模型响应。
+     *
+     * @param model 模型实体
+     * @return 安全模型响应
+     */
+    private ModelResponse toResponse(ModelConfiguration model) {
+        return ModelResponse.from(model, deserialize(model.getCapabilitiesJson()));
+    }
+
+    /**
+     * 序列化能力标签。
+     *
+     * @param capabilities 能力标签
+     * @return JSON 文本
+     */
+    private String serialize(List<String> capabilities) {
+        try {
+            return objectMapper.writeValueAsString(capabilities);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("模型能力序列化失败", exception);
+        }
+    }
+
+    /**
+     * 反序列化能力标签。
+     *
+     * @param capabilitiesJson JSON 文本
+     * @return 能力标签
+     */
+    private List<String> deserialize(String capabilitiesJson) {
+        try {
+            return objectMapper.readValue(capabilitiesJson, new TypeReference<>() { });
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("模型能力数据损坏", exception);
+        }
+    }
+
+    /**
+     * 返回当前平台标识。
+     *
+     * @return 平台标识
+     */
+    private String platformId() {
+        return platformProperties.getPlatformId();
+    }
+}

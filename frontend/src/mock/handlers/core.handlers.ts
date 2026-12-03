@@ -4,11 +4,13 @@ import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
+import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
 import { projectFixtures } from '../fixtures/project.fixture'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '../fixtures/workspace.fixture'
+import { modelFixtures } from '../fixtures/marketplace.fixture'
 import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
@@ -22,6 +24,10 @@ const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
+const MODEL_PATH = /^\/models$/
+const MODEL_ID_PATH = /^\/models\/([^/]+)$/
+const MODEL_DEFAULT_PATH = /^\/models\/([^/]+)\/default$/
+const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -33,6 +39,7 @@ export interface MockDatabase {
   workspaces: WorkspaceRecord[]
   snapshots: WorkspaceSnapshot[]
   codingFilesByWorkspace: Record<string, CodingFile[]>
+  models: ModelRecord[]
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -74,6 +81,85 @@ function createId(prefix: string) {
 function readBody<T>(request: ApiRequest) {
   return (request.body || {}) as T
 }
+
+function modelId(request: ApiRequest, pattern: RegExp): string {
+  return getPathMatch(request.path, pattern)?.[1] ?? ''
+}
+
+function replaceModel(database: MockDatabase, next: ModelRecord): ModelRecord {
+  database.models = database.models.map((model) => {
+    if (model.type !== next.type || model.id === next.id) return model
+    return next.isDefault ? { ...model, isDefault: false } : model
+  }).map((model) => model.id === next.id ? next : model)
+  return clone(next)
+}
+
+function ensureModel(database: MockDatabase, id: string): ModelRecord {
+  const model = database.models.find((item) => item.id === id)
+  if (!model) throw new ApiError(404, 'NOT_FOUND', '模型不存在')
+  return model
+}
+
+function ensureModelInput(database: MockDatabase, input: ModelFormValues, currentId?: string): void {
+  if (input.isDefault && !input.enabled) throw new ApiError(409, 'CONFLICT', '默认模型必须处于启用状态')
+  const duplicate = database.models.some((model) => model.id !== currentId && model.model.toLowerCase() === input.model.toLowerCase())
+  if (duplicate) throw new ApiError(409, 'CONFLICT', '模型标识已存在')
+}
+
+function handleListModels(request: ApiRequest, database: MockDatabase) {
+  const keyword = String(request.query?.keyword ?? '').trim().toLowerCase()
+  const type = request.query?.type as ModelType | undefined
+  const enabled = request.query?.enabled
+  const filtered = database.models.filter((model) => {
+    const matchesKeyword = !keyword || [model.name, model.model, model.provider].some((value) => value.toLowerCase().includes(keyword))
+    const matchesType = !type || model.type === type
+    const matchesEnabled = enabled === undefined || model.enabled === (enabled === true || enabled === 'true')
+    return matchesKeyword && matchesType && matchesEnabled
+  })
+  const page = Number(request.query?.page ?? 1)
+  const pageSize = Number(request.query?.pageSize ?? 100)
+  const start = (page - 1) * pageSize
+  return { items: clone(filtered.slice(start, start + pageSize)), page, pageSize, total: filtered.length, totalPages: filtered.length === 0 ? 0 : Math.ceil(filtered.length / pageSize) }
+}
+
+function handleCreateModel(request: ApiRequest, database: MockDatabase) {
+  const input = readBody<ModelFormValues>(request)
+  ensureModelInput(database, input)
+  const model: ModelRecord = { ...input, id: createId('model') }
+  database.models.unshift(model)
+  return replaceModel(database, model)
+}
+
+function handleUpdateModel(request: ApiRequest, database: MockDatabase) {
+  const id = modelId(request, MODEL_ID_PATH)
+  const current = ensureModel(database, id)
+  const input = readBody<ModelFormValues>(request)
+  ensureModelInput(database, input, id)
+  if (current.isDefault && (!input.isDefault || input.type !== current.type)) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
+  return replaceModel(database, { ...input, id })
+}
+
+function handleDeleteModel(request: ApiRequest, database: MockDatabase) {
+  const id = modelId(request, MODEL_ID_PATH)
+  const model = ensureModel(database, id)
+  if (model.isDefault) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
+  database.models = database.models.filter((item) => item.id !== id)
+  return null
+}
+
+function handleSetDefaultModel(request: ApiRequest, database: MockDatabase) {
+  const model = ensureModel(database, modelId(request, MODEL_DEFAULT_PATH))
+  if (!model.enabled) throw new ApiError(409, 'CONFLICT', '请先启用模型后再设置默认')
+  return replaceModel(database, { ...model, isDefault: true })
+}
+
+function handleSetModelEnabled(request: ApiRequest, database: MockDatabase) {
+  const model = ensureModel(database, modelId(request, MODEL_ENABLED_PATH))
+  const enabled = readBody<{ enabled: boolean }>(request).enabled
+  if (!enabled && model.isDefault) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
+  return replaceModel(database, { ...model, enabled })
+}
+
 /**
  * 初始化 Mock 数据库。
  * @return Mock 数据库
@@ -92,6 +178,7 @@ export function createMockDatabase(): MockDatabase {
     workspaces: clone(workspaceFixtures),
     snapshots: clone(workspaceSnapshotFixtures),
     codingFilesByWorkspace: clone(codingFilesByWorkspace),
+    models: clone(modelFixtures),
   }
 }
 
@@ -333,6 +420,12 @@ export function createCoreHandlers(): MockRoute[] {
     ...createDashboardHandlers(),
     ...createOrganizationHandlers(),
     ...createAuthHandlers(),
+    { method: 'GET', pattern: MODEL_PATH, handler: handleListModels },
+    { method: 'POST', pattern: MODEL_PATH, handler: handleCreateModel },
+    { method: 'PUT', pattern: MODEL_ID_PATH, handler: handleUpdateModel },
+    { method: 'DELETE', pattern: MODEL_ID_PATH, handler: handleDeleteModel },
+    { method: 'POST', pattern: MODEL_DEFAULT_PATH, handler: handleSetDefaultModel },
+    { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
