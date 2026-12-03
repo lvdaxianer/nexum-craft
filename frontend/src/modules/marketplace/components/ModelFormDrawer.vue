@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import { ElButton, ElCheckbox, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
-import { MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
+import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelCapability, type ModelFormValues, type ModelServiceSource, type ModelType } from '../stores/marketplace.store'
 
 interface Props {
   open: boolean
@@ -18,9 +18,11 @@ const formRef = ref<FormInstance>()
 const validationMessage = ref('')
 const form = reactive<ModelFormValues>(createEmptyForm())
 const modelTypes: Array<{ value: ModelType; label: string }> = Object.entries(MODEL_TYPE_LABELS).map(([value, label]) => ({ value: value as ModelType, label }))
+const modelServiceSources: Array<{ value: ModelServiceSource; label: string }> = Object.entries(MODEL_SERVICE_SOURCE_LABELS).map(([value, label]) => ({ value: value as ModelServiceSource, label }))
+const modelCapabilities: Array<{ value: ModelCapability; label: string }> = Object.entries(MODEL_CAPABILITY_LABELS).map(([value, label]) => ({ value: value as ModelCapability, label }))
 const rules: FormRules<ModelFormValues> = {
   name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
-  provider: [{ required: true, message: '请输入服务来源', trigger: 'blur' }],
+  provider: [{ required: true, message: '请选择服务来源', trigger: 'change' }],
   model: [{ required: true, message: '请输入模型标识', trigger: 'blur' }],
   type: [{ required: true, message: '请选择模型类型', trigger: 'change' }],
   contextWindow: [{ required: true, message: '请输入上下文长度', trigger: 'change' }],
@@ -34,7 +36,7 @@ const rules: FormRules<ModelFormValues> = {
  * @date 2026-12-03
  */
 function createEmptyForm(): ModelFormValues {
-  return { name: '', provider: '公司统一模型网关', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
+  return { name: '', provider: 'company-gateway', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
 }
 
 /**
@@ -58,7 +60,7 @@ function resetForm(): void {
  * @date 2026-12-03
  */
 function hasRequiredValues(): boolean {
-  return Boolean(form.name.trim() && form.provider.trim() && form.model.trim() && form.type && form.contextWindow > 0)
+  return Boolean(form.name.trim() && form.provider && form.model.trim() && form.type && form.contextWindow > 0)
 }
 
 /**
@@ -130,8 +132,8 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
           <ElFormItem label="模型类型" prop="type"><ElSelect v-model="form.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
           <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="form.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
         </div>
-        <ElFormItem label="服务来源" prop="provider"><ElInput v-model="form.provider" placeholder="例如：公司统一模型网关" /></ElFormItem>
-        <ElFormItem label="能力标签"><ElSelect v-model="form.capabilities" multiple filterable allow-create default-first-option placeholder="输入后回车添加"><ElOption v-for="capability in form.capabilities" :key="capability" :value="capability" :label="capability" /></ElSelect></ElFormItem>
+        <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="form.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+        <ElFormItem label="能力标签"><ElSelect v-model="form.capabilities" multiple filterable collapse-tags placeholder="请选择能力标签"><ElOption v-for="item in modelCapabilities" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
         <ElFormItem label="模型描述"><ElInput v-model="form.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
         <div class="form-options">
           <label><span>启用模型</span><ElSwitch v-model="form.enabled" /></label>

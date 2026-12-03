@@ -20,8 +20,9 @@ public class ModelConfiguration extends BasePlatformEntity {
     @Column(nullable = false, length = 128)
     private String name;
 
-    @Column(nullable = false, length = 128)
-    private String provider;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 64)
+    private ModelServiceSource provider;
 
     @Column(name = "model_identifier", nullable = false, length = 128)
     private String model;
@@ -121,7 +122,7 @@ public class ModelConfiguration extends BasePlatformEntity {
     }
 
     public String getName() { return name; }
-    public String getProvider() { return provider; }
+    public ModelServiceSource getProvider() { return provider; }
     public String getModel() { return model; }
     public ModelType getType() { return type; }
     public int getContextWindow() { return contextWindow; }

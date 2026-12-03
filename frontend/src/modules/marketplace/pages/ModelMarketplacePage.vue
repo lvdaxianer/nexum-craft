@@ -4,7 +4,7 @@ import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
-import { MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
+import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
 
 type ModelTypeFilter = ModelType | 'all'
 type ModelStatusFilter = 'all' | 'enabled' | 'disabled'
@@ -35,7 +35,7 @@ const statusOptions: Array<{ value: ModelStatusFilter; label: string }> = [
 
 const filteredModelIds = computed(() => store.modelState.filter((model) => {
   const keyword = filters.keyword.trim().toLowerCase()
-  const matchesKeyword = !keyword || [model.name, model.model, model.provider].some((value) => value.toLowerCase().includes(keyword))
+  const matchesKeyword = !keyword || [model.name, model.model, MODEL_SERVICE_SOURCE_LABELS[model.provider]].some((value) => value.toLowerCase().includes(keyword))
   const matchesType = filters.type === 'all' || model.type === filters.type
   const matchesStatus = filters.status === 'all' || (filters.status === 'enabled' ? model.enabled : !model.enabled)
   return matchesKeyword && matchesType && matchesStatus

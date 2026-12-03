@@ -1,6 +1,8 @@
 package com.nexumcraft.platform.model.web;
 
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.domain.ModelCapability;
+import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import java.util.List;
 
@@ -23,11 +25,11 @@ import java.util.List;
 public record ModelResponse(
         Long id,
         String name,
-        String provider,
+        ModelServiceSource provider,
         String model,
         ModelType type,
         int contextWindow,
-        List<String> capabilities,
+        List<ModelCapability> capabilities,
         String description,
         boolean enabled,
         boolean isDefault) {
@@ -45,7 +47,7 @@ public record ModelResponse(
      * @param capabilities 能力标签
      * @return 模型响应
      */
-    public static ModelResponse from(ModelConfiguration model, List<String> capabilities) {
+    public static ModelResponse from(ModelConfiguration model, List<ModelCapability> capabilities) {
         return new ModelResponse(
                 model.getId(), model.getName(), model.getProvider(), model.getModel(),
                 model.getType(), model.getContextWindow(), capabilities, model.getDescription(),

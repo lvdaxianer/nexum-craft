@@ -31,25 +31,27 @@ export interface McpRecord {
 export interface ModelRecord {
   id: string
   name: string
-  provider: string
+  provider: ModelServiceSource
   model: string
   type: ModelType
   contextWindow: number
-  capabilities: string[]
+  capabilities: ModelCapability[]
   description: string
   enabled: boolean
   isDefault: boolean
 }
 
 export type ModelType = 'text-generation' | 'multimodal'
+export type ModelServiceSource = 'company-gateway' | 'private-inference-node' | 'local-model-service' | 'openai-compatible-gateway'
+export type ModelCapability = 'text-input' | 'code-generation' | 'code-completion' | 'code-analysis' | 'reasoning' | 'long-context' | 'image-input' | 'image-understanding' | 'tool-calling' | 'function-calling' | 'streaming'
 
 export interface ModelFormValues {
   name: string
-  provider: string
+  provider: ModelServiceSource
   model: string
   type: ModelType
   contextWindow: number
-  capabilities: string[]
+  capabilities: ModelCapability[]
   description: string
   enabled: boolean
   isDefault: boolean
@@ -58,6 +60,27 @@ export interface ModelFormValues {
 export const MODEL_TYPE_LABELS: Record<ModelType, string> = {
   'text-generation': '文本生成',
   multimodal: '多模态',
+}
+
+export const MODEL_SERVICE_SOURCE_LABELS: Record<ModelServiceSource, string> = {
+  'company-gateway': '公司统一模型网关',
+  'private-inference-node': '私有化推理节点',
+  'local-model-service': '本地模型服务',
+  'openai-compatible-gateway': 'OpenAI 兼容协议网关',
+}
+
+export const MODEL_CAPABILITY_LABELS: Record<ModelCapability, string> = {
+  'text-input': '文本输入',
+  'code-generation': '代码生成',
+  'code-completion': '代码补全',
+  'code-analysis': '代码分析',
+  reasoning: '复杂推理',
+  'long-context': '长上下文',
+  'image-input': '图片输入',
+  'image-understanding': '图片理解',
+  'tool-calling': '工具调用',
+  'function-calling': '函数调用',
+  streaming: '流式输出',
 }
 
 const MODEL_CONTEXT_MIN = 1
@@ -86,10 +109,10 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
   return {
     ...values,
     name: values.name.trim(),
-    provider: values.provider.trim(),
+    provider: values.provider,
     model: values.model.trim(),
     description: values.description.trim(),
-    capabilities: values.capabilities.map((capability) => capability.trim()).filter(Boolean),
+    capabilities: [...values.capabilities],
   }
 }
 

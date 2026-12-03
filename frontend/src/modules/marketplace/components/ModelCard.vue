@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
-import { MODEL_TYPE_LABELS, useMarketplaceStore } from '../stores/marketplace.store'
+import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore } from '../stores/marketplace.store'
 
 interface Props {
   modelId: string
@@ -45,14 +45,14 @@ function formatContext(contextWindow: number): string {
       <h3>{{ model.name }}</h3>
       <span v-if="model.isDefault" class="default-mark">默认</span>
     </div>
-    <p class="model-card__provider">{{ model.provider }}</p>
+    <p class="model-card__provider">{{ MODEL_SERVICE_SOURCE_LABELS[model.provider] }}</p>
     <p class="model-card__description">{{ model.description }}</p>
     <dl class="model-meta">
       <div><dt>模型标识</dt><dd>{{ model.model }}</dd></div>
       <div><dt>上下文</dt><dd>{{ formatContext(model.contextWindow) }}</dd></div>
     </dl>
     <div class="capability-list" aria-label="模型能力">
-      <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ capability }}</ElTag>
+      <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ MODEL_CAPABILITY_LABELS[capability] }}</ElTag>
     </div>
     <div class="model-card__actions">
       <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
