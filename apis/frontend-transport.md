@@ -183,7 +183,7 @@ npm run dev
 ```
 
 启动后检查 `http://localhost:18080/actuator/health` 返回 `200`，再访问
-`http://localhost:5173/login`。开发模式下 `/api` 由 Vite 代理到配置的后端地址。
+`http://localhost:11112/login`。开发模式下 `/api` 由 Vite 代理到配置的后端地址。
 
 ### 6.2 Mock 原型验证
 
