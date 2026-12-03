@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { reactive, ref, watch } from 'vue'
+import { ElButton, ElCheckbox, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
+import { MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
+
+interface Props {
+  open: boolean
+  mode: 'create' | 'edit'
+  modelId: string | null
+  submitting: boolean
+  submitError: string
+}
+
+const props = defineProps<Props>()
+const emit = defineEmits<{ close: []; submit: [values: ModelFormValues] }>()
+const store = useMarketplaceStore()
+const formRef = ref<FormInstance>()
+const validationMessage = ref('')
+const form = reactive<ModelFormValues>(createEmptyForm())
+const modelTypes: Array<{ value: ModelType; label: string }> = Object.entries(MODEL_TYPE_LABELS).map(([value, label]) => ({ value: value as ModelType, label }))
+const rules: FormRules<ModelFormValues> = {
+  name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
+  provider: [{ required: true, message: '请输入服务来源', trigger: 'blur' }],
+  model: [{ required: true, message: '请输入模型标识', trigger: 'blur' }],
+  type: [{ required: true, message: '请选择模型类型', trigger: 'change' }],
+  contextWindow: [{ required: true, message: '请输入上下文长度', trigger: 'change' }],
+}
+
+/**
+ * 创建空白模型表单。
+ *
+ * @returns 默认模型表单
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function createEmptyForm(): ModelFormValues {
+  return { name: '', provider: '公司统一模型网关', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
+}
+
+/**
+ * 将当前模型数据复制到表单。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function resetForm(): void {
+  const current = props.modelId ? store.findModel(props.modelId) : undefined
+  Object.assign(form, current ? { ...current, capabilities: [...current.capabilities] } : createEmptyForm())
+  validationMessage.value = ''
+}
+
+/**
+ * 检查模型表单的业务必填字段。
+ *
+ * @returns 是否满足提交前的必填条件
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function hasRequiredValues(): boolean {
+  return Boolean(form.name.trim() && form.provider.trim() && form.model.trim() && form.type && form.contextWindow > 0)
+}
+
+/**
+ * 提交模型表单。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function submit(): Promise<void> {
+  validationMessage.value = ''
+  if (!formRef.value) return
+  if (!hasRequiredValues()) {
+    validationMessage.value = '请完善表单后再提交'
+    return
+  }
+  try {
+    await formRef.value.validate()
+    if (form.isDefault && !form.enabled) {
+      validationMessage.value = '默认模型必须处于启用状态'
+      return
+    }
+    emit('submit', { ...form, capabilities: [...form.capabilities] })
+  } catch {
+    validationMessage.value = '请完善表单后再提交'
+  }
+}
+
+/**
+ * 在抽屉打开或切换编辑对象时同步表单。
+ *
+ * @param open - 抽屉是否打开
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function handleOpenChange(open: boolean): void {
+  if (open) resetForm()
+}
+
+watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(props.open), { immediate: true })
+</script>
+
+<template>
+  <ElDrawer
+    :model-value="open"
+    direction="rtl"
+    :with-header="false"
+    :close-on-click-modal="!submitting"
+    :close-on-press-escape="!submitting"
+    size="min(100%, 32rem)"
+    data-testid="model-form-drawer"
+    @close="emit('close')"
+  >
+    <div class="drawer-shell">
+      <header class="drawer-header">
+        <div>
+          <p class="drawer-kicker">MODEL CONFIGURATION</p>
+          <h2>{{ mode === 'create' ? '新建模型' : '编辑模型' }}</h2>
+          <p>模型凭据由平台统一托管，当前表单不会展示 Key 原文。</p>
+        </div>
+        <ElButton text aria-label="关闭模型表单" :disabled="submitting" @click="emit('close')">×</ElButton>
+      </header>
+
+      <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" data-testid="model-form" @submit.prevent="submit">
+        <ElFormItem label="模型名称" prop="name"><ElInput v-model="form.name" autofocus placeholder="例如：Nexum Code Pro" /></ElFormItem>
+        <ElFormItem label="模型标识" prop="model"><ElInput v-model="form.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
+        <div class="form-grid">
+          <ElFormItem label="模型类型" prop="type"><ElSelect v-model="form.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="form.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
+        </div>
+        <ElFormItem label="服务来源" prop="provider"><ElInput v-model="form.provider" placeholder="例如：公司统一模型网关" /></ElFormItem>
+        <ElFormItem label="能力标签"><ElSelect v-model="form.capabilities" multiple filterable allow-create default-first-option placeholder="输入后回车添加"><ElOption v-for="capability in form.capabilities" :key="capability" :value="capability" :label="capability" /></ElSelect></ElFormItem>
+        <ElFormItem label="模型描述"><ElInput v-model="form.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
+        <div class="form-options">
+          <label><span>启用模型</span><ElSwitch v-model="form.enabled" /></label>
+          <label><ElCheckbox v-model="form.isDefault">设为该类型默认模型</ElCheckbox></label>
+        </div>
+        <p v-if="submitError || validationMessage" class="form-error" role="alert">{{ submitError || validationMessage }}</p>
+        <div class="drawer-actions">
+          <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
+          <ElButton type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? '保存中…' : '保存模型' }}</ElButton>
+        </div>
+      </ElForm>
+    </div>
+  </ElDrawer>
+</template>
+
+<style lang="scss" scoped>
+.drawer-shell { min-height: 100%; padding: 1.5rem; background: var(--color-surface); }
+.drawer-header { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; }
+.drawer-kicker { margin: 0 0 0.45rem; color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
+.drawer-header h2 { margin: 0; color: var(--color-text-primary); font-size: 1.35rem; }
+.drawer-header p:last-child { margin: 0.5rem 0 0; color: var(--color-text-secondary); font-size: 0.74rem; line-height: 1.5; }
+.drawer-header :deep(.el-button) { align-self: flex-start; padding: 0; color: var(--color-text-muted); font-size: 1.4rem; line-height: 1; }
+.drawer-shell :deep(.el-form-item__label) { color: var(--color-text-secondary); font-size: 0.74rem; font-weight: 700; }
+.drawer-shell :deep(.el-input__wrapper), .drawer-shell :deep(.el-textarea__inner), .drawer-shell :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
+.drawer-shell :deep(.el-input-number), .drawer-shell :deep(.el-select) { width: 100%; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.form-options { display: grid; gap: 0.8rem; margin: 0.2rem 0 1rem; }
+.form-options label { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; color: var(--color-text-secondary); font-size: 0.76rem; }
+.form-error { margin: 0 0 1rem; color: var(--color-danger); font-size: 0.74rem; line-height: 1.5; }
+.drawer-actions { display: flex; justify-content: flex-end; gap: 0.6rem; padding-top: 1rem; border-top: 1px solid var(--color-border); }
+.drawer-actions :deep(.el-button) { min-height: 2.35rem; border-radius: var(--radius-sm); font-weight: 800; }
+.drawer-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+@media (max-width: 40rem) { .drawer-shell { padding: 1rem; } .form-grid { grid-template-columns: 1fr; gap: 0; } }
+</style>
