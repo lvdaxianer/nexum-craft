@@ -45,18 +45,17 @@ function formatContext(contextWindow: number): string {
 
 <template>
   <article v-if="model" class="model-card">
-    <div class="model-card__top">
+    <header class="model-card__head">
       <span class="model-icon" aria-hidden="true">◎</span>
-      <div class="model-card__badges">
-        <ElTag size="small" effect="plain">{{ MODEL_TYPE_LABELS[model.type] }}</ElTag>
-        <span class="scope-badge" :class="{ 'is-off': !model.enabled }">{{ model.enabled ? '可用' : '已停用' }}</span>
+      <div class="model-card__heading">
+        <div class="model-card__title-row">
+          <h3>{{ model.name }}</h3>
+          <span v-if="model.isDefault" class="default-mark">默认</span>
+        </div>
+        <p class="model-card__provider">{{ MODEL_SERVICE_SOURCE_LABELS[model.provider] }} · {{ MODEL_TYPE_LABELS[model.type] }}</p>
       </div>
-    </div>
-    <div class="model-card__title-row">
-      <h3>{{ model.name }}</h3>
-      <span v-if="model.isDefault" class="default-mark">默认</span>
-    </div>
-    <p class="model-card__provider">{{ MODEL_SERVICE_SOURCE_LABELS[model.provider] }}</p>
+      <span class="scope-badge" :class="{ 'is-off': !model.enabled }">{{ model.enabled ? '可用' : '已停用' }}</span>
+    </header>
     <p class="model-card__description">{{ model.description }}</p>
     <dl class="model-meta">
       <div><dt>模型标识</dt><dd>{{ model.model }}</dd></div>
@@ -65,16 +64,16 @@ function formatContext(contextWindow: number): string {
     <div class="capability-list" aria-label="模型能力">
       <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ MODEL_CAPABILITY_LABELS[capability] }}</ElTag>
     </div>
-    <div class="probe-panel" :class="{ 'is-success': model.probeStatus === 'success', 'is-failed': model.probeStatus && model.probeStatus !== 'success' }">
-      <div>
+    <div class="probe-row" :class="{ 'is-success': model.probeStatus === 'success', 'is-failed': model.probeStatus && model.probeStatus !== 'success' }">
+      <span class="probe-row__dot" aria-hidden="true"></span>
+      <span class="probe-row__text">
         <strong>{{ model.probeStatus ? probeStatusLabels[model.probeStatus] : '尚未探测' }}</strong>
-        <span v-if="model.probeLatencyMs !== null && model.probeLatencyMs !== undefined">耗时 {{ model.probeLatencyMs }} ms</span>
-        <span v-if="model.probeMessage">{{ model.probeMessage }}</span>
-      </div>
-      <ElButton data-testid="model-probe-button" type="primary" plain :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? '探测中…' : '探测能力' }}</ElButton>
+        <template v-if="model.probeLatencyMs !== null && model.probeLatencyMs !== undefined"> · {{ model.probeLatencyMs }} ms</template>
+        <template v-if="model.probeMessage"> · {{ model.probeMessage }}</template>
+      </span>
+      <ElButton data-testid="model-probe-button" text type="primary" :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? '探测中…' : '探测' }}</ElButton>
     </div>
-    <div class="model-card__actions">
-      <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
+    <footer class="model-card__actions">
       <ElButton
         data-testid="model-default-button"
         type="primary"
@@ -82,44 +81,44 @@ function formatContext(contextWindow: number): string {
         :disabled="pending || model.isDefault || !model.enabled"
         @click="emit('setDefault', model.id)"
       >{{ model.isDefault ? '当前默认' : model.enabled ? '设为默认' : '请先启用' }}</ElButton>
-      <ElButton class="secondary-action" :disabled="pending || model.isDefault" @click="emit('toggleEnabled', model.id)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
+      <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
+      <ElButton class="secondary-action" text :disabled="pending || model.isDefault" @click="emit('toggleEnabled', model.id)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
       <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending || model.isDefault" @click="emit('remove', model.id)">删除</ElButton>
-    </div>
+    </footer>
   </article>
 </template>
 
 <style lang="scss" scoped>
-.model-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.model-card__top, .model-card__title-row, .model-card__badges, .model-card__actions { display: flex; align-items: center; }
-.model-card__top, .model-card__title-row { justify-content: space-between; gap: 0.6rem; }
-.model-card__badges { justify-content: flex-end; flex-wrap: wrap; gap: 0.35rem; }
-.model-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent-strong); }
-.scope-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; }
+.model-card { display: grid; min-width: 0; align-content: start; padding: 0.95rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.model-card__head { display: flex; align-items: flex-start; gap: 0.6rem; }
+.model-icon { display: grid; width: 2rem; height: 2rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.model-card__heading { min-width: 0; flex: 1; }
+.model-card__title-row { display: flex; align-items: baseline; gap: 0.45rem; }
+.model-card h3 { margin: 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.92rem; text-overflow: ellipsis; white-space: nowrap; }
+.default-mark { flex: 0 0 auto; color: var(--color-accent); font-size: 0.62rem; font-weight: 800; }
+.model-card__provider { margin: 0.25rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; }
+.scope-badge { flex: 0 0 auto; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; font-weight: 700; }
 .scope-badge.is-off { background: var(--color-fill); color: var(--color-text-muted); }
-.model-card__title-row { align-items: baseline; justify-content: flex-start; margin-top: 1.1rem; }
-.model-card h3 { margin: 0; color: var(--color-text-primary); font-size: 1rem; }
-.default-mark { color: var(--color-accent); font-size: 0.62rem; }
-.model-card__provider, .model-card__description { color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; }
-.model-card__provider { margin: 0.45rem 0 0; }
-.model-card__description { min-height: 2.4rem; margin: 0.25rem 0 0.8rem; }
-.model-meta { display: grid; gap: 0.45rem; margin: 0.4rem 0 0; }
+.model-card__description { min-height: 2.2rem; margin: 0.7rem 0 0; color: var(--color-text-secondary); font-size: 0.74rem; line-height: 1.55; }
+.model-meta { display: grid; gap: 0.35rem; margin: 0.7rem 0 0; padding: 0.55rem 0; border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
 .model-meta div { display: flex; justify-content: space-between; gap: 0.5rem; }
 .model-meta dt { color: var(--color-text-muted); font-size: 0.65rem; }
-.model-meta dd { margin: 0; color: var(--color-text-secondary); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.64rem; }
-.capability-list { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.8rem; }
-.probe-panel { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.9rem; padding: 0.65rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-inset); }
-.probe-panel > div { display: grid; gap: 0.15rem; min-width: 0; }
-.probe-panel strong { color: var(--color-text-secondary); font-size: 0.7rem; }
-.probe-panel span { color: var(--color-text-muted); font-size: 0.62rem; }
-.probe-panel.is-success { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); }
-.probe-panel.is-success strong { color: var(--color-accent-strong); }
-.probe-panel.is-failed { border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border)); }
-.probe-panel.is-failed strong { color: var(--color-danger); }
-.probe-panel :deep(.el-button) { flex: 0 0 auto; min-height: 2rem; border-radius: var(--radius-sm); font-size: 0.65rem; font-weight: 800; }
-.model-card__actions { flex-wrap: wrap; gap: 0.35rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
-.model-card__actions :deep(.el-button) { min-height: 2.1rem; border-radius: var(--radius-sm); font-size: 0.67rem; font-weight: 800; }
+.model-meta dd { margin: 0; overflow: hidden; color: var(--color-text-secondary); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.64rem; text-overflow: ellipsis; white-space: nowrap; }
+.capability-list { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.7rem; }
+.probe-row { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.7rem; }
+.probe-row__dot { width: 0.45rem; height: 0.45rem; flex: 0 0 auto; border-radius: 50%; background: var(--color-text-muted); }
+.probe-row.is-success .probe-row__dot { background: var(--color-accent); box-shadow: 0 0 0 0.2rem var(--color-accent-soft); }
+.probe-row.is-failed .probe-row__dot { background: var(--color-danger); box-shadow: 0 0 0 0.2rem var(--color-danger-soft); }
+.probe-row__text { min-width: 0; flex: 1; overflow: hidden; color: var(--color-text-muted); font-size: 0.66rem; text-overflow: ellipsis; white-space: nowrap; }
+.probe-row__text strong { color: var(--color-text-secondary); font-weight: 700; }
+.probe-row.is-success .probe-row__text strong { color: var(--color-accent); }
+.probe-row.is-failed .probe-row__text strong { color: var(--color-danger); }
+.probe-row :deep(.el-button) { flex: 0 0 auto; min-height: 1.6rem; padding: 0; font-size: 0.68rem; font-weight: 800; }
+.model-card__actions { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.8rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); }
+.model-card__actions :deep(.el-button) { min-height: 2rem; margin: 0; padding: 0 0.6rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
 .model-card__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
-.model-card__actions :deep(.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
+.model-card__actions :deep(.el-button.is-text) { padding: 0 0.35rem; color: var(--color-text-secondary); }
+.model-card__actions :deep(.el-button.is-text:hover) { color: var(--color-accent); }
 .model-card__actions :deep(.danger-action) { margin-left: auto; color: var(--color-danger); }
-.model-card__actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
+.model-card__actions :deep(.el-button:disabled) { cursor: not-allowed; opacity: 0.55; }
 </style>
