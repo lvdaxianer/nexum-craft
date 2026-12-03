@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.web;
 
+import com.nexumcraft.platform.model.domain.ModelCapability;
+import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -27,11 +29,11 @@ import java.util.List;
  */
 public record ModelRequest(
         @NotBlank @Size(max = 128) String name,
-        @NotBlank @Size(max = 128) String provider,
+        @NotNull ModelServiceSource provider,
         @NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9._:-]{0,127}") String model,
         @NotNull ModelType type,
         @NotNull @Positive @Max(4_194_304) Integer contextWindow,
-        @Valid @Size(max = 20) List<@NotBlank @Size(max = 64) String> capabilities,
+        @Valid @Size(max = 20) List<@NotNull ModelCapability> capabilities,
         @Size(max = 500) String description,
         Boolean enabled,
         Boolean isDefault) {

@@ -31,17 +31,19 @@
 
 查询参数：`keyword` 可选字符串，最长 128；`type` 可选枚举 `text-generation|multimodal`；`enabled` 可选布尔值；`page` 默认 1，最小 1；`pageSize` 默认 20，范围 1-100。
 
+服务来源 `provider` 使用平台枚举：`company-gateway`（公司统一模型网关）、`private-inference-node`（私有化推理节点）、`local-model-service`（本地模型服务）、`openai-compatible-gateway`（OpenAI 兼容协议网关）。能力标签 `capabilities` 使用平台枚举：`text-input`、`code-generation`、`code-completion`、`code-analysis`、`reasoning`、`long-context`、`image-input`、`image-understanding`、`tool-calling`、`function-calling`、`streaming`。前端必须通过下拉选项提交，后端拒绝未知枚举值。
+
 成功返回 `200`：
 
 ```json
-{"items":[{"id":1,"name":"Nexum Code Pro","provider":"公司统一模型网关","model":"nexum-code-pro","type":"text-generation","contextWindow":131072,"capabilities":["代码生成","推理"],"description":"面向线上 Coding 的公司统一模型。","enabled":true,"isDefault":true}],"page":1,"pageSize":20,"total":1,"totalPages":1}
+{"items":[{"id":1,"name":"Nexum Code Pro","provider":"company-gateway","model":"nexum-code-pro","type":"text-generation","contextWindow":131072,"capabilities":["code-generation","reasoning"],"description":"面向线上 Coding 的公司统一模型。","enabled":true,"isDefault":true}],"page":1,"pageSize":20,"total":1,"totalPages":1}
 ```
 
 ### 2.2 创建模型
 
 `POST /api/v1/models`
 
-请求体字段：`name`、`provider`、`model` 为必填字符串；`type` 必须为 `text-generation` 或 `multimodal`；`contextWindow` 为 1 以上整数；`capabilities` 为最多 20 个、每项最多 64 字符的标签；`description` 最长 500 字符；`enabled` 默认 true；`isDefault` 默认 false。未知字段拒绝或忽略，不能写入 Key 等受保护字段。
+请求体字段：`name`、`provider`、`model` 为必填字段，其中 `provider` 必须为服务来源枚举；`type` 必须为 `text-generation` 或 `multimodal`；`contextWindow` 为 1 以上整数；`capabilities` 为最多 20 个能力枚举值；`description` 最长 500 字符；`enabled` 默认 true；`isDefault` 默认 false。未知枚举值返回 `400 VALIDATION_ERROR`。未知字段拒绝或忽略，不能写入 Key 等受保护字段。
 
 成功返回 `201`，响应体为单个模型摘要。重复 `model` 返回 `409 CONFLICT`。
 
@@ -86,12 +88,12 @@ curl --request POST 'http://localhost:8080/api/v1/models' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --data '{"name":"Vision Explore","provider":"公司统一模型网关","model":"vision-explore","type":"multimodal","contextWindow":65536,"capabilities":["文本输入","图片输入"],"description":"多模态探索模型","enabled":true,"isDefault":false}'
+  --data '{"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true,"isDefault":false}'
 ```
 
 ```http
 HTTP/1.1 201 Created
 Content-Type: application/json
 
-{"id":2,"name":"Vision Explore","provider":"公司统一模型网关","model":"vision-explore","type":"multimodal","contextWindow":65536,"capabilities":["文本输入","图片输入"],"description":"多模态探索模型","enabled":true,"isDefault":false}
+{"id":2,"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true,"isDefault":false}
 ```

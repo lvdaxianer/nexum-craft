@@ -19,11 +19,11 @@ import java.util.List;
  */
 public record ModelConfigurationDraft(
         String name,
-        String provider,
+        ModelServiceSource provider,
         String model,
         ModelType type,
         int contextWindow,
-        List<String> capabilities,
+        List<ModelCapability> capabilities,
         String description,
         boolean enabled,
         boolean isDefault) {

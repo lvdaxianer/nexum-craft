@@ -5,11 +5,11 @@ import type { ModelFormValues } from './stores/marketplace.store'
 
 const modelInput: ModelFormValues = {
   name: 'Vision Explore',
-  provider: '公司统一模型网关',
+  provider: 'company-gateway',
   model: 'vision-explore',
   type: 'multimodal',
   contextWindow: 65536,
-  capabilities: ['文本输入', '图片输入'],
+  capabilities: ['text-input', 'image-input'],
   description: '用于多模态探索。',
   enabled: true,
   isDefault: false,

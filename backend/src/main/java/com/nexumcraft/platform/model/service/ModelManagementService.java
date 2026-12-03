@@ -7,6 +7,7 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
 import com.nexumcraft.platform.model.domain.ModelType;
@@ -181,9 +182,8 @@ public class ModelManagementService {
      */
     private ModelConfigurationDraft draft(ModelRequest request) {
         return new ModelConfigurationDraft(
-                request.name().trim(), request.provider().trim(), request.model().trim(),
-                request.type(), request.contextWindow(), request.capabilities().stream()
-                        .map(String::trim).filter(value -> !value.isBlank()).toList(),
+                request.name().trim(), request.provider(), request.model().trim(),
+                request.type(), request.contextWindow(), request.capabilities(),
                 request.description().trim(), request.enabled(), request.isDefault());
     }
 
@@ -342,7 +342,7 @@ public class ModelManagementService {
      * @param capabilities 能力标签
      * @return JSON 文本
      */
-    private String serialize(List<String> capabilities) {
+    private String serialize(List<ModelCapability> capabilities) {
         try {
             return objectMapper.writeValueAsString(capabilities);
         } catch (JsonProcessingException exception) {
@@ -356,7 +356,7 @@ public class ModelManagementService {
      * @param capabilitiesJson JSON 文本
      * @return 能力标签
      */
-    private List<String> deserialize(String capabilitiesJson) {
+    private List<ModelCapability> deserialize(String capabilitiesJson) {
         try {
             return objectMapper.readValue(capabilitiesJson, new TypeReference<>() { });
         } catch (JsonProcessingException exception) {

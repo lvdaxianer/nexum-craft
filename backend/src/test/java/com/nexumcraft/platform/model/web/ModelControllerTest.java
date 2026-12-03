@@ -24,6 +24,7 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -227,10 +228,64 @@ class ModelControllerTest {
         String token = login("admin");
         Map<String, Object> body = Map.of(
                 "name", "invalid-model",
-                "provider", "公司统一模型网关",
+                "provider", "company-gateway",
                 "model", "invalid-model",
                 "type", "text-generation",
                 "contextWindow", 0,
+                "enabled", true,
+                "isDefault", false);
+
+        mockMvc.perform(post("/api/v1/models")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证服务端拒绝未登记的服务来源和能力标签。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldRejectUnknownModelSourceAndCapability() throws Exception {
+        String token = login("admin");
+        Map<String, Object> body = Map.of(
+                "name", "unknown-enum-model",
+                "provider", "unknown-source",
+                "model", "unknown-enum-model",
+                "type", "text-generation",
+                "contextWindow", 65536,
+                "capabilities", List.of("unknown-capability"),
+                "description", "测试非法枚举",
+                "enabled", true,
+                "isDefault", false);
+
+        mockMvc.perform(post("/api/v1/models")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证服务端单独拒绝未登记的能力标签。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldRejectUnknownModelCapability() throws Exception {
+        String token = login("admin");
+        Map<String, Object> body = Map.of(
+                "name", "unknown-capability-model",
+                "provider", "company-gateway",
+                "model", "unknown-capability-model",
+                "type", "text-generation",
+                "contextWindow", 65536,
+                "capabilities", List.of("not-registered"),
+                "description", "测试非法能力标签",
                 "enabled", true,
                 "isDefault", false);
 
@@ -332,9 +387,10 @@ class ModelControllerTest {
      * @date 2026-12-03
      */
     private String modelBody(String model, boolean enabled) {
-        return "{\"name\":\"" + model + "\",\"provider\":\"公司统一模型网关\","
-                + "\"model\":\"" + model + "\",\"type\":\"text-generation\","
-                + "\"contextWindow\":65536,\"capabilities\":[\"代码生成\"],"
+        return "{\"name\":\"" + model
+                + "\",\"provider\":\"company-gateway\",\"model\":\"" + model
+                + "\",\"type\":\"text-generation\","
+                + "\"contextWindow\":65536,\"capabilities\":[\"code-generation\"],"
                 + "\"description\":\"测试模型\",\"enabled\":" + enabled
                 + ",\"isDefault\":false}";
     }
