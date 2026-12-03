@@ -97,3 +97,15 @@ export function setModelDefaultRequest(id: string): Promise<ModelRecord> {
 export function setModelEnabledRequest(id: string, enabled: boolean): Promise<ModelRecord> {
   return apiClient.post<BackendModelRecord, { enabled: boolean }>(`/models/${id}/enabled`, { enabled }).then(normalizeModel)
 }
+
+/**
+ * 探测模型连接，并返回后端实测耗时。
+ *
+ * @param id 模型标识
+ * @return 探测后的模型记录
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+export function probeModelRequest(id: string): Promise<ModelRecord> {
+  return apiClient.post<BackendModelRecord>(`/models/${id}/probe`).then(normalizeModel)
+}

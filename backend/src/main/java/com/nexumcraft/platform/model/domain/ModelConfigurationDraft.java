@@ -14,6 +14,8 @@ import java.util.List;
  * @param description 模型描述
  * @param enabled 是否启用
  * @param isDefault 是否为类型默认模型
+ * @param accessUrl 服务访问 URL
+ * @param apiKey API Key 明文，仅在服务层转换为密文
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
@@ -26,12 +28,16 @@ public record ModelConfigurationDraft(
         List<ModelCapability> capabilities,
         String description,
         boolean enabled,
-        boolean isDefault) {
+        boolean isDefault,
+        String accessUrl,
+        String apiKey) {
     /**
      * 规范化领域写入值，避免集合被外部调用方修改。
      */
     public ModelConfigurationDraft {
         capabilities = capabilities == null ? List.of() : List.copyOf(capabilities);
         description = description == null ? "" : description;
+        accessUrl = accessUrl == null ? "" : accessUrl.trim();
+        apiKey = apiKey == null ? "" : apiKey;
     }
 }

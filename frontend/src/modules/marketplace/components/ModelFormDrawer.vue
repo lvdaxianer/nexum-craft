@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { ElButton, ElCheckbox, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
 import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelCapability, type ModelFormValues, type ModelServiceSource, type ModelType } from '../stores/marketplace.store'
 
@@ -16,13 +16,21 @@ const emit = defineEmits<{ close: []; submit: [values: ModelFormValues] }>()
 const store = useMarketplaceStore()
 const formRef = ref<FormInstance>()
 const validationMessage = ref('')
-const form = reactive<ModelFormValues>(createEmptyForm())
+const modelForm = ref<ModelFormValues>(createEmptyForm())
+const accessUrlInput = ref('')
+const apiKeyInput = ref('')
 const modelTypes: Array<{ value: ModelType; label: string }> = Object.entries(MODEL_TYPE_LABELS).map(([value, label]) => ({ value: value as ModelType, label }))
 const modelServiceSources: Array<{ value: ModelServiceSource; label: string }> = Object.entries(MODEL_SERVICE_SOURCE_LABELS).map(([value, label]) => ({ value: value as ModelServiceSource, label }))
 const modelCapabilities: Array<{ value: ModelCapability; label: string }> = Object.entries(MODEL_CAPABILITY_LABELS).map(([value, label]) => ({ value: value as ModelCapability, label }))
+function getApiKeyPlaceholder(): string {
+  if (props.mode !== 'edit') return '请输入 API Key'
+  const masked = props.modelId ? store.findModel(props.modelId)?.apiKeyMasked : ''
+  return masked ? `已配置 ${masked}，留空保持不变` : '请输入 API Key'
+}
 const rules: FormRules<ModelFormValues> = {
   name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
   provider: [{ required: true, message: '请选择服务来源', trigger: 'change' }],
+  accessUrl: [{ required: true, message: '请输入服务访问 URL', trigger: 'blur' }],
   model: [{ required: true, message: '请输入模型标识', trigger: 'blur' }],
   type: [{ required: true, message: '请选择模型类型', trigger: 'change' }],
   contextWindow: [{ required: true, message: '请输入上下文长度', trigger: 'change' }],
@@ -36,7 +44,7 @@ const rules: FormRules<ModelFormValues> = {
  * @date 2026-12-03
  */
 function createEmptyForm(): ModelFormValues {
-  return { name: '', provider: 'company-gateway', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
+  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
 }
 
 /**
@@ -48,7 +56,9 @@ function createEmptyForm(): ModelFormValues {
  */
 function resetForm(): void {
   const current = props.modelId ? store.findModel(props.modelId) : undefined
-  Object.assign(form, current ? { ...current, capabilities: [...current.capabilities] } : createEmptyForm())
+  modelForm.value = current ? { ...current, accessUrl: '', apiKey: '', capabilities: [...current.capabilities] } : createEmptyForm()
+  accessUrlInput.value = current?.accessUrl ?? ''
+  apiKeyInput.value = ''
   validationMessage.value = ''
 }
 
@@ -60,7 +70,7 @@ function resetForm(): void {
  * @date 2026-12-03
  */
 function hasRequiredValues(): boolean {
-  return Boolean(form.name.trim() && form.provider && form.model.trim() && form.type && form.contextWindow > 0)
+  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && accessUrlInput.value.trim() && modelForm.value.model.trim() && modelForm.value.type && modelForm.value.contextWindow > 0)
 }
 
 /**
@@ -79,11 +89,11 @@ async function submit(): Promise<void> {
   }
   try {
     await formRef.value.validate()
-    if (form.isDefault && !form.enabled) {
+    if (modelForm.value.isDefault && !modelForm.value.enabled) {
       validationMessage.value = '默认模型必须处于启用状态'
       return
     }
-    emit('submit', { ...form, capabilities: [...form.capabilities] })
+    emit('submit', { ...modelForm.value, accessUrl: accessUrlInput.value, apiKey: apiKeyInput.value, capabilities: [...modelForm.value.capabilities] })
   } catch {
     validationMessage.value = '请完善表单后再提交'
   }
@@ -120,24 +130,26 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <div>
           <p class="drawer-kicker">MODEL CONFIGURATION</p>
           <h2>{{ mode === 'create' ? '新建模型' : '编辑模型' }}</h2>
-          <p>模型凭据由平台统一托管，当前表单不会展示 Key 原文。</p>
+          <p>模型连接由平台服务端探测，API Key 只写入不回显。</p>
         </div>
         <ElButton text aria-label="关闭模型表单" :disabled="submitting" @click="emit('close')">×</ElButton>
       </header>
 
-      <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" data-testid="model-form" @submit.prevent="submit">
-        <ElFormItem label="模型名称" prop="name"><ElInput v-model="form.name" autofocus placeholder="例如：Nexum Code Pro" /></ElFormItem>
-        <ElFormItem label="模型标识" prop="model"><ElInput v-model="form.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
+      <ElForm ref="formRef" :model="modelForm" :rules="rules" label-position="top" data-testid="model-form" @submit.prevent="submit">
+        <ElFormItem label="模型名称" prop="name"><ElInput v-model="modelForm.name" autofocus placeholder="例如：Nexum Code Pro" /></ElFormItem>
+        <ElFormItem label="模型标识" prop="model"><ElInput v-model="modelForm.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
         <div class="form-grid">
-          <ElFormItem label="模型类型" prop="type"><ElSelect v-model="form.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="form.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
+          <ElFormItem label="模型类型" prop="type"><ElSelect v-model="modelForm.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
         </div>
-        <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="form.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-        <ElFormItem label="能力标签"><ElSelect v-model="form.capabilities" multiple filterable collapse-tags placeholder="请选择能力标签"><ElOption v-for="item in modelCapabilities" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-        <ElFormItem label="模型描述"><ElInput v-model="form.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
+        <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="modelForm.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+        <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="accessUrlInput" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>
+        <ElFormItem label="API Key"><ElInput v-model="apiKeyInput" type="password" show-password :placeholder="getApiKeyPlaceholder()" /></ElFormItem>
+        <ElFormItem label="能力标签"><ElSelect v-model="modelForm.capabilities" multiple filterable collapse-tags placeholder="请选择能力标签"><ElOption v-for="capabilityOption in modelCapabilities" :key="capabilityOption.value" :value="capabilityOption.value" :label="capabilityOption.label" /></ElSelect></ElFormItem>
+        <ElFormItem label="模型描述"><ElInput v-model="modelForm.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
         <div class="form-options">
-          <label><span>启用模型</span><ElSwitch v-model="form.enabled" /></label>
-          <label><ElCheckbox v-model="form.isDefault">设为该类型默认模型</ElCheckbox></label>
+          <label><span>启用模型</span><ElSwitch v-model="modelForm.enabled" /></label>
+          <label><ElCheckbox v-model="modelForm.isDefault">设为该类型默认模型</ElCheckbox></label>
         </div>
         <p v-if="submitError || validationMessage" class="form-error" role="alert">{{ submitError || validationMessage }}</p>
         <div class="drawer-actions">

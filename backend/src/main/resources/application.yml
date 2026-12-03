@@ -41,6 +41,8 @@ logging:
 
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
+  model:
+    credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:}
   auth:
     session-ttl: ${NEXUM_AUTH_SESSION_TTL:PT8H}
     access-token-ttl: ${NEXUM_AUTH_ACCESS_TOKEN_TTL:PT15M}

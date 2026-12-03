@@ -6,6 +6,7 @@ import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS
 interface Props {
   modelId: string
   pending: boolean
+  probePending: boolean
 }
 
 const props = defineProps<Props>()
@@ -14,10 +15,20 @@ const emit = defineEmits<{
   setDefault: [id: string]
   toggleEnabled: [id: string]
   remove: [id: string]
+  probe: [id: string]
 }>()
 const store = useMarketplaceStore()
 const model = computed(() => store.findModel(props.modelId))
 const CONTEXT_UNIT = 1024
+const probeStatusLabels: Record<string, string> = {
+  success: '连接正常',
+  'auth-failed': '认证失败',
+  'model-not-found': '模型不存在',
+  unreachable: '服务不可达',
+  timeout: '探测超时',
+  unsupported: '协议不支持',
+  failed: '探测失败',
+}
 
 /**
  * 将上下文长度转换为页面展示值。
@@ -54,6 +65,14 @@ function formatContext(contextWindow: number): string {
     <div class="capability-list" aria-label="模型能力">
       <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ MODEL_CAPABILITY_LABELS[capability] }}</ElTag>
     </div>
+    <div class="probe-panel" :class="{ 'is-success': model.probeStatus === 'success', 'is-failed': model.probeStatus && model.probeStatus !== 'success' }">
+      <div>
+        <strong>{{ model.probeStatus ? probeStatusLabels[model.probeStatus] : '尚未探测' }}</strong>
+        <span v-if="model.probeLatencyMs !== null && model.probeLatencyMs !== undefined">耗时 {{ model.probeLatencyMs }} ms</span>
+        <span v-if="model.probeMessage">{{ model.probeMessage }}</span>
+      </div>
+      <ElButton data-testid="model-probe-button" type="primary" plain :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? '探测中…' : '探测能力' }}</ElButton>
+    </div>
     <div class="model-card__actions">
       <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
       <ElButton
@@ -88,6 +107,15 @@ function formatContext(contextWindow: number): string {
 .model-meta dt { color: var(--color-text-muted); font-size: 0.65rem; }
 .model-meta dd { margin: 0; color: var(--color-text-secondary); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.64rem; }
 .capability-list { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.8rem; }
+.probe-panel { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.9rem; padding: 0.65rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-inset); }
+.probe-panel > div { display: grid; gap: 0.15rem; min-width: 0; }
+.probe-panel strong { color: var(--color-text-secondary); font-size: 0.7rem; }
+.probe-panel span { color: var(--color-text-muted); font-size: 0.62rem; }
+.probe-panel.is-success { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); }
+.probe-panel.is-success strong { color: var(--color-accent-strong); }
+.probe-panel.is-failed { border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border)); }
+.probe-panel.is-failed strong { color: var(--color-danger); }
+.probe-panel :deep(.el-button) { flex: 0 0 auto; min-height: 2rem; border-radius: var(--radius-sm); font-size: 0.65rem; font-weight: 800; }
 .model-card__actions { flex-wrap: wrap; gap: 0.35rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
 .model-card__actions :deep(.el-button) { min-height: 2.1rem; border-radius: var(--radius-sm); font-size: 0.67rem; font-weight: 800; }
 .model-card__actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }

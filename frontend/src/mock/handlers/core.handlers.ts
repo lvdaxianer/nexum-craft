@@ -28,6 +28,7 @@ const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
 const MODEL_DEFAULT_PATH = /^\/models\/([^/]+)\/default$/
 const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
+const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -125,7 +126,13 @@ function handleListModels(request: ApiRequest, database: MockDatabase) {
 function handleCreateModel(request: ApiRequest, database: MockDatabase) {
   const input = readBody<ModelFormValues>(request)
   ensureModelInput(database, input)
-  const model: ModelRecord = { ...input, id: createId('model') }
+  const { apiKey, ...safeInput } = input
+  const model: ModelRecord = {
+    ...safeInput,
+    id: createId('model'),
+    apiKeyConfigured: Boolean(apiKey?.trim()),
+    apiKeyMasked: apiKey?.trim() ? `••••••••${apiKey.slice(-4)}` : '',
+  }
   database.models.unshift(model)
   return replaceModel(database, model)
 }
@@ -136,7 +143,14 @@ function handleUpdateModel(request: ApiRequest, database: MockDatabase) {
   const input = readBody<ModelFormValues>(request)
   ensureModelInput(database, input, id)
   if (current.isDefault && (!input.isDefault || input.type !== current.type)) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
-  return replaceModel(database, { ...input, id })
+  const { apiKey, ...safeInput } = input
+  return replaceModel(database, {
+    ...current,
+    ...safeInput,
+    id,
+    apiKeyConfigured: apiKey?.trim() ? true : current.apiKeyConfigured,
+    apiKeyMasked: apiKey?.trim() ? `••••••••${apiKey.slice(-4)}` : current.apiKeyMasked,
+  })
 }
 
 function handleDeleteModel(request: ApiRequest, database: MockDatabase) {
@@ -158,6 +172,19 @@ function handleSetModelEnabled(request: ApiRequest, database: MockDatabase) {
   const enabled = readBody<{ enabled: boolean }>(request).enabled
   if (!enabled && model.isDefault) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
   return replaceModel(database, { ...model, enabled })
+}
+
+function handleProbeModel(request: ApiRequest, database: MockDatabase) {
+  const model = ensureModel(database, modelId(request, MODEL_PROBE_PATH))
+  const probed: ModelRecord = {
+    ...model,
+    probeStatus: 'success',
+    probeLatencyMs: 128,
+    probeAt: new Date().toISOString(),
+    probeMessage: '模型连接正常',
+    probedCapabilities: model.capabilities,
+  }
+  return replaceModel(database, probed)
 }
 
 /**
@@ -426,6 +453,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'DELETE', pattern: MODEL_ID_PATH, handler: handleDeleteModel },
     { method: 'POST', pattern: MODEL_DEFAULT_PATH, handler: handleSetDefaultModel },
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
+    { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },

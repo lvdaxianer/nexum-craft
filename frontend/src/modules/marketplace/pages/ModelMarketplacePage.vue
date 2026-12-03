@@ -17,6 +17,7 @@ const editingModelId = shallowRef<string | null>(null)
 const formSubmitting = shallowRef(false)
 const formError = shallowRef('')
 const pendingId = shallowRef<string | null>(null)
+const probingId = shallowRef<string | null>(null)
 const deletingModelId = shallowRef<string | null>(null)
 const deleteSubmitting = shallowRef(false)
 const deleteError = shallowRef('')
@@ -163,6 +164,28 @@ async function toggleEnabled(id: string): Promise<void> {
 }
 
 /**
+ * 探测模型能力并展示后端实测耗时。
+ *
+ * @param id - 模型 ID
+ * @returns 异步探测结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function probeModel(id: string): Promise<void> {
+  probingId.value = id
+  try {
+    const result = await store.probeModel(id)
+    notice.value = result.probeStatus === 'success'
+      ? `模型探测成功，耗时 ${result.probeLatencyMs ?? 0} ms`
+      : result.probeMessage || '模型探测失败'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '模型探测失败，请重试。'
+  } finally {
+    probingId.value = null
+  }
+}
+
+/**
  * 打开删除确认。
  *
  * @param id - 模型 ID
@@ -245,10 +268,12 @@ onMounted(() => {
         :key="id"
         :model-id="id"
         :pending="pendingId === id"
+        :probe-pending="probingId === id"
         @edit="openEditDrawer"
         @set-default="setDefault"
         @toggle-enabled="toggleEnabled"
         @remove="requestDelete"
+        @probe="probeModel"
       />
     </div>
     <div v-else-if="!store.modelLoading" class="empty-state">

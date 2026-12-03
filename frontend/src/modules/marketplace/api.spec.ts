@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from './api'
+import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from './api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
 const modelInput: ModelFormValues = {
   name: 'Vision Explore',
   provider: 'company-gateway',
+  accessUrl: 'http://localhost:9000/v1',
+  apiKey: 'test-api-key',
   model: 'vision-explore',
   type: 'multimodal',
   contextWindow: 65536,
@@ -51,5 +53,15 @@ describe('marketplace model API', () => {
     const created = await createModelRequest(modelInput)
     const disabled = await setModelEnabledRequest(created.id, false)
     expect(disabled.enabled).toBe(false)
+  })
+
+  it('returns probe status and authoritative latency', async () => {
+    const created = await createModelRequest(modelInput)
+    const probed = await probeModelRequest(created.id)
+
+    expect(probed.probeStatus).toBe('success')
+    expect(probed.probeLatencyMs).toBe(128)
+    expect(probed.apiKeyConfigured).toBe(true)
+    expect(probed.apiKeyMasked).toBe('••••••••-key')
   })
 })

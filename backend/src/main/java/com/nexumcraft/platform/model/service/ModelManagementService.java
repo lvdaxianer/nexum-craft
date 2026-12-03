@@ -35,12 +35,15 @@ public class ModelManagementService {
     private static final String MODEL_DELETED = "MODEL_DELETED";
     private static final String MODEL_DEFAULT_CHANGED = "MODEL_DEFAULT_CHANGED";
     private static final String MODEL_STATUS_CHANGED = "MODEL_STATUS_CHANGED";
+    private static final String MODEL_PROBED = "MODEL_PROBED";
     private static final String SUCCESS = "SUCCESS";
     private static final String FAILURE = "FAILURE";
     private final PlatformProperties platformProperties;
     private final ModelConfigurationRepository repository;
     private final ModelAuditService auditService;
     private final ObjectMapper objectMapper;
+    private final ModelCredentialCipher credentialCipher;
+    private final ModelProbeService probeService;
 
     /**
      * 创建模型管理服务。
@@ -54,11 +57,15 @@ public class ModelManagementService {
             PlatformProperties platformProperties,
             ModelConfigurationRepository repository,
             ModelAuditService auditService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ModelCredentialCipher credentialCipher,
+            ModelProbeService probeService) {
         this.platformProperties = platformProperties;
         this.repository = repository;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.credentialCipher = credentialCipher;
+        this.probeService = probeService;
     }
 
     /**
@@ -115,7 +122,8 @@ public class ModelManagementService {
         if (draft.isDefault()) {
             clearDefault(draft.type(), id);
         }
-        current.update(draft, serialize(draft.capabilities()));
+        String encryptedApiKey = draft.apiKey().isBlank() ? null : credentialCipher.encrypt(draft.apiKey());
+        current.update(draft, serialize(draft.capabilities()), encryptedApiKey);
         ModelConfiguration saved = repository.saveAndFlush(current);
         auditSuccess(actor, MODEL_UPDATED, id, "model=" + draft.model());
         return toResponse(saved);
@@ -175,6 +183,25 @@ public class ModelManagementService {
     }
 
     /**
+     * 探测模型连接并持久化最后一次结果。
+     *
+     * @param actor 操作者
+     * @param id 模型主键
+     * @return 带探测耗时的模型摘要
+     */
+    @Transactional
+    public ModelResponse probe(AuthenticatedUser actor, Long id) {
+        ModelConfiguration model = findModel(actor, id, MODEL_PROBED);
+        ModelProbeResult result = probeService.probe(model);
+        model.updateProbe(result.status(), result.latencyMs(), result.checkedAt(),
+                result.message(), serialize(result.capabilities()));
+        ModelConfiguration saved = repository.saveAndFlush(model);
+        auditSuccess(actor, MODEL_PROBED, id,
+                "status=" + result.status() + ",latencyMs=" + result.latencyMs());
+        return toResponse(saved);
+    }
+
+    /**
      * 将请求转换为领域值对象。
      *
      * @param request 模型请求
@@ -184,7 +211,8 @@ public class ModelManagementService {
         return new ModelConfigurationDraft(
                 request.name().trim(), request.provider(), request.model().trim(),
                 request.type(), request.contextWindow(), request.capabilities(),
-                request.description().trim(), request.enabled(), request.isDefault());
+                request.description().trim(), request.enabled(), request.isDefault(),
+                request.accessUrl(), request.apiKey());
     }
 
     /**
@@ -194,7 +222,8 @@ public class ModelManagementService {
      * @return 新实体
      */
     private ModelConfiguration newModel(ModelConfigurationDraft draft) {
-        return new ModelConfiguration(platformId(), draft, serialize(draft.capabilities()));
+        String encryptedApiKey = draft.apiKey().isBlank() ? null : credentialCipher.encrypt(draft.apiKey());
+        return new ModelConfiguration(platformId(), draft, serialize(draft.capabilities()), encryptedApiKey);
     }
 
     /**
@@ -333,7 +362,11 @@ public class ModelManagementService {
      * @return 安全模型响应
      */
     private ModelResponse toResponse(ModelConfiguration model) {
-        return ModelResponse.from(model, deserialize(model.getCapabilitiesJson()));
+        List<ModelCapability> probedCapabilities = model.getProbedCapabilitiesJson() == null
+                ? List.of() : deserialize(model.getProbedCapabilitiesJson());
+        String masked = model.getApiKeyCiphertext() == null
+                ? "" : credentialCipher.mask(model.getApiKeyCiphertext());
+        return ModelResponse.from(model, deserialize(model.getCapabilitiesJson()), masked, probedCapabilities);
     }
 
     /**

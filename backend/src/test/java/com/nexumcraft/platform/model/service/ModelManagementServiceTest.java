@@ -33,6 +33,12 @@ class ModelManagementServiceTest {
     @Mock
     private ModelAuditService auditService;
 
+    @Mock
+    private ModelCredentialCipher credentialCipher;
+
+    @Mock
+    private ModelProbeService probeService;
+
     private ModelManagementService service;
 
     /**
@@ -43,7 +49,8 @@ class ModelManagementServiceTest {
         PlatformProperties platformProperties = new PlatformProperties();
         platformProperties.setPlatformId("test-platform");
         service = new ModelManagementService(
-                platformProperties, repository, auditService, new ObjectMapper());
+                platformProperties, repository, auditService, new ObjectMapper(),
+                credentialCipher, probeService);
     }
 
     /**

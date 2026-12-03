@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from '../api'
+import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
@@ -32,6 +32,9 @@ export interface ModelRecord {
   id: string
   name: string
   provider: ModelServiceSource
+  accessUrl: string
+  apiKeyConfigured?: boolean
+  apiKeyMasked?: string
   model: string
   type: ModelType
   contextWindow: number
@@ -39,15 +42,23 @@ export interface ModelRecord {
   description: string
   enabled: boolean
   isDefault: boolean
+  probeStatus?: ModelProbeStatus | null
+  probeLatencyMs?: number | null
+  probeAt?: string | null
+  probeMessage?: string | null
+  probedCapabilities?: ModelCapability[]
 }
 
 export type ModelType = 'text-generation' | 'multimodal'
+export type ModelProbeStatus = 'success' | 'auth-failed' | 'model-not-found' | 'unreachable' | 'timeout' | 'unsupported' | 'failed'
 export type ModelServiceSource = 'company-gateway' | 'private-inference-node' | 'local-model-service' | 'openai-compatible-gateway'
 export type ModelCapability = 'text-input' | 'code-generation' | 'code-completion' | 'code-analysis' | 'reasoning' | 'long-context' | 'image-input' | 'image-understanding' | 'tool-calling' | 'function-calling' | 'streaming'
 
 export interface ModelFormValues {
   name: string
   provider: ModelServiceSource
+  accessUrl: string
+  apiKey: string
   model: string
   type: ModelType
   contextWindow: number
@@ -110,6 +121,8 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
     ...values,
     name: values.name.trim(),
     provider: values.provider,
+    accessUrl: values.accessUrl.trim(),
+    apiKey: values.apiKey,
     model: values.model.trim(),
     description: values.description.trim(),
     capabilities: [...values.capabilities],
@@ -194,6 +207,21 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   }
 
   /**
+   * 探测模型连接并刷新卡片上的状态与耗时。
+   *
+   * @param id - 模型 ID
+   * @returns 后端返回的探测结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-03
+   */
+  async function probeModel(id: string): Promise<ModelRecord> {
+    if (!findModel(id)) throw new Error('模型不存在')
+    const probed = await probeModelRequest(id)
+    modelState.value = modelState.value.map((model) => model.id === id ? probed : model)
+    return probed
+  }
+
+  /**
    * 按 ID 查找模型。
    *
    * @param id - 模型 ID
@@ -261,5 +289,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
+  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, probeModel, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
 })

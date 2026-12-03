@@ -7,6 +7,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
+import java.util.List;
 
 /**
  * 平台范围内可供项目和 Agent 使用的模型配置摘要。
@@ -49,6 +51,28 @@ public class ModelConfiguration extends BasePlatformEntity {
     @Column(name = "default_slot", length = 32)
     private String defaultSlot;
 
+    @Column(name = "access_url", nullable = false, length = 512)
+    private String accessUrl;
+
+    @Column(name = "api_key_ciphertext", columnDefinition = "TEXT")
+    private String apiKeyCiphertext;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "probe_status", length = 32)
+    private ModelProbeStatus probeStatus;
+
+    @Column(name = "probe_latency_ms")
+    private Long probeLatencyMs;
+
+    @Column(name = "probe_at")
+    private Instant probeAt;
+
+    @Column(name = "probe_message", length = 500)
+    private String probeMessage;
+
+    @Column(name = "probed_capabilities_json", columnDefinition = "TEXT")
+    private String probedCapabilitiesJson;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -65,11 +89,14 @@ public class ModelConfiguration extends BasePlatformEntity {
      * @param platformId 平台标识
      * @param draft 模型写入值
      * @param capabilitiesJson 能力标签 JSON
+     * @param apiKeyCiphertext API Key 密文
      */
     public ModelConfiguration(
-            String platformId, ModelConfigurationDraft draft, String capabilitiesJson) {
+            String platformId, ModelConfigurationDraft draft, String capabilitiesJson,
+            String apiKeyCiphertext) {
         super(platformId);
         apply(draft, capabilitiesJson);
+        this.apiKeyCiphertext = apiKeyCiphertext;
         version = 0L;
     }
 
@@ -79,8 +106,12 @@ public class ModelConfiguration extends BasePlatformEntity {
      * @param draft 模型写入值
      * @param capabilitiesJson 能力标签 JSON
      */
-    public void update(ModelConfigurationDraft draft, String capabilitiesJson) {
+    public void update(ModelConfigurationDraft draft, String capabilitiesJson, String apiKeyCiphertext) {
         apply(draft, capabilitiesJson);
+        accessUrl = draft.accessUrl();
+        if (apiKeyCiphertext != null) {
+            this.apiKeyCiphertext = apiKeyCiphertext;
+        }
     }
 
     /**
@@ -100,6 +131,22 @@ public class ModelConfiguration extends BasePlatformEntity {
         enabled = draft.enabled();
         isDefault = draft.isDefault();
         defaultSlot = draft.isDefault() ? draft.type().name() : null;
+        accessUrl = draft.accessUrl();
+    }
+
+    /**
+     * 保存最近一次探测结果。
+     *
+     * @param result 探测结果
+     * @param capabilitiesJson 探测到的能力 JSON
+     */
+    public void updateProbe(ModelProbeStatus status, Long latencyMs, Instant checkedAt,
+            String message, String capabilitiesJson) {
+        probeStatus = status;
+        probeLatencyMs = latencyMs;
+        probeAt = checkedAt;
+        probeMessage = message;
+        probedCapabilitiesJson = capabilitiesJson;
     }
 
     /**
@@ -130,4 +177,11 @@ public class ModelConfiguration extends BasePlatformEntity {
     public String getDescription() { return description; }
     public boolean isEnabled() { return enabled; }
     public boolean isDefault() { return isDefault; }
+    public String getAccessUrl() { return accessUrl; }
+    public String getApiKeyCiphertext() { return apiKeyCiphertext; }
+    public ModelProbeStatus getProbeStatus() { return probeStatus; }
+    public Long getProbeLatencyMs() { return probeLatencyMs; }
+    public Instant getProbeAt() { return probeAt; }
+    public String getProbeMessage() { return probeMessage; }
+    public String getProbedCapabilitiesJson() { return probedCapabilitiesJson; }
 }

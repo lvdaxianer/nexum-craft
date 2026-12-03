@@ -6,6 +6,8 @@ import { useMarketplaceStore, type ModelFormValues } from './marketplace.store'
 const multimodalModel: ModelFormValues = {
   name: 'Vision Explore',
   provider: 'company-gateway',
+  accessUrl: 'http://localhost:9000/v1',
+  apiKey: 'test-api-key',
   model: 'vision-explore',
   type: 'multimodal',
   contextWindow: 65536,
@@ -72,5 +74,15 @@ describe('marketplace model store', () => {
     await loading
 
     expect(store.findModel(created.id)?.name).toBe(multimodalModel.name)
+  })
+
+  it('stores the latest probe result on the model card record', async () => {
+    const store = useMarketplaceStore()
+    const created = await store.createModel(multimodalModel)
+
+    const probed = await store.probeModel(created.id)
+
+    expect(probed.probeStatus).toBe('success')
+    expect(store.findModel(created.id)?.probeLatencyMs).toBe(128)
   })
 })

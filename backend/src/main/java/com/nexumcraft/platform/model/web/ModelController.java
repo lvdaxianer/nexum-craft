@@ -125,4 +125,18 @@ public class ModelController {
             @Valid @RequestBody ModelEnabledRequest request) {
         return service.setEnabled(actor, id, request);
     }
+
+    /**
+     * 探测模型连接并返回服务端实测耗时。
+     *
+     * @param actor 当前用户
+     * @param id 模型主键
+     * @return 探测后的模型摘要
+     */
+    @PostMapping("/{id}/probe")
+    public ModelResponse probe(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id) {
+        return service.probe(actor, id);
+    }
 }

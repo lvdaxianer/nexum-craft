@@ -4,10 +4,12 @@ import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.domain.ModelProbeStatus;
+import java.time.Instant;
 import java.util.List;
 
 /**
- * 对外返回的模型配置摘要，不包含平台凭据。
+ * 对外返回的模型配置摘要，不包含平台凭据原文。
  *
  * @param id 模型主键
  * @param name 模型名称
@@ -19,6 +21,14 @@ import java.util.List;
  * @param description 模型描述
  * @param enabled 是否启用
  * @param isDefault 是否为默认
+ * @param accessUrl 服务访问 URL
+ * @param apiKeyConfigured 是否已配置 API Key
+ * @param apiKeyMasked 脱敏 API Key
+ * @param probeStatus 最近探测状态
+ * @param probeLatencyMs 最近探测耗时
+ * @param probeAt 最近探测时间
+ * @param probeMessage 最近探测说明
+ * @param probedCapabilities 最近探测到的能力
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
@@ -32,12 +42,23 @@ public record ModelResponse(
         List<ModelCapability> capabilities,
         String description,
         boolean enabled,
-        boolean isDefault) {
+        boolean isDefault,
+        String accessUrl,
+        boolean apiKeyConfigured,
+        String apiKeyMasked,
+        ModelProbeStatus probeStatus,
+        Long probeLatencyMs,
+        Instant probeAt,
+        String probeMessage,
+        List<ModelCapability> probedCapabilities) {
     /**
      * 规范化响应集合。
      */
     public ModelResponse {
         capabilities = capabilities == null ? List.of() : List.copyOf(capabilities);
+        probedCapabilities = probedCapabilities == null ? List.of() : List.copyOf(probedCapabilities);
+        accessUrl = accessUrl == null ? "" : accessUrl;
+        apiKeyMasked = apiKeyMasked == null ? "" : apiKeyMasked;
     }
 
     /**
@@ -45,12 +66,17 @@ public record ModelResponse(
      *
      * @param model 模型实体
      * @param capabilities 能力标签
+     * @param apiKeyMasked 脱敏 API Key
+     * @param probedCapabilities 最近探测到的能力
      * @return 模型响应
      */
-    public static ModelResponse from(ModelConfiguration model, List<ModelCapability> capabilities) {
+    public static ModelResponse from(ModelConfiguration model, List<ModelCapability> capabilities,
+            String apiKeyMasked, List<ModelCapability> probedCapabilities) {
         return new ModelResponse(
                 model.getId(), model.getName(), model.getProvider(), model.getModel(),
                 model.getType(), model.getContextWindow(), capabilities, model.getDescription(),
-                model.isEnabled(), model.isDefault());
+                model.isEnabled(), model.isDefault(), model.getAccessUrl(),
+                model.getApiKeyCiphertext() != null, apiKeyMasked, model.getProbeStatus(),
+                model.getProbeLatencyMs(), model.getProbeAt(), model.getProbeMessage(), probedCapabilities);
     }
 }

@@ -61,6 +61,18 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('Nexum Code Pro')
   })
 
+  it('probes a model from its card and renders the measured latency', async () => {
+    const wrapper = mount(ModelMarketplacePage, {
+      global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+    })
+
+    await wrapper.get('[data-testid="model-probe-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('连接正常')
+    expect(wrapper.text()).toContain('耗时 128 ms')
+  })
+
   it('requires confirmation before deleting a model', async () => {
     const wrapper = mount(ModelMarketplacePage, {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },

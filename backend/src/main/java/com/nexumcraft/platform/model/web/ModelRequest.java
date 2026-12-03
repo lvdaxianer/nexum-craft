@@ -24,6 +24,8 @@ import java.util.List;
  * @param description 模型描述
  * @param enabled 是否启用
  * @param isDefault 是否设为默认
+ * @param accessUrl 服务访问 URL
+ * @param apiKey API Key，仅写入不回显
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
@@ -36,7 +38,9 @@ public record ModelRequest(
         @Valid @Size(max = 20) List<@NotNull ModelCapability> capabilities,
         @Size(max = 500) String description,
         Boolean enabled,
-        Boolean isDefault) {
+        Boolean isDefault,
+        @Size(max = 512) String accessUrl,
+        @Size(max = 4096) String apiKey) {
     /**
      * 补齐可选布尔值和集合默认值。
      */
@@ -45,5 +49,7 @@ public record ModelRequest(
         description = description == null ? "" : description;
         enabled = enabled == null ? Boolean.TRUE : enabled;
         isDefault = isDefault == null ? Boolean.FALSE : isDefault;
+        accessUrl = accessUrl == null ? "" : accessUrl;
+        apiKey = apiKey == null ? "" : apiKey;
     }
 }
