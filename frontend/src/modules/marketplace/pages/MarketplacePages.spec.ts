@@ -31,6 +31,28 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('MCP')
   })
 
+  it('requires confirmation before revoking MCP authorization', async () => {
+    const wrapper = mount(McpMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    const revokeButton = wrapper.findAll('button').find((button) => button.text() === '撤销授权')
+
+    await revokeButton?.trigger('click')
+
+    expect(wrapper.text()).toContain('撤销 MCP 授权？')
+  })
+
+  it('requires confirmation before publishing a Skill publicly', async () => {
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    const publishButton = wrapper.findAll('button').find((button) => button.text() === '设为公共 Skill')
+
+    await publishButton?.trigger('click')
+
+    expect(wrapper.text()).toContain('发布为公共 Skill？')
+  })
+
   it('renders the model marketplace view', async () => {
     const wrapper = mount(ModelMarketplacePage, {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },
@@ -86,6 +108,19 @@ describe('marketplace pages', () => {
 
     expect(wrapper.text()).toContain('删除模型')
     expect(wrapper.text()).toContain('确认删除“Reasoning Large”？')
+  })
+
+  it('requires confirmation before disabling an enabled model', async () => {
+    const wrapper = mount(ModelMarketplacePage, {
+      global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+    })
+
+    const toggleButtons = wrapper.findAll('[data-testid="model-toggle-enabled-button"]')
+    await toggleButtons[1].trigger('click')
+
+    expect(wrapper.text()).toContain('确认停用模型？')
+    expect(wrapper.text()).toContain('停用后，新的 Agent 会话将不能选择此模型')
+    expect(wrapper.text()).not.toContain('模型已停用')
   })
 
   it('keeps the create drawer open when required form fields are missing', async () => {

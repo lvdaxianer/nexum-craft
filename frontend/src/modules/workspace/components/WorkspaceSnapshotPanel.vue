@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { ElButton } from 'element-plus'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
 interface Props { workspaceId: string }
@@ -9,6 +10,8 @@ const store = useWorkspaceStore()
 const snapshots = computed(() => store.getSnapshots(props.workspaceId))
 const isCreating = shallowRef(false)
 const restoringSnapshotId = shallowRef<string | null>(null)
+const confirmRestoreSnapshotId = shallowRef<string | null>(null)
+const restoreError = shallowRef('')
 onMounted(() => { void store.loadSnapshots(props.workspaceId) })
 
 async function createSnapshot() {
@@ -24,11 +27,20 @@ async function createSnapshot() {
 async function restoreSnapshot(snapshotId: string) {
   if (restoringSnapshotId.value) return
   restoringSnapshotId.value = snapshotId
+  restoreError.value = ''
   try {
     await store.restoreSnapshot(props.workspaceId, snapshotId)
+    confirmRestoreSnapshotId.value = null
+  } catch (error) {
+    restoreError.value = error instanceof Error ? error.message : '恢复快照失败，请重试。'
   } finally {
     restoringSnapshotId.value = null
   }
+}
+
+function requestRestoreSnapshot(snapshotId: string) {
+  restoreError.value = ''
+  confirmRestoreSnapshotId.value = snapshotId
 }
 </script>
 
@@ -47,10 +59,19 @@ async function restoreSnapshot(snapshotId: string) {
       <div v-for="snapshot in snapshots" :key="snapshot.id" class="snapshot-row">
         <span class="snapshot-row__icon" aria-hidden="true">◇</span>
         <span class="snapshot-row__main"><strong>{{ snapshot.name }}</strong><small>{{ snapshot.createdAt }} · {{ snapshot.size }}</small></span>
-        <ElButton :disabled="Boolean(restoringSnapshotId)" @click="restoreSnapshot(snapshot.id)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
+        <ElButton :disabled="Boolean(restoringSnapshotId)" @click="requestRestoreSnapshot(snapshot.id)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
       </div>
     </div>
     <p v-else class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
+    <ActionConfirmDialog
+      :open="Boolean(confirmRestoreSnapshotId)"
+      title="确认恢复工作区快照？"
+      :description="restoreError || '恢复会覆盖当前工作区状态，建议确认没有未保存的工作。'"
+      :submitting="Boolean(restoringSnapshotId)"
+      danger
+      @close="confirmRestoreSnapshotId = null"
+      @confirm="confirmRestoreSnapshotId && restoreSnapshot(confirmRestoreSnapshotId)"
+    />
   </section>
 </template>
 

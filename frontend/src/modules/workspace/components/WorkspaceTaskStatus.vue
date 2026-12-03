@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { ElButton, ElProgress } from 'element-plus'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
 import { useWorkspaceStore, workspaceTaskStatusLabels } from '../stores/workspace.store'
 
 interface Props {
@@ -11,6 +12,8 @@ const props = defineProps<Props>()
 const store = useWorkspaceStore()
 const task = computed(() => store.getWorkspaceById(props.workspaceId)?.agentTask)
 const isPending = computed(() => store.isTaskPending(props.workspaceId))
+const confirmCancel = shallowRef(false)
+const cancelError = shallowRef('')
 const statusLabel = computed(() => task.value ? workspaceTaskStatusLabels[task.value.status] : '')
 
 /**
@@ -20,8 +23,18 @@ const statusLabel = computed(() => task.value ? workspaceTaskStatusLabels[task.v
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function cancelTask() {
-  void store.cancelTask(props.workspaceId)
+function requestCancelTask() {
+  cancelError.value = ''
+  confirmCancel.value = true
+}
+
+async function cancelTask() {
+  try {
+    await store.cancelTask(props.workspaceId)
+    confirmCancel.value = false
+  } catch (error) {
+    cancelError.value = error instanceof Error ? error.message : '取消任务失败，请重试。'
+  }
 }
 
 /**
@@ -56,7 +69,7 @@ function retryTask() {
         data-action="task-cancel"
        
         :disabled="isPending"
-        @click="cancelTask"
+        @click="requestCancelTask"
       >{{ isPending ? '处理中…' : '取消任务' }}</ElButton>
       <ElButton
         v-if="task.status === 'failed' || task.status === 'cancelled'"
@@ -67,6 +80,15 @@ function retryTask() {
       >{{ isPending ? '提交中…' : '重试任务' }}</ElButton>
     </div>
   </article>
+  <ActionConfirmDialog
+    :open="confirmCancel"
+    title="确认取消任务？"
+    :description="cancelError || '取消后任务将停止处理，已产生的工作结果可能不完整。'"
+    :submitting="isPending"
+    danger
+    @close="confirmCancel = false"
+    @confirm="cancelTask"
+  />
 </template>
 
 <style lang="scss" scoped>

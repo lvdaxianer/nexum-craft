@@ -2,7 +2,8 @@
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
-import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 
 const store = useMarketplaceStore()
@@ -16,10 +17,17 @@ function delay(milliseconds: number) { return new Promise((resolve) => window.se
 
 async function authorize(id: string) {
   pendingId.value = id
-  await delay(260)
-  store.setMcpAuthorized(id, true)
-  pendingId.value = null
-  notice.value = 'MCP 已授权，后续工作区可以按作用域使用工具'
+  const stopGlobalLoading = beginGlobalLoading()
+  try {
+    await delay(260)
+    store.setMcpAuthorized(id, true)
+    notice.value = 'MCP 已授权，后续工作区可以按作用域使用工具'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : 'MCP 授权失败，请重试。'
+  } finally {
+    pendingId.value = null
+    stopGlobalLoading()
+  }
 }
 
 function requestRevoke(id: string) { confirmMcpId.value = id }
@@ -27,11 +35,18 @@ function requestRevoke(id: string) { confirmMcpId.value = id }
 async function revoke() {
   if (!confirmMcp.value) return
   pendingId.value = confirmMcp.value.id
-  await delay(260)
-  store.setMcpAuthorized(confirmMcp.value.id, false)
-  confirmMcpId.value = null
-  pendingId.value = null
-  notice.value = 'MCP 授权已撤销'
+  const stopGlobalLoading = beginGlobalLoading()
+  try {
+    await delay(260)
+    store.setMcpAuthorized(confirmMcp.value.id, false)
+    confirmMcpId.value = null
+    notice.value = 'MCP 授权已撤销'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
+  } finally {
+    pendingId.value = null
+    stopGlobalLoading()
+  }
 }
 </script>
 
@@ -47,7 +62,7 @@ async function revoke() {
         <div class="resource-actions"><ElButton v-if="!mcp.authorized" type="primary" :loading="pendingId === mcp.id" :disabled="pendingId === mcp.id" @click="authorize(mcp.id)">授权使用</ElButton><ElButton v-else class="secondary-action danger-action" type="danger" plain :disabled="pendingId === mcp.id" @click="requestRevoke(mcp.id)">撤销授权</ElButton></div>
       </article>
     </div>
-    <ResourceConfirmDialog :open="Boolean(confirmMcp)" title="撤销 MCP 授权？" description="撤销后，引用该 MCP 的项目和工作区将无法继续调用其工具。" :submitting="Boolean(pendingId)" danger @close="confirmMcpId = null" @confirm="revoke" />
+    <ActionConfirmDialog :open="Boolean(confirmMcp)" title="撤销 MCP 授权？" description="撤销后，引用该 MCP 的项目和工作区将无法继续调用其工具。" :submitting="Boolean(pendingId)" danger @close="confirmMcpId = null" @confirm="revoke" />
   </section>
 </template>
 

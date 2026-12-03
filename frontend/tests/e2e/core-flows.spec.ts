@@ -80,6 +80,7 @@ test.describe('Nexum Craft 核心流程', () => {
 
     const processingTask = page.locator('[data-task-status]').filter({ hasText: '整理登录和权限交互' })
     await processingTask.getByRole('button', { name: '取消任务' }).click()
+    await page.getByRole('button', { name: '确认' }).click()
     await expect(processingTask).toContainText('已取消')
 
     const failedTask = page.locator('[data-task-status]').filter({ hasText: '检查支付接口契约' })

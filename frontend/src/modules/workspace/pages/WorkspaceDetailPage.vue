@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElButton, ElDialog } from 'element-plus'
+import { ElButton } from 'element-plus'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 import WorkspaceSnapshotPanel from '../components/WorkspaceSnapshotPanel.vue'
 import WorkspaceTaskStatus from '../components/WorkspaceTaskStatus.vue'
@@ -12,14 +13,18 @@ const store = useWorkspaceStore()
 const workspace = computed(() => store.getWorkspaceById(String(route.params.id)))
 const showDeleteConfirm = shallowRef(false)
 const isDeleting = shallowRef(false)
+const deleteError = shallowRef('')
 onMounted(() => { void store.loadWorkspaces() })
 
 async function deleteCurrentWorkspace() {
   if (!workspace.value) return
   isDeleting.value = true
+  deleteError.value = ''
   try {
     await store.deleteWorkspace(workspace.value.id)
     await router.push('/workspaces')
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : '删除工作区失败，请重试。'
   } finally {
     isDeleting.value = false
   }
@@ -82,17 +87,15 @@ async function deleteCurrentWorkspace() {
       <ElButton class="danger-zone__action" @click="showDeleteConfirm = true">删除工作区</ElButton>
     </section>
 
-    <ElDialog :model-value="showDeleteConfirm" class="confirm-dialog" :show-close="false" :teleported="false" @close="showDeleteConfirm = false">
-      <template #header>
-        <span class="detail-card__kicker">CONFIRM DELETE</span>
-        <h2 class="confirm-dialog__title">确认删除“{{ workspace.name }}”？</h2>
-      </template>
-      <p class="confirm-dialog__description">这会从平台中移除工作区记录和快照，操作不可撤销。</p>
-      <div class="confirm-dialog__actions">
-        <ElButton @click="showDeleteConfirm = false">取消</ElButton>
-        <ElButton class="confirm-dialog__danger" type="danger" :loading="isDeleting" :disabled="isDeleting" @click="deleteCurrentWorkspace">{{ isDeleting ? '删除中…' : '确认删除' }}</ElButton>
-      </div>
-    </ElDialog>
+    <ActionConfirmDialog
+      :open="showDeleteConfirm"
+      title="确认删除工作区？"
+      :description="deleteError || `这会从平台中移除工作区“${workspace.name}”的记录和快照，操作不可撤销。`"
+      :submitting="isDeleting"
+      danger
+      @close="showDeleteConfirm = false"
+      @confirm="deleteCurrentWorkspace"
+    />
   </div>
 
   <section v-else class="empty-state">
@@ -142,15 +145,6 @@ async function deleteCurrentWorkspace() {
 .danger-zone p { margin: 0.5rem 0 0; color: var(--color-text-secondary); font-size: 0.75rem; line-height: 1.6; }
 .danger-zone__action { flex: 0 0 auto; padding: 0.7rem 0.85rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-md); background: transparent; color: var(--color-danger); font-size: 0.75rem; font-weight: 800; }
 .danger-zone__action:hover { background: var(--color-danger-soft); border-color: var(--color-danger); color: var(--color-danger); }
-.confirm-dialog :deep(.el-dialog) { width: min(100% - 2rem, 26rem); padding: 1.25rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface-raised); box-shadow: var(--shadow-xl); }
-.confirm-dialog :deep(.el-dialog__header) { margin: 0; padding: 0; }
-.confirm-dialog :deep(.el-dialog__body) { padding: 0; }
-.confirm-dialog__title { margin: 0.55rem 0 0; color: var(--color-text-primary); font-size: 1.1rem; }
-.confirm-dialog__description { color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
-.confirm-dialog__actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.1rem; }
-.confirm-dialog__actions .el-button { padding: 0.65rem 0.8rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-secondary); font-size: 0.72rem; font-weight: 800; }
-.confirm-dialog__actions .confirm-dialog__danger { border-color: var(--color-danger-line); color: var(--color-danger); }
-.confirm-dialog__actions .el-button:disabled { cursor: wait; opacity: 0.6; }
 @media (max-width: 48rem) {
   .workspace-hero { align-items: stretch; flex-direction: column; }
   .coding-action { text-align: center; }

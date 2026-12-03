@@ -24,5 +24,8 @@ describe('WorkspaceDetailPage', () => {
     expect(wrapper.text()).toContain('/data/nexum/projects/nexum/workspaces/main')
     expect(wrapper.text()).toContain('进入 Coding 工作台')
     expect(wrapper.text()).toContain('工作区快照')
+
+    await wrapper.get('.danger-zone__action').trigger('click')
+    expect(wrapper.text()).toContain('确认删除工作区？')
   })
 })

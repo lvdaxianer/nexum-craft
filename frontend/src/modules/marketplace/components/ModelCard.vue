@@ -82,7 +82,7 @@ function formatContext(contextWindow: number): string {
         @click="emit('setDefault', model.id)"
       >{{ model.isDefault ? '当前默认' : model.enabled ? '设为默认' : '请先启用' }}</ElButton>
       <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
-      <ElButton class="secondary-action" text :disabled="pending || model.isDefault" @click="emit('toggleEnabled', model.id)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
+      <ElButton data-testid="model-toggle-enabled-button" class="secondary-action" text :disabled="pending || model.isDefault" @click="emit('toggleEnabled', model.id)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
       <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending || model.isDefault" @click="emit('remove', model.id)">删除</ElButton>
     </footer>
   </article>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiClient, ApiError, type ApiRequest } from './client'
+import { globalLoadingPendingCount, globalLoadingVisible } from '@/components/feedback/global-loading'
 
 describe('ApiClient', () => {
   it('forwards method, path, body and query to the configured transport', async () => {
@@ -91,5 +92,39 @@ describe('ApiClient', () => {
 
     expect(refresh).not.toHaveBeenCalled()
     expect(transport.request).toHaveBeenCalledOnce()
+  })
+
+  it('tracks concurrent requests through the shared global loading state', async () => {
+    vi.useFakeTimers()
+    let resolveFirst!: (value: { ok: boolean }) => void
+    let resolveSecond!: (value: { ok: boolean }) => void
+    const firstResponse = new Promise<{ ok: boolean }>((resolve) => { resolveFirst = resolve })
+    const secondResponse = new Promise<{ ok: boolean }>((resolve) => { resolveSecond = resolve })
+    const transport = {
+      request: vi.fn()
+        .mockReturnValueOnce(firstResponse)
+        .mockReturnValueOnce(secondResponse),
+    }
+    const client = new ApiClient(transport)
+
+    try {
+      const first = client.get('/first')
+      const second = client.get('/second')
+
+      expect(globalLoadingPendingCount.value).toBe(2)
+      await vi.advanceTimersByTimeAsync(180)
+      expect(globalLoadingVisible.value).toBe(true)
+      resolveFirst({ ok: true })
+      await first
+      expect(globalLoadingPendingCount.value).toBe(1)
+      expect(globalLoadingVisible.value).toBe(true)
+      resolveSecond({ ok: true })
+      await second
+      expect(globalLoadingPendingCount.value).toBe(0)
+      await vi.advanceTimersByTimeAsync(120)
+      expect(globalLoadingVisible.value).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

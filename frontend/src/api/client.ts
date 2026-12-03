@@ -1,3 +1,5 @@
+import { beginGlobalLoading } from '@/components/feedback/global-loading'
+
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface ApiRequest<TBody = unknown> {
@@ -96,6 +98,7 @@ export class ApiClient {
    * @date 2026-12-02
    */
   async request<TResponse>(request: ApiRequest, hasRetried = false): Promise<TResponse> {
+    const stopGlobalLoading = beginGlobalLoading()
     const headers = { ...request.headers }
     if (this.accessToken && !request.skipAuth) {
       headers.Authorization = `Bearer ${this.accessToken}`
@@ -119,6 +122,8 @@ export class ApiClient {
       } catch {
         throw error
       }
+    } finally {
+      stopGlobalLoading()
     }
   }
 

@@ -2,7 +2,8 @@
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
-import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
+import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 
 const store = useMarketplaceStore()
@@ -17,10 +18,17 @@ function delay(milliseconds: number) { return new Promise((resolve) => window.se
 
 async function referenceSkill(id: string) {
   pendingId.value = id
-  await delay(220)
-  store.referenceSkill(id, selectedProjectId.value)
-  pendingId.value = null
-  notice.value = 'Skill 已引用到当前项目'
+  const stopGlobalLoading = beginGlobalLoading()
+  try {
+    await delay(220)
+    store.referenceSkill(id, selectedProjectId.value)
+    notice.value = 'Skill 已引用到当前项目'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : 'Skill 引用失败，请重试。'
+  } finally {
+    pendingId.value = null
+    stopGlobalLoading()
+  }
 }
 
 function requestPublish(id: string) { confirmSkillId.value = id }
@@ -28,11 +36,18 @@ function requestPublish(id: string) { confirmSkillId.value = id }
 async function publishSkill() {
   if (!confirmSkill.value) return
   pendingId.value = confirmSkill.value.id
-  await delay(280)
-  store.setSkillPublic(confirmSkill.value.id, true)
-  confirmSkillId.value = null
-  pendingId.value = null
-  notice.value = 'Skill 已设为公共 Skill'
+  const stopGlobalLoading = beginGlobalLoading()
+  try {
+    await delay(280)
+    store.setSkillPublic(confirmSkill.value.id, true)
+    confirmSkillId.value = null
+    notice.value = 'Skill 已设为公共 Skill'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : 'Skill 发布失败，请重试。'
+  } finally {
+    pendingId.value = null
+    stopGlobalLoading()
+  }
 }
 </script>
 
@@ -49,7 +64,7 @@ async function publishSkill() {
         <div class="resource-actions"><ElButton type="primary" :loading="pendingId === skill.id" :disabled="pendingId === skill.id || skill.referencedProjectIds.includes(selectedProjectId)" @click="referenceSkill(skill.id)">{{ skill.referencedProjectIds.includes(selectedProjectId) ? '当前项目已引用' : '引用到项目' }}</ElButton><ElButton v-if="!skill.public" class="secondary-action" :disabled="pendingId === skill.id" @click="requestPublish(skill.id)">设为公共 Skill</ElButton></div>
       </article>
     </div>
-    <ResourceConfirmDialog :open="Boolean(confirmSkill)" title="发布为公共 Skill？" description="发布后所有项目都可以引用此能力，后续变更也会影响公共目录。" :submitting="Boolean(pendingId)" @close="confirmSkillId = null" @confirm="publishSkill" />
+    <ActionConfirmDialog :open="Boolean(confirmSkill)" title="发布为公共 Skill？" description="发布后所有项目都可以引用此能力，后续变更也会影响公共目录。" :submitting="Boolean(pendingId)" @close="confirmSkillId = null" @confirm="publishSkill" />
   </section>
 </template>
 

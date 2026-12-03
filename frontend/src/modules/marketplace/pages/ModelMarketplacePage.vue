@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
-import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
+import ActionConfirmDialog from '@/components/feedback/ActionConfirmDialog.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
 import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
@@ -21,6 +21,8 @@ const probingId = shallowRef<string | null>(null)
 const deletingModelId = shallowRef<string | null>(null)
 const deleteSubmitting = shallowRef(false)
 const deleteError = shallowRef('')
+const togglingModelId = shallowRef<string | null>(null)
+const toggleError = shallowRef('')
 const notice = shallowRef('')
 
 const typeOptions: Array<{ value: ModelTypeFilter; label: string }> = [
@@ -152,15 +154,28 @@ async function setDefault(id: string): Promise<void> {
 async function toggleEnabled(id: string): Promise<void> {
   const model = store.findModel(id)
   if (!model) return
+  togglingModelId.value = id
+  toggleError.value = ''
   pendingId.value = id
   try {
     await store.setModelEnabled(id, !model.enabled)
     notice.value = model.enabled ? '模型已停用' : '模型已启用'
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
+    toggleError.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
   } finally {
     pendingId.value = null
+    if (!toggleError.value) togglingModelId.value = null
   }
+}
+
+function requestToggleEnabled(id: string): void {
+  const model = store.findModel(id)
+  if (!model || !model.enabled) {
+    void toggleEnabled(id)
+    return
+  }
+  toggleError.value = ''
+  togglingModelId.value = id
 }
 
 /**
@@ -271,7 +286,7 @@ onMounted(() => {
         :probe-pending="probingId === id"
         @edit="openEditDrawer"
         @set-default="setDefault"
-        @toggle-enabled="toggleEnabled"
+        @toggle-enabled="requestToggleEnabled"
         @remove="requestDelete"
         @probe="probeModel"
       />
@@ -291,7 +306,7 @@ onMounted(() => {
       @close="closeDrawer"
       @submit="saveModel"
     />
-    <ResourceConfirmDialog
+    <ActionConfirmDialog
       :open="Boolean(deletingModelId)"
       title="删除模型"
       :description="deleteDescription"
@@ -299,6 +314,15 @@ onMounted(() => {
       danger
       @close="deletingModelId = null"
       @confirm="confirmDelete"
+    />
+    <ActionConfirmDialog
+      :open="Boolean(togglingModelId)"
+      title="确认停用模型？"
+      :description="toggleError || '停用后，新的 Agent 会话将不能选择此模型；当前默认模型不能直接停用。'"
+      :submitting="pendingId === togglingModelId"
+      danger
+      @close="togglingModelId = null"
+      @confirm="togglingModelId && toggleEnabled(togglingModelId)"
     />
   </section>
 </template>
