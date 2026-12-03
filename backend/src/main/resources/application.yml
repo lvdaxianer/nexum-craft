@@ -45,6 +45,7 @@ nexum:
     session-ttl: ${NEXUM_AUTH_SESSION_TTL:PT8H}
     access-token-ttl: ${NEXUM_AUTH_ACCESS_TOKEN_TTL:PT15M}
     refresh-token-ttl: ${NEXUM_AUTH_REFRESH_TOKEN_TTL:P7D}
+    session-refresh-token-ttl: ${NEXUM_AUTH_SESSION_REFRESH_TOKEN_TTL:PT12H}
     refresh-cookie-name: ${NEXUM_AUTH_REFRESH_COOKIE_NAME:NEXUM_REFRESH_TOKEN}
     refresh-cookie-path: ${NEXUM_AUTH_REFRESH_COOKIE_PATH:/api/v1/auth}
     refresh-cookie-secure: ${NEXUM_AUTH_REFRESH_COOKIE_SECURE:false}

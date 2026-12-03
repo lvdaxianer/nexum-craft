@@ -7,8 +7,9 @@ import com.nexumcraft.platform.auth.web.LoginResponse;
  *
  * @param response 登录 JSON 响应
  * @param refreshToken 原始刷新令牌
+ * @param rememberMe 是否使用持久化 Refresh Cookie
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public record AuthLoginResult(LoginResponse response, String refreshToken) {
+public record AuthLoginResult(LoginResponse response, String refreshToken, boolean rememberMe) {
 }

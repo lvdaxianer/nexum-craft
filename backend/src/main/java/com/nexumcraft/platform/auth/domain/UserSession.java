@@ -36,6 +36,9 @@ public class UserSession extends BasePlatformEntity {
     @Column(name = "refresh_token_version", nullable = false)
     private long refreshTokenVersion = INITIAL_REFRESH_TOKEN_VERSION;
 
+    @Column(name = "remember_me", nullable = false)
+    private boolean rememberMe;
+
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
@@ -90,12 +93,37 @@ public class UserSession extends BasePlatformEntity {
             Instant accessExpiresAt,
             String refreshTokenHash,
             Instant refreshExpiresAt) {
+        this(platformId, userId, accessTokenHash, accessExpiresAt, refreshTokenHash, refreshExpiresAt, false);
+    }
+
+    /**
+     * 创建包含访问凭证、刷新凭证和记住我策略的登录会话。
+     *
+     * @param platformId 平台标识
+     * @param userId 用户主键
+     * @param accessTokenHash 访问令牌哈希
+     * @param accessExpiresAt 访问令牌过期时间
+     * @param refreshTokenHash 刷新令牌哈希
+     * @param refreshExpiresAt 刷新令牌过期时间
+     * @param rememberMe 是否使用持久化刷新会话
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    public UserSession(
+            String platformId,
+            Long userId,
+            String accessTokenHash,
+            Instant accessExpiresAt,
+            String refreshTokenHash,
+            Instant refreshExpiresAt,
+            boolean rememberMe) {
         super(platformId);
         this.userId = userId;
         this.tokenHash = accessTokenHash;
         this.expiresAt = accessExpiresAt;
         this.refreshTokenHash = refreshTokenHash;
         this.refreshExpiresAt = refreshExpiresAt;
+        this.rememberMe = rememberMe;
     }
 
     /**
@@ -246,6 +274,17 @@ public class UserSession extends BasePlatformEntity {
      */
     public long getRefreshTokenVersion() {
         return refreshTokenVersion;
+    }
+
+    /**
+     * 返回是否启用记住我策略。
+     *
+     * @return 是否使用持久化刷新会话
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    public boolean isRememberMe() {
+        return rememberMe;
     }
 
     /**

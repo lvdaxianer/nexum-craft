@@ -16,7 +16,7 @@ describe('auth store', () => {
   it('stores the access token after login and clears the session on logout', async () => {
     const store = useAuthStore()
 
-    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD' })
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD', rememberMe: false })
 
     expect(store.isAuthenticated).toBe(true)
     expect(apiClient.getAccessToken()).toBe('mock-access-token')
@@ -40,7 +40,7 @@ describe('auth store', () => {
 
   it('clears the local session when logout transport fails', async () => {
     const store = useAuthStore()
-    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD' })
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD', rememberMe: false })
     mockApiControl.failNext('/auth/logout', new ApiError(503, 'NETWORK_ERROR', 'network unavailable'))
 
     await expect(store.logout()).resolves.toBeUndefined()
