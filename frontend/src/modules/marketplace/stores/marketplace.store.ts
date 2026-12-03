@@ -30,10 +30,35 @@ export interface ModelRecord {
   name: string
   provider: string
   model: string
-  context: string
+  type: ModelType
+  contextWindow: number
+  capabilities: string[]
+  description: string
   enabled: boolean
   isDefault: boolean
 }
+
+export type ModelType = 'text-generation' | 'multimodal'
+
+export interface ModelFormValues {
+  name: string
+  provider: string
+  model: string
+  type: ModelType
+  contextWindow: number
+  capabilities: string[]
+  description: string
+  enabled: boolean
+  isDefault: boolean
+}
+
+export const MODEL_TYPE_LABELS: Record<ModelType, string> = {
+  'text-generation': '文本生成',
+  multimodal: '多模态',
+}
+
+const MODEL_ID_PREFIX = 'model-'
+const MODEL_CONTEXT_MIN = 1
 
 const seedSkills: SkillRecord[] = [
   { id: 'skill-review', name: '代码审查助手', description: '按团队规范检查代码质量、风险和可维护性。', version: 'v1.4.0', publisher: '平台工程组', public: true, referencedProjectIds: ['project-nexum'], installs: 18, tags: ['审查', '质量'] },
@@ -48,10 +73,60 @@ const seedMcps: McpRecord[] = [
 ]
 
 const seedModels: ModelRecord[] = [
-  { id: 'model-nexum', name: 'Nexum Code Pro', provider: '公司统一模型网关', model: 'nexum-code-pro', context: '128K', enabled: true, isDefault: true },
-  { id: 'model-reason', name: 'Reasoning Large', provider: '公司统一模型网关', model: 'reasoning-large', context: '256K', enabled: true, isDefault: false },
-  { id: 'model-local', name: '本地快速模型', provider: '私有化推理节点', model: 'craft-small', context: '32K', enabled: false, isDefault: false },
+  { id: 'model-nexum', name: 'Nexum Code Pro', provider: '公司统一模型网关', model: 'nexum-code-pro', type: 'text-generation', contextWindow: 131072, capabilities: ['代码生成', '推理'], description: '面向线上 Coding 的公司统一模型。', enabled: true, isDefault: true },
+  { id: 'model-reason', name: 'Reasoning Large', provider: '公司统一模型网关', model: 'reasoning-large', type: 'text-generation', contextWindow: 262144, capabilities: ['复杂推理', '代码分析'], description: '适合复杂分析和长上下文任务。', enabled: true, isDefault: false },
+  { id: 'model-local', name: '本地快速模型', provider: '私有化推理节点', model: 'craft-small', type: 'multimodal', contextWindow: 32768, capabilities: ['文本输入', '图片输入'], description: '部署在私有化推理节点的快速多模态模型。', enabled: false, isDefault: false },
 ]
+
+/**
+ * 创建模型记录 ID。
+ *
+ * @returns 新模型的唯一 ID
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function createModelId(): string {
+  return `${MODEL_ID_PREFIX}${Date.now()}`
+}
+
+/**
+ * 规范化模型表单数据。
+ *
+ * @param values - 模型表单数据
+ * @returns 可写入 store 的模型字段
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function normalizeModelValues(values: ModelFormValues): ModelFormValues {
+  return {
+    ...values,
+    name: values.name.trim(),
+    provider: values.provider.trim(),
+    model: values.model.trim(),
+    description: values.description.trim(),
+    capabilities: values.capabilities.map((capability) => capability.trim()).filter(Boolean),
+  }
+}
+
+/**
+ * 校验模型字段和模型标识唯一性。
+ *
+ * @param models - 当前模型列表
+ * @param values - 待校验的模型数据
+ * @param currentId - 编辑时需要排除的模型 ID
+ * @returns 无返回值，校验失败时抛出业务错误
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function validateModelValues(models: ModelRecord[], values: ModelFormValues, currentId?: string): void {
+  if (!values.name || !values.provider || !values.model) throw new Error('模型名称、服务来源和模型标识不能为空')
+  if (values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
+  if (values.isDefault && !values.enabled) throw new Error('默认模型必须处于启用状态')
+  const current = currentId ? models.find((model) => model.id === currentId) : undefined
+  if (current?.isDefault && (!values.isDefault || values.type !== current.type)) throw new Error('请先设置新的默认模型')
+  const duplicate = models.some((model) => model.id !== currentId && model.model.toLowerCase() === values.model.toLowerCase())
+  if (duplicate) throw new Error('模型标识已存在，请更换后重试')
+}
 
 export const useMarketplaceStore = defineStore('marketplace', () => {
   const skillState = shallowRef([...seedSkills])
@@ -74,12 +149,81 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   }
 
   function setModelDefault(id: string) {
-    modelState.value = modelState.value.map((model) => ({ ...model, isDefault: model.id === id, enabled: model.id === id ? true : model.enabled }))
+    const target = modelState.value.find((model) => model.id === id)
+    if (!target) throw new Error('模型不存在')
+    if (!target.enabled) throw new Error('请先启用模型后再设置默认')
+    modelState.value = modelState.value.map((model) => ({ ...model, isDefault: model.type === target.type ? model.id === id : model.isDefault }))
   }
 
   function setModelEnabled(id: string, enabled: boolean) {
+    const target = modelState.value.find((model) => model.id === id)
+    if (!target) throw new Error('模型不存在')
+    if (!enabled && target.isDefault) throw new Error('请先设置新的默认模型')
     modelState.value = modelState.value.map((model) => model.id === id ? { ...model, enabled } : model)
   }
 
-  return { mcpState, modelState, publicSkillCount, referenceSkill, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState }
+  /**
+   * 按 ID 查找模型。
+   *
+   * @param id - 模型 ID
+   * @returns 当前模型或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-03
+   */
+  function findModel(id: string): ModelRecord | undefined {
+    return modelState.value.find((model) => model.id === id)
+  }
+
+  /**
+   * 创建模型。
+   *
+   * @param values - 模型表单数据
+   * @returns 已创建的模型记录
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-03
+   */
+  function createModel(values: ModelFormValues): ModelRecord {
+    const normalized = normalizeModelValues(values)
+    validateModelValues(modelState.value, normalized)
+    const record: ModelRecord = { id: createModelId(), ...normalized }
+    modelState.value = [...modelState.value, record]
+    if (record.isDefault) setModelDefault(record.id)
+    return record
+  }
+
+  /**
+   * 更新模型。
+   *
+   * @param id - 模型 ID
+   * @param values - 模型表单数据
+   * @returns 更新后的模型记录
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-03
+   */
+  function updateModel(id: string, values: ModelFormValues): ModelRecord {
+    const current = findModel(id)
+    if (!current) throw new Error('模型不存在')
+    const normalized = normalizeModelValues(values)
+    validateModelValues(modelState.value, normalized, id)
+    modelState.value = modelState.value.map((model) => model.id === id ? { ...model, ...normalized } : model)
+    if (normalized.isDefault) setModelDefault(id)
+    return findModel(id) ?? { ...current, ...normalized }
+  }
+
+  /**
+   * 删除非默认模型。
+   *
+   * @param id - 模型 ID
+   * @returns 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-03
+   */
+  function removeModel(id: string): void {
+    const target = findModel(id)
+    if (!target) throw new Error('模型不存在')
+    if (target.isDefault) throw new Error('请先设置新的默认模型')
+    modelState.value = modelState.value.filter((model) => model.id !== id)
+  }
+
+  return { createModel, findModel, mcpState, modelState, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
 })

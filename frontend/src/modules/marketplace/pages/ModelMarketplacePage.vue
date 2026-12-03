@@ -1,45 +1,284 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
-import { storeToRefs } from 'pinia'
-import { ElButton } from 'element-plus'
-import { useMarketplaceStore } from '../stores/marketplace.store'
+import { computed, reactive, shallowRef } from 'vue'
+import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
+import ResourceConfirmDialog from '../components/ResourceConfirmDialog.vue'
+import ModelCard from '../components/ModelCard.vue'
+import ModelFormDrawer from '../components/ModelFormDrawer.vue'
+import { MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
 
+type ModelTypeFilter = ModelType | 'all'
+type ModelStatusFilter = 'all' | 'enabled' | 'disabled'
+
+const MOCK_ACTION_DELAY_MS = 240
 const store = useMarketplaceStore()
-const { modelState } = storeToRefs(store)
+const modelState = store.modelState
+const filters = reactive<{ keyword: string; type: ModelTypeFilter; status: ModelStatusFilter }>({ keyword: '', type: 'all', status: 'all' })
+const drawerOpen = shallowRef(false)
+const drawerMode = shallowRef<'create' | 'edit'>('create')
+const editingModelId = shallowRef<string | null>(null)
+const formSubmitting = shallowRef(false)
+const formError = shallowRef('')
 const pendingId = shallowRef<string | null>(null)
+const deletingModelId = shallowRef<string | null>(null)
+const deleteSubmitting = shallowRef(false)
+const deleteError = shallowRef('')
 const notice = shallowRef('')
 
-function delay(milliseconds: number) { return new Promise((resolve) => window.setTimeout(resolve, milliseconds)) }
+const typeOptions: Array<{ value: ModelTypeFilter; label: string }> = [
+  { value: 'all', label: '全部类型' },
+  { value: 'text-generation', label: MODEL_TYPE_LABELS['text-generation'] },
+  { value: 'multimodal', label: MODEL_TYPE_LABELS.multimodal },
+]
+const statusOptions: Array<{ value: ModelStatusFilter; label: string }> = [
+  { value: 'all', label: '全部状态' },
+  { value: 'enabled', label: '已启用' },
+  { value: 'disabled', label: '已停用' },
+]
 
-async function setDefault(id: string) {
-  pendingId.value = id
-  await delay(240)
-  store.setModelDefault(id)
-  pendingId.value = null
-  notice.value = '默认模型已更新，后续 Agent 会话将优先使用该模型'
+const filteredModelIds = computed(() => modelState.filter((model) => {
+  const keyword = filters.keyword.trim().toLowerCase()
+  const matchesKeyword = !keyword || [model.name, model.model, model.provider].some((value) => value.toLowerCase().includes(keyword))
+  const matchesType = filters.type === 'all' || model.type === filters.type
+  const matchesStatus = filters.status === 'all' || (filters.status === 'enabled' ? model.enabled : !model.enabled)
+  return matchesKeyword && matchesType && matchesStatus
+}).map((model) => model.id))
+const hasActiveFilters = computed(() => Boolean(filters.keyword.trim()) || filters.type !== 'all' || filters.status !== 'all')
+const deletingModelName = computed(() => store.findModel(deletingModelId.value ?? '')?.name ?? '该模型')
+const deleteDescription = computed(() => deleteError.value || `确认删除“${deletingModelName.value}”？删除后模型将从平台目录移除。`)
+
+/**
+ * 创建延迟，用于模拟后端操作的等待状态。
+ *
+ * @returns 延迟完成的 Promise
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function delay(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, MOCK_ACTION_DELAY_MS))
 }
 
-async function toggleEnabled(id: string, enabled: boolean) {
+/**
+ * 打开新增模型抽屉。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function openCreateDrawer(): void {
+  drawerMode.value = 'create'
+  editingModelId.value = null
+  formError.value = ''
+  drawerOpen.value = true
+}
+
+/**
+ * 打开编辑模型抽屉。
+ *
+ * @param id - 模型 ID
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function openEditDrawer(id: string): void {
+  drawerMode.value = 'edit'
+  editingModelId.value = id
+  formError.value = ''
+  drawerOpen.value = true
+}
+
+/**
+ * 关闭模型表单抽屉。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function closeDrawer(): void {
+  if (!formSubmitting.value) drawerOpen.value = false
+}
+
+/**
+ * 保存模型表单。
+ *
+ * @param values - 模型表单数据
+ * @returns 异步保存结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function saveModel(values: ModelFormValues): Promise<void> {
+  formSubmitting.value = true
+  formError.value = ''
+  try {
+    await delay()
+    if (drawerMode.value === 'create') {
+      store.createModel(values)
+      notice.value = '模型已创建'
+    } else if (editingModelId.value) {
+      store.updateModel(editingModelId.value, values)
+      notice.value = '模型已更新'
+    } else {
+      throw new Error('缺少待编辑的模型')
+    }
+    drawerOpen.value = false
+  } catch (error) {
+    formError.value = error instanceof Error ? error.message : '模型保存失败，请重试。'
+  } finally {
+    formSubmitting.value = false
+  }
+}
+
+/**
+ * 设置模型默认状态。
+ *
+ * @param id - 模型 ID
+ * @returns 异步操作结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function setDefault(id: string): Promise<void> {
   pendingId.value = id
-  await delay(240)
-  store.setModelEnabled(id, enabled)
-  pendingId.value = null
-  notice.value = enabled ? '模型已启用' : '模型已停用'
+  try {
+    await delay()
+    store.setModelDefault(id)
+    notice.value = '默认模型已更新，后续 Agent 会话将优先使用该类型模型。'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '默认模型更新失败，请重试。'
+  } finally {
+    pendingId.value = null
+  }
+}
+
+/**
+ * 切换模型启停状态。
+ *
+ * @param id - 模型 ID
+ * @returns 异步操作结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function toggleEnabled(id: string): Promise<void> {
+  const model = store.findModel(id)
+  if (!model) return
+  pendingId.value = id
+  try {
+    await delay()
+    store.setModelEnabled(id, !model.enabled)
+    notice.value = model.enabled ? '模型已停用' : '模型已启用'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
+  } finally {
+    pendingId.value = null
+  }
+}
+
+/**
+ * 打开删除确认。
+ *
+ * @param id - 模型 ID
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function requestDelete(id: string): void {
+  deletingModelId.value = id
+  deleteError.value = ''
+}
+
+/**
+ * 确认删除模型。
+ *
+ * @returns 异步删除结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+async function confirmDelete(): Promise<void> {
+  if (!deletingModelId.value) return
+  deleteSubmitting.value = true
+  deleteError.value = ''
+  try {
+    await delay()
+    store.removeModel(deletingModelId.value)
+    notice.value = '模型已删除'
+    deletingModelId.value = null
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : '模型删除失败，请重试。'
+  } finally {
+    deleteSubmitting.value = false
+  }
+}
+
+/**
+ * 清除模型筛选条件。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-03
+ */
+function clearFilters(): void {
+  filters.keyword = ''
+  filters.type = 'all'
+  filters.status = 'all'
 }
 </script>
 
 <template>
   <section class="resource-view">
-    <div class="resource-view__heading"><div><span class="resource-kicker">MODEL MARKETPLACE</span><h2>模型广场</h2><p>统一管理公司 Key 下可用模型、默认模型和上下文能力。</p></div><span class="resource-view__policy">Key 由平台统一托管</span></div>
+    <header class="resource-view__heading">
+      <div>
+        <span class="resource-kicker">MODEL MARKETPLACE</span>
+        <h2>模型广场</h2>
+        <p>统一管理公司 Key 下可用模型、默认模型和上下文能力。</p>
+      </div>
+      <div class="resource-view__header-actions">
+        <span class="resource-view__policy">Key 由平台统一托管</span>
+        <ElButton data-testid="model-create-button" type="primary" @click="openCreateDrawer">新建模型</ElButton>
+      </div>
+    </header>
+
+    <section class="model-toolbar" aria-label="模型筛选">
+      <ElInput v-model="filters.keyword" clearable placeholder="搜索模型名称、标识或来源" />
+      <ElSelect v-model="filters.type" aria-label="模型类型筛选"><ElOption v-for="option in typeOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
+      <ElSelect v-model="filters.status" aria-label="模型状态筛选"><ElOption v-for="option in statusOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
+      <ElButton v-if="hasActiveFilters" text @click="clearFilters">清除筛选</ElButton>
+    </section>
+
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-    <div class="resource-grid">
-      <article v-for="model in modelState" :key="model.id" class="resource-card">
-        <div class="resource-card__top"><span class="resource-icon">◎</span><span class="scope-badge" :class="{ 'is-off': !model.enabled }">{{ model.enabled ? '可用' : '已停用' }}</span></div>
-        <h3>{{ model.name }} <span v-if="model.isDefault" class="default-mark">默认</span></h3><p>{{ model.provider }}</p>
-        <dl class="model-meta"><div><dt>模型标识</dt><dd>{{ model.model }}</dd></div><div><dt>上下文</dt><dd>{{ model.context }}</dd></div></dl>
-        <div class="resource-actions"><ElButton type="primary" :loading="pendingId === model.id" :disabled="pendingId === model.id || model.isDefault" @click="setDefault(model.id)">{{ model.isDefault ? '当前默认' : '设为默认' }}</ElButton><ElButton class="secondary-action" :disabled="pendingId === model.id" @click="toggleEnabled(model.id, !model.enabled)">{{ model.enabled ? '停用' : '启用' }}</ElButton></div>
-      </article>
+    <div v-if="filteredModelIds.length" class="resource-grid">
+      <ModelCard
+        v-for="id in filteredModelIds"
+        :key="id"
+        :model-id="id"
+        :pending="pendingId === id"
+        @edit="openEditDrawer"
+        @set-default="setDefault"
+        @toggle-enabled="toggleEnabled"
+        @remove="requestDelete"
+      />
     </div>
+    <div v-else class="empty-state">
+      <strong>没有匹配的模型</strong>
+      <span>调整筛选条件，或新建一个模型配置。</span>
+      <ElButton v-if="hasActiveFilters" text type="primary" @click="clearFilters">清除筛选</ElButton>
+    </div>
+
+    <ModelFormDrawer
+      :open="drawerOpen"
+      :mode="drawerMode"
+      :model-id="editingModelId"
+      :submitting="formSubmitting"
+      :submit-error="formError"
+      @close="closeDrawer"
+      @submit="saveModel"
+    />
+    <ResourceConfirmDialog
+      :open="Boolean(deletingModelId)"
+      title="删除模型"
+      :description="deleteDescription"
+      :submitting="deleteSubmitting"
+      danger
+      @close="deletingModelId = null"
+      @confirm="confirmDelete"
+    />
   </section>
 </template>
 
@@ -49,26 +288,17 @@ async function toggleEnabled(id: string, enabled: boolean) {
 .resource-kicker { color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .resource-view h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.35rem; letter-spacing: -0.04em; }
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
+.resource-view__header-actions { display: flex; align-items: center; gap: 0.85rem; }
 .resource-view__policy { color: var(--color-text-muted); font-size: 0.7rem; }
+.resource-view__header-actions :deep(.el-button) { min-height: 2.4rem; border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 800; }
+.model-toolbar { display: grid; grid-template-columns: minmax(14rem, 1.5fr) minmax(10rem, 0.7fr) minmax(10rem, 0.7fr) auto; gap: 0.6rem; align-items: center; padding: 0.8rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.model-toolbar :deep(.el-input__wrapper), .model-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
+.model-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
 .notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
-.resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
-.resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent-strong); }
-.scope-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; }
-.scope-badge.is-off { background: var(--color-fill); color: var(--color-text-muted); }
-.resource-card h3 { margin: 1.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; }
-.default-mark { margin-left: 0.35rem; color: var(--color-accent); font-size: 0.62rem; font-weight: 400; }
-.resource-card p { min-height: 3.2rem; margin: 0.5rem 0 0.8rem; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; }
-.model-meta { display: grid; gap: 0.45rem; margin: 0.4rem 0 0; }
-.model-meta div { display: flex; justify-content: space-between; gap: 0.5rem; }
-.model-meta dt { color: var(--color-text-muted); font-size: 0.65rem; }
-.model-meta dd { margin: 0; color: var(--color-text-secondary); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.64rem; }
-.resource-actions { display: flex; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
-.resource-actions :deep(.el-button) { min-height: 2.2rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
-.resource-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
-.resource-actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
-.resource-actions :deep(.el-button.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
-@media (max-width: 72rem) { .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-grid { grid-template-columns: 1fr; } }
+.resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.75rem; }
+.empty-state { display: grid; justify-items: center; gap: 0.45rem; padding: 3rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
+.empty-state strong { color: var(--color-text-primary); }
+.empty-state span { font-size: 0.76rem; }
+@media (max-width: 56rem) { .model-toolbar { grid-template-columns: 1fr 1fr; } .model-toolbar :deep(.el-input) { grid-column: 1 / -1; } }
+@media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-view__header-actions { align-items: stretch; flex-direction: column; } .model-toolbar { grid-template-columns: 1fr; } .model-toolbar :deep(.el-input) { grid-column: auto; } .resource-grid { grid-template-columns: 1fr; } }
 </style>
