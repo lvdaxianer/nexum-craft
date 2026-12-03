@@ -62,7 +62,7 @@ async function publishSkill() {
 .project-scope { display: grid; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.67rem; }
 .project-scope select { min-width: 12rem; padding: 0.55rem 0.65rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); }
 .notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
-.resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+.resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
 .resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
@@ -79,6 +79,5 @@ async function publishSkill() {
 .resource-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 .resource-actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
 .resource-actions :deep(.el-button.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
-@media (max-width: 72rem) { .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .project-scope select { width: 100%; } .resource-grid { grid-template-columns: 1fr; } }
 </style>

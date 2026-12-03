@@ -24,7 +24,7 @@ onMounted(() => { void store.loadOrganization() })
     <section class="organization-toolbar" aria-label="角色数据操作">
       <span>角色与权限受当前组织作用域控制</span>
       <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">
-        {{ isRefreshing ? '刷新中…' : '刷新目录' }}
+        {{ isRefreshing ? '刷新中…' : '刷新目录' }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
@@ -70,7 +70,7 @@ onMounted(() => { void store.loadOrganization() })
 .page-heading h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-size: clamp(1.55rem, 3.5vw, 2.1rem);
   letter-spacing: -0.07em;
 }
 
@@ -122,7 +122,7 @@ onMounted(() => { void store.loadOrganization() })
 
 .surface-panel {
   min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.35rem);
+  padding: clamp(0.85rem, 2vw, 1.1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);

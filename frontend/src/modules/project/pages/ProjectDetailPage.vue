@@ -129,7 +129,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 .detail-hero h1 {
   margin: 0.65rem 0 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-size: clamp(1.55rem, 3.5vw, 2.1rem);
   letter-spacing: -0.07em;
 }
 

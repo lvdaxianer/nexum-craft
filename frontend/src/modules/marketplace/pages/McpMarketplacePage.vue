@@ -59,7 +59,7 @@ async function revoke() {
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
 .resource-view__policy { color: var(--color-text-muted); font-size: 0.7rem; }
 .notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
-.resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+.resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
 .resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-cool-soft); color: var(--color-cool); }
@@ -77,6 +77,5 @@ async function revoke() {
 .resource-actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
 .resource-actions :deep(.el-button.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
 .resource-actions :deep(.el-button.danger-action) { border-color: var(--color-danger-line); color: var(--color-danger); }
-@media (max-width: 72rem) { .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-grid { grid-template-columns: 1fr; } }
 </style>

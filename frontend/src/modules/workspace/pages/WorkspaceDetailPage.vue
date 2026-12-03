@@ -110,7 +110,7 @@ async function deleteCurrentWorkspace() {
 .workspace-hero { display: flex; align-items: end; justify-content: space-between; gap: 1.25rem; padding: clamp(1.25rem, 4vw, 2.25rem); background: linear-gradient(135deg, var(--color-cool-soft), var(--color-surface) 52%); }
 .workspace-hero__eyebrow, .detail-card__kicker { margin: 0; color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .workspace-title-row { display: flex; align-items: center; gap: 0.7rem; }
-.workspace-title-row h1 { margin: 0.65rem 0 0; color: var(--color-text-primary); font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -0.07em; }
+.workspace-title-row h1 { margin: 0.65rem 0 0; color: var(--color-text-primary); font-size: clamp(1.55rem, 3.5vw, 2.1rem); letter-spacing: -0.07em; }
 .workspace-hero p:last-child { margin: 0.65rem 0 0; color: var(--color-text-secondary); }
 .status-dot { width: 0.65rem; height: 0.65rem; margin-top: 0.8rem; border-radius: 50%; background: var(--color-text-muted); }
 .status-dot.is-ready { background: var(--color-accent); }

@@ -56,7 +56,7 @@ const typeLabels = {
   align-items: center;
   gap: 0.8rem;
   min-width: 0;
-  padding: 0.9rem;
+  padding: 0.7rem 0.8rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: inherit;

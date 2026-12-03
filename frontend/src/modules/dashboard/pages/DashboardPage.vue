@@ -31,7 +31,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
     <section class="dashboard-toolbar" aria-label="工作台数据操作">
       <span>数据来自当前私有化平台实例</span>
       <ElButton data-testid="dashboard-refresh" link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">
-        {{ isRefreshing ? '刷新中…' : '刷新数据' }}
+        {{ isRefreshing ? '刷新中…' : '刷新数据' }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
@@ -88,7 +88,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 <style lang="scss" scoped>
 .dashboard-page {
   display: grid;
-  gap: clamp(1.25rem, 3vw, 1.6rem);
+  gap: clamp(1rem, 2.5vw, 1.3rem);
 }
 
 .dashboard-hero {
@@ -123,7 +123,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 .dashboard-hero h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 2.6rem);
+  font-size: clamp(1.6rem, 3.5vw, 2rem);
   letter-spacing: -0.05em;
   line-height: 1.05;
 }
@@ -153,7 +153,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 }
 
 .dashboard-hero__action {
-  padding: 0.85rem 1.3rem;
+  padding: 0.7rem 1.05rem;
 }
 
 .dashboard-hero__action:hover,
@@ -227,7 +227,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.05rem 1.4rem;
+  padding: 0.8rem 1.15rem;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-inset);
 }
@@ -269,7 +269,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   align-items: center;
   justify-content: space-between;
   gap: 1.25rem;
-  padding: 1.3rem 1.5rem;
+  padding: 1.05rem 1.2rem;
   border-color: var(--color-accent-line);
   background:
     linear-gradient(100deg, var(--color-accent-soft), transparent 55%),

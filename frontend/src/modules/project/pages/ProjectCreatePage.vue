@@ -137,7 +137,7 @@ async function submit() {
 .page-heading h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-size: clamp(1.55rem, 3.5vw, 2.1rem);
   letter-spacing: -0.07em;
 }
 
@@ -161,7 +161,7 @@ async function submit() {
 
 .surface-panel {
   min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.35rem);
+  padding: clamp(0.85rem, 2vw, 1.1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);

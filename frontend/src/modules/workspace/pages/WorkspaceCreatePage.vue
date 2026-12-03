@@ -80,11 +80,11 @@ async function submit() {
 .workspace-create-page { display: grid; gap: 1.25rem; }
 .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
 .page-heading__eyebrow, .surface-panel__eyebrow { margin: 0 0 0.6rem; color: var(--color-accent); font-size: 0.67rem; font-weight: 800; letter-spacing: 0.12em; }
-.page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -0.07em; }
+.page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(1.55rem, 3.5vw, 2.1rem); letter-spacing: -0.07em; }
 .page-heading p:last-child { margin: 0.7rem 0 0; color: var(--color-text-secondary); }
 .page-heading__back, .form-actions__cancel { color: var(--color-text-secondary); font-size: 0.78rem; text-decoration: none; }
 .create-layout { display: grid; grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.2fr); gap: 1rem; }
-.surface-panel { min-width: 0; padding: clamp(1rem, 2.5vw, 1.35rem); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.surface-panel { min-width: 0; padding: clamp(0.85rem, 2vw, 1.1rem); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .surface-panel h2 { margin: 0 0 1rem; color: var(--color-text-primary); font-size: 1rem; }
 .form-fields { display: grid; gap: 0.7rem; }
 .field { display: grid; gap: 0.4rem; color: var(--color-text-secondary); font-size: 0.78rem; font-weight: 700; }

@@ -24,7 +24,7 @@ onMounted(() => { void store.loadProjects() })
     <section class="project-toolbar" aria-label="项目筛选">
       <span>全部项目 <strong>{{ projectState.length }}</strong></span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <ElButton :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}</ElButton>
+      <ElButton :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
@@ -59,7 +59,7 @@ onMounted(() => { void store.loadProjects() })
 .page-heading h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-size: clamp(1.55rem, 3.5vw, 2.1rem);
   letter-spacing: -0.07em;
 }
 
@@ -127,14 +127,8 @@ onMounted(() => { void store.loadProjects() })
 
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
-}
-
-@media (max-width: 56rem) {
-  .project-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem));
+  gap: 0.75rem;
 }
 
 @media (max-width: 40rem) {

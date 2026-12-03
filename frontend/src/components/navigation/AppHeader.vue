@@ -84,7 +84,7 @@ async function confirmLogout() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 5.75rem;
+  min-height: 4.6rem;
   padding: 0 clamp(1rem, 3vw, 2.2rem);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-header);
@@ -112,7 +112,7 @@ async function confirmLogout() {
 .app-header h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.3rem, 3vw, 1.55rem);
+  font-size: clamp(1.1rem, 2.5vw, 1.3rem);
   letter-spacing: -0.03em;
 }
 

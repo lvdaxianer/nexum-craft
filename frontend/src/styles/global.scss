@@ -16,6 +16,7 @@
 html {
   min-width: 20rem;
   background: var(--color-canvas);
+  font-size: 14px;
 }
 
 body {
@@ -23,7 +24,7 @@ body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(60rem 22rem at 50% -10rem, rgba(180, 98, 42, 0.04), transparent 70%),
+    radial-gradient(60rem 22rem at 50% -10rem, rgba(22, 163, 74, 0.05), transparent 70%),
     var(--color-canvas);
 }
 
@@ -32,8 +33,8 @@ body::before {
   z-index: 0;
   inset: 0;
   background-image:
-    linear-gradient(rgba(60, 50, 32, 0.022) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(60, 50, 32, 0.022) 1px, transparent 1px);
+    linear-gradient(rgba(22, 33, 26, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 33, 26, 0.02) 1px, transparent 1px);
   background-size: 3rem 3rem;
   content: '';
   pointer-events: none;
@@ -62,6 +63,35 @@ select:focus-visible {
 ::selection {
   background: var(--color-accent-soft-strong);
   color: var(--color-text-primary);
+}
+
+/* 行内加载三点 */
+.loading-dots {
+  display: inline-flex;
+  gap: 0.22rem;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+.loading-dots i {
+  width: 0.32rem;
+  height: 0.32rem;
+  border-radius: 50%;
+  background: currentcolor;
+  animation: loading-dot-bounce 1s ease-in-out infinite;
+}
+
+.loading-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.loading-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes loading-dot-bounce {
+  0%, 100% { transform: translateY(0); opacity: 0.45; }
+  50% { transform: translateY(-0.24rem); opacity: 1; }
 }
 
 /* Element Plus 变量对齐暖色令牌 */

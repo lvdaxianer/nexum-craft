@@ -67,7 +67,7 @@ const navSections: NavSection[] = [
   },
 ]
 
-const collapsed = shallowRef(true)
+const collapsed = shallowRef(false)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
 const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true })
 
@@ -187,11 +187,11 @@ function closeOnMobile() {
   position: sticky;
   top: 0;
   display: flex;
-  width: 16.5rem;
+  width: 13.5rem;
   height: 100vh;
-  flex: 0 0 16.5rem;
+  flex: 0 0 13.5rem;
   flex-direction: column;
-  padding: 1.4rem 0 1.1rem;
+  padding: 1.1rem 0 0.9rem;
   border-right: 1px solid var(--color-border);
   background: var(--color-sidebar);
   transition: width 180ms ease, flex-basis 180ms ease;
@@ -201,13 +201,13 @@ function closeOnMobile() {
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  padding: 0 1.25rem 1.6rem;
+  padding: 0 1rem 1.2rem;
 }
 
 .app-sidebar__mark {
   display: grid;
-  width: 2.6rem;
-  height: 2.6rem;
+  width: 2.2rem;
+  height: 2.2rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: var(--radius-md);
@@ -216,7 +216,7 @@ function closeOnMobile() {
     0 0.4rem 1.2rem var(--color-accent-soft),
     var(--highlight-panel);
   color: var(--color-on-accent);
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 900;
 }
 
@@ -254,7 +254,7 @@ function closeOnMobile() {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 0.9rem 1.25rem 0.45rem;
+  padding: 0.8rem 1rem 0.4rem;
   border: 0;
   background: transparent;
   color: var(--color-text-muted);
@@ -283,15 +283,15 @@ function closeOnMobile() {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 2.55rem;
-  margin: 0 0.6rem;
-  padding: 0.62rem 0.8rem;
+  min-height: 2.3rem;
+  margin: 0 0.5rem;
+  padding: 0.5rem 0.65rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   text-decoration: none;
   transition: color 160ms ease, background 160ms ease;
 }
@@ -317,7 +317,7 @@ function closeOnMobile() {
   position: absolute;
   top: 0.35rem;
   bottom: 0.35rem;
-  left: -0.6rem;
+  left: -0.5rem;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--color-accent);
@@ -358,8 +358,8 @@ function closeOnMobile() {
   align-items: center;
   gap: 0.6rem;
   min-height: 2.2rem;
-  margin: 0 0.6rem 0 1.35rem;
-  padding: 0.45rem 0.8rem;
+  margin: 0 0.5rem 0 1.15rem;
+  padding: 0.4rem 0.65rem;
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   font-size: 0.8rem;
@@ -427,7 +427,7 @@ function closeOnMobile() {
   align-items: center;
   gap: 0.6rem;
   min-height: 2rem;
-  padding: 0.3rem 1.4rem;
+  padding: 0.3rem 1.15rem;
   color: var(--color-text-muted);
   font-size: 0.72rem;
 }

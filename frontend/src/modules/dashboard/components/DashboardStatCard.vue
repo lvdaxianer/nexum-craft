@@ -21,7 +21,7 @@ defineProps<Props>()
 .stat-card {
   position: relative;
   min-width: 0;
-  padding: 1.3rem 1.4rem 1.2rem;
+  padding: 1rem 1.15rem 0.95rem;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -61,9 +61,9 @@ defineProps<Props>()
 
 .stat-card strong {
   display: block;
-  margin-top: 0.55rem;
+  margin-top: 0.4rem;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 4vw, 2.6rem);
+  font-size: clamp(1.6rem, 3vw, 2rem);
   font-variant-numeric: tabular-nums;
   font-weight: 900;
   letter-spacing: -0.04em;
@@ -71,7 +71,7 @@ defineProps<Props>()
 }
 
 .stat-card p {
-  margin: 0.6rem 0 0;
+  margin: 0.45rem 0 0;
   color: var(--color-text-secondary);
   font-size: 0.72rem;
 }

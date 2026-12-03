@@ -44,7 +44,7 @@ async function saveSettings() {
 .settings-page { display: grid; gap: 1.25rem; }
 .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
 .page-heading__eyebrow { margin: 0 0 0.6rem; color: var(--color-accent); font-size: 0.67rem; font-weight: 800; letter-spacing: 0.12em; }
-.page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -0.07em; }
+.page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(1.55rem, 3.5vw, 2.1rem); letter-spacing: -0.07em; }
 .page-heading p:last-child { margin: 0.7rem 0 0; color: var(--color-text-secondary); line-height: 1.6; }
 .page-heading__scope { color: var(--color-text-muted); font-size: 0.7rem; }
 .notice { margin: 0; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); font-size: 0.74rem; }
