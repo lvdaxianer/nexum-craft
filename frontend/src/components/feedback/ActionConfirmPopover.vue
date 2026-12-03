@@ -21,6 +21,7 @@ function handleVisibilityChange(visible: boolean): void {
 
 <template>
   <ElPopover
+    v-if="open"
     :visible="open"
     :virtual-ref="reference || undefined"
     :virtual-triggering="true"

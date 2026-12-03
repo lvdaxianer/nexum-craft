@@ -127,9 +127,10 @@ describe('marketplace pages', () => {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },
     })
     const toggleButton = () => wrapper.findAll('[data-testid="model-toggle-enabled-button"]')[1]
-    const confirmButton = () => wrapper.findAll('[data-testid="action-confirm-submit"]')[1]
+    const confirmButton = () => wrapper.get('[data-testid="action-confirm-submit"]')
 
     await toggleButton().trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="action-confirm-submit"]').exists()).toBe(true))
     await confirmButton().trigger('click')
     await vi.waitFor(() => expect(toggleButton().text()).toContain('启用'))
     await toggleButton().trigger('click')
