@@ -25,6 +25,7 @@ describe('LoginPage', () => {
     expect(wrapper.get('h1').text()).toBe('登录 Nexum Craft')
     expect(wrapper.get('input[name="username"]').attributes('placeholder')).toContain('用户名')
     expect(wrapper.get('input[name="password"]').attributes('placeholder')).toContain('密码')
+    expect((wrapper.get('input[name="password"]').element as HTMLInputElement).value).toBe('Thing@123456')
     expect(wrapper.get('input[name="captchaCode"]').attributes('placeholder')).toContain('验证码')
     expect(wrapper.get('.remember-me').text()).toContain('记住我（7天内免登录）')
     expect((wrapper.get('.remember-me input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)

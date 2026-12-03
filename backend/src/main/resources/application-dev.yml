@@ -15,6 +15,11 @@ spring:
       maximum-pool-size: ${SPRING_DATASOURCE_MAX_POOL_SIZE:10}
       connection-timeout: ${SPRING_DATASOURCE_CONNECTION_TIMEOUT:3000}
 
+nexum:
+  auth:
+    admin:
+      password: ${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}
+
 logging:
   level:
     com.nexumcraft: INFO

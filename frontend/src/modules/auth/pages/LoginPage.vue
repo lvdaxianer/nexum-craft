@@ -8,7 +8,8 @@ import { useAuthStore } from '../stores/auth.store'
 
 const router = useRouter()
 const authStore = useAuthStore()
-const form = reactive({ username: 'admin', password: '', captchaCode: '', rememberMe: false })
+const defaultPassword = import.meta.env.MODE === 'production' ? '' : 'Thing@123456'
+const form = reactive({ username: 'admin', password: defaultPassword, captchaCode: '', rememberMe: false })
 const errorMessage = shallowRef('')
 const captchaId = shallowRef('')
 const captchaImageData = shallowRef('')
