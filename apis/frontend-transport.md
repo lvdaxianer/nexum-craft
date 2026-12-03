@@ -89,8 +89,8 @@ VITE_API_BASE_URL=https://api.example.internal/api/v1
 ### 4.1 登录
 
 1. 登录页调用 `GET /auth/captcha`，展示 `imageData` 并保存 `captchaId`。
-2. 提交用户名、密码、`captchaId` 和 `captchaCode` 到 `POST /auth/login`。
-3. 后端通过 JSON 返回短期 Access Token，通过 HttpOnly Cookie 设置长期 Refresh Token。
+2. 提交用户名、密码、`captchaId`、`captchaCode` 和 `rememberMe` 到 `POST /auth/login`。
+3. `rememberMe=false` 时后端通过 JSON 返回短期 Access Token，并设置浏览器会话 Refresh Cookie；`rememberMe=true` 时设置默认 7 天的持久化 Refresh Cookie。
 4. Pinia store 将 Access Token 写入 `ApiClient` 内存，将用户摘要写入状态；HTTP 模式不写入本地存储。
 
 完整字段和错误码以 [认证 REST API](./auth.md) 为准。
@@ -100,7 +100,7 @@ VITE_API_BASE_URL=https://api.example.internal/api/v1
 进入受保护路由前，路由守卫只执行一次会话初始化：
 
 1. HTTP 模式调用 `POST /auth/refresh`，浏览器自动携带 Refresh Cookie。
-2. 刷新成功后轮换 Cookie、更新内存 Access Token 和用户摘要。
+2. 刷新成功后轮换 Cookie、沿用原会话的记住我策略，并更新内存 Access Token 和用户摘要。
 3. 没有有效 Cookie 或刷新失败时清理内存状态并跳转登录页，不把刷新失败当作未捕获异常。
 4. Mock 模式只恢复 Mock 演示用户，避免向不存在的后端发起刷新请求。
 

@@ -57,7 +57,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(7);
+        assertThat(appliedMigrations).isEqualTo(8);
     }
 
     /**
@@ -78,6 +78,6 @@ class IdentityOrganizationMigrationTest {
 
         assertThat(columns).contains(
                 "TOKEN_HASH", "EXPIRES_AT", "REFRESH_TOKEN_HASH", "REFRESH_EXPIRES_AT",
-                "REFRESH_TOKEN_VERSION", "REVOKE_REASON");
+                "REFRESH_TOKEN_VERSION", "REVOKE_REASON", "REMEMBER_ME");
     }
 }

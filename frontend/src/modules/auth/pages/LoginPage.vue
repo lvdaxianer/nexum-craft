@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { onMounted, reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElInput } from 'element-plus'
+import { ElButton, ElCheckbox, ElInput } from 'element-plus'
 import { ApiError } from '@/api'
 import { getCaptchaRequest } from '../api'
 import { useAuthStore } from '../stores/auth.store'
 
 const router = useRouter()
 const authStore = useAuthStore()
-const form = reactive({ username: 'admin', password: '', captchaCode: '' })
+const form = reactive({ username: 'admin', password: '', captchaCode: '', rememberMe: false })
 const errorMessage = shallowRef('')
 const captchaId = shallowRef('')
 const captchaImageData = shallowRef('')
@@ -90,6 +90,11 @@ onMounted(() => { void refreshCaptcha() })
             required
           />
         </label>
+
+        <div class="remember-me">
+          <ElCheckbox v-model="form.rememberMe">记住我（7天内免登录）</ElCheckbox>
+          <span>仅在受信任的设备上使用</span>
+        </div>
 
         <label class="field">
           <span>验证码</span>
@@ -215,6 +220,20 @@ onMounted(() => { void refreshCaptcha() })
   display: grid;
   gap: 1rem;
   margin-top: 2rem;
+}
+
+.remember-me {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+}
+
+.remember-me :deep(.el-checkbox__label) {
+  color: var(--color-text-secondary);
+  font-weight: 600;
 }
 
 .field {

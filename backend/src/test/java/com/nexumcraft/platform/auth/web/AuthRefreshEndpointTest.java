@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.auth.web;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -88,7 +89,7 @@ class AuthRefreshEndpointTest {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE,
-                        containsString("NEXUM_REFRESH_TOKEN=")))
+                        not(containsString("Max-Age="))))
                 .andReturn();
         String nextAccessToken = accessToken(refresh);
         Cookie nextRefreshCookie = refreshCookie(refresh);
@@ -111,6 +112,17 @@ class AuthRefreshEndpointTest {
         UserSession session = sessionRepository.findAll().getFirst();
         org.assertj.core.api.Assertions.assertThat(session.getRevokeReason())
                 .isEqualTo("REFRESH_TOKEN_REPLAY");
+    }
+
+    @Test
+    void shouldPreservePersistentCookieWhenRememberMeIsEnabled() throws Exception {
+        MvcResult login = login(true);
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(refreshCookie(login)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE,
+                        containsString("Max-Age=604800")));
     }
 
     @Test
@@ -137,6 +149,10 @@ class AuthRefreshEndpointTest {
     }
 
     private MvcResult login() throws Exception {
+        return login(false);
+    }
+
+    private MvcResult login(boolean rememberMe) throws Exception {
         String captchaBody = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -148,7 +164,8 @@ class AuthRefreshEndpointTest {
                         .content("{\"username\":\"admin\",\"password\":\""
                                 + PASSWORD + "\",\"captchaId\":\""
                                 + captcha.get("captchaId").asText()
-                                + "\",\"captchaCode\":\"ABCD\"}"))
+                                + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":"
+                                + rememberMe + "}"))
                 .andExpect(status().isOk())
                 .andReturn();
     }

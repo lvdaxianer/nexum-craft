@@ -8,11 +8,11 @@
 | 基础 URL | `https://<platform-host>/api/v1` |
 | 账号来源 | 私有化部署由管理员预置或创建，不提供公开注册 |
 | Access Token | 服务端可撤销的不透明 Bearer Token，默认有效期 15 分钟，仅返回 JSON 并由前端保存在内存 |
-| Refresh Token | 服务端可撤销的不透明 Token，默认有效期 7 天，仅通过 HttpOnly Cookie 传输 |
+| Refresh Token | 服务端可撤销的不透明 Token；勾选记住我时默认有效期 7 天，未勾选时默认有效期 12 小时，仅通过 HttpOnly Cookie 传输 |
 | Cookie 默认配置 | `NEXUM_REFRESH_TOKEN`、`HttpOnly`、`SameSite=Lax`、`Path=/api/v1/auth`；生产环境默认 `Secure` |
 | 错误结构 | `{ errorCode, message, traceId, details }` |
 
-刷新 Cookie 的名称、路径、Secure、SameSite 和有效期由服务端配置决定，客户端不得把 Refresh Token 写入 LocalStorage、SessionStorage 或业务日志。跨域前后端部署时，HTTP 客户端必须携带 Cookie credentials。
+刷新 Cookie 的名称、路径、Secure、SameSite 和有效期由服务端配置决定。未勾选记住我时 Cookie 是浏览器会话 Cookie，不设置 `Max-Age`，浏览器关闭后不会自动携带；服务端仍会在默认 12 小时后使刷新会话失效。勾选记住我时 Cookie 默认持久化 7 天。客户端不得把 Refresh Token 写入 LocalStorage、SessionStorage 或业务日志。跨域前后端部署时，HTTP 客户端必须携带 Cookie credentials。
 
 ### 1.1 Controller 路由覆盖
 
@@ -74,7 +74,8 @@ Content-Type: application/json
   "username": "admin",
   "password": "<PASSWORD>",
   "captchaId": "fc41f52b45224f4a91c45836876ef4c7",
-  "captchaCode": "ABCD"
+  "captchaCode": "ABCD",
+  "rememberMe": true
 }
 ```
 
@@ -84,6 +85,7 @@ Content-Type: application/json
 | `password` | string | 是 | 原始密码；不得记录到日志 |
 | `captchaId` | string | 是 | [验证码](#21-获取验证码)返回的标识 |
 | `captchaCode` | string | 是 | 用户输入的验证码文本，服务端按不区分大小写校验 |
+| `rememberMe` | boolean | 否 | 是否在受信任设备上保持登录；默认 `false`，前端应显式提交 |
 
 #### 2.2.2 成功响应
 
@@ -108,6 +110,8 @@ Set-Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>; Path=/api/v1/auth; Max-Age=6048
 ```
 
 `accessToken` 用于后续请求的 `Authorization: Bearer <ACCESS_TOKEN>`。Refresh Token 不出现在 JSON 响应，只出现在 HttpOnly Cookie；响应不包含密码或密码摘要。
+
+`rememberMe=true` 时返回带 `Max-Age=604800` 的持久化 Cookie；`rememberMe=false` 时返回不带 `Max-Age` 的浏览器会话 Cookie。两种策略都会在服务端保存可撤销会话，刷新时沿用登录时的策略。
 
 #### 2.2.3 登录错误
 
@@ -134,7 +138,7 @@ Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>
 
 #### 2.3.2 成功响应
 
-状态码：`200 OK`。响应 JSON 结构与登录一致，同时通过 `Set-Cookie` 返回新 Refresh Token：
+状态码：`200 OK`。响应 JSON 结构与登录一致，同时通过 `Set-Cookie` 返回新 Refresh Token。服务端沿用该会话登录时的 `rememberMe` 策略：未勾选时不设置 `Max-Age`，勾选时默认设置 `Max-Age=604800`：
 
 ```json
 {

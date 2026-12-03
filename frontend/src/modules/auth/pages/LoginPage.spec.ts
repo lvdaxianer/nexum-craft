@@ -26,6 +26,8 @@ describe('LoginPage', () => {
     expect(wrapper.get('input[name="username"]').attributes('placeholder')).toContain('用户名')
     expect(wrapper.get('input[name="password"]').attributes('placeholder')).toContain('密码')
     expect(wrapper.get('input[name="captchaCode"]').attributes('placeholder')).toContain('验证码')
+    expect(wrapper.get('.remember-me').text()).toContain('记住我（7天内免登录）')
+    expect((wrapper.get('.remember-me input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
     expect(wrapper.get('button[type="submit"]').text()).toContain('进入工作台')
   })
 

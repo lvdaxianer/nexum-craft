@@ -114,6 +114,45 @@ class AuthEndpointTest {
     }
 
     /**
+     * 未勾选记住我时只创建浏览器会话 Cookie，并保存短期刷新策略。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    @Test
+    void shouldCreateSessionCookieWhenRememberMeIsDisabled() throws Exception {
+        MvcResult login = login(PASSWORD, false);
+
+        org.assertj.core.api.Assertions.assertThat(login.getResponse().getHeader(HttpHeaders.SET_COOKIE))
+                .doesNotContain("Max-Age=");
+        org.assertj.core.api.Assertions.assertThat(sessionRepository.findAll().getFirst().isRememberMe())
+                .isFalse();
+    }
+
+    /**
+     * 勾选记住我时创建七天持久化 Cookie，并保存记住我策略。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    @Test
+    void shouldCreatePersistentCookieWhenRememberMeIsEnabled() throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody(PASSWORD, true)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE,
+                        containsString("Max-Age=604800")))
+                .andReturn();
+        org.assertj.core.api.Assertions.assertThat(login.getResponse().getHeader(HttpHeaders.SET_COOKIE))
+                .contains("Max-Age=604800");
+        org.assertj.core.api.Assertions.assertThat(sessionRepository.findAll().getFirst().isRememberMe())
+                .isTrue();
+    }
+
+    /**
      * 验证错误凭据不泄露用户是否存在。
      *
      * @throws Exception MockMvc 执行失败
@@ -210,9 +249,13 @@ class AuthEndpointTest {
      * @date 2026-12-02
      */
     private MvcResult login(String password) throws Exception {
+        return login(password, false);
+    }
+
+    private MvcResult login(String password, boolean rememberMe) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginBody(password)))
+                        .content(loginBody(password, rememberMe)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
                         containsString("NEXUM_REFRESH_TOKEN="),
@@ -247,6 +290,10 @@ class AuthEndpointTest {
      * @date 2026-12-02
      */
     private String loginBody(String password) {
+        return loginBody(password, false);
+    }
+
+    private String loginBody(String password, boolean rememberMe) {
         try {
             String response = mockMvc.perform(get("/api/v1/auth/captcha"))
                     .andExpect(status().isOk())
@@ -256,7 +303,7 @@ class AuthEndpointTest {
             JsonNode captcha = new ObjectMapper().readTree(response);
             return "{\"username\":\"admin\",\"password\":\"" + password
                     + "\",\"captchaId\":\"" + captcha.get("captchaId").asText()
-                    + "\",\"captchaCode\":\"ABCD\"}";
+                    + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":" + rememberMe + "}";
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to create test captcha", exception);
         }

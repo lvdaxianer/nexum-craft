@@ -31,7 +31,7 @@ describe('mock api', () => {
 
   it('supports the complete mock authentication lifecycle', async () => {
     const captcha = await getCaptchaRequest()
-    const login = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD' })
+    const login = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD', rememberMe: false })
     const refreshed = await refreshRequest()
 
     expect(captcha).toMatchObject({ captchaId: expect.any(String), imageData: expect.stringContaining('data:image/svg+xml') })
@@ -41,7 +41,7 @@ describe('mock api', () => {
 
   it('normalizes the backend login envelope into the existing page user model', async () => {
     const captcha = await getCaptchaRequest()
-    const response = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD' })
+    const response = await loginRequest({ username: 'admin', password: 'demo-password', captchaId: captcha.captchaId, captchaCode: 'ABCD', rememberMe: false })
     const user = {
       id: String(response.user.id),
       name: response.user.displayName,

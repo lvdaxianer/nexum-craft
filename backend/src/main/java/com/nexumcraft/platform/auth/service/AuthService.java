@@ -123,9 +123,10 @@ public class AuthService {
         String accessToken = newAccessToken();
         String refreshToken = newAccessToken();
         Instant accessExpiresAt = clock.instant().plus(properties.getAccessTokenTtl());
-        Instant refreshExpiresAt = clock.instant().plus(properties.getRefreshTokenTtl());
+        Instant refreshExpiresAt = clock.instant().plus(refreshTokenTtl(request.rememberMe()));
         UserSession session = saveSession(
-                platformId, user, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt);
+                platformId, user, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt,
+                request.rememberMe());
         refreshTokenRecordRepository.save(new RefreshTokenRecord(
                 platformId,
                 session.getId(),
@@ -133,7 +134,8 @@ public class AuthService {
                 session.getRefreshTokenVersion(),
                 refreshExpiresAt));
         return new AuthLoginResult(
-                new LoginResponse(accessToken, accessExpiresAt, summarize(user)), refreshToken);
+                new LoginResponse(accessToken, accessExpiresAt, summarize(user)), refreshToken,
+                request.rememberMe());
     }
 
     /**
@@ -177,7 +179,7 @@ public class AuthService {
         String nextAccessToken = newAccessToken();
         String nextRefreshToken = newAccessToken();
         Instant accessExpiresAt = now.plus(properties.getAccessTokenTtl());
-        Instant refreshExpiresAt = now.plus(properties.getRefreshTokenTtl());
+        Instant refreshExpiresAt = now.plus(refreshTokenTtl(session.isRememberMe()));
         session.rotateAccessToken(AuthSecretDigest.hash(nextAccessToken), accessExpiresAt);
         session.rotateRefreshToken(AuthSecretDigest.hash(nextRefreshToken), refreshExpiresAt);
         sessionRepository.save(session);
@@ -189,7 +191,7 @@ public class AuthService {
                 refreshExpiresAt));
         return new AuthLoginResult(
                 new LoginResponse(nextAccessToken, accessExpiresAt, summarize(user)),
-                nextRefreshToken);
+                nextRefreshToken, session.isRememberMe());
     }
 
     /**
@@ -304,6 +306,7 @@ public class AuthService {
      * @param accessExpiresAt 访问凭证过期时间
      * @param refreshToken 原始刷新凭证
      * @param refreshExpiresAt 刷新凭证过期时间
+     * @param rememberMe 是否使用持久化刷新会话
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
@@ -313,15 +316,21 @@ public class AuthService {
             String accessToken,
             Instant accessExpiresAt,
             String refreshToken,
-            Instant refreshExpiresAt) {
+            Instant refreshExpiresAt,
+            boolean rememberMe) {
         UserSession session = new UserSession(
                 platformId,
                 user.getId(),
                 AuthSecretDigest.hash(accessToken),
                 accessExpiresAt,
                 AuthSecretDigest.hash(refreshToken),
-                refreshExpiresAt);
+                refreshExpiresAt,
+                rememberMe);
         return sessionRepository.saveAndFlush(session);
+    }
+
+    private java.time.Duration refreshTokenTtl(boolean rememberMe) {
+        return rememberMe ? properties.getRefreshTokenTtl() : properties.getSessionRefreshTokenTtl();
     }
 
     /**

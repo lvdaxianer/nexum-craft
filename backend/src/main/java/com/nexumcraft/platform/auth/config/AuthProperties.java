@@ -14,6 +14,7 @@ public class AuthProperties {
     private Duration sessionTtl = Duration.ofHours(8);
     private Duration accessTokenTtl = Duration.ofMinutes(15);
     private Duration refreshTokenTtl = Duration.ofDays(7);
+    private Duration sessionRefreshTokenTtl = Duration.ofHours(12);
     private String refreshCookieName = "NEXUM_REFRESH_TOKEN";
     private String refreshCookiePath = "/api/v1/auth";
     private boolean refreshCookieSecure;
@@ -89,6 +90,28 @@ public class AuthProperties {
      */
     public void setRefreshTokenTtl(Duration refreshTokenTtl) {
         this.refreshTokenTtl = refreshTokenTtl;
+    }
+
+    /**
+     * 返回未勾选记住我时的刷新令牌有效期。
+     *
+     * @return 浏览器会话刷新令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    public Duration getSessionRefreshTokenTtl() {
+        return sessionRefreshTokenTtl;
+    }
+
+    /**
+     * 设置未勾选记住我时的刷新令牌有效期。
+     *
+     * @param sessionRefreshTokenTtl 浏览器会话刷新令牌有效期
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-03
+     */
+    public void setSessionRefreshTokenTtl(Duration sessionRefreshTokenTtl) {
+        this.sessionRefreshTokenTtl = sessionRefreshTokenTtl;
     }
 
     /**

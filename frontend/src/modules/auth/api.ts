@@ -5,6 +5,7 @@ export interface LoginPayload {
   password: string
   captchaId: string
   captchaCode: string
+  rememberMe: boolean
 }
 
 export interface CaptchaResponse {

@@ -78,7 +78,7 @@ public class AuthController {
         AuthLoginResult result = authService.login(request, platformId);
         loginRateLimiter.reset(remoteAddress, request.username());
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result))
                 .body(result.response());
     }
 
@@ -96,7 +96,7 @@ public class AuthController {
         String refreshToken = refreshToken(servletRequest);
         AuthLoginResult result = authService.refresh(refreshToken, platformId);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result))
                 .body(result.response());
     }
 
@@ -112,15 +112,16 @@ public class AuthController {
         return CaptchaResponse.from(captchaService.create(platformId));
     }
 
-    private String refreshCookie(String refreshToken) {
-        return ResponseCookie.from(authProperties.getRefreshCookieName(), refreshToken)
+    private String refreshCookie(AuthLoginResult result) {
+        var cookie = ResponseCookie.from(authProperties.getRefreshCookieName(), result.refreshToken())
                 .httpOnly(true)
                 .secure(authProperties.isRefreshCookieSecure())
                 .sameSite(authProperties.getRefreshCookieSameSite())
-                .path(authProperties.getRefreshCookiePath())
-                .maxAge(authProperties.getRefreshTokenTtl())
-                .build()
-                .toString();
+                .path(authProperties.getRefreshCookiePath());
+        if (result.rememberMe()) {
+            cookie = cookie.maxAge(authProperties.getRefreshTokenTtl());
+        }
+        return cookie.build().toString();
     }
 
     /**
