@@ -59,4 +59,5 @@ public record ApiErrorResponse(
             ApiErrorCode errorCode, String traceId, Map<String, Object> details) {
         return new ApiErrorResponse(errorCode.code(), errorCode.message(), traceId, details);
     }
+
 }

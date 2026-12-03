@@ -43,7 +43,7 @@ const rules: FormRules<ModelFormValues> = {
  * @date 2026-12-03
  */
 function createEmptyForm(): ModelFormValues {
-  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: 128000, capabilities: [], description: '', enabled: true, isDefault: false }
+  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: null, capabilities: [], description: '', enabled: true, isDefault: false }
 }
 
 /**
@@ -68,7 +68,7 @@ function resetForm(): void {
  * @date 2026-12-03
  */
 function hasRequiredValues(): boolean {
-  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && modelForm.value.accessUrl.trim() && modelForm.value.model.trim() && modelForm.value.type && modelForm.value.contextWindow > 0)
+  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && modelForm.value.accessUrl.trim() && modelForm.value.model.trim() && modelForm.value.type && typeof modelForm.value.contextWindow === 'number' && modelForm.value.contextWindow > 0)
 }
 
 /**
@@ -138,7 +138,7 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <ElFormItem label="模型标识" prop="model"><ElInput v-model="modelForm.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
         <div class="form-grid">
           <ElFormItem label="模型类型" prop="type"><ElSelect v-model="modelForm.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" /></ElFormItem>
+          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" placeholder="请输入上下文长度" /></ElFormItem>
         </div>
         <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="modelForm.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
         <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="modelForm.accessUrl" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>
@@ -152,7 +152,7 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <p v-if="submitError || validationMessage" class="form-error" role="alert">{{ submitError || validationMessage }}</p>
         <div class="drawer-actions">
           <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-          <ElButton type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? '保存中…' : '保存模型' }}</ElButton>
+          <ElButton type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? '探测并保存中…' : '探测并保存' }}</ElButton>
         </div>
       </ElForm>
     </div>

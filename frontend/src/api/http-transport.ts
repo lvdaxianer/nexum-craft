@@ -34,10 +34,13 @@ export class HttpApiTransport implements ApiTransport {
     })
     const payload = await readPayload(response)
     if (!response.ok) {
+      const probeMessage = typeof payload?.details?.probeMessage === 'string'
+        ? payload.details.probeMessage
+        : undefined
       throw new ApiError(
         response.status,
         payload?.errorCode ?? `HTTP_${response.status}`,
-        payload?.message ?? '请求失败',
+        probeMessage ?? payload?.message ?? '请求失败',
       )
     }
     return payload as TResponse

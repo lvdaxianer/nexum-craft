@@ -16,6 +16,8 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_CONNECTION_TIMEOUT:3000}
 
 nexum:
+  model:
+    credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:local-dev-model-key}
   auth:
     admin:
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}

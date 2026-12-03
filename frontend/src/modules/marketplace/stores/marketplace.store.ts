@@ -61,7 +61,7 @@ export interface ModelFormValues {
   apiKey: string
   model: string
   type: ModelType
-  contextWindow: number
+  contextWindow: number | null
   capabilities: ModelCapability[]
   description: string
   enabled: boolean
@@ -140,8 +140,8 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
  * @date 2026-12-03
  */
 function validateModelValues(models: ModelRecord[], values: ModelFormValues, currentId?: string): void {
-  if (!values.name || !values.provider || !values.model) throw new Error('模型名称、服务来源和模型标识不能为空')
-  if (values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
+  if (!values.name || !values.provider || !values.accessUrl || !values.model) throw new Error('模型名称、服务来源、访问 URL 和模型标识不能为空')
+  if (typeof values.contextWindow !== 'number' || values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
   if (values.isDefault && !values.enabled) throw new Error('默认模型必须处于启用状态')
   const current = currentId ? models.find((model) => model.id === currentId) : undefined
   if (current?.isDefault && (!values.isDefault || values.type !== current.type)) throw new Error('请先设置新的默认模型')

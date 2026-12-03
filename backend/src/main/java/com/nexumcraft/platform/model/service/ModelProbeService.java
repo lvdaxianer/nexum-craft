@@ -8,6 +8,7 @@ import com.nexumcraft.platform.model.domain.ModelProbeStatus;
 import com.nexumcraft.platform.model.domain.ModelType;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -18,6 +19,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -29,6 +32,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class ModelProbeService {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
+    private static final Logger LOG = LoggerFactory.getLogger(ModelProbeService.class);
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(REQUEST_TIMEOUT).build();
     private final ObjectMapper objectMapper;
@@ -52,22 +56,38 @@ public class ModelProbeService {
      * @return 探测结果
      */
     public ModelProbeResult probe(ModelConfiguration model) {
+        return probe(model.getAccessUrl(), model.getModel(), model.getApiKeyCiphertext());
+    }
+
+    /**
+     * 探测尚未落库的模型配置。
+     *
+     * @param accessUrl 服务访问地址
+     * @param model 模型标识
+     * @param apiKeyCiphertext API Key 密文
+     * @return 探测结果
+     */
+    public ModelProbeResult probe(String accessUrl, String model, String apiKeyCiphertext) {
         Instant checkedAt = Instant.now();
         long started = System.nanoTime();
-        if (model.getAccessUrl() == null || model.getAccessUrl().isBlank()) {
+        String target = safeTarget(accessUrl, model);
+        LOG.debug("[模型探测] request method=GET url={} startedAt={}", target, checkedAt);
+        if (accessUrl == null || accessUrl.isBlank()) {
             return result(ModelProbeStatus.FAILED, started, checkedAt, false, null, List.of(), "请先配置访问 URL");
         }
         try {
             HttpRequest.Builder request = HttpRequest.newBuilder()
-                    .uri(URI.create(buildModelUrl(model.getAccessUrl(), model.getModel())))
+                    .uri(URI.create(buildModelUrl(accessUrl, model)))
                     .timeout(REQUEST_TIMEOUT).GET();
-            String apiKey = credentialCipher.decrypt(model.getApiKeyCiphertext());
+            String apiKey = credentialCipher.decrypt(apiKeyCiphertext);
             if (apiKey != null && !apiKey.isBlank()) {
                 request.header("Authorization", "Bearer " + apiKey);
             }
             HttpResponse<String> response = httpClient.send(
                     request.build(), HttpResponse.BodyHandlers.ofString());
             int statusCode = response.statusCode();
+            LOG.debug("[模型探测] response status={} endedAt={} latencyMs={}",
+                    statusCode, Instant.now(), elapsedMs(started));
             if (statusCode == 401 || statusCode == 403) {
                 return result(ModelProbeStatus.AUTH_FAILED, started, checkedAt, false, null, List.of(), "API Key 无效或无权限");
             }
@@ -85,14 +105,36 @@ public class ModelProbeService {
             String message = capabilities.isEmpty() ? "连接成功，服务未返回能力元数据" : "模型连接正常";
             return result(ModelProbeStatus.SUCCESS, started, checkedAt, true, type, capabilities, message);
         } catch (java.net.http.HttpTimeoutException exception) {
+            LOG.warn("[模型探测] request timeout method=GET url={}", target, exception);
             return result(ModelProbeStatus.TIMEOUT, started, checkedAt, false, null, List.of(), "探测超时");
         } catch (java.net.ConnectException exception) {
+            LOG.warn("[模型探测] request unreachable method=GET url={}", target, exception);
             return result(ModelProbeStatus.UNREACHABLE, started, checkedAt, false, null, List.of(), "服务地址不可达");
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            LOG.warn("[模型探测] request interrupted method=GET url={}", target, exception);
             return result(ModelProbeStatus.FAILED, started, checkedAt, false, null, List.of(), "探测被中断");
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
+            LOG.warn("[模型探测] request failed method=GET url={}", target, exception);
             return result(ModelProbeStatus.FAILED, started, checkedAt, false, null, List.of(), "模型探测失败");
+        }
+    }
+
+    private long elapsedMs(long started) {
+        return Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+    }
+
+    private String safeTarget(String accessUrl, String model) {
+        if (accessUrl == null || accessUrl.isBlank()) {
+            return "<empty>";
+        }
+        try {
+            URI uri = URI.create(accessUrl.trim());
+            String base = new URI(uri.getScheme(), uri.getRawAuthority(), uri.getPath(), null, null)
+                    .toString().replaceAll("/+$", "");
+            return base + "/models/" + model;
+        } catch (IllegalArgumentException | URISyntaxException exception) {
+            return "<invalid-url>";
         }
     }
 

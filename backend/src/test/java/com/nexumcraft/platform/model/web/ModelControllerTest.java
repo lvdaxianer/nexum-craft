@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +17,11 @@ import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.model.domain.ModelCapability;
+import com.nexumcraft.platform.model.domain.ModelProbeStatus;
+import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.service.ModelProbeResult;
+import com.nexumcraft.platform.model.service.ModelProbeService;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
 import com.nexumcraft.platform.organization.domain.RolePermission;
@@ -26,6 +33,7 @@ import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import java.util.Map;
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,6 +94,9 @@ class ModelControllerTest {
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
+    @MockBean
+    private ModelProbeService modelProbeService;
+
     /**
      * 准备具备模型管理权限的管理员和普通成员。
      *
@@ -95,6 +106,10 @@ class ModelControllerTest {
     @BeforeEach
     void prepareUsers() {
         when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        when(modelProbeService.probe(anyString(), anyString(), any()))
+                .thenReturn(new ModelProbeResult(
+                        ModelProbeStatus.SUCCESS, 1L, true, ModelType.TEXT_GENERATION,
+                        List.of(ModelCapability.TEXT_INPUT), Instant.now(), "模型连接正常"));
         sessionRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();
@@ -298,6 +313,38 @@ class ModelControllerTest {
     }
 
     /**
+     * 验证探测失败时不保存模型，并返回探测状态和耗时。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldNotPersistModelWhenProbeFails() throws Exception {
+        String token = login("admin");
+        String model = "probe-failed-" + UUID.randomUUID();
+        when(modelProbeService.probe(anyString(), anyString(), any()))
+                .thenReturn(new ModelProbeResult(
+                        ModelProbeStatus.UNREACHABLE, 12L, false, null, List.of(), Instant.now(),
+                        "服务地址不可达"));
+
+        mockMvc.perform(post("/api/v1/models")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(modelBody(model, true))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("MODEL_PROBE_FAILED"))
+                .andExpect(jsonPath("$.message").value("模型探测失败"))
+                .andExpect(jsonPath("$.details.probeStatus").value("unreachable"))
+                .andExpect(jsonPath("$.details.probeLatencyMs").value(12))
+                .andExpect(jsonPath("$.details.probeMessage").value("服务地址不可达"));
+
+        mockMvc.perform(get("/api/v1/models")
+                        .param("keyword", model)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    /**
      * 保存测试用户。
      *
      * @param username 登录名
@@ -392,6 +439,7 @@ class ModelControllerTest {
                 + "\",\"type\":\"text-generation\","
                 + "\"contextWindow\":65536,\"capabilities\":[\"code-generation\"],"
                 + "\"description\":\"测试模型\",\"enabled\":" + enabled
+                + ",\"accessUrl\":\"http://localhost:9000/v1\",\"apiKey\":\"test-api-key\""
                 + ",\"isDefault\":false}";
     }
 

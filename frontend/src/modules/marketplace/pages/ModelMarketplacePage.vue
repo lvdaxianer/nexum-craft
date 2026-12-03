@@ -106,10 +106,10 @@ async function saveModel(values: ModelFormValues): Promise<void> {
   try {
     if (drawerMode.value === 'create') {
       await store.createModel(values)
-      notice.value = '模型已创建'
+      notice.value = '模型已探测并保存'
     } else if (editingModelId.value) {
       await store.updateModel(editingModelId.value, values)
-      notice.value = '模型已更新'
+      notice.value = '模型已探测并更新'
     } else {
       throw new Error('缺少待编辑的模型')
     }

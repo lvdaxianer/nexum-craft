@@ -64,4 +64,25 @@ describe('HttpApiTransport', () => {
         message: '会话无效',
       } satisfies Partial<ApiError>))
   })
+
+  it('uses the safe probe detail as the model form error message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        errorCode: 'MODEL_PROBE_FAILED',
+        message: '模型探测失败',
+        traceId: 'trace-probe',
+        details: { probeStatus: 'unreachable', probeMessage: '服务地址不可达' },
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(new HttpApiTransport().request({ method: 'POST', path: '/models' }))
+      .rejects.toEqual(expect.objectContaining({
+        status: 400,
+        code: 'MODEL_PROBE_FAILED',
+        message: '服务地址不可达',
+      } satisfies Partial<ApiError>))
+  })
 })

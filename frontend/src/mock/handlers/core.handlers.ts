@@ -101,7 +101,17 @@ function ensureModel(database: MockDatabase, id: string): ModelRecord {
   return model
 }
 
-function ensureModelInput(database: MockDatabase, input: ModelFormValues, currentId?: string): void {
+function ensureModelInput(
+  database: MockDatabase,
+  input: ModelFormValues,
+  currentId?: string,
+): asserts input is ModelFormValues & { contextWindow: number } {
+  if (!input.name.trim() || !input.provider || !input.accessUrl.trim() || !input.model.trim()) {
+    throw new ApiError(400, 'VALIDATION_ERROR', '模型名称、服务来源、访问 URL 和模型标识不能为空')
+  }
+  if (typeof input.contextWindow !== 'number' || input.contextWindow < 1) {
+    throw new ApiError(400, 'VALIDATION_ERROR', '上下文长度必须大于 0')
+  }
   if (input.isDefault && !input.enabled) throw new ApiError(409, 'CONFLICT', '默认模型必须处于启用状态')
   const duplicate = database.models.some((model) => model.id !== currentId && model.model.toLowerCase() === input.model.toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '模型标识已存在')
@@ -132,6 +142,11 @@ function handleCreateModel(request: ApiRequest, database: MockDatabase) {
     id: createId('model'),
     apiKeyConfigured: Boolean(apiKey?.trim()),
     apiKeyMasked: apiKey?.trim() ? `••••••••${apiKey.slice(-4)}` : '',
+    probeStatus: 'success',
+    probeLatencyMs: 128,
+    probeAt: new Date().toISOString(),
+    probeMessage: '模型连接正常',
+    probedCapabilities: [...safeInput.capabilities],
   }
   database.models.unshift(model)
   return replaceModel(database, model)
@@ -150,6 +165,11 @@ function handleUpdateModel(request: ApiRequest, database: MockDatabase) {
     id,
     apiKeyConfigured: apiKey?.trim() ? true : current.apiKeyConfigured,
     apiKeyMasked: apiKey?.trim() ? `••••••••${apiKey.slice(-4)}` : current.apiKeyMasked,
+    probeStatus: 'success',
+    probeLatencyMs: 128,
+    probeAt: new Date().toISOString(),
+    probeMessage: '模型连接正常',
+    probedCapabilities: [...safeInput.capabilities],
   })
 }
 

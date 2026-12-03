@@ -10,6 +10,7 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
+import com.nexumcraft.platform.model.domain.ModelProbeStatus;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.web.ModelEnabledRequest;
@@ -17,10 +18,13 @@ import com.nexumcraft.platform.model.web.ModelQuery;
 import com.nexumcraft.platform.model.web.ModelRequest;
 import com.nexumcraft.platform.model.web.ModelResponse;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 平台模型管理事务服务。
@@ -44,6 +48,7 @@ public class ModelManagementService {
     private final ObjectMapper objectMapper;
     private final ModelCredentialCipher credentialCipher;
     private final ModelProbeService probeService;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 创建模型管理服务。
@@ -59,13 +64,15 @@ public class ModelManagementService {
             ModelAuditService auditService,
             ObjectMapper objectMapper,
             ModelCredentialCipher credentialCipher,
-            ModelProbeService probeService) {
+            ModelProbeService probeService,
+            PlatformTransactionManager transactionManager) {
         this.platformProperties = platformProperties;
         this.repository = repository;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.credentialCipher = credentialCipher;
         this.probeService = probeService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -91,17 +98,26 @@ public class ModelManagementService {
      * @param request 创建请求
      * @return 模型摘要
      */
-    @Transactional
     public ModelResponse create(AuthenticatedUser actor, ModelRequest request) {
         ModelConfigurationDraft draft = draft(request);
         ensureUniqueModel(actor, draft.model(), null, MODEL_CREATED);
         ensureDefaultEnabled(actor, draft, MODEL_CREATED);
-        if (draft.isDefault()) {
-            clearDefault(draft.type(), null);
-        }
-        ModelConfiguration model = repository.saveAndFlush(newModel(draft));
-        auditSuccess(actor, MODEL_CREATED, model.getId(), "model=" + draft.model());
-        return toResponse(model);
+        String encryptedApiKey = encryptApiKey(draft.apiKey());
+        ModelProbeResult probe = probeService.probe(draft.accessUrl(), draft.model(), encryptedApiKey);
+        ensureProbeSuccess(actor, probe, MODEL_CREATED);
+        return transactionTemplate.execute(status -> {
+            ensureUniqueModel(actor, draft.model(), null, MODEL_CREATED);
+            ensureDefaultEnabled(actor, draft, MODEL_CREATED);
+            if (draft.isDefault()) {
+                clearDefault(draft.type(), null);
+            }
+            ModelConfiguration model = newModel(draft, encryptedApiKey);
+            applyProbe(model, probe);
+            ModelConfiguration saved = repository.saveAndFlush(model);
+            auditSuccess(actor, MODEL_CREATED, saved.getId(),
+                    "model=" + draft.model() + ",probeLatencyMs=" + probe.latencyMs());
+            return toResponse(saved);
+        });
     }
 
     /**
@@ -112,21 +128,33 @@ public class ModelManagementService {
      * @param request 编辑请求
      * @return 模型摘要
      */
-    @Transactional
     public ModelResponse update(AuthenticatedUser actor, Long id, ModelRequest request) {
         ModelConfiguration current = findModel(actor, id, MODEL_UPDATED);
         ModelConfigurationDraft draft = draft(request);
         ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
         ensureDefaultEnabled(actor, draft, MODEL_UPDATED);
         protectCurrentDefault(actor, current, draft, MODEL_UPDATED);
-        if (draft.isDefault()) {
-            clearDefault(draft.type(), id);
-        }
-        String encryptedApiKey = draft.apiKey().isBlank() ? null : credentialCipher.encrypt(draft.apiKey());
-        current.update(draft, serialize(draft.capabilities()), encryptedApiKey);
-        ModelConfiguration saved = repository.saveAndFlush(current);
-        auditSuccess(actor, MODEL_UPDATED, id, "model=" + draft.model());
-        return toResponse(saved);
+        String encryptedApiKey = draft.apiKey().isBlank()
+                ? current.getApiKeyCiphertext() : encryptApiKey(draft.apiKey());
+        ModelProbeResult probe = probeService.probe(draft.accessUrl(), draft.model(), encryptedApiKey);
+        ensureProbeSuccess(actor, probe, MODEL_UPDATED);
+        return transactionTemplate.execute(status -> {
+            ModelConfiguration currentForUpdate = findModel(actor, id, MODEL_UPDATED);
+            ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
+            ensureDefaultEnabled(actor, draft, MODEL_UPDATED);
+            protectCurrentDefault(actor, currentForUpdate, draft, MODEL_UPDATED);
+            if (draft.isDefault()) {
+                clearDefault(draft.type(), id);
+            }
+            String apiKeyCiphertext = draft.apiKey().isBlank()
+                    ? currentForUpdate.getApiKeyCiphertext() : encryptedApiKey;
+            currentForUpdate.update(draft, serialize(draft.capabilities()), apiKeyCiphertext);
+            applyProbe(currentForUpdate, probe);
+            ModelConfiguration saved = repository.saveAndFlush(currentForUpdate);
+            auditSuccess(actor, MODEL_UPDATED, id,
+                    "model=" + draft.model() + ",probeLatencyMs=" + probe.latencyMs());
+            return toResponse(saved);
+        });
     }
 
     /**
@@ -212,7 +240,7 @@ public class ModelManagementService {
                 request.name().trim(), request.provider(), request.model().trim(),
                 request.type(), request.contextWindow(), request.capabilities(),
                 request.description().trim(), request.enabled(), request.isDefault(),
-                request.accessUrl(), request.apiKey());
+                request.accessUrl().trim(), request.apiKey());
     }
 
     /**
@@ -221,9 +249,32 @@ public class ModelManagementService {
      * @param draft 领域写入值
      * @return 新实体
      */
-    private ModelConfiguration newModel(ModelConfigurationDraft draft) {
-        String encryptedApiKey = draft.apiKey().isBlank() ? null : credentialCipher.encrypt(draft.apiKey());
+    private ModelConfiguration newModel(ModelConfigurationDraft draft, String encryptedApiKey) {
         return new ModelConfiguration(platformId(), draft, serialize(draft.capabilities()), encryptedApiKey);
+    }
+
+    private String encryptApiKey(String apiKey) {
+        return apiKey.isBlank() ? null : credentialCipher.encrypt(apiKey);
+    }
+
+    private void ensureProbeSuccess(
+            AuthenticatedUser actor, ModelProbeResult result, String action) {
+        if (result.status() == ModelProbeStatus.SUCCESS) {
+            return;
+        }
+        auditService.record(actor, new ModelAuditEntry(
+                action, 0L, FAILURE, "probeStatus=" + result.status().value()
+                        + ",latencyMs=" + result.latencyMs()));
+        throw new ModelException(
+                ApiErrorCode.MODEL_PROBE_FAILED,
+                result.message(),
+                Map.of("probeStatus", result.status().value(),
+                        "probeLatencyMs", result.latencyMs(), "probeMessage", result.message()));
+    }
+
+    private void applyProbe(ModelConfiguration model, ModelProbeResult result) {
+        model.updateProbe(result.status(), result.latencyMs(), result.checkedAt(),
+                result.message(), serialize(result.capabilities()));
     }
 
     /**

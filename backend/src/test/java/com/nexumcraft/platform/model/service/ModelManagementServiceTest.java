@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 验证模型列表查询参数在 PostgreSQL 参数绑定边界上的归一化行为。
@@ -39,6 +40,9 @@ class ModelManagementServiceTest {
     @Mock
     private ModelProbeService probeService;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private ModelManagementService service;
 
     /**
@@ -50,7 +54,7 @@ class ModelManagementServiceTest {
         platformProperties.setPlatformId("test-platform");
         service = new ModelManagementService(
                 platformProperties, repository, auditService, new ObjectMapper(),
-                credentialCipher, probeService);
+                credentialCipher, probeService, transactionManager);
     }
 
     /**

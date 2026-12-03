@@ -92,7 +92,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleModelException(ModelException exception) {
         LOG.warn("[模型拒绝] model request rejected errorCode={}",
                 exception.getErrorCode().code());
-        return response(exception.getErrorCode(), Map.of());
+        return response(exception.getErrorCode(), exception.getDetails());
     }
 
     /**
@@ -292,4 +292,5 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.status())
                 .body(ApiErrorResponse.of(errorCode, traceId, details));
     }
+
 }

@@ -19,6 +19,8 @@ spring:
 
 nexum:
   platform-id: test-platform
+  model:
+    credential-key: test-model-credential-key
 
 logging:
   file:

@@ -49,6 +49,8 @@ describe('marketplace pages', () => {
 
     expect(wrapper.find('[data-testid="model-form-drawer"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="model-form"]').exists()).toBe(true)
+    expect((wrapper.get('input[type="number"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.text()).toContain('探测并保存')
   })
 
   it('opens the edit form with the selected model', async () => {
@@ -125,6 +127,7 @@ describe('marketplace pages', () => {
     await wrapper.get('input[placeholder="例如：Nexum Code Pro"]').setValue('Test Model')
     await wrapper.get('input[placeholder="例如：nexum-code-pro"]').setValue('test-model')
     await wrapper.get('input[placeholder="例如：https://gateway.example.com/v1"]').setValue('http://localhost:9000/v1')
+    await wrapper.get('input[type="number"]').setValue('65536')
     await wrapper.get('[data-testid="model-form"]').trigger('submit')
     await flushPromises()
 

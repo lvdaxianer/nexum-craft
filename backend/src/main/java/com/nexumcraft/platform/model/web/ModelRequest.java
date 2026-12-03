@@ -39,7 +39,7 @@ public record ModelRequest(
         @Size(max = 500) String description,
         Boolean enabled,
         Boolean isDefault,
-        @Size(max = 512) String accessUrl,
+        @NotBlank @Size(max = 512) String accessUrl,
         @Size(max = 4096) String apiKey) {
     /**
      * 补齐可选布尔值和集合默认值。

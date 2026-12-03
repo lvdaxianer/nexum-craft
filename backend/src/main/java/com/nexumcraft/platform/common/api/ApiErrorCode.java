@@ -33,6 +33,8 @@ public enum ApiErrorCode {
     SESSION_INVALID(HttpStatus.UNAUTHORIZED, "SESSION_INVALID", "会话无效"),
     /** 请求与当前资源状态冲突。 */
     CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "请求冲突"),
+    /** 模型连接探测未通过。 */
+    MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 请求超过服务端限流边界。 */
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
     /** 服务端发生未预期异常。 */
