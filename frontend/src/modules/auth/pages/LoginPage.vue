@@ -3,11 +3,15 @@ import { onMounted, reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton, ElCheckbox, ElInput } from 'element-plus'
 import { ApiError } from '@/api'
+import { useSplash } from '@/composables/useSplash'
 import { getCaptchaRequest } from '../api'
 import { useAuthStore } from '../stores/auth.store'
 
+const SPLASH_DURATION_MS = 900
+
 const router = useRouter()
 const authStore = useAuthStore()
+const { showSplash, hideSplash } = useSplash()
 const defaultPassword = import.meta.env.MODE === 'production' ? '' : 'Thing@123456'
 const form = reactive({ username: 'admin', password: defaultPassword, captchaCode: '', rememberMe: false })
 const errorMessage = shallowRef('')
@@ -43,8 +47,11 @@ async function submit() {
 
   try {
     await authStore.login({ ...form, captchaId: captchaId.value })
+    showSplash()
     await router.push({ name: 'dashboard' })
+    window.setTimeout(hideSplash, SPLASH_DURATION_MS)
   } catch (error) {
+    hideSplash()
     errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试'
     if (error instanceof ApiError && error.code === 'CAPTCHA_INVALID') await refreshCaptcha()
   }
@@ -56,15 +63,10 @@ onMounted(() => { void refreshCaptcha() })
 <template>
   <main class="login-page">
     <section class="login-card" aria-labelledby="login-title">
-      <div class="login-card__brand">
-        <span class="login-card__mark" aria-hidden="true">N</span>
-        <span>NEXUM CRAFT</span>
-      </div>
-
       <div class="login-card__heading">
-        <p class="login-card__eyebrow">PRIVATE AI CODING PLATFORM</p>
+        <p class="login-card__eyebrow">WELCOME BACK</p>
         <h1 id="login-title">登录 Nexum Craft</h1>
-        <p>进入公司的私有化 AI Coding 工作台</p>
+        <p>使用平台管理员分配的账号登录</p>
       </div>
 
       <form class="login-form" @submit.prevent="submit">
@@ -153,43 +155,11 @@ onMounted(() => { void refreshCaptcha() })
 .login-page {
   position: relative;
   z-index: 1;
-  width: min(100%, 29rem);
-}
-
-.login-card {
-  padding: clamp(1.5rem, 6vw, 3rem);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xl), var(--highlight-panel);
-}
-
-.login-card__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  color: var(--color-text-secondary);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-}
-
-.login-card__mark {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: var(--radius-md);
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  box-shadow: var(--highlight-panel);
-  color: var(--color-on-accent);
-  font-size: 1.1rem;
-  font-weight: 900;
-  letter-spacing: normal;
+  width: min(100%, 24rem);
 }
 
 .login-card__heading {
-  margin-top: clamp(2rem, 8vw, 3.5rem);
+  margin-bottom: 2rem;
 }
 
 .login-card__eyebrow {
@@ -203,7 +173,7 @@ onMounted(() => { void refreshCaptcha() })
 .login-card h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.8rem, 7vw, 2.55rem);
+  font-size: clamp(1.5rem, 5vw, 1.9rem);
   letter-spacing: -0.05em;
 }
 
@@ -220,7 +190,6 @@ onMounted(() => { void refreshCaptcha() })
 .login-form {
   display: grid;
   gap: 1rem;
-  margin-top: 2rem;
 }
 
 .remember-me {
