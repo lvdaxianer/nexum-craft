@@ -95,7 +95,7 @@ describe('marketplace pages', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('连接正常')
-    expect(wrapper.text()).toContain('耗时 128 ms')
+    expect(document.body.textContent).toContain('模型探测成功，耗时 128 ms')
   })
 
   it('requires confirmation before deleting a model', async () => {

@@ -25,7 +25,6 @@ const deleteError = shallowRef('')
 const togglingModelId = shallowRef<string | null>(null)
 const togglingModelReference = shallowRef<HTMLElement | null>(null)
 const toggleError = shallowRef('')
-const notice = shallowRef('')
 
 const typeOptions: Array<{ value: ModelTypeFilter; label: string }> = [
   { value: 'all', label: '全部类型' },
@@ -109,10 +108,10 @@ async function saveModel(values: ModelFormValues): Promise<void> {
   try {
     if (drawerMode.value === 'create') {
       await store.createModel(values)
-      notice.value = '模型已探测并保存'
+      ElMessage.success('模型已探测并保存')
     } else if (editingModelId.value) {
       await store.updateModel(editingModelId.value, values)
-      notice.value = '模型已探测并更新'
+      ElMessage.success('模型已探测并更新')
     } else {
       throw new Error('缺少待编辑的模型')
     }
@@ -136,9 +135,9 @@ async function setDefault(id: string): Promise<void> {
   pendingId.value = id
   try {
     await store.setModelDefault(id)
-    notice.value = '默认模型已更新，后续 Agent 会话将优先使用该类型模型。'
+    ElMessage.success('默认模型已更新，后续 Agent 会话将优先使用该类型模型。')
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : '默认模型更新失败，请重试。'
+    ElMessage.error(error instanceof Error ? error.message : '默认模型更新失败，请重试。')
   } finally {
     pendingId.value = null
   }
@@ -163,7 +162,7 @@ async function toggleEnabled(id: string): Promise<void> {
   pendingId.value = id
   try {
     await store.setModelEnabled(id, !model.enabled)
-    notice.value = model.enabled ? '模型已停用' : '模型已启用'
+    ElMessage.success(model.enabled ? '模型已停用' : '模型已启用')
   } catch (error) {
     toggleError.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
   } finally {
@@ -195,11 +194,13 @@ async function probeModel(id: string): Promise<void> {
   probingId.value = id
   try {
     const result = await store.probeModel(id)
-    notice.value = result.probeStatus === 'success'
+    const message = result.probeStatus === 'success'
       ? `模型探测成功，耗时 ${result.probeLatencyMs ?? 0} ms`
       : result.probeMessage || '模型探测失败'
+    if (result.probeStatus === 'success') ElMessage.success(message)
+    else ElMessage.error(message)
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : '模型探测失败，请重试。'
+    ElMessage.error(error instanceof Error ? error.message : '模型探测失败，请重试。')
   } finally {
     probingId.value = null
   }
@@ -242,7 +243,7 @@ async function confirmDelete(): Promise<void> {
   deleteError.value = ''
   try {
     await store.removeModel(deletingModelId.value)
-    notice.value = '模型已删除'
+    ElMessage.success('模型已删除')
     closeDeleteConfirm()
   } catch (error) {
     deleteError.value = error instanceof Error ? error.message : '模型删除失败，请重试。'
@@ -290,7 +291,6 @@ onMounted(() => {
       <ElButton v-if="hasActiveFilters" text @click="clearFilters">清除筛选</ElButton>
     </section>
 
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="store.modelError" class="notice notice--error" role="alert">{{ store.modelError }}</p>
     <div v-if="store.modelLoading" class="loading-state" role="status">正在加载模型目录…</div>
     <div v-if="filteredModelIds.length" class="resource-grid">
@@ -359,7 +359,6 @@ onMounted(() => {
 .model-toolbar { display: grid; grid-template-columns: minmax(14rem, 1.5fr) minmax(10rem, 0.7fr) minmax(10rem, 0.7fr) auto; gap: 0.6rem; align-items: center; padding: 0.8rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .model-toolbar :deep(.el-input__wrapper), .model-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
 .model-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
-.notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
 .notice--error { border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
 .loading-state { padding: 2.5rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }

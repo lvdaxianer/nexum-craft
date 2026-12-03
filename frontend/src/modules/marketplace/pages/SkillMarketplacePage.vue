@@ -13,7 +13,6 @@ const pendingId = shallowRef<string | null>(null)
 const confirmSkillId = shallowRef<string | null>(null)
 const confirmSkillReference = shallowRef<HTMLElement | null>(null)
 const publishError = shallowRef('')
-const notice = shallowRef('')
 const confirmSkill = computed(() => skillState.value.find((skill) => skill.id === confirmSkillId.value))
 
 function delay(milliseconds: number) { return new Promise((resolve) => window.setTimeout(resolve, milliseconds)) }
@@ -24,9 +23,9 @@ async function referenceSkill(id: string) {
   try {
     await delay(220)
     store.referenceSkill(id, selectedProjectId.value)
-    notice.value = 'Skill 已引用到当前项目'
+    ElMessage.success('Skill 已引用到当前项目')
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : 'Skill 引用失败，请重试。'
+    ElMessage.error(error instanceof Error ? error.message : 'Skill 引用失败，请重试。')
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -52,10 +51,10 @@ async function publishSkill() {
     await delay(280)
     store.setSkillPublic(confirmSkill.value.id, true)
     closePublishConfirm()
-    notice.value = 'Skill 已设为公共 Skill'
+    ElMessage.success('Skill 已设为公共 Skill')
   } catch (error) {
     publishError.value = error instanceof Error ? error.message : 'Skill 发布失败，请重试。'
-    notice.value = error instanceof Error ? error.message : 'Skill 发布失败，请重试。'
+    ElMessage.error(publishError.value)
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -66,7 +65,6 @@ async function publishSkill() {
 <template>
   <section class="resource-view">
     <div class="resource-view__heading"><div><span class="resource-kicker">SKILL MARKETPLACE</span><h2>公共 Skill</h2><p>平台管理员发布公共能力，项目可以按需引用。</p></div><label class="project-scope">当前项目<select v-model="selectedProjectId"><option value="project-nexum">Nexum Craft 平台</option><option value="project-payment">支付流程探索</option></select></label></div>
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <div class="resource-grid">
       <article v-for="skill in skillState" :key="skill.id" class="resource-card">
         <div class="resource-card__top"><span class="resource-icon">✦</span><span class="scope-badge" :class="{ 'is-private': !skill.public }">{{ skill.public ? '公共 Skill' : '项目 Skill' }}</span></div>
@@ -88,7 +86,6 @@ async function publishSkill() {
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
 .project-scope { display: grid; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.67rem; }
 .project-scope select { min-width: 12rem; padding: 0.55rem 0.65rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); }
-.notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
 .resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }

@@ -1,25 +1,24 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from 'element-plus'
 import { useSettingsStore } from '../stores/settings.store'
 
 const store = useSettingsStore()
 const { settings } = storeToRefs(store)
 const isSaving = shallowRef(false)
-const notice = shallowRef('')
 const errorMessage = shallowRef('')
 
 async function saveSettings() {
   if (isSaving.value) return
   isSaving.value = true
-  notice.value = ''
   errorMessage.value = ''
   try {
     await store.saveSettings()
-    notice.value = '保存成功，新的平台设置已生效。'
+    ElMessage.success('保存成功，新的平台设置已生效。')
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '保存失败，请稍后重试。'
+    ElMessage.error(errorMessage.value)
   } finally {
     isSaving.value = false
   }
@@ -29,7 +28,6 @@ async function saveSettings() {
 <template>
   <div class="settings-page">
     <section class="page-heading"><div><p class="page-heading__eyebrow">SETTINGS / PRIVATE INSTANCE</p><h1>平台设置</h1><p>配置平台根目录、工作区运行环境和统一资源配额。</p></div><span class="page-heading__scope">仅平台管理员可修改</span></section>
-    <p v-if="notice" class="notice notice--success" role="status">{{ notice }}</p>
     <p v-if="errorMessage" class="notice notice--error" role="alert">{{ errorMessage }} <ElButton link type="danger" :disabled="isSaving" @click="saveSettings">重试</ElButton></p>
     <form class="settings-grid" @submit.prevent="saveSettings">
       <section class="settings-card"><div class="settings-card__heading"><span class="settings-kicker">STORAGE BOUNDARY</span><h2>平台根目录</h2><p>所有项目和工作区必须落在该路径下，路径外操作会被拒绝。</p></div><label class="field"><span>根目录路径</span><ElInput v-model="settings.rootDirectory" required placeholder="/data/nexum" /><small>建议使用独立磁盘，并为平台服务账号授予最小权限。</small></label></section>
@@ -48,7 +46,6 @@ async function saveSettings() {
 .page-heading p:last-child { margin: 0.7rem 0 0; color: var(--color-text-secondary); line-height: 1.6; }
 .page-heading__scope { color: var(--color-text-muted); font-size: 0.7rem; }
 .notice { margin: 0; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); font-size: 0.74rem; }
-.notice--success { border: 1px solid var(--color-accent-soft-strong); background: var(--color-accent-soft); color: var(--color-accent); }
 .notice--error { border: 1px solid var(--color-danger-line); background: var(--color-danger-soft); color: var(--color-danger); }
 .notice :deep(.el-button) { margin-left: 0.5rem; font-weight: 800; text-decoration: underline; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }

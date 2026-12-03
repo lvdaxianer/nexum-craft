@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton } from 'element-plus'
+import { ElButton, ElMessage } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
@@ -12,7 +12,6 @@ const pendingId = shallowRef<string | null>(null)
 const confirmMcpId = shallowRef<string | null>(null)
 const confirmMcpReference = shallowRef<HTMLElement | null>(null)
 const revokeError = shallowRef('')
-const notice = shallowRef('')
 const confirmMcp = computed(() => mcpState.value.find((mcp) => mcp.id === confirmMcpId.value))
 
 function delay(milliseconds: number) { return new Promise((resolve) => window.setTimeout(resolve, milliseconds)) }
@@ -23,9 +22,9 @@ async function authorize(id: string) {
   try {
     await delay(260)
     store.setMcpAuthorized(id, true)
-    notice.value = 'MCP 已授权，后续工作区可以按作用域使用工具'
+    ElMessage.success('MCP 已授权，后续工作区可以按作用域使用工具')
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : 'MCP 授权失败，请重试。'
+    ElMessage.error(error instanceof Error ? error.message : 'MCP 授权失败，请重试。')
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -51,10 +50,10 @@ async function revoke() {
     await delay(260)
     store.setMcpAuthorized(confirmMcp.value.id, false)
     closeRevokeConfirm()
-    notice.value = 'MCP 授权已撤销'
+    ElMessage.success('MCP 授权已撤销')
   } catch (error) {
     revokeError.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
-    notice.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
+    ElMessage.error(revokeError.value)
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -65,7 +64,6 @@ async function revoke() {
 <template>
   <section class="resource-view">
     <div class="resource-view__heading"><div><span class="resource-kicker">MCP MARKETPLACE</span><h2>MCP 广场</h2><p>授权可控的工具服务，并明确平台、项目和工作区作用域。</p></div><span class="resource-view__policy">默认最小权限</span></div>
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <div class="resource-grid">
       <article v-for="mcp in mcpState" :key="mcp.id" class="resource-card">
         <div class="resource-card__top"><span class="resource-icon">⌘</span><span class="scope-badge" :class="{ 'is-off': !mcp.authorized }">{{ mcp.authorized ? '已授权' : '未授权' }}</span></div>
@@ -85,7 +83,6 @@ async function revoke() {
 .resource-view h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.35rem; letter-spacing: -0.04em; }
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
 .resource-view__policy { color: var(--color-text-muted); font-size: 0.7rem; }
-.notice { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
 .resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
