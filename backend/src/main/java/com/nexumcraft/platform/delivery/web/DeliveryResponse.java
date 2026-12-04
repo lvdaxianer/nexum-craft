@@ -1,0 +1,59 @@
+package com.nexumcraft.platform.delivery.web;
+
+import com.nexumcraft.platform.delivery.domain.DeliveryArtifact;
+import com.nexumcraft.platform.delivery.domain.DeliveryExecution;
+import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
+import com.nexumcraft.platform.delivery.domain.DeliveryRound;
+import java.time.Instant;
+import java.util.List;
+
+public record DeliveryResponse(
+        Material material,
+        Round round,
+        List<Artifact> artifacts,
+        List<Execution> executions) {
+    public static DeliveryResponse from(DeliverySnapshot snapshot) {
+        return new DeliveryResponse(
+                Material.from(snapshot.material()),
+                Round.from(snapshot.round()),
+                snapshot.artifacts().stream().map(Artifact::from).toList(),
+                snapshot.executions().stream().map(Execution::from).toList());
+    }
+
+    public record Material(Long id, String workspaceId, String title, String content) {
+        static Material from(DeliveryMaterial material) {
+            return new Material(material.getId(), material.getWorkspaceId(),
+                    material.getTitle(), material.getContent());
+        }
+    }
+
+    public record Round(Long id, String workspaceId, Long materialId, String currentStage,
+                        String nexumSessionId, Long version) {
+        static Round from(DeliveryRound round) {
+            return new Round(round.getId(), round.getWorkspaceId(), round.getMaterialId(),
+                    round.getCurrentStage().value(), round.getNexumSessionId(), round.getVersion());
+        }
+    }
+
+    public record Artifact(Long id, String stage, Long version, Long previousArtifactId,
+                           String status, String content, String reviewComment,
+                           Long reviewedBy, Instant reviewedAt) {
+        static Artifact from(DeliveryArtifact artifact) {
+            return new Artifact(artifact.getId(), artifact.getStage().value(),
+                    artifact.getArtifactVersion(), artifact.getPreviousArtifactId(),
+                    artifact.getStatus().name(), artifact.getContent(), artifact.getReviewComment(),
+                    artifact.getReviewedBy(), artifact.getReviewedAt());
+        }
+    }
+
+    public record Execution(Long id, String kind, String status, String command,
+                            Integer exitCode, String summary, String log, String deploymentPath,
+                            boolean healthCheckPassed, Instant startedAt, Instant finishedAt) {
+        static Execution from(DeliveryExecution execution) {
+            return new Execution(execution.getId(), execution.getKind().name(),
+                    execution.getStatus().name(), execution.getCommand(), execution.getExitCode(),
+                    execution.getSummary(), execution.getLog(), execution.getDeploymentPath(),
+                    execution.isHealthCheckPassed(), execution.getStartedAt(), execution.getFinishedAt());
+        }
+    }
+}

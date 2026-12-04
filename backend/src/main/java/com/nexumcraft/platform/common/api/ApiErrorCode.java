@@ -33,6 +33,14 @@ public enum ApiErrorCode {
     SESSION_INVALID(HttpStatus.UNAUTHORIZED, "SESSION_INVALID", "会话无效"),
     /** 请求与当前资源状态冲突。 */
     CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "请求冲突"),
+    /** 交付资源不存在。 */
+    DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "交付资源不存在"),
+    /** 交付状态不允许当前操作。 */
+    DELIVERY_INVALID_STATE(HttpStatus.CONFLICT, "DELIVERY_INVALID_STATE", "交付状态不允许当前操作"),
+    /** 交付版本已发生变化。 */
+    DELIVERY_VERSION_CONFLICT(HttpStatus.CONFLICT, "DELIVERY_VERSION_CONFLICT", "交付版本已发生变化"),
+    /** 交付执行失败。 */
+    DELIVERY_EXECUTION_FAILED(HttpStatus.BAD_REQUEST, "DELIVERY_EXECUTION_FAILED", "交付执行失败"),
     /** 模型连接探测未通过。 */
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 请求超过服务端限流边界。 */
