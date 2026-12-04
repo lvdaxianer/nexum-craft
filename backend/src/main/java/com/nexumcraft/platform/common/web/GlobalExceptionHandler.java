@@ -4,6 +4,8 @@ import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.ApiErrorResponse;
 import com.nexumcraft.platform.auth.service.AuthException;
 import com.nexumcraft.platform.model.service.ModelException;
+import com.nexumcraft.platform.delivery.domain.DeliveryWorkflowException;
+import com.nexumcraft.platform.delivery.service.DeliveryException;
 import com.nexumcraft.platform.organization.service.OrganizationException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
@@ -93,6 +95,23 @@ public class GlobalExceptionHandler {
         LOG.warn("[模型拒绝] model request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理交付领域业务异常。 */
+    @ExceptionHandler(DeliveryException.class)
+    public ResponseEntity<ApiErrorResponse> handleDeliveryException(DeliveryException exception) {
+        LOG.warn("[交付拒绝] delivery request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理纯领域状态机拒绝。 */
+    @ExceptionHandler(DeliveryWorkflowException.class)
+    public ResponseEntity<ApiErrorResponse> handleDeliveryWorkflowException(
+            DeliveryWorkflowException exception) {
+        LOG.warn("[交付状态] delivery transition rejected");
+        return response(ApiErrorCode.DELIVERY_INVALID_STATE,
+                Map.of("reason", exception.getReason()));
     }
 
     /**

@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    plugins: [vue()],
+    plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'dinghai-diff-viewer' || tag === 'nexum-chat' } } })],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

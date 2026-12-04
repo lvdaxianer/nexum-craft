@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton } from 'element-plus'
+import { ElButton, ElMessage } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, shallowRef } from 'vue'
-import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElInput, ElMessage, ElOption, ElSelect } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'

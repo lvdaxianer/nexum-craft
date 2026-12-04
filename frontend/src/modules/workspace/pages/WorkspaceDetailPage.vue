@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElButton } from 'element-plus'
+import { ElButton, ElMessage } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 import WorkspaceSnapshotPanel from '../components/WorkspaceSnapshotPanel.vue'
@@ -15,7 +15,57 @@ const showDeleteConfirm = shallowRef(false)
 const deleteReference = shallowRef<HTMLElement | null>(null)
 const isDeleting = shallowRef(false)
 const deleteError = shallowRef('')
+interface SourceMaterial {
+  name: string
+  sizeLabel: string
+}
+
+const materialStorageKey = `nexum-craft.workspace-material.${String(route.params.id)}`
+const materialInput = shallowRef<HTMLInputElement | null>(null)
+const sourceMaterial = shallowRef<SourceMaterial | null>(readStoredMaterial())
 onMounted(() => { void store.loadWorkspaces() })
+
+function readStoredMaterial(): SourceMaterial | null {
+  const stored = window.localStorage.getItem(materialStorageKey)
+  if (!stored) return null
+  try {
+    return JSON.parse(stored) as SourceMaterial
+  } catch {
+    window.localStorage.removeItem(materialStorageKey)
+    return null
+  }
+}
+
+function openMaterialPicker(): void {
+  materialInput.value?.click()
+}
+
+function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function handleMaterialUpload(event: Event): void {
+  if (sourceMaterial.value) return
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  const material = { name: file.name, sizeLabel: formatFileSize(file.size) }
+  sourceMaterial.value = material
+  window.localStorage.setItem(materialStorageKey, JSON.stringify(material))
+  input.value = ''
+  ElMessage.success('原始需求材料已上传并锁定')
+}
+
+async function startRequirementConversion(): Promise<void> {
+  if (!workspace.value || !sourceMaterial.value) return
+  await router.push({
+    path: `/workspaces/${workspace.value.id}/delivery`,
+    query: { material: sourceMaterial.value.name },
+  })
+}
 
 function requestDeleteWorkspace(event: MouseEvent): void {
   showDeleteConfirm.value = true
@@ -69,6 +119,42 @@ async function deleteCurrentWorkspace() {
         <strong class="branch-value">{{ workspace.branch }}</strong>
         <p>{{ workspace.type === 'git' ? '当前工作区绑定独立 Git 分支。' : '该工作区不使用 Git 分支。' }}</p>
       </article>
+    </section>
+
+    <section class="requirement-panel" aria-labelledby="requirement-material-title">
+      <div class="panel-heading">
+        <div>
+          <span class="detail-card__kicker">REQUIREMENT INTAKE</span>
+          <h2 id="requirement-material-title">原始需求材料</h2>
+        </div>
+        <span class="material-policy">每个工作区只能上传一次</span>
+      </div>
+      <div class="requirement-panel__body">
+        <label v-if="!sourceMaterial" class="material-dropzone">
+          <input
+            ref="materialInput"
+            data-testid="material-upload"
+            type="file"
+            accept=".md,.txt,.pdf,.doc,.docx"
+            @change="handleMaterialUpload"
+          />
+          <span class="material-dropzone__icon" aria-hidden="true">＋</span>
+          <strong>上传原始需求文档</strong>
+          <small>支持 Markdown、TXT、PDF、Word。上传后会锁定为本空间的初始依据。</small>
+          <ElButton type="primary" plain @click.prevent="openMaterialPicker">选择文件</ElButton>
+        </label>
+        <div v-else class="material-locked">
+          <div class="material-locked__file">
+            <span class="material-file-icon" aria-hidden="true">DOC</span>
+            <div><strong>{{ sourceMaterial.name }}</strong><small>{{ sourceMaterial.sizeLabel }} · 已锁定为初始依据</small></div>
+          </div>
+          <span class="material-locked__badge">已上传</span>
+        </div>
+        <div class="requirement-panel__action">
+          <p>先上传材料，再和 Agent 对话提炼需求、确认范围并生成 PRD。</p>
+          <ElButton data-testid="convert-requirement" type="primary" :disabled="!sourceMaterial" @click="startRequirementConversion">转换需求文档 →</ElButton>
+        </div>
+      </div>
     </section>
 
     <section class="workspace-panel">
@@ -139,6 +225,24 @@ async function deleteCurrentWorkspace() {
 .detail-card p { color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
 .branch-value { display: block; margin-top: 1rem; overflow-wrap: anywhere; color: var(--color-text-primary); font-size: 1.1rem; }
 .workspace-panel { padding: 1.15rem; }
+.requirement-panel { overflow: hidden; border: 1px solid var(--color-accent-line); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-panel), var(--highlight-panel); }
+.requirement-panel .panel-heading { padding: 1.15rem; background: var(--color-accent-soft); }
+.material-policy { color: var(--color-text-muted); font-size: .68rem; }
+.requirement-panel__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .65fr); gap: 1rem; padding: 1.15rem; }
+.material-dropzone { display: grid; justify-items: start; gap: .4rem; padding: 1rem; border: 1px dashed var(--color-accent-line); border-radius: var(--radius-md); background: var(--color-surface-inset); cursor: pointer; }
+.material-dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.material-dropzone__icon { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; background: var(--color-accent-soft-strong); color: var(--color-accent); font-size: 1.2rem; }
+.material-dropzone strong, .material-locked__file strong { color: var(--color-text-primary); font-size: .8rem; }
+.material-dropzone small, .material-locked__file small { color: var(--color-text-muted); font-size: .68rem; line-height: 1.5; }
+.material-dropzone .el-button { margin-top: .35rem; }
+.material-locked { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 6.2rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
+.material-locked__file { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.material-locked__file div { min-width: 0; }
+.material-locked__file strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.material-file-icon { display: grid; flex: 0 0 2.1rem; width: 2.1rem; height: 2.35rem; place-items: center; border-radius: .3rem; background: var(--color-accent-soft-strong); color: var(--color-accent); font-size: .5rem; font-weight: 900; }
+.material-locked__badge { flex: 0 0 auto; padding: .35rem .5rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: .62rem; font-weight: 800; }
+.requirement-panel__action { display: grid; align-content: center; justify-items: start; gap: .6rem; padding: .8rem; border-left: 1px solid var(--color-border); }
+.requirement-panel__action p { margin: 0; color: var(--color-text-secondary); font-size: .72rem; line-height: 1.6; }
 .panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--color-border); }
 .panel-heading h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.1rem; }
 .updated-at { color: var(--color-text-muted); font-size: 0.72rem; }
@@ -163,6 +267,8 @@ async function deleteCurrentWorkspace() {
   .coding-action { text-align: center; }
   .workspace-detail-grid { grid-template-columns: 1fr; }
   .danger-zone { align-items: stretch; flex-direction: column; }
+  .requirement-panel__body { grid-template-columns: 1fr; }
+  .requirement-panel__action { border-top: 1px solid var(--color-border); border-left: 0; }
 }
 @media (max-width: 40rem) {
   .context-list > div { grid-template-columns: 1fr; gap: 0.35rem; }

@@ -15,6 +15,7 @@ import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
 import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
+import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
 import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
 import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
 import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePage.vue'
@@ -47,6 +48,7 @@ const router = createRouter({
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
         { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
         { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
+        { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台' } },
         { path: 'organization', redirect: '/organization/departments' },
         { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理' } },
         { path: 'organization/users', name: 'organization-users', component: UserManagePage, meta: { title: '人员管理' } },
