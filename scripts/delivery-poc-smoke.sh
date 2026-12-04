@@ -25,8 +25,8 @@ echo "[1/5] start Nexum Runtime with model bound before runtime creation"
   NEXUM_AUTH_TOKEN=smoke-token \
   NEXUM_SQLITE_PATH="$runtime_tmp/nexum.sqlite" \
   NEXUM_PORT=0 \
-  bun run src/server.ts >"$runtime_log" 2>&1
-) &
+  exec bun run src/server.ts
+) >"$runtime_log" 2>&1 &
 runtime_pid=$!
 
 runtime_url=""
