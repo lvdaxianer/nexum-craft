@@ -20,6 +20,20 @@ import org.springframework.stereotype.Component;
 public class FixedProjectCommandExecutor {
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
     private static final int MAX_LOG_LENGTH = 12_000;
+    private final Duration timeout;
+    private final ProcessLauncher processLauncher;
+
+    public FixedProjectCommandExecutor() {
+        this(TIMEOUT, (command, directory) -> new ProcessBuilder(command)
+                .directory(directory.toFile())
+                .redirectErrorStream(true)
+                .start());
+    }
+
+    FixedProjectCommandExecutor(Duration timeout, ProcessLauncher processLauncher) {
+        this.timeout = timeout;
+        this.processLauncher = processLauncher;
+    }
 
     public CommandResult runTests(Path repositoryRoot) {
         CommandResult backend = run(List.of("mvn", "test"), repositoryRoot.resolve("backend"));
@@ -43,10 +57,7 @@ public class FixedProjectCommandExecutor {
             throw new IllegalArgumentException("命令不在交付白名单中");
         }
         try {
-            Process process = new ProcessBuilder(command)
-                    .directory(directory.toFile())
-                    .redirectErrorStream(true)
-                    .start();
+            Process process = processLauncher.start(command, directory);
             var outputReader = Executors.newSingleThreadExecutor(runnable -> {
                 Thread thread = new Thread(runnable, "delivery-command-output");
                 thread.setDaemon(true);
@@ -55,7 +66,7 @@ public class FixedProjectCommandExecutor {
             Future<byte[]> output = outputReader.submit(() -> readOutput(process.getInputStream()));
             boolean finished;
             try {
-                finished = process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
             } finally {
                 outputReader.shutdown();
             }
@@ -120,5 +131,10 @@ public class FixedProjectCommandExecutor {
     }
 
     public record CommandResult(boolean success, int exitCode, String summary, String log) {
+    }
+
+    @FunctionalInterface
+    interface ProcessLauncher {
+        Process start(List<String> command, Path directory) throws IOException;
     }
 }

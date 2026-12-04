@@ -11,6 +11,7 @@ export interface DeliveryApiResponse {
     materialId: number
     currentStage: string
     nexumSessionId: string | null
+    nexumLastSequence: number
     version: number
   }
   artifacts: Array<{
@@ -74,11 +75,11 @@ export function createDeliveryApi(client = apiClient) {
 
 export const deliveryApi = createDeliveryApi()
 
-export function createDeliveryNexumAdapter(): ChatProtocolAdapter {
-  const baseUrl = import.meta.env.VITE_NEXUM_URL || '/nexum'
+export function createDeliveryNexumAdapter(roundId: number | string): ChatProtocolAdapter {
+  const baseUrl = deliveryNexumBridgeUrl(roundId)
   const authenticatedFetch: typeof fetch = (input, init) => {
     const headers = new Headers(init?.headers)
-    const token = import.meta.env.VITE_NEXUM_AUTH_TOKEN || apiClient.getAccessToken()
+    const token = apiClient.getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     return fetch(input, { ...init, headers })
   }
@@ -87,11 +88,11 @@ export function createDeliveryNexumAdapter(): ChatProtocolAdapter {
 
 export async function createAndBindDeliverySession(
   roundId: number,
-  workspaceDirectory: string,
+  workspaceId: string,
 ): Promise<{ sessionId: string; adapter: ChatProtocolAdapter }> {
   if (!isHttpApiMode) throw new Error('DELIVERY_API_MODE_REQUIRED')
-  const baseUrl = import.meta.env.VITE_NEXUM_URL || '/nexum'
-  const token = import.meta.env.VITE_NEXUM_AUTH_TOKEN || apiClient.getAccessToken()
+  const baseUrl = deliveryNexumBridgeUrl(roundId)
+  const token = apiClient.getAccessToken()
   const authenticatedFetch: typeof fetch = (input, init) => {
     const headers = new Headers(init?.headers)
     if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -99,7 +100,8 @@ export async function createAndBindDeliverySession(
   }
   const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
   const response = await client.experimental.nexum.session.create({
-    directory: workspaceDirectory,
+    // Spring bridge replaces this client value with its server-owned workspace path.
+    directory: workspaceId,
     name: '需求交付会话',
     mode: 'build',
   })
@@ -108,4 +110,8 @@ export async function createAndBindDeliverySession(
     sessionId: response.data.id,
     adapter: createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch }),
   }
+}
+
+export function deliveryNexumBridgeUrl(roundId: number | string): string {
+  return `/api/v1/deliveries/${encodeURIComponent(String(roundId))}/nexum`
 }

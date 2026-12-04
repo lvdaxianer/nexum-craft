@@ -3,12 +3,13 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElButton, ElMessage } from 'element-plus'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import type { NexumEvent } from 'nexum-ai/client'
 import { isHttpApiMode } from '@/api'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import DiffDrawer from '@/components/diff/DiffDrawer.vue'
 import { createAndBindDeliverySession, createDeliveryNexumAdapter } from '../api/delivery.api'
 import { createMockChatAdapter, type MockChatAdapter } from '../mocks/mock-chat-adapter'
-import { useDeliveryStore, DELIVERY_STAGES } from '../stores/delivery.store'
+import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } from '../stores/delivery.store'
 
 const route = useRoute()
 const store = useDeliveryStore()
@@ -23,7 +24,7 @@ function adapterFor(roundId: string): ChatProtocolAdapter | MockChatAdapter {
   const existing = adapters.get(roundId)
   if (existing) return existing
   if (useApiDelivery) {
-    const adapter = createDeliveryNexumAdapter()
+    const adapter = createDeliveryNexumAdapter(roundId)
     adapters.set(roundId, adapter)
     return adapter
   }
@@ -42,6 +43,60 @@ function adapterFor(roundId: string): ChatProtocolAdapter | MockChatAdapter {
 }
 
 const activeAdapter = computed(() => adapterFor(store.activeRoundId))
+
+const terminalEventTypes = new Set<NexumEvent['type']>([
+  'run.completed',
+  'run.failed',
+  'run.cancelled',
+  'run.timeout',
+  'session.failed',
+  'session.cancelled',
+])
+
+async function generateArtifactWithNexum(
+  adapter: ChatProtocolAdapter,
+  input: Parameters<DeliveryArtifactGenerator>[0],
+): Promise<string> {
+  const sessionID = store.activeRound.nexumSessionId
+  if (!sessionID) throw new Error('DELIVERY_NEXUM_SESSION_REQUIRED')
+
+  const abortController = new AbortController()
+  let content = ''
+  const eventStream = adapter.subscribeEvents({
+    sessionID,
+    afterSequence: store.activeRound.nexumLastSequence,
+    signal: abortController.signal,
+  })
+  const eventConsumer = (async () => {
+    for await (const event of eventStream) {
+      if (event.type === 'assistant.text') {
+        const text = (event.data as { content?: unknown } | undefined)?.content
+        if (typeof text === 'string') content += text
+      }
+      if (terminalEventTypes.has(event.type)) break
+    }
+  })()
+
+  try {
+    await adapter.sendMessage({
+      sessionID,
+      text: [
+        `请基于原始需求，为“${input.stageLabel}”阶段生成第 ${input.version} 版交付制品。`,
+        '只输出制品正文，不要输出过程解释或包裹代码围栏。内容必须可人工审核并作为下一阶段输入。',
+        `阶段标识：${input.stageKey}`,
+        '原始需求材料：',
+        input.sourceContent,
+      ].join('\n\n'),
+    })
+    await eventConsumer
+  } catch (error) {
+    abortController.abort()
+    throw error
+  }
+  const artifact = content.trim()
+  if (!artifact) throw new Error('DELIVERY_NEXUM_EMPTY_ARTIFACT')
+  return artifact
+}
 
 onMounted(async () => {
   if (!useApiDelivery) return
@@ -63,11 +118,16 @@ onMounted(async () => {
 
 watch(
   activeAdapter,
-  (adapter) => store.attachAgentNotifier(
-    'pushAssistantMessage' in adapter
-      ? (content) => adapter.pushAssistantMessage(content)
-      : null,
-  ),
+  (adapter) => {
+    store.attachAgentNotifier(
+      'pushAssistantMessage' in adapter
+        ? (content) => adapter.pushAssistantMessage(content)
+        : null,
+    )
+    store.attachArtifactGenerator(
+      useApiDelivery ? (input) => generateArtifactWithNexum(adapter, input) : null,
+    )
+  },
   { immediate: true },
 )
 
@@ -76,6 +136,7 @@ onBeforeUnmount(() => {
     if ('destroy' in adapter) adapter.destroy()
   })
   store.attachAgentNotifier(null)
+  store.attachArtifactGenerator(null)
 })
 
 const reviewPending = computed(() => store.artifactStatus === '待人工审核')
