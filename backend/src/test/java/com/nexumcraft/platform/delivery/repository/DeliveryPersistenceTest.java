@@ -7,6 +7,7 @@ import com.nexumcraft.platform.delivery.domain.DeliveryArtifactStatus;
 import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
 import com.nexumcraft.platform.delivery.domain.DeliveryStage;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -15,6 +16,9 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @ActiveProfiles("test")
 class DeliveryPersistenceTest {
+    @Autowired
+    private EntityManager entityManager;
+
     @Autowired
     private DeliveryMaterialRepository materials;
 
@@ -39,5 +43,14 @@ class DeliveryPersistenceTest {
                 .get()
                 .extracting(DeliveryArtifact::getId, DeliveryArtifact::getContent)
                 .containsExactly(artifact.getId(), "需求正文");
+
+        round.bindNexumSession("session-persisted");
+        round.recordNexumSequence(7);
+        rounds.saveAndFlush(round);
+        entityManager.clear();
+
+        DeliveryRound recovered = rounds.findById(round.getId()).orElseThrow();
+        assertThat(recovered.getNexumSessionId()).isEqualTo("session-persisted");
+        assertThat(recovered.getNexumLastSequence()).isEqualTo(7L);
     }
 }

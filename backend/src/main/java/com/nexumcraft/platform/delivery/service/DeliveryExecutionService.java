@@ -27,6 +27,7 @@ public class DeliveryExecutionService {
     private final DeliveryExecutionRepository executionRepository;
     private final FixedProjectCommandExecutor commandExecutor;
     private final DeliveryWorkflowService workflowService;
+    private final DeliveryAuditService auditService;
     private final Path repositoryRoot;
 
     public DeliveryExecutionService(
@@ -35,19 +36,31 @@ public class DeliveryExecutionService {
             DeliveryExecutionRepository executionRepository,
             FixedProjectCommandExecutor commandExecutor,
             DeliveryWorkflowService workflowService,
+            DeliveryAuditService auditService,
             @Value("${nexum.delivery.repository-root:..}") String repositoryRoot) {
         this.roundRepository = roundRepository;
         this.artifactRepository = artifactRepository;
         this.executionRepository = executionRepository;
         this.commandExecutor = commandExecutor;
         this.workflowService = workflowService;
+        this.auditService = auditService;
         this.repositoryRoot = Path.of(repositoryRoot).toAbsolutePath().normalize();
     }
 
     @Transactional
     public DeliverySnapshot runTests(AuthenticatedUser actor, Long roundId) {
-        findRound(actor, roundId);
+        findRoundForUpdate(actor, roundId);
         ensureApproved(actor, roundId, DeliveryStage.TESTING);
+        var previousExecutions = executionRepository
+                .findByPlatformIdAndRoundIdOrderByCreatedAtAscIdAsc(actor.platformId(), roundId);
+        if (previousExecutions.stream().anyMatch(item -> item.getKind() == DeliveryExecutionKind.TEST
+                && item.getStatus() == DeliveryExecutionStatus.RUNNING)) {
+            throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
+        }
+        if (previousExecutions.stream().anyMatch(item -> item.getKind() == DeliveryExecutionKind.TEST
+                && item.getStatus() == DeliveryExecutionStatus.SUCCEEDED)) {
+            return snapshot(actor, roundId);
+        }
         DeliveryExecution execution = executionRepository.save(new DeliveryExecution(
                 actor.platformId(), roundId, DeliveryExecutionKind.TEST,
                 "mvn test + npm run test:unit"));
@@ -56,6 +69,8 @@ public class DeliveryExecutionService {
         execution.finish(result.success() ? DeliveryExecutionStatus.SUCCEEDED : DeliveryExecutionStatus.FAILED,
                 result.exitCode(), result.summary(), result.log(), null, result.success());
         executionRepository.saveAndFlush(execution);
+        auditService.record(actor, "DELIVERY_TEST_EXECUTED", String.valueOf(roundId),
+                "status=" + execution.getStatus() + ",exitCode=" + result.exitCode());
         if (!result.success()) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_EXECUTION_FAILED);
         }
@@ -64,10 +79,20 @@ public class DeliveryExecutionService {
 
     @Transactional
     public DeliverySnapshot deploy(AuthenticatedUser actor, Long roundId) {
-        findRound(actor, roundId);
+        findRoundForUpdate(actor, roundId);
         ensureApproved(actor, roundId, DeliveryStage.DEPLOYMENT);
-        if (executionRepository.findByPlatformIdAndRoundIdOrderByCreatedAtAscIdAsc(
-                actor.platformId(), roundId).stream()
+        var previousExecutions = executionRepository
+                .findByPlatformIdAndRoundIdOrderByCreatedAtAscIdAsc(actor.platformId(), roundId);
+        if (previousExecutions.stream().anyMatch(item -> item.getKind() == DeliveryExecutionKind.DEPLOYMENT
+                && item.getStatus() == DeliveryExecutionStatus.RUNNING)) {
+            throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
+        }
+        if (previousExecutions.stream().anyMatch(item -> item.getKind() == DeliveryExecutionKind.DEPLOYMENT
+                && item.getStatus() == DeliveryExecutionStatus.SUCCEEDED
+                && item.isHealthCheckPassed())) {
+            return snapshot(actor, roundId);
+        }
+        if (previousExecutions.stream()
                 .noneMatch(item -> item.getKind() == DeliveryExecutionKind.TEST
                         && item.getStatus() == DeliveryExecutionStatus.SUCCEEDED)) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
@@ -83,6 +108,8 @@ public class DeliveryExecutionService {
                 result.exitCode(), health ? "部署与健康检查成功" : result.summary(), result.log(),
                 deploymentPath.toString(), health);
         executionRepository.saveAndFlush(execution);
+        auditService.record(actor, "DELIVERY_DEPLOYMENT_EXECUTED", String.valueOf(roundId),
+                "status=" + execution.getStatus() + ",healthCheck=" + health);
         if (!health) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_EXECUTION_FAILED);
         }
@@ -126,6 +153,11 @@ public class DeliveryExecutionService {
 
     private DeliveryRound findRound(AuthenticatedUser actor, Long roundId) {
         return roundRepository.findByPlatformIdAndId(actor.platformId(), roundId)
+                .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
+    }
+
+    private DeliveryRound findRoundForUpdate(AuthenticatedUser actor, Long roundId) {
+        return roundRepository.findByPlatformIdAndIdForUpdate(actor.platformId(), roundId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
     }
 

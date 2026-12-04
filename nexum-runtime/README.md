@@ -17,7 +17,9 @@ export NEXUM_SQLITE_PATH="$PWD/.nexum/nexum.sqlite"
 bun run start
 ```
 
-Runtime 工厂会先用 `createOpenAICompatibleModelPort` 绑定模型，再调用 `createLocalRuntime({ model, persistence })`；模型配置缺失时服务不会启动。服务监听默认 `127.0.0.1:4317`，协议默认前缀为 `/api/nexum`。
+Runtime 工厂会先用 `createOpenAICompatibleModelPort` 绑定模型，再调用 `createLocalRuntime({ model, persistence })`；模型配置缺失时服务不会启动。服务监听默认 `127.0.0.1:4317`，协议默认前缀为 `/api/nexum`。浏览器不应直接访问这个端口；由 Spring delivery bridge 代为转发并注入 `NEXUM_AUTH_TOKEN`。
+
+运行时要求 Bun `>=1.4.4`。启动会校验模型变量、Runtime token、端口范围和 SQLite 父目录读写权限，配置错误会在监听端口前快速失败。
 
 当前安装包要求 Bun `>=1.4.4`。本地如仍是旧 Bun，应先升级再启动服务。
 

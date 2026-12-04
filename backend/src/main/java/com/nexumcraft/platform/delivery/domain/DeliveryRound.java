@@ -24,6 +24,9 @@ public class DeliveryRound extends BasePlatformEntity {
     @Column(name = "nexum_session_id", length = 128)
     private String nexumSessionId;
 
+    @Column(name = "nexum_last_sequence", nullable = false)
+    private Long nexumLastSequence;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -37,6 +40,7 @@ public class DeliveryRound extends BasePlatformEntity {
         this.materialId = materialId;
         this.currentStage = DeliveryStage.REQUIREMENT;
         this.version = 0L;
+        this.nexumLastSequence = 0L;
     }
 
     public void advanceTo(DeliveryStage stage) {
@@ -47,9 +51,17 @@ public class DeliveryRound extends BasePlatformEntity {
         this.nexumSessionId = sessionId;
     }
 
+    public void recordNexumSequence(long sequence) {
+        if (sequence < 0) {
+            throw new IllegalArgumentException("Nexum sequence must not be negative");
+        }
+        this.nexumLastSequence = Math.max(this.nexumLastSequence, sequence);
+    }
+
     public String getWorkspaceId() { return workspaceId; }
     public Long getMaterialId() { return materialId; }
     public DeliveryStage getCurrentStage() { return currentStage; }
     public String getNexumSessionId() { return nexumSessionId; }
+    public Long getNexumLastSequence() { return nexumLastSequence; }
     public Long getVersion() { return version; }
 }

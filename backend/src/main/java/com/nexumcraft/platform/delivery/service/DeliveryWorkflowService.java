@@ -23,16 +23,19 @@ public class DeliveryWorkflowService {
     private final DeliveryRoundRepository roundRepository;
     private final DeliveryArtifactRepository artifactRepository;
     private final DeliveryExecutionRepository executionRepository;
+    private final DeliveryAuditService auditService;
 
     public DeliveryWorkflowService(
             DeliveryMaterialRepository materialRepository,
             DeliveryRoundRepository roundRepository,
             DeliveryArtifactRepository artifactRepository,
-            DeliveryExecutionRepository executionRepository) {
+            DeliveryExecutionRepository executionRepository,
+            DeliveryAuditService auditService) {
         this.materialRepository = materialRepository;
         this.roundRepository = roundRepository;
         this.artifactRepository = artifactRepository;
         this.executionRepository = executionRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -55,6 +58,8 @@ public class DeliveryWorkflowService {
         artifactRepository.save(new DeliveryArtifact(
                 platformId, round.getId(), DeliveryStage.REQUIREMENT, 1L, null,
                 DeliveryArtifactStatus.APPROVED, content));
+        auditService.record(actor, "DELIVERY_ROUND_CREATED", String.valueOf(round.getId()),
+                "workspaceId=" + workspaceId + ",materialId=" + material.getId());
         return snapshot(actor, round.getId());
     }
 
@@ -104,6 +109,8 @@ public class DeliveryWorkflowService {
                 actor.platformId(), roundId, stage, nextVersion,
                 latest == null ? null : latest.getId(),
                 DeliveryArtifactStatus.PENDING_REVIEW, content));
+        auditService.record(actor, "DELIVERY_ARTIFACT_GENERATED", String.valueOf(roundId),
+                "stage=" + stage.value() + ",version=" + nextVersion);
         return snapshot(actor, roundId);
     }
 
@@ -120,6 +127,8 @@ public class DeliveryWorkflowService {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
         }
         artifact.review(actor.id(), approved, comment);
+        auditService.record(actor, approved ? "DELIVERY_ARTIFACT_APPROVED" : "DELIVERY_ARTIFACT_REJECTED",
+                String.valueOf(roundId), "stage=" + stage.value() + ",version=" + version);
         return snapshot(actor, roundId);
     }
 
@@ -132,7 +141,18 @@ public class DeliveryWorkflowService {
                     Map.of("sessionId", "交付轮次已经绑定其他 Nexum 会话"));
         }
         round.bindNexumSession(sessionId.trim());
+        auditService.record(actor, "DELIVERY_NEXUM_SESSION_BOUND", String.valueOf(roundId),
+                "sessionId=" + sessionId.trim());
         return snapshot(actor, roundId);
+    }
+
+    @Transactional
+    public void recordNexumSequence(AuthenticatedUser actor, Long roundId, long sequence) {
+        DeliveryRound round = findRoundForUpdate(actor, roundId);
+        if (round.getNexumSessionId() == null) {
+            throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
+        }
+        round.recordNexumSequence(sequence);
     }
 
     private DeliveryArtifactStatus latestApprovedPreviousStage(

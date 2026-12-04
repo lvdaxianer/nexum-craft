@@ -4,6 +4,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,7 +14,9 @@ import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
 import com.nexumcraft.platform.delivery.domain.DeliveryStage;
 import com.nexumcraft.platform.delivery.service.DeliveryExecutionService;
+import com.nexumcraft.platform.delivery.service.DeliveryException;
 import com.nexumcraft.platform.delivery.service.DeliveryWorkflowService;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
@@ -74,5 +78,53 @@ class DeliveryControllerContractTest {
                         .content("{\"title\":\"\",\"content\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void shouldExposeSnapshotAndAllDeliveryActions() throws Exception {
+        DeliveryMaterial material = new DeliveryMaterial("test-platform", "workspace-1", "需求", "正文");
+        DeliveryRound round = new DeliveryRound("test-platform", "workspace-1", null);
+        DeliverySnapshot snapshot = new DeliverySnapshot(material, round, List.of(), List.of());
+        when(service.snapshot(any(), eq(8L))).thenReturn(snapshot);
+        when(service.generate(any(), eq(8L), eq(DeliveryStage.PRD), eq("# PRD"))).thenReturn(snapshot);
+        when(service.review(any(), eq(8L), eq(DeliveryStage.PRD), eq(1L), eq(true), eq("通过")))
+                .thenReturn(snapshot);
+        when(service.bindNexumSession(any(), eq(8L), eq("session-1"))).thenReturn(snapshot);
+        when(executionService.runTests(any(), eq(8L))).thenReturn(snapshot);
+        when(executionService.deploy(any(), eq(8L))).thenReturn(snapshot);
+
+        mockMvc.perform(get("/api/v1/deliveries/8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.round.workspaceId").value("workspace-1"));
+        mockMvc.perform(post("/api/v1/deliveries/8/artifacts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stage\":\"prd\",\"content\":\"# PRD\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/deliveries/8/artifacts/prd/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":1,\"approved\":true,\"comment\":\"通过\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/deliveries/8/nexum-session")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"session-1\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/deliveries/8/testing/run"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/deliveries/8/deployment/run"))
+                .andExpect(status().isOk());
+
+        verify(service).snapshot(any(), eq(8L));
+        verify(executionService).runTests(any(), eq(8L));
+        verify(executionService).deploy(any(), eq(8L));
+    }
+
+    @Test
+    void shouldReturnStableConflictForIllegalTransition() throws Exception {
+        doThrow(new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE))
+                .when(executionService).deploy(any(), eq(8L));
+
+        mockMvc.perform(post("/api/v1/deliveries/8/deployment/run"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DELIVERY_INVALID_STATE"));
     }
 }

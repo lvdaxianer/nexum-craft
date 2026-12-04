@@ -1,4 +1,6 @@
 import { startNexumServer } from "nexum-ai/server"
+import { access, constants, mkdir } from "node:fs/promises"
+import { dirname, resolve } from "node:path"
 import { createDeliveryRuntime, type RuntimeModel } from "./runtime-factory"
 
 const model: RuntimeModel = {
@@ -12,11 +14,14 @@ const model: RuntimeModel = {
 }
 
 const databasePath = process.env.NEXUM_SQLITE_PATH ?? "./.nexum/nexum.sqlite"
+const port = parsePort(process.env.NEXUM_PORT ?? "4317")
+const authToken = required("NEXUM_AUTH_TOKEN")
+await validateStorage(databasePath)
 const bundle = await createDeliveryRuntime(model, databasePath)
 const server = await startNexumServer({
   hostname: process.env.NEXUM_HOST ?? "127.0.0.1",
-  port: Number(process.env.NEXUM_PORT ?? "4317"),
-  authToken: required("NEXUM_AUTH_TOKEN"),
+  port,
+  authToken,
   runtime: bundle.runtime,
   persistence: bundle.persistence,
   databasePath,
@@ -26,7 +31,7 @@ const server = await startNexumServer({
     .filter(Boolean),
 })
 
-console.log(`Nexum Runtime listening at ${server.url.toString()} model=${bundle.modelId}`)
+console.log(`Nexum Runtime listening at ${server.url.toString()} model=${bundle.modelId} sqlite=${databasePath}`)
 
 const close = async () => {
   await server.stop(true)
@@ -42,4 +47,23 @@ function required(name: string): string {
     throw new Error(`${name} is required`)
   }
   return value.trim()
+}
+
+function parsePort(value: string): number {
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error("NEXUM_PORT must be an integer between 0 and 65535")
+  }
+  return port
+}
+
+async function validateStorage(path: string): Promise<void> {
+  if (path === ":memory:") return
+  const parent = dirname(resolve(path))
+  await mkdir(parent, { recursive: true })
+  try {
+    await access(parent, constants.R_OK | constants.W_OK)
+  } catch {
+    throw new Error(`NEXUM_SQLITE_PATH is not readable and writable: ${parent}`)
+  }
 }

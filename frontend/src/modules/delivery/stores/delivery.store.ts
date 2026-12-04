@@ -41,8 +41,16 @@ export interface DeliveryRound {
   status: '进行中' | '已完成'
   activeStage: number
   nexumSessionId: string | null
+  nexumLastSequence: number
   artifacts: Record<string, DeliveryArtifact>
 }
+
+export type DeliveryArtifactGenerator = (input: {
+  stageKey: string
+  stageLabel: string
+  version: number
+  sourceContent: string
+}) => Promise<string>
 
 export interface DiffDrawerState {
   open: boolean
@@ -85,7 +93,16 @@ const CHANGESET_NEW = `async approve(id: string, actor: User) {\n  await this.gu
 let roundSeed = 1
 
 function buildRound(index: number, title: string): DeliveryRound {
-  return { id: `round-${index}-${roundSeed++}`, index, title, status: '进行中', activeStage: 0, nexumSessionId: null, artifacts: {} }
+  return {
+    id: `round-${index}-${roundSeed++}`,
+    index,
+    title,
+    status: '进行中',
+    activeStage: 0,
+    nexumSessionId: null,
+    nexumLastSequence: 0,
+    artifacts: {},
+  }
 }
 
 export const useDeliveryStore = defineStore('delivery', () => {
@@ -96,6 +113,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
   const isGenerating = shallowRef(false)
   const notice = shallowRef('')
   const agentNotifier = shallowRef<((content: string) => void) | null>(null)
+  const artifactGenerator = shallowRef<DeliveryArtifactGenerator | null>(null)
   const apiWorkspaceId = shallowRef<string | null>(null)
   const apiMaterialContent = shallowRef('')
   const drawer = reactive<DiffDrawerState>({ open: false, title: '', subtitle: '', input: null })
@@ -166,11 +184,13 @@ export const useDeliveryStore = defineStore('delivery', () => {
       status: isCompleted ? '已完成' : '进行中',
       activeStage: isCompleted ? DELIVERY_STAGES.length - 1 : activeStage,
       nexumSessionId: response.round.nexumSessionId,
+      nexumLastSequence: response.round.nexumLastSequence,
       artifacts,
     }
     rounds.splice(0, rounds.length, round)
     activeRoundId.value = round.id
     materialName.value = response.material.title
+    apiMaterialContent.value = response.material.content
     materialMeta.value = 'Markdown · 已锁定'
   }
 
@@ -191,8 +211,15 @@ export const useDeliveryStore = defineStore('delivery', () => {
     isGenerating.value = true
     if (deliveryApiMode) {
       try {
-        const produced = STAGE_CONTENT[stage.key](existing?.version ? existing.version + 1 : 1)
-        const response = await deliveryApi.generate(Number(round.id), stage.key, produced.content)
+        const version = existing?.version ? existing.version + 1 : 1
+        if (!artifactGenerator.value) throw new Error('DELIVERY_NEXUM_SESSION_REQUIRED')
+        const content = await artifactGenerator.value({
+          stageKey: stage.key,
+          stageLabel: stage.label,
+          version,
+          sourceContent: apiMaterialContent.value,
+        })
+        const response = await deliveryApi.generate(Number(round.id), stage.key, content)
         syncFromApi(response)
         notice.value = `${stage.artifactLabel} v${artifactVersion.value} 已生成，等待人工审核`
         notifyAgent(`我已生成 ${stage.artifactLabel} v${artifactVersion.value}，等待你审核。`)
@@ -314,6 +341,10 @@ export const useDeliveryStore = defineStore('delivery', () => {
     agentNotifier.value = notifier
   }
 
+  function attachArtifactGenerator(generator: DeliveryArtifactGenerator | null): void {
+    artifactGenerator.value = generator
+  }
+
   async function initializeFromApi(workspaceId: string, title: string, content = ''): Promise<void> {
     if (!deliveryApiMode) return
     apiWorkspaceId.value = workspaceId
@@ -358,5 +389,6 @@ export const useDeliveryStore = defineStore('delivery', () => {
     openDiff,
     closeDiff,
     attachAgentNotifier,
+    attachArtifactGenerator,
   }
 })

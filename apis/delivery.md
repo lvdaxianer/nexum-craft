@@ -82,19 +82,28 @@ POC 只允许仓库固定命令：后端 `mvn test`、`mvn package -DskipTests`�
 }
 ```
 
-当前交付错误码：`DELIVERY_NOT_FOUND`、`DELIVERY_INVALID_STATE`、`DELIVERY_VERSION_CONFLICT`、`DELIVERY_EXECUTION_FAILED`。
+当前交付错误码：`DELIVERY_NOT_FOUND`、`DELIVERY_INVALID_STATE`、`DELIVERY_VERSION_CONFLICT`、`DELIVERY_EXECUTION_FAILED`、`DELIVERY_NEXUM_UNAVAILABLE`。
+
+POC 的测试和部署执行采用服务端状态去重：同一轮次已有成功执行时重复调用只返回既有快照，不重复执行命令。制品版本由服务端生成，客户端不能提交版本号覆盖既有制品；显式 `Idempotency-Key` 和更细粒度的重试语义保留在后续增强项中。
+
+`round.version` 是快照版本字段；客户端提交审核时必须带制品 `version`，服务端发现制品已经审核或版本不存在时返回冲突/不存在错误。
 
 ## Nexum Chat Protocol
 
-Nexum Runtime 由独立 Bun 服务承载，使用 SQLite 文件保存 session、message 和 event。业务 round 保存 Nexum `sessionId` 与最后事件序号；本机 POC 前端使用受控的 Runtime token 访问 Chat Protocol，生产环境必须把这段访问替换为后端 bridge，不得把长期 token 编译进浏览器。SSE 重连使用 `afterSequence`，事件 sequence 单调递增。
+Nexum Runtime 由独立 Bun 服务承载，使用 SQLite 文件保存 session、message 和 event。业务 round 保存 Nexum `sessionId` 与最后事件序号。前端只访问 Spring 的 round-scoped bridge，不持有 Runtime token；Spring 校验当前登录用户、round、session id 和允许的 Chat Protocol 路径后，才把请求转发到 Nexum。SSE 重连使用 `afterSequence`，bridge 会记录已转发的最大 sequence，事件 sequence 单调递增。
 
 前端首次创建 Nexum session 后必须绑定到交付轮次：
 
 ```http
-POST /api/v1/deliveries/{roundId}/nexum-session
+POST /api/v1/deliveries/{roundId}/nexum/api/nexum/session
 Content-Type: application/json
+Authorization: Bearer <access-token>
 
-{ "sessionId": "nexum-session-id" }
+{ "directory": "client-value-is-replaced-by-bridge", "name": "需求交付会话", "mode": "build" }
 ```
 
-一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。
+bridge 会把 `directory` 替换为服务端配置的 `NEXUM_WORKSPACE_ROOT/{workspaceId}`，然后在 Spring 侧把返回的 session id 绑定到 round。一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。前端 ChatSurface 的历史、消息、权限、问题、取消、继续和 SSE 请求都使用同一 round-scoped bridge base URL。
+
+## Runtime 启动自检
+
+`nexum-runtime/package.json` 声明 Bun `>=1.4.4`。启动前必须提供模型 id、模型 base URL、模型名和 Runtime token；`NEXUM_PORT` 必须是 `0..65535` 的整数，SQLite 父目录会自动创建并校验读写权限。任一配置失败时 Runtime 在监听端口前退出。

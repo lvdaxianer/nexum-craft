@@ -41,6 +41,9 @@ public enum ApiErrorCode {
     DELIVERY_VERSION_CONFLICT(HttpStatus.CONFLICT, "DELIVERY_VERSION_CONFLICT", "交付版本已发生变化"),
     /** 交付执行失败。 */
     DELIVERY_EXECUTION_FAILED(HttpStatus.BAD_REQUEST, "DELIVERY_EXECUTION_FAILED", "交付执行失败"),
+    /** Nexum Runtime 不可用或返回了不可解析的响应。 */
+    DELIVERY_NEXUM_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
+            "DELIVERY_NEXUM_UNAVAILABLE", "Nexum Runtime 暂不可用"),
     /** 模型连接探测未通过。 */
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 请求超过服务端限流边界。 */

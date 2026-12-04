@@ -28,10 +28,11 @@ public record DeliveryResponse(
     }
 
     public record Round(Long id, String workspaceId, Long materialId, String currentStage,
-                        String nexumSessionId, Long version) {
+                        String nexumSessionId, Long nexumLastSequence, Long version) {
         static Round from(DeliveryRound round) {
             return new Round(round.getId(), round.getWorkspaceId(), round.getMaterialId(),
-                    round.getCurrentStage().value(), round.getNexumSessionId(), round.getVersion());
+                    round.getCurrentStage().value(), round.getNexumSessionId(),
+                    round.getNexumLastSequence(), round.getVersion());
         }
     }
 
