@@ -37,13 +37,14 @@ const project = store.getProjectById(props.projectId)
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .project-card:hover {
-  transform: translateY(-0.15rem);
-  border-color: var(--color-border-strong);
-  background: var(--color-surface-raised);
+  transform: translateY(-2px);
+  border-color: var(--color-accent-line);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
 }
 
 .project-card__topline,

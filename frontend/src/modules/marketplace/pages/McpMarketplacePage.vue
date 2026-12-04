@@ -84,7 +84,8 @@ async function revoke() {
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
 .resource-view__policy { color: var(--color-text-muted); font-size: 0.7rem; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
-.resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface);  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;}
+.resource-card:hover { border-color: var(--color-accent-line); box-shadow: var(--shadow-panel); transform: translateY(-2px); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-cool-soft); color: var(--color-cool); }
 .scope-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; }

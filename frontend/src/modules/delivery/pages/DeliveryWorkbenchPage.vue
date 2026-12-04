@@ -106,7 +106,7 @@ onMounted(async () => {
     if (!store.activeRound.nexumSessionId) {
       const bound = await createAndBindDeliverySession(
         Number(store.activeRound.id),
-        `/data/nexum/workspaces/${workspaceId}`,
+        workspaceId,
       )
       await store.bindNexumSession(bound.sessionId)
       adapters.set(store.activeRound.id, bound.adapter)

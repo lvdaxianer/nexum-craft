@@ -89,7 +89,8 @@ function formatContext(contextWindow: number): string {
 </template>
 
 <style lang="scss" scoped>
-.model-card { display: grid; min-width: 0; align-content: start; padding: 0.95rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.model-card { display: grid; min-width: 0; align-content: start; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
+.model-card:hover { border-color: var(--color-accent-line); box-shadow: var(--shadow-panel); transform: translateY(-2px); }
 .model-card__head { display: flex; align-items: flex-start; gap: 0.6rem; }
 .model-icon { display: grid; width: 2rem; height: 2rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent-strong); }
 .model-card__heading { min-width: 0; flex: 1; }

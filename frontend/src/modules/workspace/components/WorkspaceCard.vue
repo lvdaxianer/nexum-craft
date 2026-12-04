@@ -33,6 +33,7 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
       <span>{{ workspace.updatedAt }}</span>
       <div>
         <ElButton data-action="clone" @click="emit('clone', workspace.id)">克隆</ElButton>
+        <RouterLink :to="`/workspaces/${workspace.id}/delivery`">交付工作台</RouterLink>
         <RouterLink :to="`/workspaces/${workspace.id}`">进入工作区 ↗</RouterLink>
       </div>
     </div>
@@ -47,6 +48,14 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.workspace-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-accent-line);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
 }
 
 .workspace-card__topline,
