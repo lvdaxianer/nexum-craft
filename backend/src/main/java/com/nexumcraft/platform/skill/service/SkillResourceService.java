@@ -13,6 +13,7 @@ import com.nexumcraft.platform.skill.web.SkillResponse;
 import com.nexumcraft.platform.skill.web.SkillReviewTab;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import com.nexumcraft.platform.common.api.PageResponse;
@@ -118,8 +119,11 @@ public class SkillResourceService {
                 == SkillReviewTab.PENDING
                 ? List.of(SkillReviewStatus.PENDING)
                 : List.of(SkillReviewStatus.APPROVED, SkillReviewStatus.REJECTED);
+        String keyword = query.keyword() == null
+                ? ""
+                : query.keyword().toLowerCase(Locale.ROOT);
         Page<SkillResource> page = repository.search(
-                platformId, statuses, query.keyword(), PageRequest.of(query.page() - 1, query.pageSize()));
+                platformId, statuses, keyword, PageRequest.of(query.page() - 1, query.pageSize()));
         List<SkillResponse> items = page.getContent().stream().map(SkillResponse::from).toList();
         return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
     }

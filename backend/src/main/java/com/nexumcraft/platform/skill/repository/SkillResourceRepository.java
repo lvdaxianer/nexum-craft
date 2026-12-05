@@ -31,7 +31,7 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, Lo
             where skill.platformId = :platformId
               and skill.deleted = false
               and skill.reviewStatus in :reviewStatuses
-              and (:keyword is null or lower(skill.name) like lower(concat('%', :keyword, '%')))
+              and (:keyword = '' or lower(skill.name) like concat('%', :keyword, '%'))
             order by skill.id desc
             """)
     Page<SkillResource> search(String platformId, Collection<SkillReviewStatus> reviewStatuses,
