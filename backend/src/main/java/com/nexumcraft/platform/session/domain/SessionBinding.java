@@ -6,7 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -33,8 +32,7 @@ public class SessionBinding extends BasePlatformEntity {
     @Column(name = "multimodal_model_id", nullable = false)
     private Long multimodalModelId;
 
-    @Lob
-    @Column(name = "model_snapshot", nullable = false)
+    @Column(name = "model_snapshot", nullable = false, columnDefinition = "TEXT")
     private String modelSnapshot;
 
     @Column(name = "last_event_sequence", nullable = false)

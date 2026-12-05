@@ -30,7 +30,7 @@ CREATE TABLE nexum_session_bindings (
     session_id VARCHAR(128) NOT NULL,
     text_model_id BIGINT NOT NULL,
     multimodal_model_id BIGINT NOT NULL,
-    model_snapshot CLOB NOT NULL,
+    model_snapshot TEXT NOT NULL,
     last_event_sequence BIGINT NOT NULL DEFAULT 0,
     version BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
