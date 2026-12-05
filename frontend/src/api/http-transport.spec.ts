@@ -45,6 +45,21 @@ describe('HttpApiTransport', () => {
     expect(options.headers.get('Authorization')).toBeNull()
   })
 
+  it('sends FormData without overriding the multipart boundary', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new ApiClient(new HttpApiTransport())
+    const form = new FormData()
+    form.set('name', '代码审查助手')
+    form.set('file', new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' }))
+
+    await client.post('/skills', form)
+
+    const options = fetchMock.mock.calls[0][1]
+    expect(options.body).toBe(form)
+    expect(options.headers.get('Content-Type')).toBeNull()
+  })
+
   it('maps structured backend errors to ApiError', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
       new Response(JSON.stringify({

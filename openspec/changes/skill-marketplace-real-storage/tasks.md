@@ -12,10 +12,10 @@
 
 ## 2. Skill 广场前端真实接口
 
-- [ ] 2.1 先为 Skill API adapter、store 和双 Tab 页面编写 RED 测试，覆盖待审核/已审核分页加载、FormData 上传、审核通过/驳回、启停、发布/下架、同名冲突、删除确认和失败恢复；验证测试在真实 Skill API adapter/store 实现前失败
-- [ ] 2.2 扩展 HTTP transport 以支持 `FormData`，新增 Skill API adapter 和 DTO 映射；验证 multipart 请求不手动覆盖 boundary、Bearer/Cookie/401 刷新仍生效，API adapter 测试通过
-- [ ] 2.3 重构 `marketplace.store.ts` 和 `SkillMarketplacePage.vue`，移除 Skill seed、项目选择、项目引用和本地 delay，改为真实 API 驱动的 `待审核`/`已审核` 双 Tab；验证页面测试覆盖空态、加载态、权限拒绝、审核状态和错误重试
-- [ ] 2.4 增加上传/审核/删除交互组件和确认反馈，确保成功后才关闭弹层或移除列表项，失败时保留输入并允许重试；验证慢请求、重复点击、键盘关闭确认层和移动窄屏下的组件测试通过
+- [x] 2.1 先为 Skill API adapter、store 和双 Tab 页面编写 RED 测试，覆盖待审核/已审核分页加载、FormData 上传、审核通过/驳回、启停、发布/下架、同名冲突、删除确认和失败恢复；验证测试在真实 Skill API adapter/store 实现前失败
+- [x] 2.2 扩展 HTTP transport 以支持 `FormData`，新增 Skill API adapter 和 DTO 映射；验证 multipart 请求不手动覆盖 boundary、Bearer/Cookie/401 刷新仍生效，API adapter 测试通过
+- [x] 2.3 重构 `marketplace.store.ts` 和 `SkillMarketplacePage.vue`，移除 Skill seed、项目选择、项目引用和本地 delay，改为真实 API 驱动的 `待审核`/`已审核` 双 Tab；验证页面测试覆盖空态、加载态、权限拒绝、审核状态和错误重试
+- [x] 2.4 增加上传/审核/删除交互组件和确认反馈，确保成功后才关闭弹层或移除列表项，失败时保留输入并允许重试；验证慢请求、重复点击、键盘关闭确认层和移动窄屏下的组件测试通过
 
 ## 3. 集成与交付验证
 

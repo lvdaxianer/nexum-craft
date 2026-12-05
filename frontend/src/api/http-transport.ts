@@ -24,13 +24,16 @@ export class HttpApiTransport implements ApiTransport {
   async request<TResponse>(request: ApiRequest) {
     const headers = new Headers({ Accept: 'application/json', ...request.headers })
     const hasBody = request.body !== undefined
-    if (hasBody && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    const isMultipart = typeof FormData !== 'undefined' && request.body instanceof FormData
+    if (hasBody && !isMultipart && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
     const response = await fetch(buildUrl(this.baseUrl, request), {
       method: request.method,
       headers,
       credentials: 'include',
-      body: hasBody ? JSON.stringify(request.body) : undefined,
+      body: hasBody
+        ? isMultipart ? request.body as FormData : JSON.stringify(request.body)
+        : undefined,
     })
     const payload = await readPayload(response)
     if (!response.ok) {

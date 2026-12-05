@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { ElButton, ElTag } from 'element-plus'
+import { useMarketplaceStore } from '../stores/marketplace.store'
+import type { SkillReviewDecision } from '../skill.types'
+
+const props = defineProps<{ skillId: string; pendingTab: boolean }>()
+const emit = defineEmits<{
+  review: [id: string, decision: SkillReviewDecision]
+  delete: [id: string]
+  toggleEnabled: [id: string]
+  togglePublication: [id: string]
+}>()
+
+const store = useMarketplaceStore()
+const skill = computed(() => store.findSkill(props.skillId))
+const pending = computed(() => Boolean(store.skillPendingActions[props.skillId]))
+const canManageState = computed(() => skill.value?.reviewStatus === 'APPROVED')
+const canDelete = computed(() => skill.value && !skill.value.enabled && skill.value.publicationStatus === 'OFFLINE')
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+</script>
+
+<template>
+  <article v-if="skill" class="resource-card" :data-testid="`skill-card-${skill.id}`">
+    <div class="resource-card__top">
+      <span class="resource-icon" aria-hidden="true">✦</span>
+      <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
+        {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
+      </ElTag>
+    </div>
+    <h3>{{ skill.name }}</h3>
+    <p>{{ skill.description || '暂无描述' }}</p>
+    <div class="tag-list">
+      <span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span>
+      <span v-if="skill.tags.length === 0">未设置标签</span>
+    </div>
+    <div class="resource-meta">
+      <span>v{{ skill.version }}</span>
+      <span>{{ formatFileSize(skill.fileSize) }}</span>
+      <span>{{ skill.originalFilename }}</span>
+    </div>
+    <p v-if="skill.reviewComment" class="review-comment">审核意见：{{ skill.reviewComment }}</p>
+    <div class="resource-actions">
+      <template v-if="pendingTab">
+        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="skill-approve-button" @click="emit('review', skill.id, 'APPROVE')">通过审核</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-reject-button" @click="emit('review', skill.id, 'REJECT')">驳回</ElButton>
+      </template>
+      <template v-else-if="canManageState">
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-enabled-button" @click="emit('toggleEnabled', skill.id)">{{ skill.enabled ? '停用' : '启用' }}</ElButton>
+        <ElButton v-if="skill.enabled || skill.publicationStatus === 'PUBLIC'" class="secondary-action" :loading="pending" :disabled="pending || !skill.enabled" data-testid="skill-toggle-publication-button" @click="emit('togglePublication', skill.id)">{{ skill.publicationStatus === 'PUBLIC' ? '下线' : '发布' }}</ElButton>
+      </template>
+      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="skill-delete-button" @click="emit('delete', skill.id)">删除</ElButton>
+    </div>
+  </article>
+</template>
+
+<style lang="scss" scoped>
+.resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
+.resource-card h3 { margin: 1.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; }
+.resource-card p { min-height: 3.2rem; margin: 0.5rem 0 0.8rem; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; }
+.resource-card .review-comment { min-height: 0; margin-top: 0.7rem; padding: 0.55rem; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.7rem; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tag-list span { padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-size: 0.62rem; }
+.resource-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1rem; color: var(--color-text-muted); font-size: 0.65rem; }
+.resource-meta span + span::before { margin-right: 0.45rem; content: '·'; }
+.resource-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
+.resource-actions :deep(.el-button) { min-height: 2.2rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
+.resource-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+.resource-actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
+.resource-actions :deep(.el-button.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
+.resource-actions :deep(.el-button--danger) { color: var(--color-danger); }
+</style>
