@@ -59,24 +59,52 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
     List<SkillResourceVersion> findBySkillResourceIdOrderByVersionDesc(Long resourceId);
 
     /**
-     * 按审核状态分页查询平台内版本。
+     * 按平台查询已审核逻辑 Skill 的当前版本。
      *
      * @param platformId 平台标识
      * @param reviewStatuses 审核状态
      * @param keyword 名称关键字
      * @param pageable 分页参数
-     * @return 版本分页
+     * @return 当前版本分页
      */
     @Query("""
             select version from SkillResourceVersion version
             where version.platformId = :platformId
               and version.skillResource.deleted = false
               and version.reviewStatus in :reviewStatuses
+              and version.version = version.skillResource.version
               and (:keyword = '' or lower(version.skillResource.name) like concat('%', :keyword, '%'))
             order by version.id desc
             """)
-    Page<SkillResourceVersion> search(String platformId, java.util.Collection<SkillReviewStatus> reviewStatuses,
-                                      String keyword, Pageable pageable);
+    Page<SkillResourceVersion> searchCurrent(String platformId,
+                                             java.util.Collection<SkillReviewStatus> reviewStatuses,
+                                             String keyword, Pageable pageable);
+
+    /**
+     * 按平台查询每个逻辑 Skill 最新的待审核版本。
+     *
+     * @param platformId 平台标识
+     * @param reviewStatus 待审核状态
+     * @param keyword 名称关键字
+     * @param pageable 分页参数
+     * @return 最新待审核版本分页
+     */
+    @Query("""
+            select version from SkillResourceVersion version
+            where version.platformId = :platformId
+              and version.skillResource.deleted = false
+              and version.reviewStatus = :reviewStatus
+              and version.version = (
+                  select max(candidate.version)
+                  from SkillResourceVersion candidate
+                  where candidate.skillResource.id = version.skillResource.id
+                    and candidate.reviewStatus = :reviewStatus
+              )
+              and (:keyword = '' or lower(version.skillResource.name) like concat('%', :keyword, '%'))
+            order by version.id desc
+            """)
+    Page<SkillResourceVersion> searchLatestPending(String platformId, SkillReviewStatus reviewStatus,
+                                                   String keyword, Pageable pageable);
 
     /**
      * 分页查询逻辑 Skill 的版本历史。

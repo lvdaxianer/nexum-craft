@@ -86,6 +86,37 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).not.toContain('当前项目')
   })
 
+  it('renders one card for duplicate versions of the same logical Skill', async () => {
+    const v1 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 1, current: false })
+    const v2 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 2, current: true, reviewStatus: 'APPROVED' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [v1, v2], page: 1, pageSize: 20, total: 2, totalPages: 1 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('v2')
+    expect(wrapper.text()).toContain('已审核资源：1')
+  })
+
+  it('renders one pending card for duplicate pending versions of the same logical Skill', async () => {
+    const pendingV2 = buildSkill({ id: 'skill-pending-duplicate', name: '待审核助手', version: 2, current: false, reviewStatus: 'PENDING' })
+    const pendingV3 = buildSkill({ id: 'skill-pending-duplicate', name: '待审核助手', version: 3, current: false, reviewStatus: 'PENDING' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockImplementation(async (query = {}) => (
+      query.reviewStatus === 'PENDING'
+        ? { items: [pendingV2, pendingV3], page: 1, pageSize: 20, total: 2, totalPages: 1 }
+        : { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }
+    ))
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.findAll('.el-tabs__item')[1].trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('v3')
+    expect(wrapper.text()).toContain('待审核资源：1')
+  })
+
   it('keeps the upload dialog open when the real API rejects the upload', async () => {
     const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockRejectedValue(new Error('同名 Skill 已启用，不能覆盖'))
     const wrapper = mount(SkillMarketplacePage, {

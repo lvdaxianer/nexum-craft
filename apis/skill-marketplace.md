@@ -17,7 +17,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 
 | Controller | 对外端点 | 说明 |
 | --- | --- | --- |
-| `SkillController` | `GET /api/v1/skills` | 查询已审核/待审核版本 Tab |
+| `SkillController` | `GET /api/v1/skills` | 查询按逻辑 Skill 聚合的已审核/待审核 Tab |
 | `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，创建新版本 |
 | `SkillController` | `GET /api/v1/skills/{id}/versions` | 查询版本历史 |
 | `SkillController` | `GET /api/v1/skills/{id}/content` | 下载当前版本（兼容路由） |
@@ -45,7 +45,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 | `page` | 否 | 从 1 开始，默认 1 |
 | `pageSize` | 否 | 1-100，默认 20 |
 
-返回统一分页结构。列表每一行对应一个 Skill 版本，`current` 表示它是否是逻辑 Skill 的当前版本：
+返回统一分页结构。每个 Tab 中每个逻辑 Skill 最多一行，版本差异通过版本历史查看。已审核 Tab 返回逻辑 Skill 的当前版本；待审核 Tab 返回该逻辑 Skill 版本号最大的待审核版本。`current` 表示返回版本是否是逻辑 Skill 的当前版本：
 
 ```json
 {

@@ -6,10 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -111,6 +115,62 @@ class SkillResourcePersistenceTest {
                 .containsExactly("skills/skill/v2/package.zip", "sha-v2",
                         com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
         assertThat(first.getId()).isNotEqualTo(second.getId());
+    }
+
+    /**
+     * 已审核列表只返回逻辑 Skill 当前指向的版本。
+     */
+    @Test
+    void shouldSearchOneCurrentVersionPerReviewedSkill() {
+        SkillResource resource = repository.saveAndFlush(
+                SkillResource.create("platform-a", draft("Skill")));
+        SkillResourceVersion first = versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 1L, draft("Skill")));
+        first.approve("reviewer");
+        versionRepository.saveAndFlush(first);
+        resource.approve("reviewer");
+        repository.saveAndFlush(resource);
+        SkillResourceVersion current = versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 2L,
+                        draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2")));
+        current.approve("reviewer");
+        versionRepository.saveAndFlush(current);
+        resource.switchToVersion(current);
+        repository.saveAndFlush(resource);
+        entityManager.clear();
+
+        Page<SkillResourceVersion> result = versionRepository.searchCurrent(
+                "platform-a", List.of(SkillReviewStatus.APPROVED, SkillReviewStatus.REJECTED),
+                "", PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isEqualTo(1L);
+        assertThat(result.getContent()).extracting(SkillResourceVersion::getVersion)
+                .containsExactly(2L);
+    }
+
+    /**
+     * 待审核列表只返回每个逻辑 Skill 版本号最大的待审核版本。
+     */
+    @Test
+    void shouldSearchLatestPendingVersionPerSkill() {
+        SkillResource resource = repository.saveAndFlush(
+                SkillResource.create("platform-a", draft("Skill")));
+        versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 1L, draft("Skill")));
+        versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 2L,
+                        draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2")));
+        versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 3L,
+                        draftWithPackage("Skill", "skills/skill/v3/package.zip", "sha-v3")));
+        entityManager.clear();
+
+        Page<SkillResourceVersion> result = versionRepository.searchLatestPending(
+                "platform-a", SkillReviewStatus.PENDING, "", PageRequest.of(0, 20));
+
+        assertThat(result.getTotalElements()).isEqualTo(1L);
+        assertThat(result.getContent()).extracting(SkillResourceVersion::getVersion)
+                .containsExactly(3L);
     }
 
     private SkillResourceDraft draft(String name) {

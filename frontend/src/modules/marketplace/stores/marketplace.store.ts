@@ -152,6 +152,29 @@ function validateModelValues(models: ModelRecord[], values: ModelFormValues, cur
   if (duplicate) throw new Error('模型标识已存在，请更换后重试')
 }
 
+/**
+ * 按逻辑 Skill ID 选择列表代表版本。
+ *
+ * @param items - 接口返回的 Skill 记录
+ * @param tab - 当前审核 Tab
+ * @returns 去重后的代表版本列表
+ */
+function selectRepresentativeSkills(items: SkillResource[], tab: SkillReviewTab): SkillResource[] {
+  const representatives = new Map<string, SkillResource>()
+  for (const item of items) {
+    const previous = representatives.get(item.id)
+    if (!previous) {
+      representatives.set(item.id, item)
+      continue
+    }
+    const preferCurrent = tab === 'REVIEWED' && item.current && !previous.current
+    const sameCurrentStateAndNewer = item.current === previous.current && item.version > previous.version
+    const preferNewerPending = tab === 'PENDING' && item.version > previous.version
+    if (preferCurrent || sameCurrentStateAndNewer || preferNewerPending) representatives.set(item.id, item)
+  }
+  return [...representatives.values()]
+}
+
 export const useMarketplaceStore = defineStore('marketplace', () => {
   const skillTabs = reactive<Record<'reviewed' | 'pending', { items: SkillResource[]; page: number; pageSize: number; total: number; loading: boolean; error: string }>>({
     reviewed: { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' },
@@ -200,10 +223,15 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     try {
       const result = await listSkillResourcesRequest({ ...query, reviewStatus: tab, page: query.page ?? state.page, pageSize: query.pageSize ?? state.pageSize })
       if (revision !== skillRevision[key]) return
-      state.items = result.items
+      const items = selectRepresentativeSkills(result.items, tab)
+      const duplicateCount = result.items.length - items.length
+      const logicalTotal = duplicateCount > 0 && result.items.length < result.pageSize
+        ? Math.max(items.length, result.total - duplicateCount)
+        : result.total
+      state.items = items
       state.page = result.page
       state.pageSize = result.pageSize
-      state.total = result.total
+      state.total = logicalTotal
     } catch (error) {
       if (revision === skillRevision[key]) state.error = error instanceof Error ? error.message : 'Skill 加载失败，请重试。'
     } finally {
