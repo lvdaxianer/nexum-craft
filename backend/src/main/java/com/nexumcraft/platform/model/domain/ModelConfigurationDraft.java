@@ -13,7 +13,6 @@ import java.util.List;
  * @param capabilities 能力标签
  * @param description 模型描述
  * @param enabled 是否启用
- * @param isDefault 是否为类型默认模型
  * @param accessUrl 服务访问 URL
  * @param apiKey API Key 明文，仅在服务层转换为密文
  * @author lvdaxianer@yeah.net
@@ -28,7 +27,6 @@ public record ModelConfigurationDraft(
         List<ModelCapability> capabilities,
         String description,
         boolean enabled,
-        boolean isDefault,
         String accessUrl,
         String apiKey) {
     /**

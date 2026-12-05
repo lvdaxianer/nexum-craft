@@ -46,7 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * 验证模型管理 REST API 的认证、权限、筛选、生命周期和默认模型契约。
+ * 验证模型管理 REST API 的认证、权限、筛选和生命周期契约。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
@@ -175,38 +175,36 @@ class ModelControllerTest {
     }
 
     /**
-     * 验证默认模型切换和默认模型保护规则。
+     * 验证同类型模型可以并存，且生命周期操作不受默认状态阻止。
      *
      * @throws Exception MockMvc 执行失败
      * @author lvdaxianer@yeah.net
      * @date 2026-12-03
      */
     @Test
-    void shouldProtectAndRotateDefaultModel() throws Exception {
+    void shouldAllowMultipleModelsOfSameTypeAndManageLifecycle() throws Exception {
         String token = login("admin");
         String firstModel = "first-" + UUID.randomUUID();
         String secondModel = "second-" + UUID.randomUUID();
-        String first = createModel(token, firstModel, "text-generation", true, true);
+        String first = createModel(token, firstModel, "text-generation", true);
         String second = createModel(token, secondModel, "text-generation", true);
 
-        mockMvc.perform(post("/api/v1/models/{id}/default", second)
-                        .header("Authorization", bearer(token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.isDefault").value(true));
         mockMvc.perform(get("/api/v1/models")
                         .param("type", "text-generation")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[1].model").value(firstModel))
-                .andExpect(jsonPath("$.items[1].isDefault").value(false));
-        mockMvc.perform(delete("/api/v1/models/{id}", second)
-                        .header("Authorization", bearer(token)))
-                .andExpect(status().isConflict());
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[0].isDefault").doesNotExist())
+                .andExpect(jsonPath("$.items[1].isDefault").doesNotExist());
         mockMvc.perform(post("/api/v1/models/{id}/enabled", second)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("enabled", false)))
                         .header("Authorization", bearer(token)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(delete("/api/v1/models/{id}", second)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/v1/models/{id}", first)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
@@ -247,8 +245,7 @@ class ModelControllerTest {
                 "model", "invalid-model",
                 "type", "text-generation",
                 "contextWindow", 0,
-                "enabled", true,
-                "isDefault", false);
+                "enabled", true);
 
         mockMvc.perform(post("/api/v1/models")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -274,8 +271,7 @@ class ModelControllerTest {
                 "contextWindow", 65536,
                 "capabilities", List.of("unknown-capability"),
                 "description", "测试非法枚举",
-                "enabled", true,
-                "isDefault", false);
+                "enabled", true);
 
         mockMvc.perform(post("/api/v1/models")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -301,8 +297,7 @@ class ModelControllerTest {
                 "contextWindow", 65536,
                 "capabilities", List.of("not-registered"),
                 "description", "测试非法能力标签",
-                "enabled", true,
-                "isDefault", false);
+                "enabled", true);
 
         mockMvc.perform(post("/api/v1/models")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -372,27 +367,7 @@ class ModelControllerTest {
      * @date 2026-12-03
      */
     private String createModel(String token, String model, String type, boolean enabled) throws Exception {
-        return createModel(token, model, type, enabled, false);
-    }
-
-    /**
-     * 创建指定默认状态的测试模型。
-     *
-     * @param token 访问令牌
-     * @param model 模型标识
-     * @param type 模型类型
-     * @param enabled 是否启用
-     * @param isDefault 是否为默认模型
-     * @return 模型 ID
-     * @throws Exception MockMvc 执行失败
-     * @author lvdaxianer@yeah.net
-     * @date 2026-12-03
-     */
-    private String createModel(
-            String token, String model, String type, boolean enabled, boolean isDefault)
-            throws Exception {
         String body = modelBody(model, enabled).replace("text-generation", type);
-        body = body.replace("\"isDefault\":false", "\"isDefault\":" + isDefault);
         String response = mockMvc.perform(post("/api/v1/models")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
@@ -439,8 +414,7 @@ class ModelControllerTest {
                 + "\",\"type\":\"text-generation\","
                 + "\"contextWindow\":65536,\"capabilities\":[\"code-generation\"],"
                 + "\"description\":\"测试模型\",\"enabled\":" + enabled
-                + ",\"accessUrl\":\"http://localhost:9000/v1\",\"apiKey\":\"test-api-key\""
-                + ",\"isDefault\":false}";
+                + ",\"accessUrl\":\"http://localhost:9000/v1\",\"apiKey\":\"test-api-key\"}";
     }
 
     /**

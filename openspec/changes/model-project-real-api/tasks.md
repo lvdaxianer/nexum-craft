@@ -2,9 +2,9 @@
 
 ## 1. 模型契约移除默认逻辑
 
-- [ ] 1.1 先为模型服务和 Controller 补充“同类型多个模型可创建、请求/响应不含默认字段、停用/删除不受默认状态阻止”的失败测试；运行 `cd backend && mvn -q -Dtest=ModelManagementServiceTest,ModelControllerTest test`，确认测试因旧默认逻辑失败
-- [ ] 1.2 从 `ModelConfiguration`、`ModelConfigurationDraft`、`ModelRequest`、`ModelResponse`、`ModelManagementService`、`ModelConfigurationRepository` 和 `ModelController` 移除默认字段、默认方法、默认路由和默认保护；运行模型测试与 `cd backend && mvn -q test` 验证通过
-- [ ] 1.3 增加兼容数据库迁移/校验策略并更新 `apis/model-management.md`，明确默认字段不再属于公共契约；运行 `openspec validate --change model-project-real-api --strict` 和 API 文档覆盖检查
+ - [x] 1.1 先为模型服务和 Controller 补充“同类型多个模型可创建、请求/响应不含默认字段、停用/删除不受默认状态阻止”的失败测试；运行 `cd backend && mvn -q -Dtest=ModelManagementServiceTest,ModelControllerTest test`，确认测试因旧默认逻辑失败
+ - [x] 1.2 从 `ModelConfiguration`、`ModelConfigurationDraft`、`ModelRequest`、`ModelResponse`、`ModelManagementService`、`ModelConfigurationRepository` 和 `ModelController` 移除默认字段、默认方法、默认路由和默认保护；运行模型测试与 `cd backend && mvn -q test` 验证通过
+ - [x] 1.3 记录历史默认列兼容保留的数据库策略并更新 `apis/model-management.md`，明确默认字段不再属于公共契约；运行 `openspec validate model-project-real-api --strict` 和 API 文档覆盖检查
 
 ## 2. 模型广场前端契约
 

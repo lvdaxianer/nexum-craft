@@ -6,9 +6,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import jakarta.persistence.LockModeType;
 
 /**
  * 平台模型配置数据访问接口。
@@ -58,14 +56,4 @@ public interface ModelConfigurationRepository extends JpaRepository<ModelConfigu
      */
     Optional<ModelConfiguration> findByPlatformIdAndModelIgnoreCase(String platformId, String model);
 
-    /**
-     * 锁定当前类型默认模型，保护默认切换事务。
-     *
-     * @param platformId 平台标识
-     * @param type 模型类型
-     * @return 当前默认模型
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select model from ModelConfiguration model where model.platformId = :platformId and model.type = :type and model.isDefault = true")
-    Optional<ModelConfiguration> findDefaultForUpdate(String platformId, ModelType type);
 }

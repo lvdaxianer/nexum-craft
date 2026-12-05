@@ -11,7 +11,6 @@ import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
 import com.nexumcraft.platform.model.domain.ModelProbeStatus;
-import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.web.ModelEnabledRequest;
 import com.nexumcraft.platform.model.web.ModelQuery;
@@ -37,7 +36,6 @@ public class ModelManagementService {
     private static final String MODEL_CREATED = "MODEL_CREATED";
     private static final String MODEL_UPDATED = "MODEL_UPDATED";
     private static final String MODEL_DELETED = "MODEL_DELETED";
-    private static final String MODEL_DEFAULT_CHANGED = "MODEL_DEFAULT_CHANGED";
     private static final String MODEL_STATUS_CHANGED = "MODEL_STATUS_CHANGED";
     private static final String MODEL_PROBED = "MODEL_PROBED";
     private static final String SUCCESS = "SUCCESS";
@@ -101,16 +99,11 @@ public class ModelManagementService {
     public ModelResponse create(AuthenticatedUser actor, ModelRequest request) {
         ModelConfigurationDraft draft = draft(request);
         ensureUniqueModel(actor, draft.model(), null, MODEL_CREATED);
-        ensureDefaultEnabled(actor, draft, MODEL_CREATED);
         String encryptedApiKey = encryptApiKey(draft.apiKey());
         ModelProbeResult probe = probeService.probe(draft.accessUrl(), draft.model(), encryptedApiKey);
         ensureProbeSuccess(actor, probe, MODEL_CREATED);
         return transactionTemplate.execute(status -> {
             ensureUniqueModel(actor, draft.model(), null, MODEL_CREATED);
-            ensureDefaultEnabled(actor, draft, MODEL_CREATED);
-            if (draft.isDefault()) {
-                clearDefault(draft.type(), null);
-            }
             ModelConfiguration model = newModel(draft, encryptedApiKey);
             applyProbe(model, probe);
             ModelConfiguration saved = repository.saveAndFlush(model);
@@ -132,8 +125,6 @@ public class ModelManagementService {
         ModelConfiguration current = findModel(actor, id, MODEL_UPDATED);
         ModelConfigurationDraft draft = draft(request);
         ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
-        ensureDefaultEnabled(actor, draft, MODEL_UPDATED);
-        protectCurrentDefault(actor, current, draft, MODEL_UPDATED);
         String encryptedApiKey = draft.apiKey().isBlank()
                 ? current.getApiKeyCiphertext() : encryptApiKey(draft.apiKey());
         ModelProbeResult probe = probeService.probe(draft.accessUrl(), draft.model(), encryptedApiKey);
@@ -141,11 +132,6 @@ public class ModelManagementService {
         return transactionTemplate.execute(status -> {
             ModelConfiguration currentForUpdate = findModel(actor, id, MODEL_UPDATED);
             ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
-            ensureDefaultEnabled(actor, draft, MODEL_UPDATED);
-            protectCurrentDefault(actor, currentForUpdate, draft, MODEL_UPDATED);
-            if (draft.isDefault()) {
-                clearDefault(draft.type(), id);
-            }
             String apiKeyCiphertext = draft.apiKey().isBlank()
                     ? currentForUpdate.getApiKeyCiphertext() : encryptedApiKey;
             currentForUpdate.update(draft, serialize(draft.capabilities()), apiKeyCiphertext);
@@ -158,7 +144,7 @@ public class ModelManagementService {
     }
 
     /**
-     * 删除非默认模型。
+     * 删除模型。
      *
      * @param actor 操作者
      * @param id 模型主键
@@ -166,27 +152,8 @@ public class ModelManagementService {
     @Transactional
     public void delete(AuthenticatedUser actor, Long id) {
         ModelConfiguration model = findModel(actor, id, MODEL_DELETED);
-        protectDefault(actor, model, MODEL_DELETED);
         repository.delete(model);
         auditSuccess(actor, MODEL_DELETED, id, "model=" + model.getModel());
-    }
-
-    /**
-     * 设置同类型默认模型。
-     *
-     * @param actor 操作者
-     * @param id 模型主键
-     * @return 模型摘要
-     */
-    @Transactional
-    public ModelResponse setDefault(AuthenticatedUser actor, Long id) {
-        ModelConfiguration model = findModel(actor, id, MODEL_DEFAULT_CHANGED);
-        ensureEnabled(actor, model, MODEL_DEFAULT_CHANGED);
-        clearDefault(model.getType(), id);
-        model.changeDefault(true);
-        ModelConfiguration saved = repository.saveAndFlush(model);
-        auditSuccess(actor, MODEL_DEFAULT_CHANGED, id, "model=" + model.getModel());
-        return toResponse(saved);
     }
 
     /**
@@ -201,9 +168,6 @@ public class ModelManagementService {
     public ModelResponse setEnabled(
             AuthenticatedUser actor, Long id, ModelEnabledRequest request) {
         ModelConfiguration model = findModel(actor, id, MODEL_STATUS_CHANGED);
-        if (!request.enabled()) {
-            protectDefault(actor, model, MODEL_STATUS_CHANGED);
-        }
         model.changeEnabled(request.enabled());
         ModelConfiguration saved = repository.saveAndFlush(model);
         auditSuccess(actor, MODEL_STATUS_CHANGED, id, "enabled=" + request.enabled());
@@ -239,7 +203,7 @@ public class ModelManagementService {
         return new ModelConfigurationDraft(
                 request.name().trim(), request.provider(), request.model().trim(),
                 request.type(), request.contextWindow(), request.capabilities(),
-                request.description().trim(), request.enabled(), request.isDefault(),
+                request.description().trim(), request.enabled(),
                 request.accessUrl().trim(), request.apiKey());
     }
 
@@ -278,21 +242,6 @@ public class ModelManagementService {
     }
 
     /**
-     * 清理同类型旧默认模型。
-     *
-     * @param type 模型类型
-     * @param excludedId 当前目标主键
-     */
-    private void clearDefault(ModelType type, Long excludedId) {
-        repository.findDefaultForUpdate(platformId(), type).ifPresent(current -> {
-            if (!current.getId().equals(excludedId)) {
-                current.changeDefault(false);
-                repository.saveAndFlush(current);
-            }
-        });
-    }
-
-    /**
      * 查找当前平台模型，不允许跨平台访问。
      *
      * @param actor 操作者
@@ -318,64 +267,6 @@ public class ModelManagementService {
         repository.findByPlatformIdAndModelIgnoreCase(platformId(), model)
                 .filter(existing -> !existing.getId().equals(currentId))
                 .ifPresent(existing -> { throw failure(actor, action, existing.getId(), ApiErrorCode.CONFLICT); });
-    }
-
-    /**
-     * 校验默认模型必须启用。
-     *
-     * @param actor 操作者
-     * @param draft 模型写入值
-     * @param action 操作编码
-     */
-    private void ensureDefaultEnabled(
-            AuthenticatedUser actor, ModelConfigurationDraft draft, String action) {
-        if (draft.isDefault() && !draft.enabled()) {
-            throw failure(actor, action, 0L, ApiErrorCode.CONFLICT);
-        }
-    }
-
-    /**
-     * 保护当前默认模型不被直接改为非默认或其他类型。
-     *
-     * @param actor 操作者
-     * @param current 当前模型
-     * @param draft 新值
-     * @param action 操作编码
-     */
-    private void protectCurrentDefault(
-            AuthenticatedUser actor, ModelConfiguration current,
-            ModelConfigurationDraft draft, String action) {
-        if (current.isDefault() && (!draft.isDefault() || draft.type() != current.getType())) {
-            throw failure(actor, action, current.getId(), ApiErrorCode.CONFLICT);
-        }
-    }
-
-    /**
-     * 保护默认模型不被删除或停用。
-     *
-     * @param actor 操作者
-     * @param model 目标模型
-     * @param action 操作编码
-     */
-    private void protectDefault(
-            AuthenticatedUser actor, ModelConfiguration model, String action) {
-        if (model.isDefault()) {
-            throw failure(actor, action, model.getId(), ApiErrorCode.CONFLICT);
-        }
-    }
-
-    /**
-     * 保护未启用模型不成为默认模型。
-     *
-     * @param actor 操作者
-     * @param model 目标模型
-     * @param action 操作编码
-     */
-    private void ensureEnabled(
-            AuthenticatedUser actor, ModelConfiguration model, String action) {
-        if (!model.isEnabled()) {
-            throw failure(actor, action, model.getId(), ApiErrorCode.CONFLICT);
-        }
     }
 
     /**
