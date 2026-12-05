@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,9 +26,35 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/workspaces")
 public class WorkspaceController {
     private final WorkspaceManagementService service;
+    private final CodingWorkspaceService codingService;
 
-    public WorkspaceController(WorkspaceManagementService service) {
+    public WorkspaceController(WorkspaceManagementService service, CodingWorkspaceService codingService) {
         this.service = service;
+        this.codingService = codingService;
+    }
+
+    @GetMapping("/{id}/coding")
+    public CodingWorkspaceResponse coding(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id) {
+        return codingService.get(actor, id);
+    }
+
+    @PutMapping("/{id}/files/{fileId}")
+    public CodingFileResponse saveFile(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @PathVariable String fileId,
+            @Valid @RequestBody CodingFileRequest request) {
+        return codingService.saveFile(actor, id, fileId, request);
+    }
+
+    @PostMapping("/{id}/terminal")
+    public List<CodingTerminalLineResponse> terminal(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody CodingTerminalRequest request) {
+        return codingService.runTerminal(actor, id, request);
     }
 
     @GetMapping

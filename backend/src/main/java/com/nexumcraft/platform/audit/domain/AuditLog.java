@@ -111,6 +111,15 @@ public class AuditLog extends BasePlatformEntity {
     }
 
     /**
+     * 返回目标资源类型。
+     *
+     * @return 目标资源类型
+     */
+    public String getTargetType() {
+        return targetType;
+    }
+
+    /**
      * 返回审计结果。
      *
      * @return 审计结果

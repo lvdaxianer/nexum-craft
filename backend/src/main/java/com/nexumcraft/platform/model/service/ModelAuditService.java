@@ -6,11 +6,10 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.common.web.TraceContext;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 模型管理审计写入服务，失败审计使用独立事务保留记录。
+ * 模型管理审计写入服务；审计与当前业务事务保持一致。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
@@ -39,7 +38,7 @@ public class ModelAuditService {
      * @param actor 操作者
      * @param entry 审计事件
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void record(AuthenticatedUser actor, ModelAuditEntry entry) {
         auditLogRepository.save(new AuditLog(
                 platformProperties.getPlatformId(), actor.id(), entry.action(), TARGET_TYPE,
