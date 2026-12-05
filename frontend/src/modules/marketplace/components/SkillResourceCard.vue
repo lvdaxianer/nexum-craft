@@ -73,7 +73,7 @@ function formatFileSize(bytes: number): string {
 .resource-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1rem; color: var(--color-text-muted); font-size: 0.65rem; }
 .resource-meta span + span::before { margin-right: 0.45rem; content: '·'; }
 .resource-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
-.resource-actions :deep(.el-button) { min-height: 2.2rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
+.resource-actions :deep(.el-button) { flex: 1 1 auto; min-height: 2.2rem; margin-left: 0; padding: 0 0.6rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
 .resource-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 .resource-actions :deep(.el-button:disabled) { cursor: wait; opacity: 0.55; }
 .resource-actions :deep(.el-button.secondary-action) { border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
