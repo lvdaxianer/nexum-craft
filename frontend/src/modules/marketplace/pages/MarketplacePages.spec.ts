@@ -7,6 +7,34 @@ import McpMarketplacePage from './McpMarketplacePage.vue'
 import ModelMarketplacePage from './ModelMarketplacePage.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import * as marketplaceApi from '../api'
+import type { SkillResource } from '../skill.types'
+
+function buildSkill(overrides: Partial<SkillResource>): SkillResource {
+  return {
+    id: 'skill-1',
+    name: 'Skill 示例',
+    description: '',
+    tags: [],
+    originalFilename: 'skill.zip',
+    contentType: 'application/zip',
+    fileSize: 128,
+    sha256: 'sha256-demo',
+    version: 1,
+    lockVersion: 1,
+    reviewStatus: 'PENDING',
+    reviewComment: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    enabled: false,
+    publicationStatus: 'OFFLINE',
+    ...overrides,
+  }
+}
+
+function dialogOverlayStyle(wrapper: ReturnType<typeof mount>, testId: string): string {
+  const dialog = wrapper.find(`[data-testid="${testId}"]`)
+  return dialog.exists() ? dialog.element.closest('.el-overlay')?.getAttribute('style') ?? '' : ''
+}
 
 describe('marketplace pages', () => {
   beforeEach(() => {
@@ -74,6 +102,52 @@ describe('marketplace pages', () => {
     expect(upload).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('同名 Skill 已启用，不能覆盖')
+  })
+
+  it('switches to the pending tab after a successful upload', async () => {
+    const pendingSkill = buildSkill({ id: 'skill-new', name: '提交信息助手', reviewStatus: 'PENDING' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockResolvedValue(pendingSkill)
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(dialogOverlayStyle(wrapper, 'skill-upload-dialog')).toContain('display: none')
+    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('待审核')
+    expect(wrapper.text()).toContain('提交信息助手')
+  })
+
+  it('closes the review dialog and switches to the reviewed tab after approval', async () => {
+    const pendingSkill = buildSkill({ id: 'skill-review', name: '代码审查助手', reviewStatus: 'PENDING' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockImplementation(async (query = {}) => (
+      query.reviewStatus === 'PENDING'
+        ? { items: [pendingSkill], page: 1, pageSize: 20, total: 1, totalPages: 1 }
+        : { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }
+    ))
+    const review = vi.spyOn(marketplaceApi, 'reviewSkillResourceRequest').mockResolvedValue({ ...pendingSkill, reviewStatus: 'APPROVED', lockVersion: 2 })
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+    await wrapper.findAll('.el-tabs__item')[1].trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-approve-button"]').trigger('click')
+    expect(wrapper.find('[data-testid="skill-review-dialog"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="skill-review-submit"]').trigger('click')
+    await flushPromises()
+
+    expect(review).toHaveBeenCalledOnce()
+    expect(dialogOverlayStyle(wrapper, 'skill-review-dialog')).toContain('display: none')
+    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('已审核')
   })
 
   it('renders the model marketplace view', async () => {

@@ -38,6 +38,7 @@ async function uploadSkill(input: SkillUploadInput): Promise<void> {
   try {
     await store.uploadSkill(input)
     uploadOpen.value = false
+    activeTab.value = 'PENDING'
     ElMessage.success('Skill 已上传，等待审核。')
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : 'Skill 上传失败，请重试。'
@@ -53,8 +54,8 @@ function openReview(id: string, decision: SkillReviewDecision): void {
   reviewOpen.value = true
 }
 
-function closeReview(): void {
-  if (reviewSubmitting.value) return
+function closeReview(force = false): void {
+  if (reviewSubmitting.value && !force) return
   reviewOpen.value = false
   reviewSkillId.value = null
 }
@@ -69,7 +70,8 @@ async function submitReview(): Promise<void> {
       comment: reviewComment.value.trim() || undefined,
       version: target.lockVersion,
     })
-    closeReview()
+    closeReview(true)
+    if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
     ElMessage.success(reviewDecision.value === 'APPROVE' ? 'Skill 审核已通过。' : 'Skill 已驳回。')
   } catch (error) {
     showError(error, 'Skill 审核失败，请重试。')
@@ -162,14 +164,38 @@ async function deleteSkill(id: string): Promise<void> {
 
     <SkillUploadDialog :open="uploadOpen" :submitting="uploadSubmitting" :error="uploadError" @close="uploadOpen = false" @submit="uploadSkill" />
 
-    <ElDialog data-testid="skill-review-dialog" :model-value="reviewOpen" :title="reviewDecision === 'APPROVE' ? '通过 Skill 审核' : '驳回 Skill 审核'" width="28rem" :close-on-click-modal="false" :close-on-press-escape="!reviewSubmitting" @close="closeReview">
-      <p v-if="reviewTarget">{{ reviewTarget.name }}</p>
+    <ElDialog
+      data-testid="skill-review-dialog"
+      :model-value="reviewOpen"
+      class="skill-review-dialog"
+      :show-close="false"
+      :teleported="false"
+      destroy-on-close
+      :close-on-click-modal="false"
+      :close-on-press-escape="!reviewSubmitting"
+      @close="closeReview()"
+    >
+      <template #header>
+        <div class="skill-review-dialog__heading">
+          <div>
+            <p>SKILL REVIEW</p>
+            <h2>{{ reviewDecision === 'APPROVE' ? '通过 Skill 审核' : '驳回 Skill 审核' }}</h2>
+          </div>
+          <ElButton text aria-label="关闭审核对话框" :disabled="reviewSubmitting" @click="closeReview()">×</ElButton>
+        </div>
+      </template>
+
+      <div v-if="reviewTarget" class="skill-review-dialog__target">
+        <span class="skill-review-dialog__target-badge" aria-hidden="true">SKILL</span>
+        <strong>{{ reviewTarget.name }}</strong>
+      </div>
       <ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="reviewDecision === 'APPROVE' ? '可选：填写审核备注' : '请填写驳回原因'" :disabled="reviewSubmitting" />
       <p v-if="reviewDecision === 'REJECT' && !reviewComment.trim()" class="review-hint">驳回时建议填写清晰的处理意见。</p>
-      <template #footer>
-        <ElButton :disabled="reviewSubmitting" @click="closeReview">取消</ElButton>
-        <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">确认</ElButton>
-      </template>
+
+      <div class="skill-review-dialog__actions">
+        <ElButton :disabled="reviewSubmitting" @click="closeReview()">取消</ElButton>
+        <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? '提交中…' : '确认' }}</ElButton>
+      </div>
     </ElDialog>
   </section>
 </template>
@@ -190,5 +216,20 @@ async function deleteSkill(id: string): Promise<void> {
 .state-error { color: var(--color-danger); }
 .state-error :deep(.el-button) { color: var(--color-danger); }
 .review-hint { margin: 0.55rem 0 0; color: var(--color-text-muted); font-size: 0.72rem; }
+.skill-review-dialog :deep(.el-dialog) { width: min(100% - 2rem, 28rem); padding: 1.35rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xl); }
+.skill-review-dialog :deep(.el-dialog__header) { margin: 0; padding: 0; }
+.skill-review-dialog :deep(.el-dialog__body) { padding: 0; }
+.skill-review-dialog__heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.skill-review-dialog__heading p { margin: 0 0 0.45rem; color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
+.skill-review-dialog__heading h2 { margin: 0; color: var(--color-text-primary); font-size: 1.25rem; }
+.skill-review-dialog__heading :deep(.el-button) { padding: 0; color: var(--color-text-muted); font-size: 1.4rem; line-height: 1; }
+.skill-review-dialog__target { display: flex; align-items: center; gap: 0.6rem; margin: 1rem 0 0.85rem; padding: 0.6rem 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
+.skill-review-dialog__target-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.04em; }
+.skill-review-dialog__target strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
+.skill-review-dialog :deep(.el-textarea__inner) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
+.skill-review-dialog__actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.3rem; }
+.skill-review-dialog__actions .el-button { min-height: 2.45rem; padding: 0 0.95rem; border-radius: var(--radius-md); font-weight: 700; }
+.skill-review-dialog__actions .el-button--primary { border: 0; background: var(--color-accent); color: var(--color-on-accent); font-weight: 800; }
+.skill-review-dialog__actions .el-button--primary:hover:not(:disabled) { background: var(--color-accent-strong); }
 @media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-grid { grid-template-columns: 1fr; } }
 </style>
