@@ -1,7 +1,40 @@
-import { apiClient } from '@/api'
-import type { WorkspaceRecord, WorkspaceSnapshot } from './stores/workspace.store'
+import { apiClient, isHttpApiMode } from '@/api'
+import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTaskStatus } from './stores/workspace.store'
 
 export type WorkspaceInput = Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>
+
+interface BackendWorkspaceTask {
+  id: number | string
+  title: string
+  status: WorkspaceTaskStatus
+  progress: number
+  message: string
+  canCancel: boolean
+}
+
+interface BackendWorkspaceRecord extends Omit<WorkspaceRecord, 'id' | 'projectId' | 'agentTask'> {
+  id: number | string
+  projectId: number | string
+  agentTask?: BackendWorkspaceTask | null
+}
+
+interface BackendSnapshot extends Omit<WorkspaceSnapshot, 'id' | 'workspaceId'> {
+  id: number | string
+  workspaceId: number | string
+}
+
+function normalizeWorkspace(workspace: BackendWorkspaceRecord): WorkspaceRecord {
+  return {
+    ...workspace,
+    id: String(workspace.id),
+    projectId: String(workspace.projectId),
+    agentTask: workspace.agentTask ? { ...workspace.agentTask, id: String(workspace.agentTask.id) } : undefined,
+  }
+}
+
+function normalizeSnapshot(snapshot: BackendSnapshot): WorkspaceSnapshot {
+  return { ...snapshot, id: String(snapshot.id), workspaceId: String(snapshot.workspaceId) }
+}
 
 /**
  * 获取工作区列表。
@@ -10,7 +43,7 @@ export type WorkspaceInput = Pick<WorkspaceRecord, 'name' | 'projectId' | 'proje
  * @date 2026-12-02
  */
 export function listWorkspacesRequest(): Promise<WorkspaceRecord[]> {
-  return apiClient.get<WorkspaceRecord[]>('/workspaces')
+  return apiClient.get<BackendWorkspaceRecord[]>('/workspaces').then((workspaces) => workspaces.map(normalizeWorkspace))
 }
 
 /**
@@ -21,7 +54,13 @@ export function listWorkspacesRequest(): Promise<WorkspaceRecord[]> {
  * @date 2026-12-02
  */
 export function createWorkspaceRequest(input: WorkspaceInput): Promise<WorkspaceRecord> {
-  return apiClient.post<WorkspaceRecord, WorkspaceInput>('/workspaces', input)
+  if (!isHttpApiMode) return apiClient.post<WorkspaceRecord, WorkspaceInput>('/workspaces', input)
+  return apiClient.post<BackendWorkspaceRecord, Omit<WorkspaceInput, 'projectId' | 'projectName' | 'type' | 'path'> & { projectId: number }>('/workspaces', {
+    projectId: Number(input.projectId),
+    name: input.name,
+    branch: input.branch,
+    tags: input.tags,
+  }).then(normalizeWorkspace)
 }
 
 /**
@@ -33,7 +72,7 @@ export function createWorkspaceRequest(input: WorkspaceInput): Promise<Workspace
  * @date 2026-12-02
  */
 export function cloneWorkspaceRequest(workspaceId: string, name: string): Promise<WorkspaceRecord> {
-  return apiClient.post<WorkspaceRecord, { name: string }>(`/workspaces/${workspaceId}/clone`, { name })
+  return apiClient.post<BackendWorkspaceRecord, { name: string }>(`/workspaces/${workspaceId}/clone`, { name }).then(normalizeWorkspace)
 }
 
 /**
@@ -46,7 +85,7 @@ export function cloneWorkspaceRequest(workspaceId: string, name: string): Promis
  * @date 2026-12-02
  */
 export function cancelWorkspaceTaskRequest(workspaceId: string, taskId: string): Promise<WorkspaceRecord> {
-  return apiClient.post<WorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/cancel`)
+  return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/cancel`).then(normalizeWorkspace)
 }
 
 /**
@@ -59,7 +98,7 @@ export function cancelWorkspaceTaskRequest(workspaceId: string, taskId: string):
  * @date 2026-12-02
  */
 export function retryWorkspaceTaskRequest(workspaceId: string, taskId: string): Promise<WorkspaceRecord> {
-  return apiClient.post<WorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/retry`)
+  return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/tasks/${taskId}/retry`).then(normalizeWorkspace)
 }
 
 /**
@@ -70,7 +109,7 @@ export function retryWorkspaceTaskRequest(workspaceId: string, taskId: string): 
  * @date 2026-12-02
  */
 export function deleteWorkspaceRequest(workspaceId: string): Promise<{ deleted: boolean }> {
-  return apiClient.delete<{ deleted: boolean }>(`/workspaces/${workspaceId}`)
+  return apiClient.delete<null>(`/workspaces/${workspaceId}`).then(() => ({ deleted: true }))
 }
 
 /**
@@ -81,7 +120,7 @@ export function deleteWorkspaceRequest(workspaceId: string): Promise<{ deleted: 
  * @date 2026-12-02
  */
 export function listSnapshotsRequest(workspaceId: string): Promise<WorkspaceSnapshot[]> {
-  return apiClient.get<WorkspaceSnapshot[]>(`/workspaces/${workspaceId}/snapshots`)
+  return apiClient.get<BackendSnapshot[]>(`/workspaces/${workspaceId}/snapshots`).then((snapshots) => snapshots.map(normalizeSnapshot))
 }
 
 /**
@@ -93,7 +132,7 @@ export function listSnapshotsRequest(workspaceId: string): Promise<WorkspaceSnap
  * @date 2026-12-02
  */
 export function createSnapshotRequest(workspaceId: string, name: string): Promise<WorkspaceSnapshot> {
-  return apiClient.post<WorkspaceSnapshot, { name: string }>(`/workspaces/${workspaceId}/snapshots`, { name })
+  return apiClient.post<BackendSnapshot, { name: string }>(`/workspaces/${workspaceId}/snapshots`, { name }).then(normalizeSnapshot)
 }
 
 /**
@@ -105,5 +144,5 @@ export function createSnapshotRequest(workspaceId: string, name: string): Promis
  * @date 2026-12-02
  */
 export function restoreSnapshotRequest(workspaceId: string, snapshotId: string): Promise<WorkspaceRecord> {
-  return apiClient.post<WorkspaceRecord>(`/workspaces/${workspaceId}/snapshots/${snapshotId}/restore`)
+  return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/snapshots/${snapshotId}/restore`).then(normalizeWorkspace)
 }

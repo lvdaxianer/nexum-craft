@@ -1,5 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
 import { cancelWorkspaceTaskRequest, cloneWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
 
@@ -52,8 +53,8 @@ export const workspaceTaskStatusLabels: Record<WorkspaceTaskStatus, string> = {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
-  const workspaceState = shallowRef([...workspaceFixtures])
-  const snapshotState = shallowRef([...workspaceSnapshotFixtures])
+  const workspaceState = shallowRef<WorkspaceRecord[]>(isHttpApiMode ? [] : [...workspaceFixtures])
+  const snapshotState = shallowRef<WorkspaceSnapshot[]>(isHttpApiMode ? [] : [...workspaceSnapshotFixtures])
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const pendingTaskIds = shallowRef(new Set<string>())
@@ -230,15 +231,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * @date 2026-12-02
    */
   async function loadSnapshots(workspaceId: string) {
-    const snapshots = await listSnapshotsRequest(workspaceId)
-    snapshotState.value = [...snapshotState.value.filter((snapshot) => snapshot.workspaceId !== workspaceId), ...snapshots]
-    return snapshots
+    try {
+      const snapshots = await listSnapshotsRequest(workspaceId)
+      snapshotState.value = [...snapshotState.value.filter((snapshot) => snapshot.workspaceId !== workspaceId), ...snapshots]
+      errorMessage.value = ''
+      return snapshots
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '工作区快照加载失败，请重试。'
+      return []
+    }
   }
 
   async function createSnapshot(workspaceId: string, name: string) {
-    const snapshot = await createSnapshotRequest(workspaceId, name)
-    snapshotState.value = [snapshot, ...snapshotState.value]
-    return snapshot
+    try {
+      const snapshot = await createSnapshotRequest(workspaceId, name)
+      snapshotState.value = [snapshot, ...snapshotState.value]
+      errorMessage.value = ''
+      return snapshot
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '工作区快照创建失败，请重试。'
+      throw error
+    }
   }
 
   async function restoreSnapshot(workspaceId: string, snapshotId: string) {
