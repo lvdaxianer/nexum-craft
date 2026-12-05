@@ -1,22 +1,24 @@
-import { computed, shallowRef } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelEnabledRequest, updateModelRequest } from '../api'
+import {
+  createModelRequest,
+  deleteModelRequest,
+  deleteSkillResourceRequest,
+  listModelsRequest,
+  listSkillResourcesRequest,
+  probeModelRequest,
+  reviewSkillResourceRequest,
+  setModelEnabledRequest,
+  setSkillResourceEnabledRequest,
+  setSkillResourcePublicationRequest,
+  updateModelRequest,
+  uploadSkillResourceRequest,
+} from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
+import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput } from '../skill.types'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
-
-export interface SkillRecord {
-  id: string
-  name: string
-  description: string
-  version: string
-  publisher: string
-  public: boolean
-  referencedProjectIds: string[]
-  installs: number
-  tags: string[]
-}
 
 export interface McpRecord {
   id: string
@@ -94,12 +96,6 @@ export const MODEL_CAPABILITY_LABELS: Record<ModelCapability, string> = {
 
 const MODEL_CONTEXT_MIN = 1
 
-const seedSkills: SkillRecord[] = [
-  { id: 'skill-review', name: '代码审查助手', description: '按团队规范检查代码质量、风险和可维护性。', version: 'v1.4.0', publisher: '平台工程组', public: true, referencedProjectIds: ['project-nexum'], installs: 18, tags: ['审查', '质量'] },
-  { id: 'skill-spring', name: 'Spring 服务开发', description: '生成 Spring Boot 服务骨架、接口和测试建议。', version: 'v0.9.2', publisher: '后端小组', public: true, referencedProjectIds: ['project-nexum', 'project-payment'], installs: 12, tags: ['Spring', '后端'] },
-  { id: 'skill-payment', name: '支付流程探索', description: '面向支付领域探索项目的内部 Skill。', version: 'v0.3.0', publisher: '支付小组', public: false, referencedProjectIds: ['project-payment'], installs: 4, tags: ['内部', '支付'] },
-]
-
 const seedMcps: McpRecord[] = [
   { id: 'mcp-git', name: 'Git 仓库服务', description: '读取仓库、分支和提交信息。', endpoint: 'mcp://git.internal', authorized: true, scope: '平台公共', tools: 8 },
   { id: 'mcp-files', name: '工作区文件服务', description: '在分配路径范围内读写文件和资源。', endpoint: 'mcp://workspace-files', authorized: true, scope: '工作区', tools: 12 },
@@ -145,22 +141,106 @@ function validateModelValues(models: ModelRecord[], values: ModelFormValues, cur
 }
 
 export const useMarketplaceStore = defineStore('marketplace', () => {
-  const skillState = shallowRef([...seedSkills])
+  const skillTabs = reactive<Record<'reviewed' | 'pending', { items: SkillResource[]; page: number; pageSize: number; total: number; loading: boolean; error: string }>>({
+    reviewed: { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' },
+    pending: { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' },
+  })
+  const skillPendingActions = shallowRef<Record<string, boolean>>({})
   const mcpState = shallowRef([...seedMcps])
   const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
   const modelLoading = shallowRef(false)
   const modelError = shallowRef('')
   let modelRevision = 0
-  const publicSkillCount = computed(() => skillState.value.filter((skill) => skill.public).length)
+  const skillRevision: Record<'reviewed' | 'pending', number> = { reviewed: 0, pending: 0 }
 
-  function setSkillPublic(id: string, publicValue: boolean) {
-    skillState.value = skillState.value.map((skill) => skill.id === id ? { ...skill, public: publicValue } : skill)
+  function tabKey(tab: SkillReviewTab): 'reviewed' | 'pending' {
+    return tab === 'PENDING' ? 'pending' : 'reviewed'
   }
 
-  function referenceSkill(id: string, projectId: string) {
-    skillState.value = skillState.value.map((skill) => skill.id === id && !skill.referencedProjectIds.includes(projectId)
-      ? { ...skill, referencedProjectIds: [...skill.referencedProjectIds, projectId], installs: skill.installs + 1 }
-      : skill)
+  function findSkill(id: string): SkillResource | undefined {
+    return [...skillTabs.reviewed.items, ...skillTabs.pending.items].find((skill) => skill.id === id)
+  }
+
+  function setSkillRecord(record: SkillResource): void {
+    for (const tab of [skillTabs.reviewed, skillTabs.pending]) {
+      tab.items = tab.items.filter((skill) => skill.id !== record.id)
+    }
+    const key = record.reviewStatus === 'PENDING' ? 'pending' : 'reviewed'
+    skillTabs[key].items = [record, ...skillTabs[key].items]
+    skillTabs[key].total += 1
+  }
+
+  function removeSkillRecord(id: string): void {
+    for (const tab of [skillTabs.reviewed, skillTabs.pending]) {
+      const previousLength = tab.items.length
+      tab.items = tab.items.filter((skill) => skill.id !== id)
+      if (tab.items.length !== previousLength) tab.total = Math.max(0, tab.total - 1)
+    }
+  }
+
+  async function loadSkills(tab: SkillReviewTab, query: Omit<SkillListQuery, 'reviewStatus'> = {}): Promise<void> {
+    const key = tabKey(tab)
+    const state = skillTabs[key]
+    const revision = ++skillRevision[key]
+    state.loading = true
+    state.error = ''
+    try {
+      const result = await listSkillResourcesRequest({ ...query, reviewStatus: tab, page: query.page ?? state.page, pageSize: query.pageSize ?? state.pageSize })
+      if (revision !== skillRevision[key]) return
+      state.items = result.items
+      state.page = result.page
+      state.pageSize = result.pageSize
+      state.total = result.total
+    } catch (error) {
+      if (revision === skillRevision[key]) state.error = error instanceof Error ? error.message : 'Skill 加载失败，请重试。'
+    } finally {
+      if (revision === skillRevision[key]) state.loading = false
+    }
+  }
+
+  async function withSkillAction<T>(id: string, action: () => Promise<T>): Promise<T> {
+    skillPendingActions.value = { ...skillPendingActions.value, [id]: true }
+    try {
+      return await action()
+    } finally {
+      const next = { ...skillPendingActions.value }
+      delete next[id]
+      skillPendingActions.value = next
+    }
+  }
+
+  async function uploadSkill(input: SkillUploadInput): Promise<SkillResource> {
+    const record = await uploadSkillResourceRequest(input)
+    setSkillRecord(record)
+    return record
+  }
+
+  async function reviewSkill(id: string, input: SkillReviewInput): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => reviewSkillResourceRequest(id, input))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    return record
+  }
+
+  async function setSkillEnabled(id: string, input: SkillEnabledInput): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => setSkillResourceEnabledRequest(id, input))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    return record
+  }
+
+  async function setSkillPublication(id: string, input: SkillPublicationInput): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => setSkillResourcePublicationRequest(id, input))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    return record
+  }
+
+  async function removeSkill(id: string): Promise<void> {
+    const record = findSkill(id)
+    if (!record) throw new Error('Skill 不存在')
+    await withSkillAction(id, () => deleteSkillResourceRequest(id, record.lockVersion))
+    removeSkillRecord(id)
   }
 
   function setMcpAuthorized(id: string, authorized: boolean) {
@@ -270,5 +350,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, probeModel, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelEnabled, setSkillPublic, skillState, updateModel }
+  return { createModel, findModel, findSkill, loadModels, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, removeModel, removeSkill, reviewSkill, setMcpAuthorized, setModelEnabled, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, updateModel, uploadSkill }
 })

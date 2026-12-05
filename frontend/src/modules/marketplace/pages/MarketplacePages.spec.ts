@@ -6,6 +6,7 @@ import SkillMarketplacePage from './SkillMarketplacePage.vue'
 import McpMarketplacePage from './McpMarketplacePage.vue'
 import ModelMarketplacePage from './ModelMarketplacePage.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
+import * as marketplaceApi from '../api'
 
 describe('marketplace pages', () => {
   beforeEach(() => {
@@ -42,15 +43,34 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('撤销 MCP 授权？')
   })
 
-  it('requires confirmation before publishing a Skill publicly', async () => {
+  it('renders reviewed and pending Skill tabs without project reference controls', async () => {
     const wrapper = mount(SkillMarketplacePage, {
       global: { plugins: [createPinia()] },
     })
-    const publishButton = wrapper.findAll('button').find((button) => button.text() === '设为公共 Skill')
 
-    await publishButton?.trigger('click')
+    expect(wrapper.text()).toContain('已审核')
+    expect(wrapper.text()).toContain('待审核')
+    expect(wrapper.text()).not.toContain('引用到项目')
+    expect(wrapper.text()).not.toContain('当前项目')
+  })
 
-    expect(wrapper.text()).toContain('发布为公共 Skill？')
+  it('keeps the upload dialog open when the real API rejects the upload', async () => {
+    const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockRejectedValue(new Error('同名 Skill 已启用，不能覆盖'))
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+
+    await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
+    await wrapper.get('input[placeholder="例如：代码审查助手"]').setValue('代码审查助手')
+    const fileInput = wrapper.get('[data-testid="skill-upload-file"]')
+    Object.defineProperty(fileInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
+    await fileInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('同名 Skill 已启用，不能覆盖')
   })
 
   it('renders the model marketplace view', async () => {

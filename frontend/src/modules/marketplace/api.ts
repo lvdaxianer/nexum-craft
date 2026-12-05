@@ -1,6 +1,12 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { ModelFormValues, ModelRecord, ModelType } from './stores/marketplace.store'
+import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput } from './skill.types'
+
+export interface BackendSkillResource extends Omit<SkillResource, 'id' | 'tags'> {
+  id: number | string
+  tags: string
+}
 
 interface BackendModelRecord extends Omit<ModelRecord, 'id'> {
   id: number | string
@@ -20,6 +26,54 @@ function normalizeModel(model: BackendModelRecord): ModelRecord {
 
 function normalizePage(response: PageResult<BackendModelRecord>): PageResult<ModelRecord> {
   return { ...response, items: response.items.map(normalizeModel) }
+}
+
+function parseTags(tags: string): string[] {
+  try {
+    const parsed = JSON.parse(tags)
+    return Array.isArray(parsed) ? parsed.filter((tag): tag is string => typeof tag === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function normalizeSkill(skill: BackendSkillResource): SkillResource {
+  return { ...skill, id: String(skill.id), tags: parseTags(skill.tags) }
+}
+
+function normalizeSkillPage(response: PageResult<BackendSkillResource>): PageResult<SkillResource> {
+  return { ...response, items: response.items.map(normalizeSkill) }
+}
+
+export function listSkillResourcesRequest(query: SkillListQuery = {}): Promise<PageResult<SkillResource>> {
+  return apiClient.get<PageResult<BackendSkillResource>>('/skills', {
+    query: { reviewStatus: query.reviewStatus ?? 'REVIEWED', keyword: query.keyword, page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then(normalizeSkillPage)
+}
+
+export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<SkillResource> {
+  const form = new FormData()
+  form.set('name', input.name)
+  form.set('description', input.description)
+  form.set('tags', JSON.stringify(input.tags))
+  form.set('file', input.file)
+  return apiClient.post<BackendSkillResource, FormData>('/skills', form).then(normalizeSkill)
+}
+
+export function reviewSkillResourceRequest(id: string, input: SkillReviewInput): Promise<SkillResource> {
+  return apiClient.post<BackendSkillResource, SkillReviewInput>(`/skills/${id}/review`, input).then(normalizeSkill)
+}
+
+export function setSkillResourceEnabledRequest(id: string, input: SkillEnabledInput): Promise<SkillResource> {
+  return apiClient.post<BackendSkillResource, SkillEnabledInput>(`/skills/${id}/enabled`, input).then(normalizeSkill)
+}
+
+export function setSkillResourcePublicationRequest(id: string, input: SkillPublicationInput): Promise<SkillResource> {
+  return apiClient.post<BackendSkillResource, SkillPublicationInput>(`/skills/${id}/publication`, input).then(normalizeSkill)
+}
+
+export function deleteSkillResourceRequest(id: string, version: number): Promise<null> {
+  return apiClient.delete<null>(`/skills/${id}`, { query: { version } })
 }
 
 /**
