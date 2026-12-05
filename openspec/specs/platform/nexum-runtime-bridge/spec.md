@@ -1,0 +1,66 @@
+# platform/nexum-runtime-bridge Specification
+
+## Purpose
+为 Delivery 提供可恢复的 Agent 会话边界，使每个交付轮次使用明确的模型运行，并通过 Nexum 的持久化消息、执行记录和有序事件继续工作，而不让前端自行重建会话状态。
+
+## Requirements
+
+### Requirement: A delivery round is bound to one Nexum Session
+
+系统 SHALL 为每个交付轮次创建或恢复唯一的 Nexum Session，并保存轮次与 Session 的关联；同一轮次的刷新和重连不得创建新的会话。
+
+#### Scenario: Create session for a new round
+- **WHEN** 用户创建没有 Agent 会话的交付轮次
+- **THEN** 系统使用当前轮次和工作区上下文创建 Nexum Session，保存关联并返回可连接的会话标识
+
+#### Scenario: Resume existing session
+- **WHEN** 用户重新打开已有交付轮次
+- **THEN** 系统返回原 Nexum Session 的历史、状态和恢复信息，不创建第二个会话
+
+### Requirement: Runtime instance uses an explicit selected model
+
+系统 SHALL 在创建可执行 Session 前，将平台选定且已启用的模型配置从 Spring 受控同步到 Nexum Runtime；模型不存在、未启用或配置不完整时拒绝创建可执行会话。
+
+#### Scenario: Instantiate runtime with selected model
+- **WHEN** 交付服务为有效平台和工作区创建 Nexum Session
+- **THEN** Spring 通过服务端模型同步协议写入模型访问地址、模型标识和安全凭据，后续 Session 使用已保存的模型快照
+
+#### Scenario: Selected model is unavailable
+- **WHEN** 平台没有可用的选定模型或模型探测状态不允许使用
+- **THEN** 系统返回稳定的模型不可用错误，不创建半初始化 Session
+
+### Requirement: Chat Surface uses the Nexum protocol boundary
+
+系统 SHALL 提供符合 Nexum Chat Protocol 的历史、状态、消息、权限交互和事件订阅能力，前端不得依赖本地内存重建 Agent 会话。
+
+#### Scenario: Send message through the bound session
+- **WHEN** 用户向当前轮次发送消息
+- **THEN** 系统将消息提交到绑定 Session，并返回可观察的运行接受状态
+
+#### Scenario: Load persisted message history
+- **WHEN** 用户请求当前轮次的历史消息
+- **THEN** 系统返回 Nexum 持久化的分页消息及快照标识
+
+### Requirement: Ordered events can resume after reconnect
+
+系统 SHALL 以有序事件序号提供当前 Session 的 SSE 事件流，并支持调用方从最后已确认序号继续订阅。
+
+#### Scenario: Subscribe from a sequence cursor
+- **WHEN** 浏览器带 `afterSequence` 重新建立事件订阅
+- **THEN** 系统只发送该序号之后的事件，并保持事件顺序
+
+#### Scenario: Runtime restarts during a run
+- **WHEN** Nexum Runtime 在 Agent 执行期间重启
+- **THEN** 系统保留已持久化消息、执行状态和事件，恢复后允许轮次继续或进入可诊断失败状态
+
+### Requirement: Runtime access is authorized by the Delivery boundary
+
+系统 SHALL 在转发或处理 Nexum Session 操作前验证当前用户对平台、工作区和交付轮次的访问权限，不能仅凭 Session 标识授权。
+
+#### Scenario: Authorized session access
+- **WHEN** 当前用户拥有目标工作区和轮次访问权限
+- **THEN** 系统允许其读取历史、发送消息、订阅事件及响应交互请求
+
+#### Scenario: Session identifier is not owned by the caller
+- **WHEN** 用户使用属于其他平台、工作区或轮次的 Session 标识
+- **THEN** 系统拒绝请求且不返回 Session、消息或事件详情
