@@ -101,6 +101,20 @@ class SkillPackageValidatorTest {
     }
 
     /**
+     * 同一个包不能同时声明扁平和单目录两个 SKILL.md。
+     */
+    @Test
+    void shouldRejectPackageWithMultipleSkillMarkdownFiles() throws IOException {
+        byte[] zip = zipEntries(
+                entry("SKILL.md", "---\ndescription: root\n---"),
+                entry("nested/SKILL.md", "---\ndescription: nested\n---"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "ambiguous.zip"))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
+    /**
      * 包含路径穿越条目的压缩包必须被拒绝。
      */
     @Test
