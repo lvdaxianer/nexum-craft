@@ -97,20 +97,6 @@ public class ModelController {
     }
 
     /**
-     * 设置默认模型。
-     *
-     * @param actor 当前用户
-     * @param id 模型主键
-     * @return 默认模型
-     */
-    @PostMapping("/{id}/default")
-    public ModelResponse setDefault(
-            @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
-        return service.setDefault(actor, id);
-    }
-
-    /**
      * 切换模型启用状态。
      *
      * @param actor 当前用户

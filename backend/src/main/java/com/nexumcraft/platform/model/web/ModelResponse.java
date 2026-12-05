@@ -20,7 +20,6 @@ import java.util.List;
  * @param capabilities 能力标签
  * @param description 模型描述
  * @param enabled 是否启用
- * @param isDefault 是否为默认
  * @param accessUrl 服务访问 URL
  * @param apiKeyConfigured 是否已配置 API Key
  * @param apiKeyMasked 脱敏 API Key
@@ -42,7 +41,6 @@ public record ModelResponse(
         List<ModelCapability> capabilities,
         String description,
         boolean enabled,
-        boolean isDefault,
         String accessUrl,
         boolean apiKeyConfigured,
         String apiKeyMasked,
@@ -75,7 +73,7 @@ public record ModelResponse(
         return new ModelResponse(
                 model.getId(), model.getName(), model.getProvider(), model.getModel(),
                 model.getType(), model.getContextWindow(), capabilities, model.getDescription(),
-                model.isEnabled(), model.isDefault(), model.getAccessUrl(),
+                model.isEnabled(), model.getAccessUrl(),
                 model.getApiKeyCiphertext() != null, apiKeyMasked, model.getProbeStatus(),
                 model.getProbeLatencyMs(), model.getProbeAt(), model.getProbeMessage(), probedCapabilities);
     }

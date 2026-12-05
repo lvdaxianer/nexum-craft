@@ -65,7 +65,7 @@ class ModelProbeServiceTest {
                 new ModelConfigurationDraft(
                         "Test Model", ModelServiceSource.OPENAI_COMPATIBLE_GATEWAY,
                         "test-model", ModelType.MULTIMODAL, 4096,
-                        List.of(ModelCapability.TEXT_INPUT), "", true, false,
+                        List.of(ModelCapability.TEXT_INPUT), "", true,
                         "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "api-key"),
                 "[\"text-input\"]", cipher.encrypt("api-key"));
 

@@ -45,12 +45,6 @@ public class ModelConfiguration extends BasePlatformEntity {
     @Column(nullable = false)
     private boolean enabled;
 
-    @Column(name = "is_default", nullable = false)
-    private boolean isDefault;
-
-    @Column(name = "default_slot", length = 32)
-    private String defaultSlot;
-
     @Column(name = "access_url", nullable = false, length = 512)
     private String accessUrl;
 
@@ -129,8 +123,6 @@ public class ModelConfiguration extends BasePlatformEntity {
         this.capabilitiesJson = capabilitiesJson;
         description = draft.description();
         enabled = draft.enabled();
-        isDefault = draft.isDefault();
-        defaultSlot = draft.isDefault() ? draft.type().name() : null;
         accessUrl = draft.accessUrl();
     }
 
@@ -158,16 +150,6 @@ public class ModelConfiguration extends BasePlatformEntity {
         this.enabled = enabled;
     }
 
-    /**
-     * 修改默认状态。
-     *
-     * @param isDefault 是否为默认模型
-     */
-    public void changeDefault(boolean isDefault) {
-        this.isDefault = isDefault;
-        this.defaultSlot = isDefault ? type.name() : null;
-    }
-
     public String getName() { return name; }
     public ModelServiceSource getProvider() { return provider; }
     public String getModel() { return model; }
@@ -176,7 +158,6 @@ public class ModelConfiguration extends BasePlatformEntity {
     public String getCapabilitiesJson() { return capabilitiesJson; }
     public String getDescription() { return description; }
     public boolean isEnabled() { return enabled; }
-    public boolean isDefault() { return isDefault; }
     public String getAccessUrl() { return accessUrl; }
     public String getApiKeyCiphertext() { return apiKeyCiphertext; }
     public ModelProbeStatus getProbeStatus() { return probeStatus; }
