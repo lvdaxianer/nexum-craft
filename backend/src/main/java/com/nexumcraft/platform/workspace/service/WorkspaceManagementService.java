@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +42,6 @@ public class WorkspaceManagementService {
     private final WorkspaceTaskRepository taskRepository;
     private final WorkspaceSnapshotRepository snapshotRepository;
     private final WorkspaceAuditService auditService;
-    private final Path workspaceRoot;
 
     public WorkspaceManagementService(
             PlatformProperties platformProperties,
@@ -51,15 +49,13 @@ public class WorkspaceManagementService {
             WorkspaceRepository workspaceRepository,
             WorkspaceTaskRepository taskRepository,
             WorkspaceSnapshotRepository snapshotRepository,
-            WorkspaceAuditService auditService,
-            @Value("${nexum.workspace-root:/data/nexum}") String workspaceRoot) {
+            WorkspaceAuditService auditService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
         this.taskRepository = taskRepository;
         this.snapshotRepository = snapshotRepository;
         this.auditService = auditService;
-        this.workspaceRoot = Path.of(workspaceRoot).toAbsolutePath().normalize();
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +73,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceResponse create(AuthenticatedUser actor, WorkspaceRequest request) {
+        platformRoot().ensureUsable();
         ProjectConfiguration project = findProject(request.projectId());
         String name = request.name().trim();
         ensureUniqueName(request.projectId(), name);
@@ -86,7 +83,7 @@ public class WorkspaceManagementService {
         Path path = workspacePath(workspace);
         workspace.assignPath(path.toString());
         workspaceRepository.saveAndFlush(workspace);
-        createDirectory(path);
+        createWorkspaceLayout(path, project.getType());
         WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
                 platformId(), workspace.getId(), INITIALIZE_TASK_KEY, "初始化工作区"));
         auditService.record(actor, CREATED, workspace.getId(), "projectId=" + project.getId());
@@ -95,6 +92,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceResponse clone(AuthenticatedUser actor, Long id, WorkspaceCloneRequest request) {
+        platformRoot().ensureUsable();
         WorkspaceConfiguration source = findWorkspace(id);
         ProjectConfiguration project = findProject(source.getProjectId());
         String name = request.name().trim();
@@ -105,6 +103,7 @@ public class WorkspaceManagementService {
         Path targetPath = workspacePath(copy);
         copy.assignPath(targetPath.toString());
         workspaceRepository.saveAndFlush(copy);
+        createWorkspaceLayout(targetPath, copy.getType());
         copyDirectory(Path.of(source.getPath()), targetPath);
         WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
                 platformId(), copy.getId(), INITIALIZE_TASK_KEY, "初始化克隆工作区"));
@@ -225,13 +224,22 @@ public class WorkspaceManagementService {
     }
 
     private Path workspacePath(WorkspaceConfiguration workspace) {
-        return workspaceRoot.resolve(platformId()).resolve("projects")
-                .resolve(workspace.getProjectId().toString()).resolve(workspace.getId().toString())
-                .normalize();
+        return new WorkspacePathBoundary(platformRoot().ensureUsable().toString())
+                .workspaceDirectory(workspace.getProjectId().toString(), workspace.getId().toString());
     }
 
     private Path snapshotRoot(Long workspaceId) {
-        return workspaceRoot.resolve(platformId()).resolve("snapshots").resolve(workspaceId.toString()).normalize();
+        return platformRoot().ensureUsable().resolve("_platform").resolve("snapshots")
+                .resolve(workspaceId.toString()).normalize();
+    }
+
+    private void createWorkspaceLayout(Path workspacePath, com.nexumcraft.platform.project.domain.ProjectType type) {
+        createDirectory(workspacePath);
+        createDirectory(workspacePath.resolve("references"));
+        createDirectory(workspacePath.resolve("artifacts"));
+        if (type == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            createDirectory(workspacePath.resolve("git"));
+        }
     }
 
     private void createDirectory(Path path) {
@@ -308,9 +316,14 @@ public class WorkspaceManagementService {
     }
 
     private void ensureInsideRoot(Path path) {
-        if (!path.toAbsolutePath().normalize().startsWith(workspaceRoot)) {
+        Path root = platformRoot().ensureUsable();
+        if (!path.toAbsolutePath().normalize().startsWith(root)) {
             throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("reason", "工作区路径越界"));
         }
+    }
+
+    private PlatformRootService platformRoot() {
+        return new PlatformRootService(platformProperties.getRootDirectory());
     }
 
     private String platformId() {

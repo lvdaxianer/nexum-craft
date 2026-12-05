@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
-import { useProjectStore, projectTypeLabels } from '../stores/project.store'
+import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 
@@ -38,7 +38,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
       <article class="detail-card detail-card--source">
         <div class="detail-card__heading">
           <span class="detail-card__kicker">SOURCE</span>
-          <span class="source-badge">{{ projectTypeLabels[project.type] }}</span>
+        <span class="source-badge">{{ projectScenarioLabels[project.scenario] }} · {{ projectTypeLabels[project.type] }}</span>
         </div>
         <h2>{{ project.source }}</h2>
         <p>{{ project.type === 'git' ? '代码源与工作区分支保持清晰边界。' : '项目使用平台分配的物理路径进行隔离。' }}</p>
@@ -63,7 +63,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 
       <ListSkeleton v-if="workspaceStore.isRefreshing && !projectWorkspaces.length" variant="row" :count="2" />
       <div v-else-if="projectWorkspaces.length" class="workspace-list">
-        <RouterLink v-for="workspace in projectWorkspaces" :key="workspace.id" class="workspace-row" :to="`/workspaces/${workspace.id}`">
+        <RouterLink v-for="workspace in projectWorkspaces" :key="workspace.id" class="workspace-row" :to="`/projects/${project.id}/workspaces/${workspace.id}/session`">
           <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
           <span class="workspace-row__main">
             <strong>{{ workspace.name }}</strong>

@@ -1,0 +1,69 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Workspaces are persistent project resources
+
+系统 SHALL 将工作区持久化并关联到一个项目，支持按项目查询、详情查询、创建、克隆和删除；工作区物理路径 MUST 位于平台根目录下对应项目目录中，并包含 `references/` 与独立的 `artifacts/` 边界。
+
+#### Scenario: Create and reload a workspace
+
+- **WHEN** 用户为一个可访问项目创建工作区
+- **THEN** 系统持久化工作区并返回工作区 ID、项目 ID、状态和路径摘要；重新查询仍返回该工作区
+
+#### Scenario: Initialize the first workspace
+
+- **WHEN** 项目初始化 Saga 创建首个工作区
+- **THEN** 工作区位于 `<platformRoot>/<projectId>/<workspaceId>/`，并创建 `references/`；代码来源存在时创建 `git/`
+
+#### Scenario: List workspaces by project
+
+- **WHEN** 用户请求指定项目的工作区列表
+- **THEN** 系统只返回该项目且属于当前平台的工作区，并按稳定时间顺序返回
+
+#### Scenario: Clone an accessible workspace
+
+- **WHEN** 用户对可访问工作区发起克隆
+- **THEN** 系统创建新的工作区资源并保留来源工作区关联，原工作区内容和状态不被修改
+
+### Requirement: Workspace actions have recoverable status
+
+系统 SHALL 持久化工作区任务状态，并支持取消和重试操作；无效状态转换必须被拒绝。
+
+#### Scenario: Cancel a running task
+
+- **WHEN** 用户取消属于该工作区且处于运行中的任务
+- **THEN** 系统记录任务已取消，并返回更新后的工作区任务状态
+
+#### Scenario: Retry a failed task
+
+- **WHEN** 用户重试属于该工作区且处于失败状态的任务
+- **THEN** 系统创建或恢复一次可追踪的重试执行，并返回运行中或排队状态
+
+#### Scenario: Reject an invalid task transition
+
+- **WHEN** 用户取消已完成任务或重试未失败任务
+- **THEN** 系统返回稳定业务错误，不改变任务状态
+
+### Requirement: Workspace snapshots are scoped and restorable
+
+系统 SHALL 支持工作区快照的创建、列表和恢复，并校验快照属于目标工作区。
+
+#### Scenario: Create and restore a snapshot
+
+- **WHEN** 用户为工作区创建快照后执行恢复
+- **THEN** 系统恢复该快照关联的文件状态，并返回新的工作区状态和快照时间
+
+#### Scenario: Reject a foreign snapshot
+
+- **WHEN** 用户尝试将其它工作区的快照恢复到当前工作区
+- **THEN** 系统拒绝请求且不改变当前工作区文件或状态
+
+### Requirement: Workspace access is platform-scoped
+
+系统 SHALL 对工作区、任务和快照的每次读取或变更校验当前平台和项目访问边界。
+
+#### Scenario: Cross-platform workspace access is rejected
+
+- **WHEN** 用户通过工作区 ID 请求其它平台的资源
+- **THEN** 系统返回安全的未找到或无权限错误，不泄露资源详情

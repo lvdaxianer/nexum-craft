@@ -11,6 +11,7 @@ import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.web.ModelSummary;
 import com.nexumcraft.platform.project.web.ProjectRequest;
 import com.nexumcraft.platform.project.web.ProjectResponse;
+import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -58,12 +59,14 @@ public class ProjectManagementService {
 
     @Transactional
     public ProjectResponse create(AuthenticatedUser actor, ProjectRequest request) {
+        new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
         String name = request.name().trim();
         ensureUniqueName(null, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                platformId(), name, request.description().trim(), request.type(),
-                request.source().trim(), models.text().getId(), models.multimodal().getId()));
+                platformId(), name, request.description().trim(), request.scenario(), request.type(),
+                request.source().trim(),
+                models.text().getId(), models.multimodal().getId()));
         auditService.record(actor, PROJECT_CREATED, project.getId(),
                 "textModelId=" + models.text().getId() + ",multimodalModelId=" + models.multimodal().getId());
         return toResponse(project, models);
@@ -76,7 +79,7 @@ public class ProjectManagementService {
         ensureUniqueName(id, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
         project.updateFields(
-                name, request.description().trim(), request.type(),
+                name, request.description().trim(), request.scenario(), request.type(),
                 request.source().trim(), models.text().getId(), models.multimodal().getId());
         ProjectConfiguration saved = projectRepository.saveAndFlush(project);
         auditService.record(actor, PROJECT_UPDATED, id,

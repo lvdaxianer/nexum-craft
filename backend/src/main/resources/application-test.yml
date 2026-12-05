@@ -19,6 +19,7 @@ spring:
 
 nexum:
   platform-id: test-platform
+  root-directory: ${NEXUM_ROOT_DIRECTORY:${java.io.tmpdir}/nexum-craft-platform-test}
   model:
     credential-key: test-model-credential-key
 

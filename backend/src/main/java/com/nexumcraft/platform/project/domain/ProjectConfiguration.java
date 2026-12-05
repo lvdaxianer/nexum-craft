@@ -26,6 +26,10 @@ public class ProjectConfiguration extends BasePlatformEntity {
     private String description;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "scenario_key", nullable = false, length = 32)
+    private ProjectScenario scenario;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "project_type", nullable = false, length = 32)
     private ProjectType type;
 
@@ -48,16 +52,31 @@ public class ProjectConfiguration extends BasePlatformEntity {
     public ProjectConfiguration(
             String platformId, String name, String description, ProjectType type, String source,
             Long textModelId, Long multimodalModelId) {
+        this(platformId, name, description, ProjectScenario.DELIVERY, type, source,
+                textModelId, multimodalModelId);
+    }
+
+    public ProjectConfiguration(
+            String platformId, String name, String description, ProjectScenario scenario,
+            ProjectType type, String source, Long textModelId, Long multimodalModelId) {
         super(platformId);
-        updateFields(name, description, type, source, textModelId, multimodalModelId);
+        updateFields(name, description, scenario, type, source, textModelId, multimodalModelId);
         version = 0L;
     }
 
     public void updateFields(
             String name, String description, ProjectType type, String source,
             Long textModelId, Long multimodalModelId) {
+        updateFields(name, description, ProjectScenario.DELIVERY, type, source,
+                textModelId, multimodalModelId);
+    }
+
+    public void updateFields(
+            String name, String description, ProjectScenario scenario, ProjectType type, String source,
+            Long textModelId, Long multimodalModelId) {
         this.name = name;
         this.description = description;
+        this.scenario = scenario;
         this.type = type;
         this.source = source;
         this.textModelId = textModelId;
@@ -66,6 +85,7 @@ public class ProjectConfiguration extends BasePlatformEntity {
 
     public String getName() { return name; }
     public String getDescription() { return description; }
+    public ProjectScenario getScenario() { return scenario; }
     public ProjectType getType() { return type; }
     public String getSource() { return source; }
     public Long getTextModelId() { return textModelId; }

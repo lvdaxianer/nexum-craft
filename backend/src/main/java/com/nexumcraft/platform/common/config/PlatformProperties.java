@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "nexum")
 public class PlatformProperties {
     private String platformId;
+    private String rootDirectory;
 
     /**
      * 返回平台标识。
@@ -32,5 +33,23 @@ public class PlatformProperties {
      */
     public void setPlatformId(String platformId) {
         this.platformId = platformId;
+    }
+
+    /**
+     * 返回平台资源根目录。
+     *
+     * @return 平台资源根目录
+     */
+    public String getRootDirectory() {
+        return rootDirectory;
+    }
+
+    /**
+     * 设置平台资源根目录。
+     *
+     * @param rootDirectory 平台资源根目录
+     */
+    public void setRootDirectory(String rootDirectory) {
+        this.rootDirectory = rootDirectory;
     }
 }

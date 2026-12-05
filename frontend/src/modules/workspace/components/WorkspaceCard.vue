@@ -33,7 +33,8 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
       <span>{{ workspace.updatedAt }}</span>
       <div>
         <ElButton data-action="clone" @click="emit('clone', workspace.id)">克隆</ElButton>
-        <RouterLink :to="`/workspaces/${workspace.id}/delivery`">交付工作台</RouterLink>
+        <RouterLink :to="`/projects/${workspace.projectId}/workspaces/${workspace.id}/session`">进入会话</RouterLink>
+        <RouterLink v-if="workspace.type === 'git'" :to="`/workspaces/${workspace.id}/coding`">Coding 工作台</RouterLink>
         <RouterLink :to="`/workspaces/${workspace.id}`">进入工作区 ↗</RouterLink>
       </div>
     </div>

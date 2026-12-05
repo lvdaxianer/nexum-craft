@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { projectTypeLabels, useProjectStore } from '../stores/project.store'
+import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
 import { ElButton } from 'element-plus'
 
 interface Props {
@@ -15,7 +15,7 @@ const project = store.getProjectById(props.projectId)
   <article v-if="project" class="project-card">
     <div class="project-card__topline">
       <span class="project-card__accent" :style="{ background: project.accent }" aria-hidden="true"></span>
-      <span class="project-card__type">{{ projectTypeLabels[project.type] }}</span>
+      <span class="project-card__type">{{ projectScenarioLabels[project.scenario] }} · {{ projectTypeLabels[project.type] }}</span>
       <ElButton class="project-card__more" text :aria-label="`打开${project.name}菜单`">•••</ElButton>
     </div>
     <h2>{{ project.name }}</h2>

@@ -14,6 +14,7 @@ import ProjectDetailPage from '@/modules/project/pages/ProjectDetailPage.vue'
 import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceDetailPage from '@/modules/workspace/pages/WorkspaceDetailPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
+import SessionWorkbenchPage from '@/modules/session/pages/SessionWorkbenchPage.vue'
 import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
 import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
 import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
@@ -44,9 +45,11 @@ const router = createRouter({
         { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目' } },
         { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目' } },
         { path: 'projects/:id', name: 'project-detail', component: ProjectDetailPage, meta: { title: '项目详情' } },
+        { path: 'projects/:projectId/workspaces/:id/session', name: 'project-session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
         { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
         { path: 'workspaces/:id', name: 'workspace-detail', component: WorkspaceDetailPage, meta: { title: '工作区详情' } },
+        { path: 'workspaces/:id/session', name: 'session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
         { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
         { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台' } },
         { path: 'organization', redirect: '/organization/departments' },

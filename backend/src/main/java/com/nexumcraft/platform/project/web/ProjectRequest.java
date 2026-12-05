@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
 import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.Size;
  *
  * @param name 项目名称
  * @param description 项目描述
+ * @param scenario 云端工作场景
  * @param type 项目类型
  * @param source 项目来源
  * @param textModelId 文本生成模型 ID
@@ -21,12 +23,14 @@ import jakarta.validation.constraints.Size;
 public record ProjectRequest(
         @NotBlank @Size(max = 128) String name,
         @Size(max = 500) String description,
+        ProjectScenario scenario,
         @NotNull ProjectType type,
         @NotBlank @Size(max = 512) String source,
         @NotNull @Positive Long textModelId,
         @NotNull @Positive Long multimodalModelId) {
     public ProjectRequest {
         description = description == null ? "" : description;
+        scenario = scenario == null ? ProjectScenario.DELIVERY : scenario;
         source = source == null ? "" : source;
     }
 }

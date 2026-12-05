@@ -2,6 +2,7 @@ package com.nexumcraft.platform.project.web;
 
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
 import java.time.Instant;
 
 /**
@@ -10,6 +11,7 @@ import java.time.Instant;
  * @param id 项目 ID
  * @param name 项目名称
  * @param description 项目描述
+ * @param scenario 云端工作场景
  * @param type 项目类型
  * @param source 项目来源
  * @param workspaceCount 工作区数量
@@ -24,6 +26,7 @@ public record ProjectResponse(
         Long id,
         String name,
         String description,
+        ProjectScenario scenario,
         ProjectType type,
         String source,
         int workspaceCount,
@@ -34,7 +37,8 @@ public record ProjectResponse(
     public static ProjectResponse from(
             ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel) {
         return new ProjectResponse(
-                project.getId(), project.getName(), project.getDescription(), project.getType(),
-                project.getSource(), 0, 1, project.getUpdatedAt(), textModel, multimodalModel);
+                project.getId(), project.getName(), project.getDescription(), project.getScenario(),
+                project.getType(), project.getSource(), 0, 1,
+                project.getUpdatedAt(), textModel, multimodalModel);
     }
 }

@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
@@ -19,6 +21,9 @@ import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.session.service.NexumSessionGateway;
+import com.nexumcraft.platform.session.service.NexumSessionResult;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
@@ -101,6 +106,9 @@ class ProjectControllerTest {
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
+    @MockBean
+    private NexumSessionGateway nexumSessionGateway;
+
     @BeforeEach
     void prepareUsersAndModels() {
         org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
@@ -160,6 +168,109 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId()));
+    }
+
+    @Test
+    void shouldPersistTheSelectedScenarioSeparatelyFromTheCodeSource() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "长期问答项目",
+                "description", "场景模板测试",
+                "scenario", "qa",
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.scenario").value("qa"));
+    }
+
+    @Test
+    void shouldProvisionTheFirstWorkspaceReferencesAndSessionForQa() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        org.mockito.Mockito.when(nexumSessionGateway.getOrCreate(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NexumSessionResult("qa-session-1", 0L));
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "问答初始化项目",
+                "description", "首次工作区测试",
+                "scenario", "qa",
+                "type", "blank",
+                "source", "",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "idempotencyKey", "qa-create-001"));
+
+        String response = mockMvc.perform(post("/api/v1/projects/provision")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.sessionId").value("qa-session-1"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode provision = objectMapper.readTree(response);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "/projects/" + provision.get("projectId").asText()
+                        + "/workspaces/" + provision.get("workspaceId").asText() + "/session",
+                provision.get("sessionRoute").asText());
+    }
+
+    @Test
+    void shouldPersistAFailedProvisioningAndRetryItWithoutDuplicatingResources() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "可恢复初始化项目",
+                "description", "失败重试测试",
+                "scenario", "qa",
+                "type", "blank",
+                "source", "",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "idempotencyKey", "recoverable-create-001"));
+        org.mockito.Mockito.when(nexumSessionGateway.getOrCreate(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new ProjectException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE));
+
+        String failedResponse = mockMvc.perform(post("/api/v1/projects/provision")
+                        .contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.retryable").value(true))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode failed = objectMapper.readTree(failedResponse);
+        long projectCount = projectRepository.count();
+        long workspaceCount = workspaceRepository.count();
+
+        org.mockito.Mockito.reset(nexumSessionGateway);
+        org.mockito.Mockito.when(nexumSessionGateway.getOrCreate(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NexumSessionResult("qa-session-retry", 3L));
+        mockMvc.perform(post("/api/v1/projects/provision")
+                        .contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.sessionId").value("qa-session-retry"))
+                .andExpect(jsonPath("$.projectId").value(failed.get("projectId").asLong()))
+                .andExpect(jsonPath("$.workspaceId").value(failed.get("workspaceId").asLong()));
+
+        org.junit.jupiter.api.Assertions.assertEquals(projectCount, projectRepository.count());
+        org.junit.jupiter.api.Assertions.assertEquals(workspaceCount, workspaceRepository.count());
     }
 
     @Test

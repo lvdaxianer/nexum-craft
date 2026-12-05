@@ -2,6 +2,7 @@ package com.nexumcraft.platform.project.web;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.project.service.ProjectManagementService;
+import com.nexumcraft.platform.project.service.ProjectProvisioningService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -29,9 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/projects")
 public class ProjectController {
     private final ProjectManagementService service;
+    private final ProjectProvisioningService provisioningService;
 
-    public ProjectController(ProjectManagementService service) {
+    public ProjectController(
+            ProjectManagementService service,
+            ProjectProvisioningService provisioningService) {
         this.service = service;
+        this.provisioningService = provisioningService;
     }
 
     @GetMapping
@@ -51,6 +56,14 @@ public class ProjectController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody ProjectRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(actor, request));
+    }
+
+    @PostMapping("/provision")
+    public ResponseEntity<ProjectProvisionResponse> provision(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody ProjectProvisionRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(provisioningService.provision(actor, request));
     }
 
     @PutMapping("/{id}")

@@ -15,8 +15,10 @@ import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
 const PROJECT_PATH = /^\/projects$/
+const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
+const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
 const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
@@ -236,7 +238,7 @@ function getPathMatch(path: string, pattern: RegExp) {
  * @date 2026-12-02
  */
 function createProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
   const textModel = ensureModel(database, body.textModelId)
   const multimodalModel = ensureModel(database, body.multimodalModelId)
   if (!textModel.enabled || textModel.type !== 'text-generation' || !multimodalModel.enabled || multimodalModel.type !== 'multimodal') {
@@ -245,6 +247,7 @@ function createProject(request: ApiRequest, database: MockDatabase) {
   const modelSummary = (model: ModelRecord) => ({ id: model.id, name: model.name, model: model.model, type: model.type, enabled: model.enabled })
   const project: ProjectRecord = {
     ...body,
+    scenario: body.scenario || 'delivery',
     id: createId('project'),
     textModel: modelSummary(textModel),
     multimodalModel: modelSummary(multimodalModel),
@@ -255,6 +258,69 @@ function createProject(request: ApiRequest, database: MockDatabase) {
   }
   database.projects.unshift(project)
   return clone(project)
+}
+
+/**
+ * 模拟项目初始化 Saga，并返回首个工作区和会话入口。
+ * @param request 初始化请求
+ * @param database Mock 数据库
+ * @return 初始化结果
+ */
+function provisionProject(request: ApiRequest, database: MockDatabase) {
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const project = createProject({ ...request, body: { ...body, scenario: body.scenario || 'delivery' } }, database)
+  const workspaceId = createId('workspace')
+  const workspacePath = `/data/nexum/${project.id}/${workspaceId}`
+  const workspace: WorkspaceRecord = {
+    id: workspaceId,
+    name: `${project.name} 主工作区`,
+    projectId: project.id,
+    projectName: project.name,
+    type: project.type,
+    branch: project.type === 'git' ? 'main' : '无 Git 分支',
+    path: workspacePath,
+    status: 'ready',
+    tags: [project.scenario === 'qa' ? '长期问答' : '首个交付轮次'],
+    updatedAt: '刚刚',
+  }
+  database.workspaces.unshift(workspace)
+  project.workspaceCount = 1
+  return {
+    provisioningId: createId('provision'),
+    projectId: project.id,
+    workspaceId,
+    sessionId: `${project.scenario}-session-${Date.now()}`,
+    status: 'READY',
+    checkpoint: 'READY',
+    sessionRoute: `/projects/${project.id}/workspaces/${workspaceId}/session`,
+    workspacePath,
+    retryable: false,
+    project: clone(project),
+  }
+}
+
+/**
+ * 返回工作区绑定的可恢复会话。
+ * @param request 会话查询请求
+ * @param database Mock 数据库
+ * @return 会话恢复信息
+ */
+function getSessionBinding(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, SESSION_PATH)?.[1]
+  const workspace = database.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区会话不存在')
+  const project = database.projects.find((item) => item.id === workspace.projectId)
+  return {
+    projectId: workspace.projectId,
+    workspaceId,
+    scenario: project?.scenario || 'delivery',
+    sessionId: `${project?.scenario || 'delivery'}-${workspaceId}`,
+    textModelId: project?.textModelId || '',
+    multimodalModelId: project?.multimodalModelId || '',
+    modelSnapshot: '{}',
+    lastEventSequence: 0,
+    sessionRoute: `/projects/${workspace.projectId}/workspaces/${workspaceId}/session`,
+  }
 }
 
 /**
@@ -475,8 +541,10 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
+    { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
+    { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
     { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
     { method: 'POST', pattern: TASK_ACTION_PATH, handler: handleTaskAction },

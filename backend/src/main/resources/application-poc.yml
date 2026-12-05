@@ -18,6 +18,7 @@ spring:
 
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID:poc-platform}
+  root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:./runtime/workspaces}}
   workspace-root: ${NEXUM_WORKSPACE_ROOT:./runtime/workspaces}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:poc-model-credential-key}

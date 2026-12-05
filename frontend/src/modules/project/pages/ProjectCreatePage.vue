@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElInput } from 'element-plus'
+import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { listModelsRequest } from '@/modules/marketplace/api'
 import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
-import { useProjectStore, type ProjectType } from '../stores/project.store'
+import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
 
 const router = useRouter()
 const store = useProjectStore()
+const selectedScenario = shallowRef<ProjectScenario>('delivery')
 const selectedType = shallowRef<ProjectType>('git')
 const isSubmitting = shallowRef(false)
 const errorMessage = shallowRef('')
@@ -15,21 +16,32 @@ const modelLoading = shallowRef(false)
 const modelError = shallowRef('')
 const models = shallowRef<ModelRecord[]>([])
 const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
+const idempotencyKey = shallowRef('')
 
 const textModels = computed(() => models.value.filter((model) => model.type === 'text-generation' && model.enabled))
 const multimodalModels = computed(() => models.value.filter((model) => model.type === 'multimodal' && model.enabled))
 const canSubmit = computed(() => Boolean(
   form.name.trim()
-  && (selectedType.value === 'blank' || form.source.trim())
+  && (selectedScenario.value === 'qa' || selectedType.value === 'blank' || form.source.trim())
   && form.textModelId
   && form.multimodalModelId,
 ))
+
+const scenarioOptions: Array<{ scenario: ProjectScenario; label: string; detail: string }> = [
+  { scenario: 'delivery', label: '代码交付', detail: '从需求分析、PRD、OpenSpec 到开发、测试和部署验收' },
+  { scenario: 'qa', label: 'AI 问答', detail: '围绕参考资料持续问答，使用一个长期主会话' },
+]
 
 const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> = [
   { type: 'git', label: 'Git 仓库', detail: '从远程仓库 Clone 代码' },
   { type: 'folder', label: '普通文件夹', detail: '使用服务器上的已有目录' },
   { type: 'blank', label: '空白探索', detail: '创建一个全新的实验目录' },
 ]
+
+function selectScenario(scenario: ProjectScenario): void {
+  selectedScenario.value = scenario
+  if (scenario === 'qa') selectedType.value = 'blank'
+}
 
 async function loadModels() {
   modelLoading.value = true
@@ -46,6 +58,13 @@ async function loadModels() {
 
 onMounted(() => { void loadModels() })
 
+watch(
+  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value],
+  () => {
+    if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
+  },
+)
+
 async function submit() {
   if (!canSubmit.value) {
     errorMessage.value = '请填写项目名称、来源并选择文本生成模型和多模态模型。'
@@ -54,16 +73,27 @@ async function submit() {
   isSubmitting.value = true
   errorMessage.value = ''
 
+  if (!idempotencyKey.value) {
+    idempotencyKey.value = typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `project-provision-${Date.now()}`
+  }
+
   try {
-    const project = await store.createProject({
+    const provision = await store.provisionProject({
       name: form.name.trim(),
       description: form.description.trim() || '暂无项目描述',
+      scenario: selectedScenario.value,
       type: selectedType.value,
-      source: form.source.trim() || '空白目录',
+      source: form.source.trim(),
       textModelId: form.textModelId,
       multimodalModelId: form.multimodalModelId,
+      idempotencyKey: idempotencyKey.value || undefined,
     })
-    await router.push(`/projects/${project.id}`)
+    if (provision.status !== 'READY' || !provision.sessionRoute) {
+      throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
+    }
+    await router.push(provision.sessionRoute)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '项目创建失败，请重试。'
   } finally {
@@ -78,34 +108,53 @@ async function submit() {
       <div>
         <p class="page-heading__eyebrow">PROJECTS / NEW SOURCE</p>
         <h1>新建项目</h1>
-        <p>先选择代码来源，再决定项目下如何创建工作区。</p>
+        <p>先选择工作场景，系统会自动创建首个工作区和会话。</p>
       </div>
       <RouterLink class="page-heading__back" to="/projects">返回项目列表</RouterLink>
     </section>
 
     <form class="create-layout" @submit.prevent="submit">
-      <section class="surface-panel" aria-labelledby="source-title">
+      <section class="surface-panel" aria-labelledby="scenario-title">
         <div class="surface-panel__heading">
           <div>
-            <p class="surface-panel__eyebrow">SOURCE TYPE</p>
-            <h2 id="source-title">项目来源</h2>
+            <p class="surface-panel__eyebrow">WORKING SCENARIO</p>
+            <h2 id="scenario-title">工作场景</h2>
           </div>
         </div>
         <div class="type-grid">
           <button
-            v-for="option in typeOptions"
-            :key="option.type"
+            v-for="option in scenarioOptions"
+            :key="option.scenario"
             class="type-option"
-            :class="{ 'type-option--active': selectedType === option.type }"
+            :class="{ 'type-option--active': selectedScenario === option.scenario }"
             type="button"
-            :data-type="option.type"
-            @click="selectedType = option.type"
+            :data-scenario="option.scenario"
+            @click="selectScenario(option.scenario)"
           >
             <span class="type-option__radio" aria-hidden="true"></span>
             <strong>{{ option.label }}</strong>
             <span>{{ option.detail }}</span>
           </button>
         </div>
+        <div v-if="selectedScenario === 'delivery'" class="source-section">
+          <p class="surface-panel__eyebrow">CODE SOURCE</p>
+          <div class="type-grid">
+            <button
+              v-for="option in typeOptions"
+              :key="option.type"
+              class="type-option"
+              :class="{ 'type-option--active': selectedType === option.type }"
+              type="button"
+              :data-type="option.type"
+              @click="selectedType = option.type"
+            >
+              <span class="type-option__radio" aria-hidden="true"></span>
+              <strong>{{ option.label }}</strong>
+              <span>{{ option.detail }}</span>
+            </button>
+          </div>
+        </div>
+        <p v-else class="field-hint scenario-hint">问答项目只需要参考资料；创建后会直接进入长期主会话。</p>
       </section>
 
       <section class="surface-panel" aria-labelledby="detail-title">
@@ -126,34 +175,30 @@ async function submit() {
           </label>
           <label class="field">
             <span>文本生成模型 <em>必选</em></span>
-            <select
+            <ElSelect
               v-model="form.textModelId"
               data-testid="text-model-select"
+              placeholder="请选择文本生成模型"
               :disabled="modelLoading || textModels.length === 0"
             >
-              <option value="">请选择文本生成模型</option>
-              <option v-for="model in textModels" :key="model.id" :value="model.id">
-                {{ model.name }}（{{ model.model }}）
-              </option>
-            </select>
+              <ElOption v-for="model in textModels" :key="model.id" :value="model.id" :label="`${model.name}（${model.model}）`" />
+            </ElSelect>
           </label>
           <label class="field">
             <span>多模态模型 <em>必选</em></span>
-            <select
+            <ElSelect
               v-model="form.multimodalModelId"
               data-testid="multimodal-model-select"
+              placeholder="请选择多模态模型"
               :disabled="modelLoading || multimodalModels.length === 0"
             >
-              <option value="">请选择多模态模型</option>
-              <option v-for="model in multimodalModels" :key="model.id" :value="model.id">
-                {{ model.name }}（{{ model.model }}）
-              </option>
-            </select>
+              <ElOption v-for="model in multimodalModels" :key="model.id" :value="model.id" :label="`${model.name}（${model.model}）`" />
+            </ElSelect>
           </label>
           <p v-if="modelLoading" class="field-hint">正在加载平台可用模型…</p>
           <p v-else-if="modelError" class="form-error" role="alert">{{ modelError }} 可重试后继续，当前输入已保留。</p>
           <p v-else-if="textModels.length === 0 || multimodalModels.length === 0" class="field-hint">平台需要同时配置启用的文本生成模型和多模态模型。</p>
-          <label v-if="selectedType !== 'blank'" class="field">
+          <label v-if="selectedScenario === 'delivery' && selectedType !== 'blank'" class="field">
             <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
             <ElInput
               v-model="form.source"
@@ -162,12 +207,12 @@ async function submit() {
               :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
             />
           </label>
-          <p v-if="selectedType === 'blank'" class="field-hint">系统会在配置的根目录下创建一个新的空白项目目录。</p>
+          <p v-if="selectedScenario === 'delivery' && selectedType === 'blank'" class="field-hint">系统会在平台根目录下创建项目工作区，并自动进入首个会话。</p>
         </div>
         <div class="form-actions">
           <RouterLink class="form-actions__cancel" to="/projects">取消</RouterLink>
           <ElButton data-testid="project-submit" class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting || !canSubmit">
-            {{ isSubmitting ? '正在创建…' : '创建项目' }}
+            {{ isSubmitting ? '正在初始化…' : '创建项目并进入会话' }}
           </ElButton>
         </div>
         <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }} 当前输入已保留，请重试。</p>
@@ -298,28 +343,13 @@ async function submit() {
 }
 
 .field :deep(.el-input__wrapper),
-.field :deep(.el-textarea__inner) {
+.field :deep(.el-textarea__inner),
+.field :deep(.el-select__wrapper) {
   background: var(--color-surface-inset);
 }
 
-.field select {
+.field :deep(.el-select__wrapper) {
   min-height: 2.35rem;
-  padding: 0 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-inset);
-  color: var(--color-text-primary);
-  font: inherit;
-}
-
-.field select:focus {
-  outline: 2px solid var(--color-accent-line);
-  outline-offset: 1px;
-}
-
-.field select:disabled {
-  cursor: wait;
-  opacity: 0.65;
 }
 
 .field em {

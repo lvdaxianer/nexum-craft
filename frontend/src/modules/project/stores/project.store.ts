@@ -1,15 +1,17 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createProjectRequest, listProjectsRequest, type ProjectInput } from '../api'
+import { createProjectRequest, listProjectsRequest, provisionProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
+export type ProjectScenario = 'qa' | 'delivery'
 
 export interface ProjectRecord {
   id: string
   name: string
   description: string
+  scenario: ProjectScenario
   type: ProjectType
   source: string
   textModelId: string
@@ -34,6 +36,11 @@ export const projectTypeLabels: Record<ProjectType, string> = {
   git: 'Git 仓库',
   folder: '普通文件夹',
   blank: '空白探索',
+}
+
+export const projectScenarioLabels: Record<ProjectScenario, string> = {
+  qa: 'AI 问答',
+  delivery: '代码交付',
 }
 
 export const useProjectStore = defineStore('project', () => {
@@ -80,5 +87,11 @@ export const useProjectStore = defineStore('project', () => {
     return project
   }
 
-  return { createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState }
+  async function provisionProject(input: ProjectProvisionInput) {
+    const provision = await provisionProjectRequest(input)
+    if (provision.project) projectState.value = [provision.project, ...projectState.value]
+    return provision
+  }
+
+  return { createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState, provisionProject }
 })

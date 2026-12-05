@@ -48,6 +48,14 @@ public enum ApiErrorCode {
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 项目绑定的模型不满足存在、启用或类型约束。 */
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
+    /** 平台根目录为空或格式不合法。 */
+    ROOT_INVALID(HttpStatus.BAD_REQUEST, "ROOT_INVALID", "平台根目录无效"),
+    /** 平台根目录不可用或不可写。 */
+    ROOT_UNAVAILABLE(HttpStatus.CONFLICT, "ROOT_UNAVAILABLE", "平台根目录不可用"),
+    /** 资源路径越过平台存储边界。 */
+    PATH_OUT_OF_BOUND(HttpStatus.FORBIDDEN, "PATH_OUT_OF_BOUND", "资源路径越过平台边界"),
+    /** 幂等键已经对应其它请求。 */
+    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "幂等键对应的请求不一致"),
     /** 工作区任务当前不允许执行目标操作。 */
     WORKSPACE_TASK_INVALID(HttpStatus.CONFLICT, "WORKSPACE_TASK_INVALID", "工作区任务状态不允许当前操作"),
     /** Skill 请求内容不符合包或元数据约束。 */

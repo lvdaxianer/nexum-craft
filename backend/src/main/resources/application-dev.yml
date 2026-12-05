@@ -16,6 +16,7 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_CONNECTION_TIMEOUT:3000}
 
 nexum:
+  root-directory: ${NEXUM_ROOT_DIRECTORY:./runtime/data}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:local-dev-model-key}
   auth:
