@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
-import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElIcon, ElUpload } from 'element-plus'
+import { shallowRef, useTemplateRef, watch } from 'vue'
+import { ElButton, ElDialog, ElForm, ElIcon, ElUpload } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
-import type { UploadFile } from 'element-plus'
+import type { UploadFile, UploadRawFile } from 'element-plus'
 import type { SkillUploadInput } from '../skill.types'
 
 const props = defineProps<{ open: boolean; submitting: boolean; error: string }>()
@@ -10,11 +10,13 @@ const emit = defineEmits<{ close: []; submit: [input: SkillUploadInput] }>()
 
 const file = shallowRef<File | null>(null)
 const validationError = shallowRef('')
+const uploadRef = useTemplateRef<{ clearFiles: () => void; handleStart: (rawFile: UploadRawFile) => void }>('uploadRef')
 
 watch(() => props.open, (open) => {
   if (open) {
     file.value = null
     validationError.value = ''
+    uploadRef.value?.clearFiles()
   }
 })
 
@@ -23,8 +25,14 @@ function handleFileChange(uploadFile: UploadFile): void {
   validationError.value = ''
 }
 
-function handleFileRemove(): void {
+function handleFileExceed(files: File[]): void {
+  uploadRef.value?.clearFiles()
+  if (files[0]) uploadRef.value?.handleStart(files[0] as UploadRawFile)
+}
+
+function removeFile(): void {
   file.value = null
+  uploadRef.value?.clearFiles()
 }
 
 function formatFileSize(size: number): string {
@@ -44,10 +52,34 @@ function submit(): void {
 </script>
 
 <template>
-  <ElDialog data-testid="skill-upload-dialog" :model-value="open" title="上传 Skill" width="30rem" :close-on-click-modal="false" :close-on-press-escape="!submitting" @close="emit('close')">
+  <ElDialog
+    data-testid="skill-upload-dialog"
+    :model-value="open"
+    class="skill-upload-dialog"
+    :show-close="false"
+    :teleported="false"
+    destroy-on-close
+    :close-on-click-modal="false"
+    :close-on-press-escape="!submitting"
+    @close="emit('close')"
+  >
+    <template #header>
+      <div class="skill-upload-dialog__heading">
+        <div>
+          <p>SKILL MARKETPLACE</p>
+          <h2>上传 Skill</h2>
+        </div>
+        <ElButton text aria-label="关闭上传对话框" :disabled="submitting" @click="emit('close')">×</ElButton>
+      </div>
+    </template>
+
+    <p class="skill-upload-dialog__description">上传后先进入待审核，审核通过后才能启用或发布到广场。</p>
+
     <ElForm data-testid="skill-upload-form" label-position="top" @submit.prevent="submit">
-      <ElFormItem label="Skill ZIP 包" required>
+      <div class="skill-upload-dialog__field">
+        <span class="skill-upload-dialog__label">Skill ZIP 包 <em aria-hidden="true">*</em></span>
         <ElUpload
+          ref="uploadRef"
           data-testid="skill-upload-upload"
           drag
           :auto-upload="false"
@@ -56,31 +88,232 @@ function submit(): void {
           :show-file-list="false"
           :disabled="submitting"
           :on-change="handleFileChange"
-          :on-remove="handleFileRemove"
+          :on-exceed="handleFileExceed"
         >
           <ElIcon class="upload-icon"><UploadFilled /></ElIcon>
           <div class="upload-copy">拖拽 ZIP 到这里，或 <em>点击选择</em></div>
           <div class="upload-hint">支持根目录 SKILL.md 或唯一顶层目录，压缩包最大 100 MB</div>
         </ElUpload>
+
         <div v-if="file" class="file-summary" data-testid="skill-upload-file-summary">
-          <span>{{ file.name }}</span>
-          <span>{{ formatFileSize(file.size) }}</span>
+          <span class="file-summary__badge" aria-hidden="true">ZIP</span>
+          <span class="file-summary__meta">
+            <strong>{{ file.name }}</strong>
+            <small>{{ formatFileSize(file.size) }}</small>
+          </span>
+          <ElButton text class="file-summary__remove" :disabled="submitting" aria-label="移除已选择的文件" @click="removeFile">移除</ElButton>
         </div>
-      </ElFormItem>
-      <ElAlert v-if="validationError || error" :title="validationError || error" type="error" :closable="false" show-icon />
-      <div class="dialog-actions">
+
+        <p v-if="validationError || error" class="form-error" role="alert">{{ validationError || error }}</p>
+      </div>
+
+      <div class="skill-upload-dialog__actions">
         <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton type="primary" native-type="submit" :loading="submitting" :disabled="submitting">提交审核</ElButton>
+        <ElButton type="primary" native-type="submit" :loading="submitting" :disabled="submitting">{{ submitting ? '提交中…' : '提交审核' }}</ElButton>
       </div>
     </ElForm>
   </ElDialog>
 </template>
 
 <style lang="scss" scoped>
-.upload-icon { margin-top: 0.2rem; color: var(--color-accent); font-size: 1.8rem; }
-.upload-copy { margin-top: 0.35rem; color: var(--color-text-primary); font-size: 0.8rem; }
-.upload-copy em { color: var(--color-accent); font-style: normal; font-weight: 700; }
-.upload-hint { margin-top: 0.35rem; color: var(--color-text-muted); font-size: 0.68rem; }
-.file-summary { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.5rem; color: var(--color-text-muted); font-size: 0.72rem; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+.skill-upload-dialog :deep(.el-dialog) {
+  width: min(100% - 2rem, 30rem);
+  padding: 1.35rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+
+.skill-upload-dialog :deep(.el-dialog__header) {
+  margin: 0;
+  padding: 0;
+}
+
+.skill-upload-dialog :deep(.el-dialog__body) {
+  padding: 0;
+}
+
+.skill-upload-dialog__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.skill-upload-dialog__heading p {
+  margin: 0 0 0.45rem;
+  color: var(--color-accent);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.skill-upload-dialog__heading h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+}
+
+.skill-upload-dialog__heading :deep(.el-button) {
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.skill-upload-dialog__description {
+  margin: 1rem 0 1.1rem;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.skill-upload-dialog__field {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.skill-upload-dialog__label {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.skill-upload-dialog__label em {
+  color: var(--color-danger);
+  font-style: normal;
+}
+
+.skill-upload-dialog :deep(.el-upload) {
+  width: 100%;
+}
+
+.skill-upload-dialog :deep(.el-upload-dragger) {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.skill-upload-dialog :deep(.el-upload-dragger:hover),
+.skill-upload-dialog :deep(.el-upload-dragger.is-dragover) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.skill-upload-dialog :deep(.el-upload.is-disabled .el-upload-dragger) {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.upload-icon {
+  color: var(--color-accent);
+  font-size: 1.7rem;
+}
+
+.upload-copy {
+  color: var(--color-text-primary);
+  font-size: 0.8rem;
+}
+
+.upload-copy em {
+  color: var(--color-accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.upload-hint {
+  color: var(--color-text-muted);
+  font-size: 0.66rem;
+  line-height: 1.5;
+}
+
+.file-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.file-summary__badge {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.file-summary__meta {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.file-summary__meta strong {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-summary__meta small {
+  color: var(--color-text-muted);
+  font-size: 0.66rem;
+}
+
+.file-summary__remove {
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.form-error {
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.skill-upload-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.3rem;
+}
+
+.skill-upload-dialog__actions .el-button {
+  min-height: 2.45rem;
+  padding: 0 0.95rem;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+}
+
+.skill-upload-dialog__actions .el-button--primary {
+  border: 0;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 800;
+}
+
+.skill-upload-dialog__actions .el-button--primary:hover:not(:disabled) {
+  background: var(--color-accent-strong);
+}
 </style>
