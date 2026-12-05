@@ -9,16 +9,33 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.service.SkillFileDownload;
+import com.nexumcraft.platform.skill.service.SkillResourceService;
+import com.nexumcraft.platform.skill.service.SkillAuditService;
+import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.when;
 import org.springframework.mock.web.MockMultipartFile;
 
 /**
@@ -37,6 +54,34 @@ class SkillControllerContractTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockBean
+    private SkillResourceService service;
+
+    @MockBean
+    private SkillAuditService auditService;
+
+    private SkillResource resource;
+
+    @BeforeEach
+    void stubSkillService() {
+        resource = SkillResource.create(PLATFORM_ID, new SkillResourceDraft(
+                "Code Review", "review helper", "[\"review\"]", "skill.zip",
+                "skills/test/v1/package.zip", "application/zip", 3L, "sha256"));
+        when(service.list(anyString(), any(SkillQuery.class)))
+                .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
+                        java.util.List.of(), 1, 20, 0));
+        when(service.upload(anyString(), any())).thenReturn(resource);
+        when(service.approve(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
+        when(service.reject(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
+        when(service.enable(anyString(), anyLong(), anyLong())).thenReturn(resource);
+        when(service.disable(anyString(), anyLong(), anyLong())).thenReturn(resource);
+        when(service.publish(anyString(), anyLong(), anyLong())).thenReturn(resource);
+        when(service.unpublish(anyString(), anyLong(), anyLong())).thenReturn(resource);
+        when(service.openContent(anyString(), anyLong())).thenReturn(new SkillFileDownload(
+                new ByteArrayInputStream(new byte[] {1, 2, 3}), 3L, "application/zip", () -> { }));
+        doNothing().when(service).delete(anyString(), anyLong(), anyLong());
+    }
 
     /**
      * Skill 广场的查询和变更 API 必须要求认证。
@@ -79,7 +124,7 @@ class SkillControllerContractTest {
     @Test
     void shouldUploadSkillAsPendingReview() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "skill.zip", "application/zip", "zip-bytes".getBytes(StandardCharsets.UTF_8));
+                "file", "skill.zip", "application/zip", skillPackage());
 
         mockMvc.perform(multipart("/api/v1/skills")
                         .file(file)
@@ -150,5 +195,15 @@ class SkillControllerContractTest {
         AuthenticatedUser actor = new AuthenticatedUser(
                 1L, PLATFORM_ID, username, Set.of(), Set.of(permission));
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
+    }
+
+    private static byte[] skillPackage() throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            zip.putNextEntry(new ZipEntry("SKILL.md"));
+            zip.write("# Skill".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return output.toByteArray();
     }
 }

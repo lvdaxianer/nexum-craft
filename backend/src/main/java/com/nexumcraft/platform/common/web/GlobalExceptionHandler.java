@@ -9,6 +9,8 @@ import com.nexumcraft.platform.delivery.service.DeliveryException;
 import com.nexumcraft.platform.organization.service.OrganizationException;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.workspace.service.WorkspaceException;
+import com.nexumcraft.platform.skill.domain.SkillDomainException;
+import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -118,6 +120,30 @@ public class GlobalExceptionHandler {
         LOG.warn("[工作区拒绝] workspace request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /**
+     * 处理 Skill 资源领域异常。
+     *
+     * @param exception Skill 领域异常
+     * @return 统一 Skill 错误响应
+     */
+    @ExceptionHandler(SkillDomainException.class)
+    public ResponseEntity<ApiErrorResponse> handleSkillException(SkillDomainException exception) {
+        LOG.warn("[Skill拒绝] skill request rejected errorCode={}", exception.getCode());
+        return response(skillApiError(exception.getCode()), Map.of());
+    }
+
+    private ApiErrorCode skillApiError(SkillErrorCode code) {
+        return switch (code) {
+            case INVALID_RESOURCE -> ApiErrorCode.SKILL_INVALID_RESOURCE;
+            case REVIEW_REQUIRED -> ApiErrorCode.SKILL_REVIEW_REQUIRED;
+            case ENABLED_NAME_CONFLICT -> ApiErrorCode.SKILL_ENABLED_NAME_CONFLICT;
+            case DELETE_NOT_ALLOWED -> ApiErrorCode.SKILL_DELETE_NOT_ALLOWED;
+            case VERSION_CONFLICT -> ApiErrorCode.SKILL_VERSION_CONFLICT;
+            case INVALID_STATE -> ApiErrorCode.SKILL_INVALID_STATE;
+            case NOT_FOUND -> ApiErrorCode.SKILL_NOT_FOUND;
+        };
     }
 
     /** 处理交付领域业务异常。 */

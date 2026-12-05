@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.skill.service;
 
 import io.github.lvdaxianer.dinghai.filestorage.core.FileStorage;
+import io.github.lvdaxianer.dinghai.filestorage.core.DownloadObject;
 import io.github.lvdaxianer.dinghai.filestorage.core.ObjectKey;
 import io.github.lvdaxianer.dinghai.filestorage.core.ObjectMetadata;
 import io.github.lvdaxianer.dinghai.filestorage.core.UploadRequest;
@@ -8,6 +9,7 @@ import java.io.InputStream;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,7 +50,25 @@ public class DinghaiSkillFileStorage implements SkillFileStorage {
     }
 
     /**
-     * 删除 Dinghai 对象；对象已不存在时按清理成功处理。
+     * 打开 Dinghai 对象并保留底层下载句柄。
+     */
+    @Override
+    public SkillFileDownload open(String objectKey) {
+        try {
+            Optional<DownloadObject> result = fileStorage.get(ObjectKey.of(objectKey));
+            DownloadObject download = result.orElseThrow(SkillStorageException::new);
+            return new SkillFileDownload(download.inputStream(), download.metadata().contentLength(),
+                    download.metadata().contentType(), () -> closeDownload(download));
+        } catch (RuntimeException exception) {
+            if (exception instanceof SkillStorageException) {
+                throw exception;
+            }
+            throw new SkillStorageException(exception);
+        }
+    }
+
+    /**
+     * 删除 Dinghai 对象。
      */
     @Override
     public void delete(String objectKey) {
@@ -65,5 +85,13 @@ public class DinghaiSkillFileStorage implements SkillFileStorage {
             result.append(String.format("%02x", value));
         }
         return result.toString();
+    }
+
+    private void closeDownload(DownloadObject download) {
+        try {
+            download.close();
+        } catch (java.io.IOException exception) {
+            throw new SkillStorageException(exception);
+        }
     }
 }

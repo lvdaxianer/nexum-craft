@@ -6,12 +6,21 @@ import com.nexumcraft.platform.skill.domain.SkillName;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceSnapshot;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
+import com.nexumcraft.platform.skill.web.SkillQuery;
+import com.nexumcraft.platform.skill.web.SkillResponse;
+import com.nexumcraft.platform.skill.web.SkillReviewTab;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import com.nexumcraft.platform.common.api.PageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Skill 资源领域服务。
@@ -70,6 +79,7 @@ public class SkillResourceService {
      * @param upload 上传命令
      * @return 保存后的资源
      */
+    @Transactional
     public SkillResource upload(String platformId, SkillUpload upload) {
         ensureUploadDependencies();
         try (InputStream content = upload.openContent()) {
@@ -96,6 +106,39 @@ public class SkillResourceService {
     }
 
     /**
+     * 按审核 Tab 分页查询 Skill 资源。
+     *
+     * @param platformId 平台标识
+     * @param query 分页筛选
+     * @return Skill 分页
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<SkillResponse> list(String platformId, SkillQuery query) {
+        List<SkillReviewStatus> statuses = query.reviewStatus()
+                == SkillReviewTab.PENDING
+                ? List.of(SkillReviewStatus.PENDING)
+                : List.of(SkillReviewStatus.APPROVED, SkillReviewStatus.REJECTED);
+        Page<SkillResource> page = repository.search(
+                platformId, statuses, query.keyword(), PageRequest.of(query.page() - 1, query.pageSize()));
+        List<SkillResponse> items = page.getContent().stream().map(SkillResponse::from).toList();
+        return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
+    }
+
+    /**
+     * 打开 Skill 包内容。
+     *
+     * @param platformId 平台标识
+     * @param id 资源主键
+     * @return 下载流
+     */
+    @Transactional(readOnly = true)
+    public SkillFileDownload openContent(String platformId, Long id) {
+        SkillResource resource = repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
+                .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        return storage.open(resource.getObjectKey());
+    }
+
+    /**
      * 审核通过资源。
      *
      * @param platformId 平台标识
@@ -104,10 +147,28 @@ public class SkillResourceService {
      * @param reviewer 审核人
      * @return 保存后的资源
      */
+    @Transactional
     public SkillResource approve(String platformId, Long id, long expectedVersion, String reviewer) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.approve(reviewer);
+        return repository.saveAndFlush(resource);
+    }
+
+    /**
+     * 驳回资源。
+     *
+     * @param platformId 平台标识
+     * @param id 资源主键
+     * @param expectedVersion 预期并发版本
+     * @param comment 驳回原因
+     * @return 保存后的资源
+     */
+    @Transactional
+    public SkillResource reject(String platformId, Long id, long expectedVersion, String comment) {
+        SkillResource resource = findForUpdate(platformId, id);
+        resource.ensureVersion(expectedVersion);
+        resource.reject(comment);
         return repository.saveAndFlush(resource);
     }
 
@@ -119,6 +180,7 @@ public class SkillResourceService {
      * @param expectedVersion 预期并发版本
      * @return 保存后的资源
      */
+    @Transactional
     public SkillResource enable(String platformId, Long id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
@@ -134,10 +196,27 @@ public class SkillResourceService {
      * @param expectedVersion 预期并发版本
      * @return 保存后的资源
      */
+    @Transactional
     public SkillResource publish(String platformId, Long id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.publish();
+        return repository.saveAndFlush(resource);
+    }
+
+    /**
+     * 下架资源。
+     *
+     * @param platformId 平台标识
+     * @param id 资源主键
+     * @param expectedVersion 预期并发版本
+     * @return 保存后的资源
+     */
+    @Transactional
+    public SkillResource unpublish(String platformId, Long id, long expectedVersion) {
+        SkillResource resource = findForUpdate(platformId, id);
+        resource.ensureVersion(expectedVersion);
+        resource.unpublish();
         return repository.saveAndFlush(resource);
     }
 
@@ -149,6 +228,7 @@ public class SkillResourceService {
      * @param expectedVersion 预期并发版本
      * @return 保存后的资源
      */
+    @Transactional
     public SkillResource disable(String platformId, Long id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
@@ -163,11 +243,14 @@ public class SkillResourceService {
      * @param id 资源主键
      * @param expectedVersion 预期并发版本
      */
+    @Transactional
     public void delete(String platformId, Long id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.ensureDeletable();
+        storage.delete(resource.getObjectKey());
         repository.delete(resource);
+        repository.flush();
     }
 
     private SkillResource replace(SkillResource existing, SkillResourceDraft draft) {
@@ -189,7 +272,9 @@ public class SkillResourceService {
             SkillResourceSnapshot snapshot = resource.snapshot();
             try {
                 resource.replace(draft);
-                return repository.saveAndFlush(resource);
+                SkillResource saved = repository.saveAndFlush(resource);
+                storage.delete(snapshot.draft().objectKey());
+                return saved;
             } catch (RuntimeException exception) {
                 resource.restore(snapshot);
                 throw exception;

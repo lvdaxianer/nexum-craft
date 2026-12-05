@@ -1,7 +1,11 @@
 package com.nexumcraft.platform.skill.repository;
 
 import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -14,6 +18,34 @@ import org.springframework.data.jpa.repository.Query;
  * @date 2026-12-05
  */
 public interface SkillResourceRepository extends JpaRepository<SkillResource, Long> {
+    /**
+     * 分页查询平台内未删除的审核状态资源。
+     *
+     * @param platformId 平台标识
+     * @param reviewStatuses 审核状态集合
+     * @param pageable 分页参数
+     * @return 资源分页
+     */
+    @Query("""
+            select skill from SkillResource skill
+            where skill.platformId = :platformId
+              and skill.deleted = false
+              and skill.reviewStatus in :reviewStatuses
+              and (:keyword is null or lower(skill.name) like lower(concat('%', :keyword, '%')))
+            order by skill.id desc
+            """)
+    Page<SkillResource> search(String platformId, Collection<SkillReviewStatus> reviewStatuses,
+                               String keyword, Pageable pageable);
+
+    /**
+     * 按平台和主键查询未删除资源。
+     *
+     * @param platformId 平台标识
+     * @param id 资源主键
+     * @return 资源
+     */
+    Optional<SkillResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, Long id);
+
     /**
      * 按平台和规范化名称锁定查询资源。
      *

@@ -90,6 +90,26 @@ class SkillResourceUploadServiceTest {
     }
 
     /**
+     * 替换成功后必须清理旧对象，避免 Dinghai 本地目录产生孤儿包。
+     */
+    @Test
+    void shouldDeleteOldObjectAfterSuccessfulReplacement() {
+        SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+                .thenReturn(Optional.of(existing));
+        StoredSkillFile stored = new StoredSkillFile(
+                "skills/platform-a/resource/v2/package.zip", 32L, "sha256");
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(stored);
+        when(repository.saveAndFlush(existing)).thenReturn(existing);
+
+        service.upload("platform-a", upload("Skill"));
+
+        verify(storage).delete("skills/package.zip");
+        assertThat(existing.getObjectKey()).isEqualTo(stored.objectKey());
+    }
+
+    /**
      * 对象 Key 不能包含用户文件名或路径片段。
      */
     @Test
