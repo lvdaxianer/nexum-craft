@@ -7,7 +7,7 @@
 1. 模型配置仍以“每种类型一个默认模型”为中心，不能表达同一种类型的多个候选模型。
 2. 项目、工作区和工作台在页面初始化时仍使用 fixture，后端也没有对应的持久化查询接口。
 
-本次变更把模型选择从隐式默认改成项目级显式绑定，并把页面运行时的数据源统一切换为后端真实接口。SQLite 继续作为 POC 数据库，使用现有 Spring Boot、JPA 和 Flyway 机制，不在本次变更中引入新的数据库或外部存储。
+本次变更把模型选择从隐式默认改成项目级显式绑定，并把页面运行时的数据源统一切换为后端真实接口。Spring Boot 生产继续使用 PostgreSQL；本地 POC 增加独立 SQLite profile，使用现有 Spring Boot、JPA 和 Flyway 机制，不引入新的业务存储服务。
 
 ## 目标
 
@@ -34,7 +34,7 @@
 - `type` 不参与唯一约束，同一种类型可以存在任意多个模型。
 - 模型仍可启用或停用；停用模型不能被新项目绑定。
 - 移除 `isDefault`、`defaultSlot`、设置默认接口和所有“默认模型”错误分支。
-- 数据库通过 Flyway 新迁移删除旧默认字段；已存在模型不因迁移丢失其它配置。
+- 应用层通过 Flyway/实体契约移除默认字段的使用；历史默认列先兼容保留，避免 SQLite 与 PostgreSQL 的破坏性 DDL 差异，后续单独清理。
 
 ### 项目
 
@@ -101,7 +101,7 @@
 - `PUT /api/v1/workspaces/{id}/coding/files/{path}`
 - `POST /api/v1/workspaces/{id}/coding/terminal`
 
-代码接口只允许访问当前工作区 root 内的路径；终端执行使用已有受控交付执行边界，不接受任意宿主机路径。
+代码接口沿用现有前端路由：`GET /workspaces/{id}/coding`、`PUT /workspaces/{id}/files/{fileId}`、`POST /workspaces/{id}/terminal`；只允许访问当前工作区 root 内的路径，终端执行使用受控命令集合，不接受任意宿主机路径。
 
 ## 前端行为
 
