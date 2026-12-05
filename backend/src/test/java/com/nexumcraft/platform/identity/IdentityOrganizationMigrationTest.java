@@ -57,7 +57,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(12);
+        assertThat(appliedMigrations).isEqualTo(13);
     }
 
     /**
