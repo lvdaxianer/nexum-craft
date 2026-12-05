@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.model.web.ModelQuery;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,9 @@ class ModelManagementServiceTest {
     private ModelProbeService probeService;
 
     @Mock
+    private ProjectRepository projectRepository;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private ModelManagementService service;
@@ -54,7 +58,7 @@ class ModelManagementServiceTest {
         platformProperties.setPlatformId("test-platform");
         service = new ModelManagementService(
                 platformProperties, repository, auditService, new ObjectMapper(),
-                credentialCipher, probeService, transactionManager);
+                credentialCipher, probeService, projectRepository, transactionManager);
     }
 
     /**

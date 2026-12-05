@@ -46,6 +46,8 @@ public enum ApiErrorCode {
             "DELIVERY_NEXUM_UNAVAILABLE", "Nexum Runtime 暂不可用"),
     /** 模型连接探测未通过。 */
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
+    /** 项目绑定的模型不满足存在、启用或类型约束。 */
+    PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
     /** 请求超过服务端限流边界。 */
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
     /** 服务端发生未预期异常。 */

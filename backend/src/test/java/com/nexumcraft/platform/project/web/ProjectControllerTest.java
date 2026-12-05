@@ -1,0 +1,295 @@
+package com.nexumcraft.platform.project.web;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.model.domain.ModelCapability;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
+import com.nexumcraft.platform.model.domain.ModelServiceSource;
+import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 验证项目双模型绑定 REST 契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-05
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ProjectControllerTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String PASSWORD = "correct-password";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PlatformUserRepository userRepository;
+
+    @Autowired
+    private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private ModelConfigurationRepository modelRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
+    @BeforeEach
+    void prepareUsersAndModels() {
+        org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        sessionRepository.deleteAll();
+        projectRepository.deleteAll();
+        modelRepository.deleteAll();
+        rolePermissionRepository.deleteAll();
+        userRoleRepository.deleteAll();
+        userRepository.deleteAll();
+        permissionRepository.deleteAll();
+        roleRepository.deleteAll();
+        PlatformUser admin = saveUser("admin", "平台管理员");
+        Role role = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "project-admin", "项目管理员", "项目测试角色", false));
+        Permission permission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, "platform:user:manage", "平台管理", "项目测试权限"));
+        userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+    }
+
+    @Test
+    void shouldCreateProjectWithTwoModelsAndReloadBindings() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "订单服务重构",
+                "description", "项目双模型绑定测试",
+                "type", "git",
+                "source", "https://git.example.com/orders.git",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        String response = mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.textModel.id").value(textModel.getId()))
+                .andExpect(jsonPath("$.textModel.type").value("text-generation"))
+                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId()))
+                .andExpect(jsonPath("$.multimodalModel.type").value("multimodal"))
+                .andReturn().getResponse().getContentAsString();
+        String projectId = objectMapper.readTree(response).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/projects")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(Long.parseLong(projectId)))
+                .andExpect(jsonPath("$[0].textModel.id").value(textModel.getId()));
+        mockMvc.perform(get("/api/v1/projects/{id}", projectId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId()));
+    }
+
+    @Test
+    void shouldRejectMissingModelBinding() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "缺少模型项目",
+                "description", "",
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void shouldRejectDisabledOrMismatchedModel() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration disabledModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, false, PLATFORM_ID);
+        String disabledBody = projectBody(textModel.getId(), disabledModel.getId());
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(disabledBody)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_MODEL_INVALID"));
+
+        String mismatchBody = projectBody(textModel.getId(), textModel.getId());
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mismatchBody)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_MODEL_INVALID"));
+    }
+
+    @Test
+    void shouldRejectModelFromAnotherPlatform() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, "other-platform");
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(projectBody(textModel.getId(), multimodalModel.getId()))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    @Test
+    void shouldRejectDuplicateProjectNameWithinPlatform() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "同名项目",
+                "description", "重复创建测试",
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+    }
+
+    @Test
+    void shouldProtectModelsReferencedByProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(projectBody(textModel.getId(), multimodalModel.getId()))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/api/v1/models/{id}", textModel.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+    }
+
+    private String projectBody(Long textModelId, Long multimodalModelId) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "name", "绑定校验项目-" + System.nanoTime(),
+                "description", "模型绑定测试",
+                "type", "git",
+                "source", "https://git.example.com/test.git",
+                "textModelId", textModelId,
+                "multimodalModelId", multimodalModelId));
+    }
+
+    private ModelConfiguration saveModel(
+            String model, ModelType type, boolean enabled, String platformId) {
+        ModelConfigurationDraft draft = new ModelConfigurationDraft(
+                model, ModelServiceSource.COMPANY_GATEWAY, model, type, 65536,
+                List.of(ModelCapability.TEXT_INPUT), "测试模型", enabled,
+                "http://localhost:9000/v1", "");
+        return modelRepository.saveAndFlush(new ModelConfiguration(platformId, draft, "[]", null));
+    }
+
+    private PlatformUser saveUser(String username, String displayName) {
+        return userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, username, passwordEncoder.encode(PASSWORD), displayName,
+                null, UserStatus.ENABLED));
+    }
+
+    private String login(String username) throws Exception {
+        String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String body = "{\"username\":\"" + username + "\",\"password\":\""
+                + PASSWORD + "\",\"captchaId\":\"" + captchaId
+                + "\",\"captchaCode\":\"ABCD\"}";
+        String response = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("accessToken").asText();
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+}

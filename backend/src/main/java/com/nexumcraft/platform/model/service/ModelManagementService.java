@@ -16,6 +16,7 @@ import com.nexumcraft.platform.model.web.ModelEnabledRequest;
 import com.nexumcraft.platform.model.web.ModelQuery;
 import com.nexumcraft.platform.model.web.ModelRequest;
 import com.nexumcraft.platform.model.web.ModelResponse;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class ModelManagementService {
     private final ObjectMapper objectMapper;
     private final ModelCredentialCipher credentialCipher;
     private final ModelProbeService probeService;
+    private final ProjectRepository projectRepository;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -63,6 +65,7 @@ public class ModelManagementService {
             ObjectMapper objectMapper,
             ModelCredentialCipher credentialCipher,
             ModelProbeService probeService,
+            ProjectRepository projectRepository,
             PlatformTransactionManager transactionManager) {
         this.platformProperties = platformProperties;
         this.repository = repository;
@@ -70,6 +73,7 @@ public class ModelManagementService {
         this.objectMapper = objectMapper;
         this.credentialCipher = credentialCipher;
         this.probeService = probeService;
+        this.projectRepository = projectRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -152,6 +156,9 @@ public class ModelManagementService {
     @Transactional
     public void delete(AuthenticatedUser actor, Long id) {
         ModelConfiguration model = findModel(actor, id, MODEL_DELETED);
+        if (projectRepository.existsByPlatformIdAndModelId(platformId(), id)) {
+            throw failure(actor, MODEL_DELETED, id, ApiErrorCode.CONFLICT);
+        }
         repository.delete(model);
         auditSuccess(actor, MODEL_DELETED, id, "model=" + model.getModel());
     }
