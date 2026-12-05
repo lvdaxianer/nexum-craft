@@ -10,15 +10,15 @@
 
 ## 3. 前端版本交互
 
-- [ ] 3.1 在类型、API、Pinia store 和 Skill 广场中增加版本历史、审核状态、精确下载和显式当前版本切换；通过 marketplace 单测、类型检查和页面测试验证两个 Tab、单 ZIP 上传和异步操作状态。
+- [x] 3.1 在类型、API、Pinia store 和 Skill 广场中增加版本历史、审核状态、精确下载和显式当前版本切换；通过 marketplace 单测、类型检查和页面测试验证两个 Tab、单 ZIP 上传和异步操作状态。
 
 ## 4. 文档与规格
 
-- [ ] 4.1 更新 Skill REST API 文档、OpenSpec 任务状态和实现计划；通过 `openspec validate --all --strict` 验证规格、任务和路由覆盖。
+- [x] 4.1 更新 Skill REST API 文档、OpenSpec 任务状态和实现计划；通过 `openspec validate --all --strict` 验证规格、任务和路由覆盖。
 
 ## 5. 全量验证
 
-- [ ] 5.1 运行后端测试、前端单测/类型检查/构建、OpenSpec 校验并完成代码审查与 per-task audit；所有检查通过后才合并到 `develop`。
+- [x] 5.1 运行后端测试、前端单测/类型检查/构建、OpenSpec 校验并完成代码审查与 per-task audit；所有检查通过后才合并到 `develop`。
 
 ## Workflow follow-up
 
