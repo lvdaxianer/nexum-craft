@@ -17,6 +17,10 @@ public enum SkillErrorCode {
     DELETE_NOT_ALLOWED,
     /** 请求携带的版本已过期。 */
     VERSION_CONFLICT,
+    /** 同一逻辑 Skill 已保存相同内容。 */
+    DUPLICATE_VERSION_CONTENT,
+    /** 选择当前版本前必须完成审核。 */
+    CURRENT_VERSION_REQUIRED,
     /** 当前状态不允许执行操作。 */
     INVALID_STATE,
     /** 资源不存在。 */

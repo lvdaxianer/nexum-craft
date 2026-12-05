@@ -63,6 +63,12 @@ public enum ApiErrorCode {
     /** Skill 版本已发生变化。 */
     SKILL_VERSION_CONFLICT(HttpStatus.CONFLICT,
             "SKILL_VERSION_CONFLICT", "Skill 版本已发生变化"),
+    /** Skill 版本内容重复。 */
+    SKILL_DUPLICATE_VERSION_CONTENT(HttpStatus.CONFLICT,
+            "SKILL_DUPLICATE_VERSION_CONTENT", "Skill 版本内容已存在"),
+    /** 当前版本切换需要先审核通过。 */
+    SKILL_CURRENT_VERSION_REQUIRED(HttpStatus.CONFLICT,
+            "SKILL_CURRENT_VERSION_REQUIRED", "Skill 当前版本必须审核通过"),
     /** Skill 当前状态不允许目标操作。 */
     SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
     /** Skill 资源不存在。 */
