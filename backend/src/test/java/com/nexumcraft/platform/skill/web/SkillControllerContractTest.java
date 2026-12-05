@@ -51,6 +51,7 @@ class SkillControllerContractTest {
     private static final String PLATFORM_ID = "test-platform";
     private static final String MANAGE_PERMISSION = "platform:skill:manage";
     private static final String READ_PERMISSION = "platform:skill:read";
+    private static final String PLATFORM_MANAGE_PERMISSION = "platform:user:manage";
 
     @Autowired
     private MockMvc mockMvc;
@@ -188,6 +189,21 @@ class SkillControllerContractTest {
                                 .authentication(principal("reader", READ_PERMISSION))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    /**
+     * 平台管理员已有的平台管理权限可以管理 Skill。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldAllowPlatformAdministratorToManageSkills() throws Exception {
+        mockMvc.perform(post("/api/v1/skills/7/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\",\"version\":0}")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("platform-admin", PLATFORM_MANAGE_PERMISSION))))
+                .andExpect(status().isOk());
     }
 
     private static UsernamePasswordAuthenticationToken principal(
