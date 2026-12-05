@@ -16,11 +16,14 @@ import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -111,6 +114,62 @@ class SkillResourceServiceTest {
         assertThat(resource.getVersion()).isEqualTo(2L);
         assertThat(resource.getObjectKey()).isEqualTo("skills/skill/v2/package.zip");
         assertThat(resource.isEnabled()).isTrue();
+    }
+
+    /**
+     * 已审核列表每个逻辑 Skill 只能返回当前版本一条记录。
+     */
+    @Test
+    void shouldListOneReviewedRecordPerLogicalSkill() {
+        SkillResource resource = reviewedResource(7L, 2L);
+        SkillResourceVersion first = version(resource, 1L, SkillReviewStatus.APPROVED);
+        SkillResourceVersion current = version(resource, 2L, SkillReviewStatus.APPROVED);
+        when(versionRepository.searchCurrent("platform-a", List.of(SkillReviewStatus.APPROVED, SkillReviewStatus.REJECTED), "", PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(current), PageRequest.of(0, 20), 1));
+
+        var result = service.list("platform-a", new com.nexumcraft.platform.skill.web.SkillQuery(
+                com.nexumcraft.platform.skill.web.SkillReviewTab.REVIEWED, null, 1, 20));
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().get(0).version()).isEqualTo(2L);
+        assertThat(result.total()).isEqualTo(1L);
+    }
+
+    /**
+     * 待审核列表每个逻辑 Skill 只能返回版本号最大的待审核记录。
+     */
+    @Test
+    void shouldListLatestPendingRecordPerLogicalSkill() {
+        SkillResource resource = reviewedResource(7L, 1L);
+        SkillResourceVersion pendingV2 = version(resource, 2L, SkillReviewStatus.PENDING);
+        SkillResourceVersion pendingV3 = version(resource, 3L, SkillReviewStatus.PENDING);
+        when(versionRepository.searchLatestPending("platform-a", SkillReviewStatus.PENDING, "", PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(pendingV3), PageRequest.of(0, 20), 1));
+
+        var result = service.list("platform-a", new com.nexumcraft.platform.skill.web.SkillQuery(
+                com.nexumcraft.platform.skill.web.SkillReviewTab.PENDING, null, 1, 20));
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().get(0).version()).isEqualTo(3L);
+        assertThat(result.total()).isEqualTo(1L);
+    }
+
+    private SkillResource reviewedResource(Long id, long version) {
+        SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(resource, "id", id);
+        resource.approve("reviewer");
+        ReflectionTestUtils.setField(resource, "version", version);
+        return resource;
+    }
+
+    private SkillResourceVersion version(SkillResource resource, long version,
+                                         SkillReviewStatus status) {
+        SkillResourceVersion record = SkillResourceVersion.create(
+                resource, version, draftWithPackage("Skill", "skills/skill/v" + version + "/package.zip",
+                        "sha-v" + version));
+        if (status == SkillReviewStatus.APPROVED) record.approve("reviewer");
+        if (status == SkillReviewStatus.REJECTED) record.reject("rejected");
+        return record;
     }
 
     private SkillResourceDraft draft(String name) {

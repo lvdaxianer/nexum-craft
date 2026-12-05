@@ -93,6 +93,32 @@ describe('marketplace model store', () => {
 })
 
 describe('marketplace Skill version store', () => {
+  it('keeps one representative Skill per tab when the API returns duplicate versions', async () => {
+    const first = { ...versionedSkill, version: 1, current: false }
+    const current = { ...versionedSkill, version: 2, current: true }
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [first, current], page: 1, pageSize: 20, total: 2, totalPages: 1 })
+
+    const store = useMarketplaceStore()
+    await store.loadSkills('REVIEWED')
+
+    expect(store.skillTabs.reviewed.items).toHaveLength(1)
+    expect(store.skillTabs.reviewed.items[0].version).toBe(2)
+    expect(store.skillTabs.reviewed.total).toBe(1)
+  })
+
+  it('keeps the latest pending version for one logical Skill', async () => {
+    const pendingV2 = { ...versionedSkill, version: 2, current: false, reviewStatus: 'PENDING' as const }
+    const pendingV3 = { ...versionedSkill, version: 3, current: false, reviewStatus: 'PENDING' as const }
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [pendingV2, pendingV3], page: 1, pageSize: 20, total: 2, totalPages: 1 })
+
+    const store = useMarketplaceStore()
+    await store.loadSkills('PENDING')
+
+    expect(store.skillTabs.pending.items).toHaveLength(1)
+    expect(store.skillTabs.pending.items[0].version).toBe(3)
+    expect(store.skillTabs.pending.total).toBe(1)
+  })
+
   it('loads version history and updates the current logical projection explicitly', async () => {
     vi.spyOn(marketplaceApi, 'listSkillVersionsRequest').mockResolvedValue({ items: versionHistory, page: 1, pageSize: 20, total: 1, totalPages: 1 })
     vi.spyOn(marketplaceApi, 'setCurrentSkillVersionRequest').mockResolvedValue(versionedSkill)

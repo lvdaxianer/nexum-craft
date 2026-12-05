@@ -124,8 +124,11 @@ public class SkillResourceService {
         String keyword = query.keyword() == null
                 ? ""
                 : query.keyword().toLowerCase(Locale.ROOT);
-        Page<SkillResourceVersion> page = versionRepository.search(
-                platformId, statuses, keyword, PageRequest.of(query.page() - 1, query.pageSize()));
+        Page<SkillResourceVersion> page = query.reviewStatus() == SkillReviewTab.PENDING
+                ? versionRepository.searchLatestPending(platformId, SkillReviewStatus.PENDING,
+                        keyword, PageRequest.of(query.page() - 1, query.pageSize()))
+                : versionRepository.searchCurrent(platformId, statuses, keyword,
+                        PageRequest.of(query.page() - 1, query.pageSize()));
         List<SkillResponse> items = page.getContent().stream()
                 .map(version -> SkillResponse.from(version.getSkillResource(), version))
                 .toList();
