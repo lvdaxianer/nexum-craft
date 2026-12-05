@@ -27,6 +27,9 @@
 | GET | `/api/v1/workspaces/{id}/snapshots` | 查询快照 |
 | POST | `/api/v1/workspaces/{id}/snapshots` | 创建文件快照 |
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
+| GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
+| PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
+| POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
 
 ## 3. 创建请求
 
@@ -83,7 +86,56 @@
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 6. curl 示例
+## 6. Coding 工作台
+
+### 6.1 查询文件和输出
+
+`GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
+
+```json
+{
+  "files": [
+    {
+      "id": "c3JjL0FwcC52dWU",
+      "name": "App.vue",
+      "path": "src/App.vue",
+      "kind": "file",
+      "language": "vue",
+      "content": "<template>hello</template>\n",
+      "saveStatus": "saved"
+    }
+  ],
+  "terminalLines": [],
+  "diffLines": []
+}
+```
+
+### 6.2 保存文件
+
+`PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
+
+```json
+{
+  "path": "src/App.vue",
+  "content": "<template>updated</template>\n"
+}
+```
+
+服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
+
+### 6.3 受控终端
+
+`POST /api/v1/workspaces/{id}/terminal` 请求体为：
+
+```json
+{
+  "command": "git status --short"
+}
+```
+
+当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
+
+## 7. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \

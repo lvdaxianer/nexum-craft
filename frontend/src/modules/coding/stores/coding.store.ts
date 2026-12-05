@@ -1,15 +1,16 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
 import { getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus, type TerminalLine } from '../api'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '@/mock/fixtures/coding.fixture'
 
 export const useCodingStore = defineStore('coding', () => {
-  const workspaceId = shallowRef('workspace-main')
-  const fileState = shallowRef<CodingFile[]>(codingFilesByWorkspace[workspaceId.value].map((file) => ({ ...file })))
-  const activeFileId = shallowRef('file-app')
-  const terminalState = shallowRef<TerminalLine[]>(terminalFixtures.map((line) => ({ ...line })))
-  const diffState = shallowRef<DiffLine[]>(diffFixtures.map((line) => ({ ...line })))
-  const terminalStatus = shallowRef<'idle' | 'running' | 'success' | 'failed'>('success')
+  const workspaceId = shallowRef(isHttpApiMode ? '' : 'workspace-main')
+  const fileState = shallowRef<CodingFile[]>(isHttpApiMode ? [] : codingFilesByWorkspace[workspaceId.value].map((file) => ({ ...file })))
+  const activeFileId = shallowRef(isHttpApiMode ? '' : 'file-app')
+  const terminalState = shallowRef<TerminalLine[]>(isHttpApiMode ? [] : terminalFixtures.map((line) => ({ ...line })))
+  const diffState = shallowRef<DiffLine[]>(isHttpApiMode ? [] : diffFixtures.map((line) => ({ ...line })))
+  const terminalStatus = shallowRef<'idle' | 'running' | 'success' | 'failed'>(isHttpApiMode ? 'idle' : 'success')
   const isLoading = shallowRef(false)
   const loadError = shallowRef('')
   let loadRun = 0
@@ -27,6 +28,13 @@ export const useCodingStore = defineStore('coding', () => {
   async function loadWorkspace(id: string) {
     if (workspaceId.value === id && fileState.value.length && loadRun > 0) return
     const currentRun = ++loadRun
+    if (isHttpApiMode && workspaceId.value !== id) {
+      fileState.value = []
+      activeFileId.value = ''
+      terminalState.value = []
+      diffState.value = []
+      terminalStatus.value = 'idle'
+    }
     workspaceId.value = id
     isLoading.value = true
     loadError.value = ''
@@ -77,7 +85,7 @@ export const useCodingStore = defineStore('coding', () => {
    */
   async function saveFile(id = activeFileId.value) {
     const file = fileStateById.value.get(id)
-    if (!file?.content || file.saveStatus === 'saving') return false
+    if (file?.content === undefined || file.saveStatus === 'saving') return false
 
     updateSaveStatus(id, 'saving')
     try {
