@@ -13,7 +13,7 @@
 ## 3. 契约与交付验证
 
 - [x] 3.1 更新 Skill REST API 文档和 OpenSpec 任务状态，明确列表按逻辑 Skill 聚合、各 Tab 代表版本规则；运行 `openspec validate --all --strict`。
-- [ ] 3.2 完成代码审查、全量后端测试、前端单测/类型检查/构建和 `git diff --check`；通过后提交、合并到 `develop`、推送并清理本次任务 worktree 与分支。
+- [x] 3.2 完成代码审查、全量后端测试、前端单测/类型检查/构建和 `git diff --check`；通过后提交、合并到 `develop`、推送并清理本次任务 worktree 与分支。
 
 ## Workflow follow-up
 
