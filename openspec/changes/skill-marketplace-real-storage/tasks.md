@@ -22,7 +22,7 @@
 - [x] 3.1 同步 `.env.example`、后端/前端 README 和必要的配置说明，说明 Dinghai local 根目录、开发/测试隔离、Skill 包格式和回滚方式；验证示例配置只包含占位符且文档命令可执行
 - [x] 3.2 运行 Skill 后端 focused test、前端 marketplace focused test、全量后端 Maven、前端 typecheck/unit/build，并修复失败；验证所有命令记录在交付证据中
 - [x] 3.3 启动真实 HTTP 前后端，执行浏览器联调：上传 → 待审核 → 通过 → 启用 → 发布 → 下架 → 停用 → 删除，以及未启用同名覆盖和已启用同名冲突；验证页面刷新后状态来自数据库和 Dinghai local 文件，而非内存 seed
-- [ ] 3.4 进行 OpenSpec/实现一致性审计、代码评审、项目卫生检查和最终回归；验证 `openspec validate skill-marketplace-real-storage --strict`、API 文档覆盖、无泄漏/构建产物和任务清单状态全部通过
+- [x] 3.4 进行 OpenSpec/实现一致性审计、代码评审、项目卫生检查和最终回归；验证 `openspec validate skill-marketplace-real-storage --strict`、API 文档覆盖、无泄漏/构建产物和任务清单状态全部通过
 
 ## Implementation boundary and dispatch plan
 
