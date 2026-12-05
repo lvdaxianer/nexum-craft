@@ -1,11 +1,16 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { ModelFormValues, ModelRecord, ModelType } from './stores/marketplace.store'
-import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput } from './skill.types'
+import type { SkillCurrentVersionInput, SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput, SkillVersion, SkillVersionListQuery } from './skill.types'
 
 export interface BackendSkillResource extends Omit<SkillResource, 'id' | 'tags'> {
   id: number | string
   tags: string
+}
+
+interface BackendSkillVersion extends Omit<SkillVersion, 'id' | 'skillId'> {
+  id: number | string
+  skillId: number | string
 }
 
 interface BackendModelRecord extends Omit<ModelRecord, 'id'> {
@@ -45,6 +50,14 @@ function normalizeSkillPage(response: PageResult<BackendSkillResource>): PageRes
   return { ...response, items: response.items.map(normalizeSkill) }
 }
 
+function normalizeSkillVersion(version: BackendSkillVersion): SkillVersion {
+  return { ...version, id: String(version.id), skillId: String(version.skillId) }
+}
+
+function normalizeSkillVersionPage(response: PageResult<BackendSkillVersion>): PageResult<SkillVersion> {
+  return { ...response, items: response.items.map(normalizeSkillVersion) }
+}
+
 export function listSkillResourcesRequest(query: SkillListQuery = {}): Promise<PageResult<SkillResource>> {
   return apiClient.get<PageResult<BackendSkillResource>>('/skills', {
     query: { reviewStatus: query.reviewStatus ?? 'REVIEWED', keyword: query.keyword, page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
@@ -59,6 +72,25 @@ export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<Ski
 
 export function reviewSkillResourceRequest(id: string, input: SkillReviewInput): Promise<SkillResource> {
   return apiClient.post<BackendSkillResource, SkillReviewInput>(`/skills/${id}/review`, input).then(normalizeSkill)
+}
+
+export function reviewSkillVersionRequest(id: string, version: number, input: SkillReviewInput): Promise<SkillVersion> {
+  return apiClient.post<BackendSkillVersion, SkillReviewInput>(`/skills/${id}/versions/${version}/review`, input).then(normalizeSkillVersion)
+}
+
+export function listSkillVersionsRequest(id: string, query: SkillVersionListQuery = {}): Promise<PageResult<SkillVersion>> {
+  return apiClient.get<PageResult<BackendSkillVersion>>(`/skills/${id}/versions`, {
+    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then(normalizeSkillVersionPage)
+}
+
+export function setCurrentSkillVersionRequest(id: string, version: number, input: SkillCurrentVersionInput): Promise<SkillResource> {
+  return apiClient.post<BackendSkillResource, SkillCurrentVersionInput>(`/skills/${id}/versions/${version}/current`, input).then(normalizeSkill)
+}
+
+export function getSkillVersionContentUrl(id: string, version: number): string {
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+  return `${baseUrl.replace(/\/$/, '')}/skills/${encodeURIComponent(id)}/versions/${version}/content`
 }
 
 export function setSkillResourceEnabledRequest(id: string, input: SkillEnabledInput): Promise<SkillResource> {

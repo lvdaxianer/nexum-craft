@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElEmpty, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElLink, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTabPane, ElTabs, ElTag } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
+import { getSkillVersionContentUrl } from '../api'
 import type { SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
 
 const store = useMarketplaceStore()
@@ -19,11 +20,16 @@ const reviewSkillId = shallowRef<string | null>(null)
 const reviewDecision = shallowRef<SkillReviewDecision>('APPROVE')
 const reviewComment = shallowRef('')
 const reviewSubmitting = shallowRef(false)
+const versionDrawerOpen = shallowRef(false)
+const versionSkillId = shallowRef<string | null>(null)
+const versionSwitching = shallowRef(false)
 
 const activeState = computed(() => activeTab.value === 'PENDING' ? skillTabs.value.pending : skillTabs.value.reviewed)
 const reviewedSkillIds = computed(() => skillTabs.value.reviewed.items.map((skill) => skill.id))
 const pendingSkillIds = computed(() => skillTabs.value.pending.items.map((skill) => skill.id))
 const reviewTarget = computed(() => reviewSkillId.value ? store.findSkill(reviewSkillId.value) : undefined)
+const versionTarget = computed(() => versionSkillId.value ? store.findSkill(versionSkillId.value) : undefined)
+const versionState = computed(() => versionSkillId.value ? store.skillVersions[versionSkillId.value] : undefined)
 
 onMounted(() => { void store.loadSkills(activeTab.value) })
 watch(activeTab, (tab) => { if (activeState.value.items.length === 0 && !activeState.value.loading) void store.loadSkills(tab) })
@@ -65,11 +71,13 @@ async function submitReview(): Promise<void> {
   if (!target) return
   reviewSubmitting.value = true
   try {
-    await store.reviewSkill(target.id, {
+    const input = {
       decision: reviewDecision.value,
       comment: reviewComment.value.trim() || undefined,
       version: target.lockVersion,
-    })
+    }
+    if (target.current) await store.reviewSkill(target.id, input)
+    else await store.reviewSkillVersion(target.id, target.version, input)
     closeReview(true)
     if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
     ElMessage.success(reviewDecision.value === 'APPROVE' ? 'Skill 审核已通过。' : 'Skill 已驳回。')
@@ -90,7 +98,7 @@ async function toggleEnabled(id: string): Promise<void> {
     } catch { return }
   }
   try {
-    await store.setSkillEnabled(id, { enabled, version: target.lockVersion })
+    await store.setSkillEnabled(id, { enabled, version: target.resourceLockVersion ?? target.lockVersion })
     ElMessage.success(enabled ? 'Skill 已启用。' : 'Skill 已停用。')
   } catch (error) {
     showError(error, 'Skill 状态更新失败，请重试。')
@@ -107,7 +115,7 @@ async function togglePublication(id: string): Promise<void> {
     } catch { return }
   }
   try {
-    await store.setSkillPublication(id, { published, version: target.lockVersion })
+    await store.setSkillPublication(id, { published, version: target.resourceLockVersion ?? target.lockVersion })
     ElMessage.success(published ? 'Skill 已发布。' : 'Skill 已下线。')
   } catch (error) {
     showError(error, 'Skill 发布状态更新失败，请重试。')
@@ -124,6 +132,37 @@ async function deleteSkill(id: string): Promise<void> {
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
     showError(error, 'Skill 删除失败，请重试。')
+  }
+}
+
+async function openVersionHistory(id: string): Promise<void> {
+  versionSkillId.value = id
+  versionDrawerOpen.value = true
+  await store.loadSkillVersions(id)
+}
+
+function closeVersionHistory(): void {
+  if (!versionSwitching.value) {
+    versionDrawerOpen.value = false
+    versionSkillId.value = null
+  }
+}
+
+async function switchCurrentVersion(version: number): Promise<void> {
+  const target = versionTarget.value
+  const record = versionState.value?.items.find((item) => item.version === version)
+  if (!target || !record || record.current || record.reviewStatus !== 'APPROVED') return
+  try {
+    await ElMessageBox.confirm(`将 v${version} 设置为“${target.name}”的当前版本？`, '确认切换当前版本？', { type: 'warning', confirmButtonText: '确认切换', cancelButtonText: '取消' })
+  } catch { return }
+  versionSwitching.value = true
+  try {
+    await store.setSkillCurrentVersion(target.id, version, target.resourceLockVersion ?? target.lockVersion)
+    ElMessage.success(`已切换到 v${version}，旧版本仍保持不变。`)
+  } catch (error) {
+    showError(error, '当前版本切换失败，请重试。')
+  } finally {
+    versionSwitching.value = false
   }
 }
 </script>
@@ -148,7 +187,7 @@ async function deleteSkill(id: string): Promise<void> {
         <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="store.loadSkills('REVIEWED')">重试</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" variant="card" />
         <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" description="暂无已审核 Skill" />
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deleteSkill" /></div>
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deleteSkill" /></div>
       </ElTabPane>
       <ElTabPane label="待审核" name="PENDING">
         <div class="tab-toolbar">
@@ -158,7 +197,7 @@ async function deleteSkill(id: string): Promise<void> {
         <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="store.loadSkills('PENDING')">重试</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.pending.loading && skillTabs.pending.items.length === 0" variant="card" />
         <ElEmpty v-else-if="skillTabs.pending.items.length === 0" description="暂无待审核 Skill" />
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in pendingSkillIds" :key="id" :skill-id="id" :pending-tab="true" @review="openReview" @delete="deleteSkill" /></div>
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in pendingSkillIds" :key="id" :skill-id="id" :pending-tab="true" @version-history="openVersionHistory" @review="openReview" @delete="deleteSkill" /></div>
       </ElTabPane>
     </ElTabs>
 
@@ -197,6 +236,45 @@ async function deleteSkill(id: string): Promise<void> {
         <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? '提交中…' : '确认' }}</ElButton>
       </div>
     </ElDialog>
+
+    <ElDrawer
+      data-testid="skill-version-drawer"
+      class="version-drawer"
+      :model-value="versionDrawerOpen"
+      title="版本历史"
+      size="min(100%, 46rem)"
+      :close-on-press-escape="!versionSwitching"
+      @close="closeVersionHistory"
+    >
+      <div v-if="versionTarget" class="version-drawer__heading">
+        <div>
+          <span class="resource-kicker">SKILL VERSION HISTORY</span>
+          <h3>{{ versionTarget.name }}</h3>
+        </div>
+        <span v-if="versionState" class="version-drawer__count">{{ versionState.total }} 个版本</span>
+      </div>
+      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="versionSkillId && store.loadSkillVersions(versionSkillId)">重试</ElButton></p>
+      <ElEmpty v-else-if="versionState?.loading" description="正在加载版本历史" />
+      <ElTable v-else :data="versionState?.items ?? []" row-key="id">
+        <ElTableColumn prop="version" label="版本" width="90">
+          <template #default="scope"><span class="version-number">v{{ scope.row.version }}</span><ElTag v-if="scope.row.current" size="small" type="success">当前</ElTag></template>
+        </ElTableColumn>
+        <ElTableColumn prop="reviewStatus" label="审核状态" width="110">
+          <template #default="scope"><ElTag :type="scope.row.reviewStatus === 'APPROVED' ? 'success' : scope.row.reviewStatus === 'REJECTED' ? 'danger' : 'warning'">{{ scope.row.reviewStatus === 'APPROVED' ? '已通过' : scope.row.reviewStatus === 'REJECTED' ? '已驳回' : '待审核' }}</ElTag></template>
+        </ElTableColumn>
+        <ElTableColumn prop="originalFilename" label="文件" min-width="150" show-overflow-tooltip />
+        <ElTableColumn prop="sha256" label="SHA-256" min-width="150" show-overflow-tooltip />
+        <ElTableColumn prop="reviewedBy" label="审核人" width="110">
+          <template #default="scope">{{ scope.row.reviewedBy || '—' }}</template>
+        </ElTableColumn>
+        <ElTableColumn label="操作" width="180" fixed="right">
+          <template #default="scope">
+            <ElLink :href="getSkillVersionContentUrl(scope.row.skillId, scope.row.version)" target="_blank" type="primary">下载</ElLink>
+            <ElButton link type="primary" :disabled="versionSwitching || scope.row.current || scope.row.reviewStatus !== 'APPROVED'" @click="switchCurrentVersion(scope.row.version)">切换为当前版本</ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+    </ElDrawer>
   </section>
 </template>
 
@@ -216,6 +294,12 @@ async function deleteSkill(id: string): Promise<void> {
 .state-error { color: var(--color-danger); }
 .state-error :deep(.el-button) { color: var(--color-danger); }
 .review-hint { margin: 0.55rem 0 0; color: var(--color-text-muted); font-size: 0.72rem; }
+.version-drawer__heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+.version-drawer__heading h3 { margin: 0.35rem 0 0; color: var(--color-text-primary); font-size: 1.15rem; }
+.version-drawer__count { color: var(--color-text-muted); font-size: 0.75rem; }
+.version-number { display: inline-block; min-width: 2rem; margin-right: 0.35rem; color: var(--color-text-primary); font-weight: 800; }
+.version-drawer :deep(.el-table) { --el-table-header-bg-color: var(--color-surface-inset); --el-table-border-color: var(--color-border); --el-table-row-hover-bg-color: var(--color-accent-soft); background: transparent; color: var(--color-text-secondary); }
+.version-drawer :deep(.el-button.is-disabled) { opacity: 0.45; }
 .skill-review-dialog :deep(.el-dialog) { width: min(100% - 2rem, 28rem); padding: 1.35rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xl); }
 .skill-review-dialog :deep(.el-dialog__header) { margin: 0; padding: 0; }
 .skill-review-dialog :deep(.el-dialog__body) { padding: 0; }

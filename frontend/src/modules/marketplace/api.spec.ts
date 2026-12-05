@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelEnabledRequest, updateModelRequest } from './api'
+import { createModelRequest, deleteModelRequest, getSkillVersionContentUrl, listModelsRequest, listSkillVersionsRequest, probeModelRequest, setCurrentSkillVersionRequest, setModelEnabledRequest, updateModelRequest } from './api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
 const modelInput: ModelFormValues = {
@@ -64,5 +65,35 @@ describe('marketplace model API', () => {
     expect(probed.probeLatencyMs).toBe(128)
     expect(probed.apiKeyConfigured).toBe(true)
     expect(probed.apiKeyMasked).toBe('••••••••-key')
+  })
+})
+
+describe('marketplace Skill version API', () => {
+  it('normalizes version history and sends exact version routes', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      items: [{ id: 101, skillId: 7, name: '代码审查助手', description: 'v2', originalFilename: 'review.zip', contentType: 'application/zip', fileSize: 20, sha256: 'sha-v2', version: 2, lockVersion: 3, reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null, current: false }],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    })
+    const versions = await listSkillVersionsRequest('7')
+
+    expect(versions.items[0]).toMatchObject({ id: '101', skillId: '7', version: 2, current: false })
+    expect(get).toHaveBeenCalledWith('/skills/7/versions', { query: { page: 1, pageSize: 20 } })
+    get.mockRestore()
+  })
+
+  it('switches the explicitly approved version through the normal API', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 7, name: '代码审查助手', version: 2 })
+
+    await setCurrentSkillVersionRequest('7', 2, { version: 9 })
+
+    expect(post).toHaveBeenCalledWith('/skills/7/versions/2/current', { version: 9 })
+    post.mockRestore()
+  })
+
+  it('builds an exact version download URL', () => {
+    expect(getSkillVersionContentUrl('skill/7', 2)).toBe('/api/v1/skills/skill%2F7/versions/2/content')
   })
 })

@@ -20,6 +20,26 @@ export interface SkillResource {
   reviewedAt: string | null
   enabled: boolean
   publicationStatus: SkillPublicationStatus
+  current: boolean
+  resourceLockVersion: number
+}
+
+export interface SkillVersion {
+  id: string
+  skillId: string
+  name: string
+  description: string
+  originalFilename: string
+  contentType: string
+  fileSize: number
+  sha256: string
+  version: number
+  lockVersion: number
+  reviewStatus: SkillReviewStatus
+  reviewComment: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  current: boolean
 }
 
 export interface SkillListQuery {
@@ -46,5 +66,14 @@ export interface SkillEnabledInput {
 
 export interface SkillPublicationInput {
   published: boolean
+  version: number
+}
+
+export interface SkillVersionListQuery {
+  page?: number
+  pageSize?: number
+}
+
+export interface SkillCurrentVersionInput {
   version: number
 }

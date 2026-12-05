@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
@@ -8,6 +9,7 @@ import ModelMarketplacePage from './ModelMarketplacePage.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import * as marketplaceApi from '../api'
 import type { SkillResource } from '../skill.types'
+import type { SkillVersion } from '../skill.types'
 
 function buildSkill(overrides: Partial<SkillResource>): SkillResource {
   return {
@@ -27,6 +29,8 @@ function buildSkill(overrides: Partial<SkillResource>): SkillResource {
     reviewedAt: null,
     enabled: false,
     publicationStatus: 'OFFLINE',
+    current: true,
+    resourceLockVersion: 1,
     ...overrides,
   }
 }
@@ -148,6 +152,30 @@ describe('marketplace pages', () => {
     expect(review).toHaveBeenCalledOnce()
     expect(dialogOverlayStyle(wrapper, 'skill-review-dialog')).toContain('display: none')
     expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('已审核')
+  })
+
+  it('opens version history and exposes an explicit current-version action', async () => {
+    const approved = buildSkill({ id: 'skill-versioned', name: '版本化助手', reviewStatus: 'APPROVED', enabled: true })
+    const versions: SkillVersion[] = [
+      { id: 'v1', skillId: 'skill-versioned', name: approved.name, description: '旧版本', originalFilename: 'v1.zip', contentType: 'application/zip', fileSize: 10, sha256: 'sha-v1', version: 1, lockVersion: 2, reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null, current: false },
+      { id: 'v2', skillId: 'skill-versioned', name: approved.name, description: '当前版本', originalFilename: 'v2.zip', contentType: 'application/zip', fileSize: 20, sha256: 'sha-v2', version: 2, lockVersion: 3, reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null, current: true },
+    ]
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [approved], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    const listVersions = vi.spyOn(marketplaceApi, 'listSkillVersionsRequest').mockResolvedValue({ items: versions, page: 1, pageSize: 20, total: 2, totalPages: 1 })
+    const pinia = createPinia()
+    const store = useMarketplaceStore(pinia)
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-version-history-button"]').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(listVersions).toHaveBeenCalledWith('skill-versioned', { page: 1, pageSize: 20 })
+    expect(store.skillVersions['skill-versioned']?.total).toBe(2)
+    expect(wrapper.find('[data-testid="skill-version-drawer"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('v1')
+    expect(wrapper.text()).toContain('切换为当前版本')
   })
 
   it('renders the model marketplace view', async () => {

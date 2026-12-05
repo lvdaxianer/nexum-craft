@@ -7,8 +7,11 @@ import {
   deleteSkillResourceRequest,
   listModelsRequest,
   listSkillResourcesRequest,
+  listSkillVersionsRequest,
   probeModelRequest,
   reviewSkillResourceRequest,
+  reviewSkillVersionRequest,
+  setCurrentSkillVersionRequest,
   setModelEnabledRequest,
   setSkillResourceEnabledRequest,
   setSkillResourcePublicationRequest,
@@ -16,7 +19,7 @@ import {
   uploadSkillResourceRequest,
 } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
-import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput } from '../skill.types'
+import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
 
@@ -94,6 +97,15 @@ export const MODEL_CAPABILITY_LABELS: Record<ModelCapability, string> = {
   streaming: '流式输出',
 }
 
+interface SkillVersionState {
+  items: SkillVersion[]
+  page: number
+  pageSize: number
+  total: number
+  loading: boolean
+  error: string
+}
+
 const MODEL_CONTEXT_MIN = 1
 
 const seedMcps: McpRecord[] = [
@@ -146,6 +158,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     pending: { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' },
   })
   const skillPendingActions = shallowRef<Record<string, boolean>>({})
+  const skillVersions = reactive<Record<string, SkillVersionState>>({})
   const mcpState = shallowRef([...seedMcps])
   const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
   const modelLoading = shallowRef(false)
@@ -219,6 +232,38 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     const record = await withSkillAction(id, () => reviewSkillResourceRequest(id, input))
     removeSkillRecord(id)
     setSkillRecord(record)
+    return record
+  }
+
+  async function reviewSkillVersion(id: string, version: number, input: SkillReviewInput): Promise<SkillVersion> {
+    const result = await withSkillAction(id, () => reviewSkillVersionRequest(id, version, input))
+    await Promise.all([loadSkills('REVIEWED'), loadSkills('PENDING'), loadSkillVersions(id)])
+    return result
+  }
+
+  async function loadSkillVersions(id: string): Promise<void> {
+    if (!skillVersions[id]) skillVersions[id] = { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' }
+    const state = skillVersions[id]
+    state.loading = true
+    state.error = ''
+    try {
+      const result = await listSkillVersionsRequest(id, { page: state.page, pageSize: state.pageSize })
+      state.items = result.items
+      state.page = result.page
+      state.pageSize = result.pageSize
+      state.total = result.total
+    } catch (error) {
+      state.error = error instanceof Error ? error.message : 'Skill 版本加载失败，请重试。'
+    } finally {
+      state.loading = false
+    }
+  }
+
+  async function setSkillCurrentVersion(id: string, version: number, resourceVersion: number): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => setCurrentSkillVersionRequest(id, version, { version: resourceVersion }))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    await loadSkillVersions(id)
     return record
   }
 
@@ -350,5 +395,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, findSkill, loadModels, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, removeModel, removeSkill, reviewSkill, setMcpAuthorized, setModelEnabled, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, updateModel, uploadSkill }
+  return { createModel, findModel, findSkill, loadModels, loadSkillVersions, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, removeModel, removeSkill, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadSkill }
 })
