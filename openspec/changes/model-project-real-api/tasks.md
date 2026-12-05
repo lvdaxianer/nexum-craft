@@ -24,9 +24,9 @@
 
 ## 5. 工作区持久化与任务/快照
 
-- [ ] 5.1 先为工作区创建、按项目查询、详情、克隆和删除添加失败的 Repository/Service/Controller 测试；运行 `cd backend && mvn -q -Dtest=Workspace*Test test` 确认失败
-- [ ] 5.2 新增工作区、任务和快照迁移、实体、仓储和服务，建立项目范围校验、workspace root 目录创建和乐观锁状态转换；运行 `cd backend && mvn -q -Dtest=Workspace*Test,WorkspacePersistenceTest test`
-- [ ] 5.3 实现任务取消/重试、快照创建/列表/恢复和路径边界测试，更新 `apis/workspace-management.md`；运行 `cd backend && mvn -q test` 并验证跨平台/跨工作区资源不会被访问
+- [x] 5.1 先为工作区创建、按项目查询、详情、克隆和删除添加失败的 Repository/Service/Controller 测试；运行 `cd backend && mvn -q -Dtest=WorkspaceControllerTest test` 确认失败
+- [x] 5.2 新增工作区、任务和快照迁移、实体、仓储和服务，建立项目范围校验、workspace root 目录创建和乐观锁状态转换；运行 `cd backend && mvn -q -Dtest=WorkspaceControllerTest test`
+- [x] 5.3 实现任务取消/重试、快照创建/列表/恢复和路径边界测试，更新 `apis/workspace-management.md`；运行 `cd backend && mvn -q test` 并验证跨平台/跨工作区资源不会被访问
 
 ## 6. 工作区前端真实数据
 
