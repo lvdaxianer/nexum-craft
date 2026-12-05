@@ -1,7 +1,22 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useMarketplaceStore, type ModelFormValues } from './marketplace.store'
+import * as marketplaceApi from '../api'
+import type { SkillResource, SkillVersion } from '../skill.types'
+
+const versionedSkill: SkillResource = {
+  id: '7', name: '代码审查助手', description: 'v2', tags: [], originalFilename: 'review.zip',
+  contentType: 'application/zip', fileSize: 20, sha256: 'sha-v2', version: 2, lockVersion: 9,
+  reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null,
+  enabled: true, publicationStatus: 'PUBLIC', current: true, resourceLockVersion: 9,
+}
+
+const versionHistory: SkillVersion[] = [{
+  id: '101', skillId: '7', name: '代码审查助手', description: 'v1', originalFilename: 'review-v1.zip',
+  contentType: 'application/zip', fileSize: 18, sha256: 'sha-v1', version: 1, lockVersion: 2,
+  reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null, current: false,
+}]
 
 const multimodalModel: ModelFormValues = {
   name: 'Vision Explore',
@@ -74,5 +89,21 @@ describe('marketplace model store', () => {
 
     expect(probed.probeStatus).toBe('success')
     expect(store.findModel(created.id)?.probeLatencyMs).toBe(128)
+  })
+})
+
+describe('marketplace Skill version store', () => {
+  it('loads version history and updates the current logical projection explicitly', async () => {
+    vi.spyOn(marketplaceApi, 'listSkillVersionsRequest').mockResolvedValue({ items: versionHistory, page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    vi.spyOn(marketplaceApi, 'setCurrentSkillVersionRequest').mockResolvedValue(versionedSkill)
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [versionedSkill], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+
+    const store = useMarketplaceStore()
+    await store.loadSkillVersions('7')
+    expect(store.skillVersions['7'].items[0].version).toBe(1)
+
+    const switched = await store.setSkillCurrentVersion('7', 1, 9)
+    expect(switched.current).toBe(true)
+    expect(store.findSkill('7')?.version).toBe(2)
   })
 })

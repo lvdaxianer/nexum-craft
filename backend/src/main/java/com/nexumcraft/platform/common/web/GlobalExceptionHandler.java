@@ -138,9 +138,10 @@ public class GlobalExceptionHandler {
         return switch (code) {
             case INVALID_RESOURCE -> ApiErrorCode.SKILL_INVALID_RESOURCE;
             case REVIEW_REQUIRED -> ApiErrorCode.SKILL_REVIEW_REQUIRED;
-            case ENABLED_NAME_CONFLICT -> ApiErrorCode.SKILL_ENABLED_NAME_CONFLICT;
             case DELETE_NOT_ALLOWED -> ApiErrorCode.SKILL_DELETE_NOT_ALLOWED;
             case VERSION_CONFLICT -> ApiErrorCode.SKILL_VERSION_CONFLICT;
+            case DUPLICATE_VERSION_CONTENT -> ApiErrorCode.SKILL_DUPLICATE_VERSION_CONTENT;
+            case CURRENT_VERSION_REQUIRED -> ApiErrorCode.SKILL_CURRENT_VERSION_REQUIRED;
             case INVALID_STATE -> ApiErrorCode.SKILL_INVALID_STATE;
             case NOT_FOUND -> ApiErrorCode.SKILL_NOT_FOUND;
         };

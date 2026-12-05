@@ -1,73 +1,74 @@
 # Skill 广场 REST API
 
-## 1. 模块概览与覆盖范围
+## 1. 模块概览
 
 | 项目 | 内容 |
 | --- | --- |
-| 业务模块 | Skill 广场资源管理（`skill-marketplace`） |
-| 基础 URL / 版本 | `/api/v1` |
-| 模块职责 | 上传、审核、启停、发布/下架、下载和删除 Skill 包 |
+| 基础 URL | `/api/v1` |
+| 模块职责 | Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、下载和删除 |
 | 文件存储 | Dinghai File Storage；开发/测试使用隔离的 local 根目录 |
-| 数据隔离 | 所有资源按当前认证用户的 `platformId` 隔离 |
+| 数据隔离 | 所有逻辑 Skill 与版本按当前认证用户的 `platformId` 隔离 |
 | 认证 | Bearer Access Token；错误响应包含 `errorCode`、`message`、`traceId` |
 
-项目引用、项目选择和运行时 Skill 注入不属于本接口范围。
+项目引用、项目选择、批量上传和运行时 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
+Skill 被复制到独立会话后使用物理文件快照；后续版本上传或切换不会改变既有会话文件。
 
-### 1.1 Controller / route 覆盖表
+### 1.1 路由覆盖
 
-| Controller | 对外端点 | 文档章节 | 覆盖状态 |
-| --- | --- | --- | --- |
-| `SkillController` | `GET /api/v1/skills` | [查询 Skill Tab](#21-查询-skill-tab) | 已覆盖 |
-| `SkillController` | `POST /api/v1/skills` | [上传 Skill](#22-上传-skill) | 已覆盖 |
-| `SkillController` | `GET /api/v1/skills/{id}/content` | [读取 Skill 包](#23-读取-skill-包) | 已覆盖 |
-| `SkillController` | `POST /api/v1/skills/{id}/review` | [审核 Skill](#24-审核-skill) | 已覆盖 |
-| `SkillController` | `POST /api/v1/skills/{id}/enabled` | [启用或停用](#25-启用或停用) | 已覆盖 |
-| `SkillController` | `POST /api/v1/skills/{id}/publication` | [发布或下架](#26-发布或下架) | 已覆盖 |
-| `SkillController` | `DELETE /api/v1/skills/{id}` | [删除 Skill](#27-删除-skill) | 已覆盖 |
+| Controller | 对外端点 | 说明 |
+| --- | --- | --- |
+| `SkillController` | `GET /api/v1/skills` | 查询已审核/待审核版本 Tab |
+| `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，创建新版本 |
+| `SkillController` | `GET /api/v1/skills/{id}/versions` | 查询版本历史 |
+| `SkillController` | `GET /api/v1/skills/{id}/content` | 下载当前版本（兼容路由） |
+| `SkillController` | `GET /api/v1/skills/{id}/versions/{version}/content` | 下载指定版本 |
+| `SkillController` | `POST /api/v1/skills/{id}/review` | 审核当前版本的兼容路由 |
+| `SkillController` | `POST /api/v1/skills/{id}/versions/{version}/review` | 审核指定版本 |
+| `SkillController` | `POST /api/v1/skills/{id}/versions/{version}/current` | 显式切换当前版本 |
+| `SkillController` | `POST /api/v1/skills/{id}/enabled` | 启用或停用逻辑 Skill |
+| `SkillController` | `POST /api/v1/skills/{id}/publication` | 发布或下架逻辑 Skill |
+| `SkillController` | `DELETE /api/v1/skills/{id}` | 删除逻辑 Skill 及全部版本 |
 
-读接口要求 `platform:skill:read`、`platform:skill:manage` 或平台管理员权限
-`platform:user:manage`；写接口要求 `platform:skill:manage` 或 `platform:user:manage`。
-所有写接口都要求当前平台范围内的资源 ID。
+读接口要求 `platform:skill:read`、`platform:skill:manage` 或平台管理员权限；写接口要求
+`platform:skill:manage` 或平台管理员权限。所有写接口都要求当前平台范围内的资源 ID。
 
 ## 2. 端点
 
-### 2.1 查询 Skill Tab
+### 2.1 查询审核 Tab
 
 `GET /api/v1/skills`
-
-查询参数：
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
 | `reviewStatus` | 否 | `PENDING` 表示“待审核”；`REVIEWED` 表示“已审核”，包含 `APPROVED` 和 `REJECTED`；默认 `REVIEWED` |
-| `keyword` | 否 | 按名称模糊匹配，最长 128 字符 |
+| `keyword` | 否 | 按逻辑 Skill 名称模糊匹配，最长 128 字符 |
 | `page` | 否 | 从 1 开始，默认 1 |
 | `pageSize` | 否 | 1-100，默认 20 |
 
-成功返回 `200`，使用平台统一分页结构：
+返回统一分页结构。列表每一行对应一个 Skill 版本，`current` 表示它是否是逻辑 Skill 的当前版本：
 
 ```json
 {
-  "items": [
-    {
-      "id": 7,
-      "name": "代码审查助手",
-      "description": "检查代码质量、风险和可维护性。",
-      "tags": "[\"审查\",\"质量\"]",
-      "originalFilename": "code-review.zip",
-      "contentType": "application/zip",
-      "fileSize": 18342,
-      "sha256": "039058c6...",
-      "version": 2,
-      "lockVersion": 3,
-      "reviewStatus": "APPROVED",
-      "reviewComment": null,
-      "reviewedBy": "admin",
-      "reviewedAt": "2026-12-05T08:00:00Z",
-      "enabled": true,
-      "publicationStatus": "PUBLIC"
-    }
-  ],
+  "items": [{
+    "id": 7,
+    "name": "代码审查助手",
+    "description": "检查代码质量、风险和可维护性。",
+    "tags": "[]",
+    "originalFilename": "code-review.zip",
+    "contentType": "application/zip",
+    "fileSize": 18342,
+    "sha256": "039058c6...",
+    "version": 2,
+    "lockVersion": 3,
+    "reviewStatus": "APPROVED",
+    "reviewComment": null,
+    "reviewedBy": "admin",
+    "reviewedAt": "2026-12-05T08:00:00Z",
+    "enabled": true,
+    "publicationStatus": "PUBLIC",
+    "current": true,
+    "resourceLockVersion": 9
+  }],
   "page": 1,
   "pageSize": 20,
   "total": 1,
@@ -75,100 +76,93 @@
 }
 ```
 
-响应不会暴露 Dinghai `objectKey`。`version` 是 Skill 包版本；写操作携带的 `version`
-参数实际上校验响应中的 `lockVersion`，用于防止并发覆盖。
+`lockVersion` 是版本审核并发锁；`resourceLockVersion` 是逻辑 Skill 启停、发布、删除和当前版本切换的并发锁。
+响应不会暴露 Dinghai `objectKey`。
 
-### 2.2 上传 Skill
+### 2.2 上传 Skill 版本
 
 `POST /api/v1/skills`
 
-请求必须是 `multipart/form-data`，不得手动设置 multipart boundary。
+请求必须是 `multipart/form-data`，只包含一个 `file` 字段，不得手动设置 multipart boundary。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `file` | 文件 | 是 | ZIP Skill 包；支持根目录 `SKILL.md` 或唯一顶层目录下的 `SKILL.md` |
 
-服务端会限制压缩包原始大小（100 MB）、条目数（2000）和解压后总大小（500 MB），并拒绝路径穿越、重复条目及不安全路径。
-扁平包的名称取 ZIP 文件名去掉 `.zip`；单目录包的名称取唯一顶层目录名。服务端从
-`SKILL.md` frontmatter 的 `description` 字段提取描述，缺少描述时保存为空；新上传标签固定为空数组。
-上传成功后状态固定为 `reviewStatus=PENDING`、`enabled=false`、`publicationStatus=OFFLINE`，返回 `201`。
+服务端限制 ZIP 原始大小 100 MB、条目数 2000、解压后总大小 500 MB，并拒绝路径穿越、重复条目及不安全路径。
+扁平包名称取 ZIP 文件名去掉 `.zip`；单目录包名称取唯一顶层目录名。服务端从 `SKILL.md` frontmatter 的
+`description` 字段提取描述，标签固定为空数组。
 
-同一平台内名称比较规则为 `trim + Locale.ROOT 小写`：
+首次上传创建 v1；同一平台同名上传创建下一个递增版本。旧版本对象、审核结果和版本号永久保留，逻辑 Skill
+的当前投影不自动改变。新版本固定为 `PENDING`、停用、下架；审核通过后仍需显式切换才成为当前版本。
+同一逻辑 Skill 已存在相同 SHA 时返回 `409 SKILL_DUPLICATE_VERSION_CONTENT`，不会留下新对象。
 
-- 已存在同名且 `enabled=true`：返回 `409 SKILL_ENABLED_NAME_CONFLICT`，不写入新文件。
-- 已存在同名但未启用：允许覆盖；包版本递增，旧审核结果清除，新资源回到待审核。
-- 不同平台可以使用相同名称。
+### 2.3 查询版本历史
 
-示例：
+`GET /api/v1/skills/{id}/versions?page=1&pageSize=20`
 
-```bash
-curl --request POST 'http://localhost:8080/api/v1/skills' \
-  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
-  --header 'Accept: application/json' \
-  --form 'file=@./code-review.zip;type=application/zip'
-```
+返回 `SkillVersionResponse` 分页。版本摘要包含版本描述、文件名、大小、SHA、审核状态、审核意见、审核人、审核时间
+和 `current` 标记；不返回对象存储 Key。
 
-### 2.3 读取 Skill 包
+### 2.4 下载内容
 
-`GET /api/v1/skills/{id}/content`
+`GET /api/v1/skills/{id}/content` 下载逻辑 Skill 的当前版本，保留原有兼容语义。
 
-返回 `200` 和 Dinghai 中的 ZIP 流，响应 `Content-Type` 使用保存的文件媒体类型，并设置下载响应头。
-资源不存在或不属于当前平台返回 `404 SKILL_NOT_FOUND`。内容读取不改变审核、启用或发布状态。
+`GET /api/v1/skills/{id}/versions/{version}/content` 下载指定版本。两个路由都返回 Dinghai 中的 ZIP 流，内容类型和长度
+取对应版本保存的元数据；读取不会改变审核、启用、发布或当前版本状态。
 
-### 2.4 审核 Skill
+### 2.5 审核版本
 
-`POST /api/v1/skills/{id}/review`
+`POST /api/v1/skills/{id}/versions/{version}/review`
 
 请求体：
 
 ```json
-{"decision":"APPROVE","comment":null,"version":0}
+{"decision":"APPROVE","comment":null,"version":3}
 ```
 
-`decision` 只能是 `APPROVE` 或 `REJECT`。驳回时 `comment` 必填；通过时服务端记录当前认证用户名。
-只有 `PENDING` 资源可以审核，成功返回 `200` 和最新 Skill 摘要。
+`decision` 只能是 `APPROVE` 或 `REJECT`；驳回时 `comment` 必填，通过时记录当前认证用户名。
+`version` 是该版本记录的 `lockVersion`。只有 `PENDING` 版本可审核。旧的
+`POST /api/v1/skills/{id}/review` 保留为当前版本兼容路由。
 
-### 2.5 启用或停用
+### 2.6 切换当前版本
 
-`POST /api/v1/skills/{id}/enabled`
+`POST /api/v1/skills/{id}/versions/{version}/current`
 
-请求体：`{"enabled":true,"version":1}`。
+请求体：`{"version":9}`，其中 `version` 是逻辑 Skill 的 `resourceLockVersion`。
+目标版本必须审核通过；否则返回 `409 SKILL_REVIEW_REQUIRED`。成功后只更新逻辑 Skill 的当前投影，旧版本文件和审核记录不变。
+切换不会自动改变启用或发布状态。
 
-只有审核通过的资源允许启用；停用会自动下架。成功返回 `200`。审核未通过返回
-`409 SKILL_REVIEW_REQUIRED`；版本过期返回 `409 SKILL_VERSION_CONFLICT`。
+### 2.7 启用、停用、发布和下架
 
-### 2.6 发布或下架
+启停：`POST /api/v1/skills/{id}/enabled`，请求体 `{"enabled":true,"version":9}`。
+发布：`POST /api/v1/skills/{id}/publication`，请求体 `{"published":true,"version":9}`。
 
-`POST /api/v1/skills/{id}/publication`
+启用和发布只作用于逻辑 Skill 的当前版本；启用要求当前版本已审核通过，发布要求已审核且已启用。
+停用自动下架；下架不会自动停用。请求中的 `version` 校验逻辑 Skill 的 `resourceLockVersion`。
 
-请求体：`{"published":true,"version":2}`。
+### 2.8 删除 Skill
 
-发布要求资源已审核通过且已启用；下架只会将公共状态改为 `OFFLINE`，不会自动停用。
-成功返回 `200` 和最新 Skill 摘要。
+`DELETE /api/v1/skills/{id}?version=9`
 
-### 2.7 删除 Skill
-
-`DELETE /api/v1/skills/{id}?version=3`
-
-只有 `enabled=false` 且 `publicationStatus=OFFLINE` 的资源允许删除。删除成功返回 `204`，同时清理 Dinghai 对象。
-前端必须先进行明确确认；删除失败时不得从列表中乐观移除资源。
+只有逻辑 Skill 已停用且已下架时允许删除。删除成功返回 `204`，并清理该逻辑 Skill 的全部版本对象和元数据。
 
 ## 3. 状态与并发约定
 
 ```text
-上传/覆盖 -> PENDING + disabled + OFFLINE
-PENDING --审核通过--> APPROVED --启用--> enabled=true --发布--> PUBLIC
+上传 -> 新版本 PENDING + disabled + OFFLINE
+PENDING --审核通过--> APPROVED
+APPROVED --显式切换--> 当前版本投影
+当前版本 --启用--> enabled=true --发布--> PUBLIC
 PENDING --驳回--> REJECTED + disabled + OFFLINE
 PUBLIC --下架--> OFFLINE
 enabled=true --停用--> enabled=false + OFFLINE
 ```
 
-覆盖未启用同名资源会递增 `version` 并重置为待审核；所有审核、启停、发布/下架和删除请求都必须携带当前
-`lockVersion` 作为请求体或查询参数中的 `version`。
+版本记录的文件元数据、对象 Key、SHA 和审核结果不可被后续上传覆盖。所有审核操作携带版本 `lockVersion`；
+当前切换、启停、发布/下架和删除携带逻辑 Skill 的 `resourceLockVersion`。
 
 ## 4. 错误响应
-
-所有错误返回 `application/json`：
 
 ```json
 {
@@ -179,18 +173,16 @@ enabled=true --停用--> enabled=false + OFFLINE
 }
 ```
 
-常见错误：
-
 | HTTP | `errorCode` | 场景 |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` / `SKILL_INVALID_RESOURCE` | 参数、multipart 或 Skill ZIP 不合法 |
 | 401 | `UNAUTHORIZED` | 未认证或会话无效 |
 | 403 | `FORBIDDEN` | 缺少 Skill 读/写权限 |
-| 404 | `SKILL_NOT_FOUND` | 资源不存在或不属于当前平台 |
-| 409 | `SKILL_REVIEW_REQUIRED` | 未审核通过就启用/发布 |
-| 409 | `SKILL_ENABLED_NAME_CONFLICT` | 已启用同名资源禁止覆盖 |
+| 404 | `SKILL_NOT_FOUND` | 资源或版本不存在，或不属于当前平台 |
+| 409 | `SKILL_REVIEW_REQUIRED` | 未审核通过就启用、发布或切换当前版本 |
+| 409 | `SKILL_DUPLICATE_VERSION_CONTENT` | 同一逻辑 Skill 重复上传相同 SHA |
 | 409 | `SKILL_DELETE_NOT_ALLOWED` | 删除时仍启用或仍公开 |
-| 409 | `SKILL_VERSION_CONFLICT` | 并发版本过期 |
+| 409 | `SKILL_VERSION_CONFLICT` | 并发锁版本过期 |
 | 409 | `SKILL_INVALID_STATE` | 状态机不允许当前操作 |
 | 500 | `INTERNAL_ERROR` | 未预期服务端错误 |
 

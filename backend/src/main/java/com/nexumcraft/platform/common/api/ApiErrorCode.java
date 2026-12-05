@@ -54,15 +54,18 @@ public enum ApiErrorCode {
     SKILL_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "SKILL_INVALID_RESOURCE", "Skill 资源无效"),
     /** Skill 尚未审核通过。 */
     SKILL_REVIEW_REQUIRED(HttpStatus.CONFLICT, "SKILL_REVIEW_REQUIRED", "Skill 尚未审核通过"),
-    /** 已启用同名 Skill 不允许覆盖。 */
-    SKILL_ENABLED_NAME_CONFLICT(HttpStatus.CONFLICT,
-            "SKILL_ENABLED_NAME_CONFLICT", "已启用同名 Skill 不允许覆盖"),
     /** Skill 当前状态不允许删除。 */
     SKILL_DELETE_NOT_ALLOWED(HttpStatus.CONFLICT,
             "SKILL_DELETE_NOT_ALLOWED", "Skill 当前状态不允许删除"),
     /** Skill 版本已发生变化。 */
     SKILL_VERSION_CONFLICT(HttpStatus.CONFLICT,
             "SKILL_VERSION_CONFLICT", "Skill 版本已发生变化"),
+    /** Skill 版本内容重复。 */
+    SKILL_DUPLICATE_VERSION_CONTENT(HttpStatus.CONFLICT,
+            "SKILL_DUPLICATE_VERSION_CONTENT", "Skill 版本内容已存在"),
+    /** 当前版本切换需要先审核通过。 */
+    SKILL_CURRENT_VERSION_REQUIRED(HttpStatus.CONFLICT,
+            "SKILL_CURRENT_VERSION_REQUIRED", "Skill 当前版本必须审核通过"),
     /** Skill 当前状态不允许目标操作。 */
     SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
     /** Skill 资源不存在。 */

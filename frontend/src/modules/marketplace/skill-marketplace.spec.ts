@@ -31,6 +31,8 @@ const backendSkill: BackendSkillResource = {
   reviewedAt: '2026-12-05T10:00:00Z',
   enabled: true,
   publicationStatus: 'PUBLIC',
+  current: true,
+  resourceLockVersion: 7,
 }
 
 describe('skill marketplace API', () => {

@@ -8,6 +8,7 @@ const props = defineProps<{ skillId: string; pendingTab: boolean }>()
 const emit = defineEmits<{
   review: [id: string, decision: SkillReviewDecision]
   delete: [id: string]
+  versionHistory: [id: string]
   toggleEnabled: [id: string]
   togglePublication: [id: string]
 }>()
@@ -46,6 +47,7 @@ function formatFileSize(bytes: number): string {
     </div>
     <p v-if="skill.reviewComment" class="review-comment">审核意见：{{ skill.reviewComment }}</p>
     <div class="resource-actions">
+      <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-version-history-button" @click="emit('versionHistory', skill.id)">版本历史</ElButton>
       <template v-if="pendingTab">
         <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="skill-approve-button" @click="emit('review', skill.id, 'APPROVE')">通过审核</ElButton>
         <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-reject-button" @click="emit('review', skill.id, 'REJECT')">驳回</ElButton>

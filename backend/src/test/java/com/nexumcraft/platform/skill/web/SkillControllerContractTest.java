@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.service.SkillFileDownload;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillAuditService;
@@ -34,6 +35,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
@@ -74,15 +76,33 @@ class SkillControllerContractTest {
         when(service.list(anyString(), any(SkillQuery.class)))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
+        when(service.listVersions(anyString(), anyLong(), anyInt(), anyInt()))
+                .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
+                        java.util.List.of(), 1, 20, 0));
         when(service.upload(anyString(), any())).thenReturn(resource);
         when(service.approve(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
         when(service.reject(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
+        when(service.approveVersion(anyString(), anyLong(), anyLong(), anyLong(), anyString()))
+                .thenReturn(com.nexumcraft.platform.skill.web.SkillVersionResponse.from(
+                        resource, SkillResourceVersion.create(resource, 2L, new SkillResourceDraft(
+                                "Code Review", "review helper", "[]", "skill.zip",
+                                "skills/test/v2/package.zip", "application/zip", 3L, "sha-v2"))));
+        when(service.rejectVersion(anyString(), anyLong(), anyLong(), anyLong(), anyString()))
+                .thenReturn(com.nexumcraft.platform.skill.web.SkillVersionResponse.from(
+                        resource, SkillResourceVersion.create(resource, 2L, new SkillResourceDraft(
+                                "Code Review", "review helper", "[]", "skill.zip",
+                                "skills/test/v2/package.zip", "application/zip", 3L, "sha-v2"))));
+        when(service.setCurrentVersion(anyString(), anyLong(), anyLong(), anyLong()))
+                .thenReturn(resource);
         when(service.enable(anyString(), anyLong(), anyLong())).thenReturn(resource);
         when(service.disable(anyString(), anyLong(), anyLong())).thenReturn(resource);
         when(service.publish(anyString(), anyLong(), anyLong())).thenReturn(resource);
         when(service.unpublish(anyString(), anyLong(), anyLong())).thenReturn(resource);
         when(service.openContent(anyString(), anyLong())).thenReturn(new SkillFileDownload(
                 new ByteArrayInputStream(new byte[] {1, 2, 3}), 3L, "application/zip", () -> { }));
+        when(service.openVersionContent(anyString(), anyLong(), anyLong())).thenReturn(
+                new SkillFileDownload(new ByteArrayInputStream(new byte[] {4, 5, 6}),
+                        3L, "application/zip", () -> { }));
         doNothing().when(service).delete(anyString(), anyLong(), anyLong());
     }
 
@@ -178,6 +198,39 @@ class SkillControllerContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isNoContent());
+    }
+
+    /**
+     * 版本历史、精确下载、版本审核和当前版本切换必须有独立 REST 契约。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldExposeVersionRoutes() throws Exception {
+        var admin = org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.authentication(
+                        principal("admin", MANAGE_PERMISSION));
+        var reader = org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.authentication(
+                        principal("reader", READ_PERMISSION));
+
+        mockMvc.perform(get("/api/v1/skills/7/versions").with(reader))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+        mockMvc.perform(get("/api/v1/skills/7/versions/2/content").with(reader))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.parseMediaType("application/zip")));
+        mockMvc.perform(post("/api/v1/skills/7/versions/2/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\",\"version\":0}")
+                        .with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+        mockMvc.perform(post("/api/v1/skills/7/versions/2/current")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0}")
+                        .with(admin))
+                .andExpect(status().isOk());
     }
 
     /**

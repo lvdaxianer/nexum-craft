@@ -76,26 +76,23 @@ class SkillResourceTest {
     }
 
     /**
-     * 未启用资源允许覆盖并重新进入待审核，已启用资源拒绝覆盖。
+     * 当前资源只能切换到审核通过的不可变版本，并保留启用状态。
      */
     @Test
-    void shouldReplaceDisabledResourceAndRejectEnabledResource() {
-        SkillResource replaceable = SkillResource.create("platform-a", draft("Skill"));
-        replaceable.replace(draft("Skill v2"));
+    void shouldSwitchToApprovedVersionWithoutChangingRuntimeState() {
+        SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
+        resource.approve("reviewer");
+        resource.enable();
+        SkillResourceVersion version = SkillResourceVersion.create(
+                resource, 2L, draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2"));
+        version.approve("reviewer");
 
-        assertThat(replaceable.getName()).isEqualTo("Skill v2");
-        assertThat(replaceable.getVersion()).isEqualTo(2L);
-        assertThat(replaceable.getReviewStatus()).isEqualTo(SkillReviewStatus.PENDING);
-        assertThat(replaceable.isEnabled()).isFalse();
-        assertThat(replaceable.isPublic()).isFalse();
+        resource.switchToVersion(version);
 
-        SkillResource enabled = SkillResource.create("platform-a", draft("Skill"));
-        enabled.approve("reviewer");
-        enabled.enable();
-        assertThatThrownBy(() -> enabled.replace(draft("Skill v2")))
-                .isInstanceOf(SkillDomainException.class)
-                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
-                        .isEqualTo(SkillErrorCode.ENABLED_NAME_CONFLICT));
+        assertThat(resource.getVersion()).isEqualTo(2L);
+        assertThat(resource.getObjectKey()).isEqualTo("skills/skill/v2/package.zip");
+        assertThat(resource.getReviewStatus()).isEqualTo(SkillReviewStatus.APPROVED);
+        assertThat(resource.isEnabled()).isTrue();
     }
 
     /**
@@ -121,5 +118,11 @@ class SkillResourceTest {
         return new SkillResourceDraft(
                 name, "description", "[]", "skill.zip", "skills/package.zip",
                 "application/zip", 32L, "sha256");
+    }
+
+    private SkillResourceDraft draftWithPackage(String name, String objectKey, String sha256) {
+        return new SkillResourceDraft(
+                name, "description", "[]", "skill.zip", objectKey,
+                "application/zip", 32L, sha256);
     }
 }

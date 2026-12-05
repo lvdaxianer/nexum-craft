@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,9 @@ class SkillResourcePersistenceTest {
 
     @Autowired
     private SkillResourceRepository repository;
+
+    @Autowired
+    private SkillResourceVersionRepository versionRepository;
 
     /**
      * 同平台名称唯一、跨平台名称隔离，且资源版本和锁版本可恢复。
@@ -78,9 +82,46 @@ class SkillResourcePersistenceTest {
         assertThat(updated.getLockVersion()).isEqualTo(initialVersion + 1L);
     }
 
+    /**
+     * 同一逻辑 Skill 的版本文件和审核结果必须独立持久化。
+     */
+    @Test
+    void shouldPersistIndependentImmutableVersions() {
+        SkillResource resource = repository.saveAndFlush(
+                SkillResource.create("platform-a", draft("Skill")));
+        SkillResourceVersion first = versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 1L, draft("Skill")));
+        SkillResourceVersion second = versionRepository.saveAndFlush(
+                SkillResourceVersion.create(resource, 2L,
+                        draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2")));
+        second.approve("reviewer");
+        versionRepository.saveAndFlush(second);
+        entityManager.clear();
+
+        assertThat(versionRepository.findBySkillResourceIdAndVersion(resource.getId(), 1L))
+                .get()
+                .extracting(SkillResourceVersion::getObjectKey,
+                        SkillResourceVersion::getSha256, SkillResourceVersion::getReviewStatus)
+                .containsExactly("skills/package.zip", "sha256",
+                        com.nexumcraft.platform.skill.domain.SkillReviewStatus.PENDING);
+        assertThat(versionRepository.findBySkillResourceIdAndVersion(resource.getId(), 2L))
+                .get()
+                .extracting(SkillResourceVersion::getObjectKey,
+                        SkillResourceVersion::getSha256, SkillResourceVersion::getReviewStatus)
+                .containsExactly("skills/skill/v2/package.zip", "sha-v2",
+                        com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
+        assertThat(first.getId()).isNotEqualTo(second.getId());
+    }
+
     private SkillResourceDraft draft(String name) {
         return new SkillResourceDraft(
                 name, "description", "[]", "skill.zip", "skills/package.zip",
                 "application/zip", 32L, "sha256");
+    }
+
+    private SkillResourceDraft draftWithPackage(String name, String objectKey, String sha256) {
+        return new SkillResourceDraft(
+                name, "description", "[]", "skill.zip", objectKey,
+                "application/zip", 32L, sha256);
     }
 }
