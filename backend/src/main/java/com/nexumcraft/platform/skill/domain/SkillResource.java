@@ -1,39 +1,82 @@
 package com.nexumcraft.platform.skill.domain;
 
+import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import java.time.Instant;
+
 /**
  * 平台范围内的 Skill 资源聚合根。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
-public class SkillResource {
-    private final String platformId;
+@Entity
+@Table(name = "skill_resources", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_skill_resources_platform_normalized_name",
+            columnNames = {"platform_id", "normalized_name"})
+})
+public class SkillResource extends BasePlatformEntity {
+    @Column(nullable = false, length = 128)
     private String name;
+    @Column(name = "normalized_name", nullable = false, length = 128)
     private String normalizedName;
+    @Column(nullable = false, length = 500)
     private String description;
+    @Column(name = "tags_json", nullable = false, columnDefinition = "TEXT")
     private String tagsJson;
+    @Column(name = "original_filename", nullable = false, length = 255)
     private String originalFilename;
+    @Column(name = "object_key", nullable = false, length = 512)
     private String objectKey;
+    @Column(name = "content_type", nullable = false, length = 128)
     private String contentType;
+    @Column(name = "file_size", nullable = false)
     private long fileSize;
+    @Column(nullable = false, length = 128)
     private String sha256;
+    @Column(name = "resource_version", nullable = false)
     private long version;
-    private long lockVersion;
+    @Version
+    @Column(name = "lock_version", nullable = false)
+    private Long lockVersion;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_status", nullable = false, length = 32)
     private SkillReviewStatus reviewStatus;
+    @Column(name = "review_comment", length = 500)
     private String reviewComment;
+    @Column(name = "reviewed_by", length = 128)
     private String reviewedBy;
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+    @Column(nullable = false)
     private boolean enabled;
-    private boolean publicResource;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "publication_status", nullable = false, length = 32)
+    private SkillPublicationStatus publicationStatus;
+    @Column(nullable = false)
+    private boolean deleted;
+
+    protected SkillResource() {
+        super();
+    }
 
     private SkillResource(String platformId, SkillResourceDraft draft) {
+        super(platformId);
         if (platformId == null || platformId.isBlank()) {
             throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
-        this.platformId = platformId;
         applyDraft(draft);
         version = 1L;
         lockVersion = 0L;
         reviewStatus = SkillReviewStatus.PENDING;
+        publicationStatus = SkillPublicationStatus.OFFLINE;
+        deleted = false;
     }
 
     /**
@@ -60,6 +103,7 @@ public class SkillResource {
         reviewStatus = SkillReviewStatus.APPROVED;
         reviewedBy = reviewer;
         reviewComment = null;
+        reviewedAt = Instant.now();
     }
 
     /**
@@ -74,8 +118,9 @@ public class SkillResource {
         }
         reviewStatus = SkillReviewStatus.REJECTED;
         reviewComment = comment.trim();
+        reviewedAt = Instant.now();
         enabled = false;
-        publicResource = false;
+        publicationStatus = SkillPublicationStatus.OFFLINE;
     }
 
     /**
@@ -94,7 +139,7 @@ public class SkillResource {
         if (!enabled) {
             throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
         }
-        publicResource = true;
+        publicationStatus = SkillPublicationStatus.PUBLIC;
     }
 
     /**
@@ -102,7 +147,7 @@ public class SkillResource {
      */
     public void disable() {
         enabled = false;
-        publicResource = false;
+        publicationStatus = SkillPublicationStatus.OFFLINE;
     }
 
     /**
@@ -119,15 +164,16 @@ public class SkillResource {
         reviewStatus = SkillReviewStatus.PENDING;
         reviewComment = null;
         reviewedBy = null;
+        reviewedAt = null;
         enabled = false;
-        publicResource = false;
+        publicationStatus = SkillPublicationStatus.OFFLINE;
     }
 
     /**
      * 校验资源可以删除。
      */
     public void ensureDeletable() {
-        if (enabled || publicResource) {
+        if (enabled || isPublic()) {
             throw new SkillDomainException(SkillErrorCode.DELETE_NOT_ALLOWED);
         }
     }
@@ -168,7 +214,6 @@ public class SkillResource {
         }
     }
 
-    public String getPlatformId() { return platformId; }
     public String getName() { return name; }
     public String getNormalizedName() { return normalizedName; }
     public String getDescription() { return description; }
@@ -179,10 +224,13 @@ public class SkillResource {
     public long getFileSize() { return fileSize; }
     public String getSha256() { return sha256; }
     public long getVersion() { return version; }
-    public long getLockVersion() { return lockVersion; }
+    public Long getLockVersion() { return lockVersion; }
     public SkillReviewStatus getReviewStatus() { return reviewStatus; }
     public String getReviewComment() { return reviewComment; }
     public String getReviewedBy() { return reviewedBy; }
+    public Instant getReviewedAt() { return reviewedAt; }
     public boolean isEnabled() { return enabled; }
-    public boolean isPublic() { return publicResource; }
+    public SkillPublicationStatus getPublicationStatus() { return publicationStatus; }
+    public boolean isPublic() { return publicationStatus == SkillPublicationStatus.PUBLIC; }
+    public boolean isDeleted() { return deleted; }
 }
