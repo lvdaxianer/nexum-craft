@@ -30,8 +30,8 @@
 
 ## 6. 工作区前端真实数据
 
-- [ ] 6.1 先为 workspace store 在 HTTP 模式下空初始化、列表/详情加载、任务动作、快照错误重试添加失败测试；运行 `cd frontend && npm run test -- --run src/modules/workspace` 确认失败
-- [ ] 6.2 移除工作区页面运行时 fixture 初始化，保持 mock transport 只由测试显式启用，并让页面覆盖加载、空态、错误和重试；运行工作区测试、`cd frontend && npm run typecheck`
+- [x] 6.1 先为 workspace store 在 HTTP 模式下空初始化、列表/详情加载、任务动作、快照错误重试添加失败测试；运行 `cd frontend && npm run test:unit -- --run src/modules/workspace` 确认失败
+- [x] 6.2 移除工作区页面运行时 fixture 初始化，保持 mock transport 只由测试显式启用，并让页面覆盖加载、空态、错误和重试；运行工作区测试、`cd frontend && npm run typecheck`
 
 ## 7. 工作台聚合真实接口
 

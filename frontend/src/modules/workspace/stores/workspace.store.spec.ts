@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useWorkspaceStore, type WorkspaceTaskStatus } from './workspace.store'
 
@@ -31,5 +32,32 @@ describe('workspace long task lifecycle', () => {
 
     await expect(store.retryTask('workspace-auth')).resolves.toBe(true)
     expect(store.getWorkspaceById('workspace-auth')?.agentTask?.status).toBe('queued')
+  })
+
+  it('keeps workspace data and exposes a retryable list error', async () => {
+    const store = useWorkspaceStore()
+    const firstWorkspaceId = store.workspaceState[0].id
+    mockApiControl.failNext('/workspaces', new ApiError(503, 'WORKSPACE_UNAVAILABLE', '工作区服务暂不可用'))
+
+    await expect(store.loadWorkspaces()).resolves.toBe(false)
+    expect(store.workspaceState[0].id).toBe(firstWorkspaceId)
+    expect(store.errorMessage).toContain('工作区服务暂不可用')
+
+    await expect(store.loadWorkspaces()).resolves.toBe(true)
+    expect(store.errorMessage).toBe('')
+  })
+
+  it('keeps the previous snapshot list when loading fails and retries successfully', async () => {
+    const store = useWorkspaceStore()
+    const workspaceId = 'workspace-main'
+    const initialSnapshotCount = store.getSnapshots(workspaceId).length
+    mockApiControl.failNext(`/workspaces/${workspaceId}/snapshots`, new ApiError(503, 'SNAPSHOT_UNAVAILABLE', '快照服务暂不可用'))
+
+    await expect(store.loadSnapshots(workspaceId)).resolves.toEqual([])
+    expect(store.getSnapshots(workspaceId)).toHaveLength(initialSnapshotCount)
+    expect(store.errorMessage).toContain('快照服务暂不可用')
+
+    await expect(store.loadSnapshots(workspaceId)).resolves.toHaveLength(initialSnapshotCount)
+    expect(store.errorMessage).toBe('')
   })
 })

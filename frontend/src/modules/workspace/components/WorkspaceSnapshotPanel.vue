@@ -13,13 +13,27 @@ const restoringSnapshotId = shallowRef<string | null>(null)
 const confirmRestoreSnapshotId = shallowRef<string | null>(null)
 const confirmRestoreReference = shallowRef<HTMLElement | null>(null)
 const restoreError = shallowRef('')
-onMounted(() => { void store.loadSnapshots(props.workspaceId) })
+const snapshotError = shallowRef('')
+const isLoading = shallowRef(false)
+
+async function loadSnapshots() {
+  isLoading.value = true
+  snapshotError.value = ''
+  await store.loadSnapshots(props.workspaceId)
+  snapshotError.value = store.errorMessage
+  isLoading.value = false
+}
+
+onMounted(() => { void loadSnapshots() })
 
 async function createSnapshot() {
   if (isCreating.value) return
   isCreating.value = true
+  snapshotError.value = ''
   try {
     await store.createSnapshot(props.workspaceId, `工作区快照 ${snapshots.value.length + 1}`)
+  } catch (error) {
+    snapshotError.value = error instanceof Error ? error.message : '创建快照失败，请重试。'
   } finally {
     isCreating.value = false
   }
@@ -62,6 +76,7 @@ function closeRestoreConfirm(): void {
         {{ isCreating ? '创建中…' : '创建快照' }}
       </ElButton>
     </div>
+    <p v-if="snapshotError" class="snapshot-empty snapshot-error" role="alert">{{ snapshotError }} <ElButton link @click="loadSnapshots">重试</ElButton></p>
     <div v-if="snapshots.length" class="snapshot-list">
       <div v-for="snapshot in snapshots" :key="snapshot.id" class="snapshot-row">
         <span class="snapshot-row__icon" aria-hidden="true">◇</span>
@@ -69,7 +84,8 @@ function closeRestoreConfirm(): void {
         <ElButton :disabled="Boolean(restoringSnapshotId)" @click="requestRestoreSnapshot(snapshot.id, $event)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
       </div>
     </div>
-    <p v-else class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
+    <p v-else-if="isLoading" class="snapshot-empty">正在加载快照…</p>
+    <p v-else-if="!snapshotError" class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
     <ActionConfirmPopover
       :open="Boolean(confirmRestoreSnapshotId)"
       :reference="confirmRestoreReference"
