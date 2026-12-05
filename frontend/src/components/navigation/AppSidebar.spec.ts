@@ -19,4 +19,18 @@ describe('AppSidebar', () => {
 
     expect(sectionButton.attributes('aria-expanded')).toBe('false')
   })
+
+  it('nests workspaces under the projects group', () => {
+    const wrapper = mount(AppSidebar, {
+      props: { open: true },
+      global: {
+        stubs: { RouterLink: RouterLinkStub },
+      },
+    })
+
+    const group = wrapper.get('.nav-group')
+    expect(group.get('.nav-group__toggle').text()).toContain('项目')
+    const childPaths = group.findAllComponents(RouterLinkStub).map((link: { props: (key: string) => unknown }) => link.props('to'))
+    expect(childPaths).toEqual(['/projects', '/workspaces'])
+  })
 })

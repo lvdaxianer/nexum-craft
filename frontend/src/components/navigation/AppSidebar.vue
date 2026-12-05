@@ -36,8 +36,14 @@ const navSections: NavSection[] = [
     label: '工作空间',
     items: [
       { label: '工作台', path: '/', symbol: '01' },
-      { label: '项目', path: '/projects', symbol: '02' },
-      { label: '工作区', path: '/workspaces', symbol: '03' },
+      {
+        label: '项目',
+        symbol: '02',
+        children: [
+          { label: '项目列表', path: '/projects' },
+          { label: '工作区', path: '/workspaces' },
+        ],
+      },
     ],
   },
   {
@@ -46,7 +52,7 @@ const navSections: NavSection[] = [
     items: [
       {
         label: '组织管理',
-        symbol: '04',
+        symbol: '03',
         children: [
           { label: '部门架构', path: '/organization/departments' },
           { label: '人员管理', path: '/organization/users' },
@@ -55,21 +61,21 @@ const navSections: NavSection[] = [
       },
       {
         label: '资源广场',
-        symbol: '05',
+        symbol: '04',
         children: [
           { label: 'Skill 广场', path: '/marketplace/skill' },
           { label: 'MCP 广场', path: '/marketplace/mcp' },
           { label: '模型广场', path: '/marketplace/model' },
         ],
       },
-      { label: '审计记录', path: '/audit', symbol: '06' },
+      { label: '审计记录', path: '/audit', symbol: '05' },
     ],
   },
 ]
 
 const collapsed = shallowRef(false)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
-const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true })
+const expandedMenus = reactive<Record<string, boolean>>({ 项目: true, 组织管理: true, 资源广场: true })
 
 function isPathActive(path: string) {
   const current = route?.path ?? ''
@@ -175,7 +181,7 @@ function closeOnMobile() {
         <span class="nav-item__label">平台运行正常</span>
       </div>
       <RouterLink class="sidebar-settings" to="/settings" :title="collapsed ? '平台设置' : undefined" @click="closeOnMobile">
-        <span class="nav-item__symbol" aria-hidden="true">07</span>
+        <span class="nav-item__symbol" aria-hidden="true">06</span>
         <span class="nav-item__label">平台设置</span>
       </RouterLink>
     </div>

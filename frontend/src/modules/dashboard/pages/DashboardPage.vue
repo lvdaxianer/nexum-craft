@@ -5,6 +5,7 @@ import DashboardStatCard from '../components/DashboardStatCard.vue'
 import RecentProjectList from '../components/RecentProjectList.vue'
 import ActivityTimeline from '../components/ActivityTimeline.vue'
 import { useDashboardStore } from '../stores/dashboard.store'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { ElButton } from 'element-plus'
 
 const dashboardStore = useDashboardStore()
@@ -22,7 +23,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
         <div>
           <p class="dashboard-hero__eyebrow">MONDAY / PRIVATE INSTANCE</p>
           <h1 id="dashboard-title">工作台</h1>
-          <p>从一个工作区开始，把想法变成可以运行的代码。</p>
+          <p>以项目为单位，汇总全部工作区与 Agent 动态。</p>
         </div>
       </div>
       <RouterLink class="dashboard-hero__action" to="/projects/new">新建项目 <span aria-hidden="true">↗</span></RouterLink>
@@ -56,7 +57,8 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           <RouterLink to="/projects">查看全部</RouterLink>
         </div>
         <div class="dashboard-panel__body">
-          <RecentProjectList :project-ids="projectIds" />
+          <ListSkeleton v-if="isRefreshing && !projectsState.length" variant="row" :count="3" />
+          <RecentProjectList v-else :project-ids="projectIds" />
         </div>
       </section>
 
@@ -69,7 +71,8 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           <RouterLink to="/audit">审计记录</RouterLink>
         </div>
         <div class="dashboard-panel__body dashboard-panel__body--timeline">
-          <ActivityTimeline :activity-ids="activityIds" />
+          <ListSkeleton v-if="isRefreshing && !activitiesState.length" variant="row" :count="3" />
+          <ActivityTimeline v-else :activity-ids="activityIds" />
         </div>
       </section>
     </div>

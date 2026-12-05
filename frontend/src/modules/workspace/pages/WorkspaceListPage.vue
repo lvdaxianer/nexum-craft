@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
@@ -11,6 +13,26 @@ const { workspaceState } = storeToRefs(store)
 const cloneSourceId = shallowRef<string | null>(null)
 const isCloning = shallowRef(false)
 const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
+
+interface WorkspaceProjectGroup {
+  projectId: string
+  projectName: string
+  workspaces: typeof workspaceState.value
+}
+
+const projectGroups = computed<WorkspaceProjectGroup[]>(() => {
+  const groups: WorkspaceProjectGroup[] = []
+  for (const workspace of workspaceState.value) {
+    let group = groups.find((item) => item.projectId === workspace.projectId)
+    if (!group) {
+      group = { projectId: workspace.projectId, projectName: workspace.projectName, workspaces: [] }
+      groups.push(group)
+    }
+    group.workspaces.push(workspace)
+  }
+  return groups
+})
+
 onMounted(() => { void store.loadWorkspaces() })
 
 function openClone(id: string) {
@@ -39,22 +61,40 @@ async function confirmClone(name: string) {
       <div>
         <p class="page-heading__eyebrow">WORKSPACES / ISOLATED ENVIRONMENTS</p>
         <h1>工作区</h1>
-        <p>每个工作区都是独立的代码、分支、资源和 Agent 执行环境。</p>
+        <p>工作区归属于项目，每个工作区都是独立的代码、分支、资源和 Agent 执行环境。</p>
       </div>
       <RouterLink class="page-heading__action" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
     <section class="workspace-toolbar" aria-label="工作区筛选">
-      <span>全部工作区 <strong>{{ workspaceState.length }}</strong></span>
+      <span>全部工作区 <strong>{{ workspaceState.length }}</strong> · 分布在 <strong>{{ projectGroups.length }}</strong> 个项目</span>
       <span class="workspace-toolbar__note">物理路径隔离 / 项目级权限</span>
       <ElButton :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadWorkspaces()">重试</ElButton></p>
 
-    <section class="workspace-grid" aria-label="工作区列表">
-      <WorkspaceCard v-for="workspace in workspaceState" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
+    <ListSkeleton v-if="store.isRefreshing && !workspaceState.length" variant="card" />
+    <ListEmpty v-else-if="!workspaceState.length && !store.errorMessage" title="暂无工作区" description="工作区归属于项目，是独立的代码、分支和 Agent 执行环境。">
+      <RouterLink to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+    </ListEmpty>
+    <template v-else>
+      <section v-for="group in projectGroups" :key="group.projectId" class="workspace-group" :aria-label="`${group.projectName} 的工作区`">
+      <header class="workspace-group__heading">
+        <div>
+          <span class="workspace-group__kicker">PROJECT</span>
+          <h2>{{ group.projectName }}</h2>
+        </div>
+        <span class="workspace-group__meta">
+          <span>{{ group.workspaces.length }} 个工作区</span>
+          <RouterLink class="workspace-group__link" :to="`/projects/${group.projectId}`">项目详情 ↗</RouterLink>
+        </span>
+      </header>
+      <div class="workspace-grid">
+        <WorkspaceCard v-for="workspace in group.workspaces" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
+      </div>
     </section>
+    </template>
 
     <WorkspaceCloneDialog
       :open="Boolean(cloneSource)"
@@ -141,6 +181,51 @@ async function confirmClone(name: string) {
 .workspace-toolbar button:disabled { cursor: wait; opacity: 0.55; }
 
 .inline-error { margin: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.72rem; }
+
+.workspace-group {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.workspace-group__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.15rem;
+}
+
+.workspace-group__kicker {
+  color: var(--color-text-muted);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.workspace-group__heading h2 {
+  margin: 0.3rem 0 0;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.workspace-group__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.workspace-group__link {
+  color: var(--color-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.workspace-group__link:hover {
+  text-decoration: underline;
+}
 
 .workspace-grid {
   display: grid;
