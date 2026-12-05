@@ -81,9 +81,10 @@ onMounted(() => { void dashboardStore.loadDashboard() })
       <div>
         <p class="dashboard-panel__eyebrow">START SMALL, SHIP OFTEN</p>
         <h2 id="quick-start-title">准备好开始探索了吗？</h2>
-        <p>创建一个独立工作区，让 Agent 在安全的路径里陪你完成下一步。</p>
+        <p>先创建项目，再为项目添加独立工作区，让 Agent 在安全的路径里陪你完成下一步。</p>
       </div>
-      <RouterLink class="quick-start__link" to="/workspaces/new">创建工作区 <span aria-hidden="true">→</span></RouterLink>
+      <RouterLink v-if="projectsState.length" class="quick-start__link" to="/workspaces/new">创建工作区 <span aria-hidden="true">→</span></RouterLink>
+      <RouterLink v-else class="quick-start__link" to="/projects/new">新建项目 <span aria-hidden="true">→</span></RouterLink>
     </section>
   </div>
 </template>

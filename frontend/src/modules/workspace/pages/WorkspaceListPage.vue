@@ -5,11 +5,14 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
+import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
 import { ElButton } from 'element-plus'
 
 const store = useWorkspaceStore()
+const projectStore = useProjectStore()
 const { workspaceState } = storeToRefs(store)
+const { projectState } = storeToRefs(projectStore)
 const cloneSourceId = shallowRef<string | null>(null)
 const isCloning = shallowRef(false)
 const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
@@ -33,7 +36,12 @@ const projectGroups = computed<WorkspaceProjectGroup[]>(() => {
   return groups
 })
 
-onMounted(() => { void store.loadWorkspaces() })
+const hasProjects = computed(() => projectState.value.length > 0)
+
+onMounted(() => {
+  void store.loadWorkspaces()
+  void projectStore.loadProjects()
+})
 
 function openClone(id: string) {
   cloneSourceId.value = id
@@ -63,7 +71,8 @@ async function confirmClone(name: string) {
         <h1>工作区</h1>
         <p>工作区归属于项目，每个工作区都是独立的代码、分支、资源和 Agent 执行环境。</p>
       </div>
-      <RouterLink class="page-heading__action" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-if="hasProjects" class="page-heading__action" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-else class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
     <section class="workspace-toolbar" aria-label="工作区筛选">
@@ -75,8 +84,9 @@ async function confirmClone(name: string) {
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadWorkspaces()">重试</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !workspaceState.length" variant="card" />
-    <ListEmpty v-else-if="!workspaceState.length && !store.errorMessage" title="暂无工作区" description="工作区归属于项目，是独立的代码、分支和 Agent 执行环境。">
-      <RouterLink to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+    <ListEmpty v-else-if="!workspaceState.length && !store.errorMessage" :title="hasProjects ? '暂无工作区' : '还没有项目'" :description="hasProjects ? '工作区归属于项目，是独立的代码、分支和 Agent 执行环境。' : '工作区必须归属于项目，先创建一个项目，再为它添加独立的工作区。'">
+      <RouterLink v-if="hasProjects" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-else to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
     <template v-else>
       <section v-for="group in projectGroups" :key="group.projectId" class="workspace-group" :aria-label="`${group.projectName} 的工作区`">

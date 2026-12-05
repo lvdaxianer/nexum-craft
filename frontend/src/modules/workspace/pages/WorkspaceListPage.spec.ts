@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 import { mockApiControl } from '@/api/mock-api'
+import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
 import WorkspaceListPage from './WorkspaceListPage.vue'
 
@@ -51,6 +52,26 @@ describe('WorkspaceListPage', () => {
 
     expect(wrapper.find('.list-empty').exists()).toBe(true)
     expect(wrapper.text()).toContain('暂无工作区')
+  })
+
+  it('guides to create a project first when no project exists', async () => {
+    mockApiControl.setDelay(0)
+    const wrapper = mount(WorkspaceListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const workspaceStore = useWorkspaceStore()
+    const projectStore = useProjectStore()
+
+    workspaceStore.workspaceState = []
+    projectStore.projectState = []
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('还没有项目')
+    expect(wrapper.text()).toContain('工作区必须归属于项目')
   })
 
   it('shows long task states and recovery actions in workspace cards', async () => {

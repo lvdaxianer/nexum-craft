@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
@@ -16,7 +18,12 @@ const isSubmitting = shallowRef(false)
 const errorMessage = shallowRef('')
 const form = reactive({ name: '', branch: '', tags: '' })
 const selectedProject = computed(() => projectStore.getProjectById(selectedProjectId.value))
+const isLoadingProjects = computed(() => projectStore.isRefreshing && !projectState.value.length)
+const hasNoProjects = computed(() => !projectStore.isRefreshing && projectState.value.length === 0)
 onMounted(() => { void projectStore.loadProjects() })
+watch(projectState, (projects) => {
+  if (!selectedProjectId.value && projects.length) selectedProjectId.value = projects[0].id
+})
 
 async function submit() {
   if (!form.name.trim() || !selectedProject.value) return
@@ -53,7 +60,11 @@ async function submit() {
       <RouterLink class="page-heading__back" to="/workspaces">返回工作区列表</RouterLink>
     </section>
 
-    <form class="create-layout" @submit.prevent="submit">
+    <ListSkeleton v-if="isLoadingProjects" variant="card" :count="2" />
+    <ListEmpty v-else-if="hasNoProjects" title="还没有可选择的项目" description="工作区必须归属于项目，请先创建一个项目，再为它添加独立的工作区。">
+      <RouterLink to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    </ListEmpty>
+    <form v-else class="create-layout" @submit.prevent="submit">
       <section class="surface-panel">
         <p class="surface-panel__eyebrow">PROJECT BOUNDARY</p>
         <h2>所属项目</h2>
