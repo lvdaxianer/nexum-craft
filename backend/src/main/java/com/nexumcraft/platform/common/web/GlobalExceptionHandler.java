@@ -8,6 +8,7 @@ import com.nexumcraft.platform.delivery.domain.DeliveryWorkflowException;
 import com.nexumcraft.platform.delivery.service.DeliveryException;
 import com.nexumcraft.platform.organization.service.OrganizationException;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -107,6 +108,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ProjectException.class)
     public ResponseEntity<ApiErrorResponse> handleProjectException(ProjectException exception) {
         LOG.warn("[项目拒绝] project request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理工作区范围、任务和快照业务异常。 */
+    @ExceptionHandler(WorkspaceException.class)
+    public ResponseEntity<ApiErrorResponse> handleWorkspaceException(WorkspaceException exception) {
+        LOG.warn("[工作区拒绝] workspace request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }

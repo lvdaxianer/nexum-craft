@@ -1,0 +1,319 @@
+package com.nexumcraft.platform.workspace.service;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.domain.WorkspaceSnapshot;
+import com.nexumcraft.platform.workspace.domain.WorkspaceTask;
+import com.nexumcraft.platform.workspace.domain.WorkspaceTaskStatus;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
+import com.nexumcraft.platform.workspace.web.WorkspaceCloneRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotResponse;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 工作区、初始化任务和快照管理服务。 */
+@Service
+public class WorkspaceManagementService {
+    private static final String INITIALIZE_TASK_KEY = "workspace-initialize";
+    private static final String CREATED = "WORKSPACE_CREATED";
+    private static final String CLONED = "WORKSPACE_CLONED";
+    private static final String DELETED = "WORKSPACE_DELETED";
+    private static final String SNAPSHOT_CREATED = "WORKSPACE_SNAPSHOT_CREATED";
+    private static final String SNAPSHOT_RESTORED = "WORKSPACE_SNAPSHOT_RESTORED";
+
+    private final PlatformProperties platformProperties;
+    private final ProjectRepository projectRepository;
+    private final WorkspaceRepository workspaceRepository;
+    private final WorkspaceTaskRepository taskRepository;
+    private final WorkspaceSnapshotRepository snapshotRepository;
+    private final WorkspaceAuditService auditService;
+    private final Path workspaceRoot;
+
+    public WorkspaceManagementService(
+            PlatformProperties platformProperties,
+            ProjectRepository projectRepository,
+            WorkspaceRepository workspaceRepository,
+            WorkspaceTaskRepository taskRepository,
+            WorkspaceSnapshotRepository snapshotRepository,
+            WorkspaceAuditService auditService,
+            @Value("${nexum.workspace-root:/data/nexum}") String workspaceRoot) {
+        this.platformProperties = platformProperties;
+        this.projectRepository = projectRepository;
+        this.workspaceRepository = workspaceRepository;
+        this.taskRepository = taskRepository;
+        this.snapshotRepository = snapshotRepository;
+        this.auditService = auditService;
+        this.workspaceRoot = Path.of(workspaceRoot).toAbsolutePath().normalize();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkspaceResponse> list(AuthenticatedUser actor, Long projectId) {
+        List<WorkspaceConfiguration> workspaces = projectId == null
+                ? workspaceRepository.findByPlatformIdOrderByIdDesc(platformId())
+                : workspaceRepository.findByPlatformIdAndProjectIdOrderByIdDesc(platformId(), projectId);
+        return workspaces.stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public WorkspaceResponse get(AuthenticatedUser actor, Long id) {
+        return toResponse(findWorkspace(id));
+    }
+
+    @Transactional
+    public WorkspaceResponse create(AuthenticatedUser actor, WorkspaceRequest request) {
+        ProjectConfiguration project = findProject(request.projectId());
+        String name = request.name().trim();
+        ensureUniqueName(request.projectId(), name);
+        WorkspaceConfiguration workspace = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                platformId(), project.getId(), name, project.getType(), branch(project, request.branch()),
+                "", request.tags()));
+        Path path = workspacePath(workspace);
+        workspace.assignPath(path.toString());
+        workspaceRepository.saveAndFlush(workspace);
+        createDirectory(path);
+        WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
+                platformId(), workspace.getId(), INITIALIZE_TASK_KEY, "初始化工作区"));
+        auditService.record(actor, CREATED, workspace.getId(), "projectId=" + project.getId());
+        return WorkspaceResponse.from(workspace, project.getName(), task);
+    }
+
+    @Transactional
+    public WorkspaceResponse clone(AuthenticatedUser actor, Long id, WorkspaceCloneRequest request) {
+        WorkspaceConfiguration source = findWorkspace(id);
+        ProjectConfiguration project = findProject(source.getProjectId());
+        String name = request.name().trim();
+        ensureUniqueName(project.getId(), name);
+        WorkspaceConfiguration copy = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                platformId(), project.getId(), name, source.getType(), source.getBranch(),
+                "", source.getTags()));
+        Path targetPath = workspacePath(copy);
+        copy.assignPath(targetPath.toString());
+        workspaceRepository.saveAndFlush(copy);
+        copyDirectory(Path.of(source.getPath()), targetPath);
+        WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
+                platformId(), copy.getId(), INITIALIZE_TASK_KEY, "初始化克隆工作区"));
+        auditService.record(actor, CLONED, copy.getId(), "sourceWorkspaceId=" + id);
+        return WorkspaceResponse.from(copy, project.getName(), task);
+    }
+
+    @Transactional
+    public void delete(AuthenticatedUser actor, Long id) {
+        WorkspaceConfiguration workspace = findWorkspace(id);
+        snapshotRepository.deleteAll(snapshotRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
+        taskRepository.deleteAll(taskRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
+        deleteDirectory(Path.of(workspace.getPath()));
+        deleteDirectory(snapshotRoot(id));
+        workspaceRepository.delete(workspace);
+        auditService.record(actor, DELETED, id, "projectId=" + workspace.getProjectId());
+    }
+
+    @Transactional
+    public WorkspaceResponse cancelTask(AuthenticatedUser actor, Long workspaceId, Long taskId) {
+        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceTask task = findTask(workspaceId, taskId);
+        if (task.getStatus() != WorkspaceTaskStatus.QUEUED
+                && task.getStatus() != WorkspaceTaskStatus.PROCESSING) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_TASK_INVALID, java.util.Map.of("reason", "任务当前不可取消"));
+        }
+        task.cancel();
+        return toResponse(workspace, taskRepository.saveAndFlush(task));
+    }
+
+    @Transactional
+    public WorkspaceResponse retryTask(AuthenticatedUser actor, Long workspaceId, Long taskId) {
+        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceTask task = findTask(workspaceId, taskId);
+        if (task.getStatus() != WorkspaceTaskStatus.FAILED
+                && task.getStatus() != WorkspaceTaskStatus.CANCELLED) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_TASK_INVALID, java.util.Map.of("reason", "任务当前不可重试"));
+        }
+        task.retry();
+        return toResponse(workspace, taskRepository.saveAndFlush(task));
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkspaceSnapshotResponse> listSnapshots(AuthenticatedUser actor, Long workspaceId) {
+        findWorkspace(workspaceId);
+        return snapshotRepository.findByPlatformIdAndWorkspaceIdOrderByIdDesc(platformId(), workspaceId)
+                .stream().map(WorkspaceSnapshotResponse::from).toList();
+    }
+
+    @Transactional
+    public WorkspaceSnapshotResponse createSnapshot(
+            AuthenticatedUser actor, Long workspaceId, WorkspaceSnapshotRequest request) {
+        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        Path source = Path.of(workspace.getPath()).toAbsolutePath().normalize();
+        Path snapshotPath = snapshotRoot(workspaceId).resolve("pending").normalize();
+        createDirectory(snapshotPath);
+        long size = copyDirectory(source, snapshotPath);
+        WorkspaceSnapshot snapshot = snapshotRepository.saveAndFlush(new WorkspaceSnapshot(
+                platformId(), workspaceId, request.name().trim(), "", size));
+        Path finalPath = snapshotRoot(workspaceId).resolve(snapshot.getId().toString()).normalize();
+        moveDirectory(snapshotPath, finalPath);
+        snapshot.assignPath(finalPath.toString());
+        WorkspaceSnapshot saved = snapshotRepository.saveAndFlush(snapshot);
+        auditService.record(actor, SNAPSHOT_CREATED, workspaceId, "snapshotId=" + saved.getId());
+        return WorkspaceSnapshotResponse.from(saved);
+    }
+
+    @Transactional
+    public WorkspaceResponse restoreSnapshot(AuthenticatedUser actor, Long workspaceId, Long snapshotId) {
+        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceSnapshot snapshot = snapshotRepository.findByPlatformIdAndWorkspaceIdAndId(
+                        platformId(), workspaceId, snapshotId)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+        clearDirectory(Path.of(workspace.getPath()));
+        copyDirectory(Path.of(snapshot.getPath()), Path.of(workspace.getPath()));
+        WorkspaceTask task = taskRepository.findByPlatformIdAndWorkspaceIdAndTaskKey(
+                        platformId(), workspaceId, INITIALIZE_TASK_KEY).orElse(null);
+        auditService.record(actor, SNAPSHOT_RESTORED, workspaceId, "snapshotId=" + snapshotId);
+        return toResponse(workspace, task);
+    }
+
+    private WorkspaceResponse toResponse(WorkspaceConfiguration workspace) {
+        WorkspaceTask task = taskRepository.findByPlatformIdAndWorkspaceIdAndTaskKey(
+                platformId(), workspace.getId(), INITIALIZE_TASK_KEY).orElse(null);
+        return toResponse(workspace, task);
+    }
+
+    private WorkspaceResponse toResponse(WorkspaceConfiguration workspace, WorkspaceTask task) {
+        ProjectConfiguration project = findProject(workspace.getProjectId());
+        return WorkspaceResponse.from(workspace, project.getName(), task);
+    }
+
+    private ProjectConfiguration findProject(Long id) {
+        return projectRepository.findByPlatformIdAndId(platformId(), id)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private WorkspaceConfiguration findWorkspace(Long id) {
+        return workspaceRepository.findByPlatformIdAndId(platformId(), id)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private WorkspaceTask findTask(Long workspaceId, Long taskId) {
+        return taskRepository.findByPlatformIdAndWorkspaceIdAndId(platformId(), workspaceId, taskId)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private void ensureUniqueName(Long projectId, String name) {
+        if (workspaceRepository.existsByPlatformIdAndProjectIdAndNameIgnoreCase(platformId(), projectId, name)) {
+            throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("field", "name"));
+        }
+    }
+
+    private String branch(ProjectConfiguration project, String requestedBranch) {
+        return project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT
+                ? (requestedBranch == null || requestedBranch.isBlank() ? "main" : requestedBranch.trim())
+                : "无 Git 分支";
+    }
+
+    private Path workspacePath(WorkspaceConfiguration workspace) {
+        return workspaceRoot.resolve(platformId()).resolve("projects")
+                .resolve(workspace.getProjectId().toString()).resolve(workspace.getId().toString())
+                .normalize();
+    }
+
+    private Path snapshotRoot(Long workspaceId) {
+        return workspaceRoot.resolve(platformId()).resolve("snapshots").resolve(workspaceId.toString()).normalize();
+    }
+
+    private void createDirectory(Path path) {
+        ensureInsideRoot(path);
+        try {
+            Files.createDirectories(path);
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private long copyDirectory(Path source, Path target) {
+        ensureInsideRoot(source);
+        ensureInsideRoot(target);
+        try {
+            Files.createDirectories(target);
+            try (var paths = Files.walk(source)) {
+                return paths.filter(path -> !path.equals(source)).map(path -> copyPath(source, target, path)).mapToLong(Long::longValue).sum();
+            }
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private long copyPath(Path source, Path target, Path path) {
+        try {
+            Path destination = target.resolve(source.relativize(path)).normalize();
+            if (Files.isDirectory(path)) {
+                Files.createDirectories(destination);
+                return 0L;
+            }
+            Files.createDirectories(destination.getParent());
+            Files.copy(path, destination, StandardCopyOption.REPLACE_EXISTING);
+            return Files.size(path);
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void clearDirectory(Path path) {
+        ensureInsideRoot(path);
+        try (var paths = Files.list(path)) {
+            paths.forEach(this::deleteDirectory);
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void moveDirectory(Path source, Path target) {
+        ensureInsideRoot(source);
+        ensureInsideRoot(target);
+        try {
+            Files.createDirectories(target.getParent());
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void deleteDirectory(Path path) {
+        ensureInsideRoot(path);
+        if (!Files.exists(path)) return;
+        try (var paths = Files.walk(path)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(item -> {
+                try {
+                    Files.deleteIfExists(item);
+                } catch (IOException exception) {
+                    throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+                }
+            });
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void ensureInsideRoot(Path path) {
+        if (!path.toAbsolutePath().normalize().startsWith(workspaceRoot)) {
+            throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("reason", "工作区路径越界"));
+        }
+    }
+
+    private String platformId() {
+        return platformProperties.getPlatformId();
+    }
+}

@@ -1,0 +1,288 @@
+package com.nexumcraft.platform.workspace.web;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.auth.repository.UserSessionRepository;
+import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.model.domain.ModelCapability;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
+import com.nexumcraft.platform.model.domain.ModelServiceSource;
+import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
+import com.nexumcraft.platform.organization.domain.UserRole;
+import com.nexumcraft.platform.organization.repository.PermissionRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
+import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+/**
+ * 验证工作区、任务和快照的持久化 REST 契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-05
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class WorkspaceControllerTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String PASSWORD = "correct-password";
+
+    @TempDir
+    static Path workspaceRoot;
+
+    @DynamicPropertySource
+    static void registerWorkspaceRoot(DynamicPropertyRegistry registry) {
+        registry.add("nexum.workspace-root", () -> workspaceRoot.toString());
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PlatformUserRepository userRepository;
+
+    @Autowired
+    private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private ModelConfigurationRepository modelRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceTaskRepository taskRepository;
+
+    @Autowired
+    private WorkspaceSnapshotRepository snapshotRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private RolePermissionRepository rolePermissionRepository;
+
+    @MockBean
+    private CaptchaCodeGenerator captchaCodeGenerator;
+
+    @BeforeEach
+    void prepareData() {
+        org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        sessionRepository.deleteAll();
+        snapshotRepository.deleteAll();
+        taskRepository.deleteAll();
+        workspaceRepository.deleteAll();
+        projectRepository.deleteAll();
+        modelRepository.deleteAll();
+        rolePermissionRepository.deleteAll();
+        userRoleRepository.deleteAll();
+        userRepository.deleteAll();
+        permissionRepository.deleteAll();
+        roleRepository.deleteAll();
+
+        PlatformUser admin = userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "admin", passwordEncoder.encode(PASSWORD), "平台管理员",
+                null, UserStatus.ENABLED));
+        Role role = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "workspace-admin", "工作区管理员", "工作区测试角色", false));
+        Permission permission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, "platform:user:manage", "平台管理", "工作区测试权限"));
+        userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        saveProject("主项目", PLATFORM_ID);
+    }
+
+    @Test
+    void shouldCreateListCloneAndDeleteWorkspaceWithinProject() throws Exception {
+        String token = login("admin");
+        Long projectId = projectRepository.findAll().getFirst().getId();
+        String body = objectMapper.writeValueAsString(Map.of(
+                "projectId", projectId,
+                "name", "主线开发",
+                "branch", "develop",
+                "tags", List.of("主线", "开发")));
+
+        String response = mockMvc.perform(post("/api/v1/workspaces")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectId").value(projectId))
+                .andExpect(jsonPath("$.status").value("ready"))
+                .andExpect(jsonPath("$.agentTask.status").value("queued"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode workspace = objectMapper.readTree(response);
+        String workspaceId = workspace.get("id").asText();
+        Path workspacePath = Path.of(workspace.get("path").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(workspacePath));
+
+        mockMvc.perform(get("/api/v1/workspaces").param("projectId", projectId.toString())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(Long.parseLong(workspaceId)));
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"主线开发副本\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("主线开发副本"));
+
+        mockMvc.perform(delete("/api/v1/workspaces/{id}", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldPersistTaskTransitionsAndRestoreSnapshot() throws Exception {
+        String token = login("admin");
+        Long projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "快照实验"));
+        String workspaceId = workspace.get("id").asText();
+        String taskId = workspace.get("agentTask").get("id").asText();
+
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel", workspaceId, taskId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agentTask.status").value("cancelled"));
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/retry", workspaceId, taskId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agentTask.status").value("queued"));
+
+        String snapshotResponse = mockMvc.perform(post("/api/v1/workspaces/{id}/snapshots", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"初始化快照\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("初始化快照"))
+                .andReturn().getResponse().getContentAsString();
+        String snapshotId = objectMapper.readTree(snapshotResponse).get("id").asText();
+        mockMvc.perform(get("/api/v1/workspaces/{id}/snapshots", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("初始化快照"));
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore", workspaceId, snapshotId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldRejectWorkspaceOutsideCurrentPlatform() throws Exception {
+        String token = login("admin");
+        mockMvc.perform(post("/api/v1/workspaces")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectId\":999999,\"name\":\"越界工作区\",\"branch\":\"main\",\"tags\":[]}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    private String createWorkspace(String token, Long projectId, String name) throws Exception {
+        return mockMvc.perform(post("/api/v1/workspaces")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "projectId", projectId,
+                                "name", name,
+                                "branch", "main",
+                                "tags", List.of("测试"))))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private ProjectConfiguration saveProject(String name, String platformId) {
+        ModelConfiguration text = modelRepository.saveAndFlush(new ModelConfiguration(
+                platformId, new ModelConfigurationDraft(
+                        "text-" + name, ModelServiceSource.COMPANY_GATEWAY, "text-" + name,
+                        ModelType.TEXT_GENERATION, 65536, List.of(ModelCapability.TEXT_INPUT),
+                        "文本模型", true, "http://localhost:9000/v1", ""), "[]", null));
+        ModelConfiguration multimodal = modelRepository.saveAndFlush(new ModelConfiguration(
+                platformId, new ModelConfigurationDraft(
+                        "vision-" + name, ModelServiceSource.COMPANY_GATEWAY, "vision-" + name,
+                        ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
+                        "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
+        return projectRepository.saveAndFlush(new ProjectConfiguration(
+                platformId, name, "工作区测试项目", ProjectType.BLANK, "空白目录",
+                text.getId(), multimodal.getId()));
+    }
+
+    private PlatformUser saveUser(String username) {
+        return userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, username, passwordEncoder.encode(PASSWORD), "平台管理员",
+                null, UserStatus.ENABLED));
+    }
+
+    private String login(String username) throws Exception {
+        String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String body = "{\"username\":\"" + username + "\",\"password\":\""
+                + PASSWORD + "\",\"captchaId\":\"" + captchaId
+                + "\",\"captchaCode\":\"ABCD\"}";
+        String response = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("accessToken").asText();
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+}

@@ -1,0 +1,79 @@
+package com.nexumcraft.platform.workspace.domain;
+
+import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
+import com.nexumcraft.platform.project.domain.ProjectType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.util.List;
+
+/** 平台范围内的工作区配置。 */
+@Entity
+@Table(name = "workspaces")
+public class WorkspaceConfiguration extends BasePlatformEntity {
+    @Column(name = "project_id", nullable = false)
+    private Long projectId;
+
+    @Column(nullable = false, length = 128)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "workspace_type", nullable = false, length = 32)
+    private ProjectType type;
+
+    @Column(nullable = false, length = 128)
+    private String branch;
+
+    @Column(name = "root_path", nullable = false, length = 1024)
+    private String path;
+
+    @Convert(converter = WorkspaceTagsConverter.class)
+    @Column(nullable = false, length = 2000)
+    private List<String> tags;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private WorkspaceStatus status;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    protected WorkspaceConfiguration() {
+    }
+
+    public WorkspaceConfiguration(
+            String platformId, Long projectId, String name, ProjectType type,
+            String branch, String path, List<String> tags) {
+        super(platformId);
+        this.projectId = projectId;
+        this.name = name;
+        this.type = type;
+        this.branch = branch;
+        this.path = path;
+        this.tags = List.copyOf(tags);
+        this.status = WorkspaceStatus.READY;
+        this.version = 0L;
+    }
+
+    public void updateStatus(WorkspaceStatus nextStatus) {
+        this.status = nextStatus;
+    }
+
+    public void assignPath(String path) {
+        this.path = path;
+    }
+
+    public Long getProjectId() { return projectId; }
+    public String getName() { return name; }
+    public ProjectType getType() { return type; }
+    public String getBranch() { return branch; }
+    public String getPath() { return path; }
+    public List<String> getTags() { return tags; }
+    public WorkspaceStatus getStatus() { return status; }
+    public Long getVersion() { return version; }
+}
