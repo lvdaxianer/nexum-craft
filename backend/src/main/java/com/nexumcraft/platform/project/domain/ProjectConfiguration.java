@@ -1,0 +1,73 @@
+package com.nexumcraft.platform.project.domain;
+
+import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+/**
+ * 平台范围内的项目配置及其双模型绑定。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-05
+ */
+@Entity
+@Table(name = "projects", uniqueConstraints = {
+    @jakarta.persistence.UniqueConstraint(name = "uk_projects_platform_name", columnNames = {"platform_id", "name"})
+})
+public class ProjectConfiguration extends BasePlatformEntity {
+    @Column(nullable = false, length = 128)
+    private String name;
+
+    @Column(nullable = false, length = 500)
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "project_type", nullable = false, length = 32)
+    private ProjectType type;
+
+    @Column(nullable = false, length = 512)
+    private String source;
+
+    @Column(name = "text_model_id", nullable = false)
+    private Long textModelId;
+
+    @Column(name = "multimodal_model_id", nullable = false)
+    private Long multimodalModelId;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    protected ProjectConfiguration() {
+    }
+
+    public ProjectConfiguration(
+            String platformId, String name, String description, ProjectType type, String source,
+            Long textModelId, Long multimodalModelId) {
+        super(platformId);
+        updateFields(name, description, type, source, textModelId, multimodalModelId);
+        version = 0L;
+    }
+
+    public void updateFields(
+            String name, String description, ProjectType type, String source,
+            Long textModelId, Long multimodalModelId) {
+        this.name = name;
+        this.description = description;
+        this.type = type;
+        this.source = source;
+        this.textModelId = textModelId;
+        this.multimodalModelId = multimodalModelId;
+    }
+
+    public String getName() { return name; }
+    public String getDescription() { return description; }
+    public ProjectType getType() { return type; }
+    public String getSource() { return source; }
+    public Long getTextModelId() { return textModelId; }
+    public Long getMultimodalModelId() { return multimodalModelId; }
+}

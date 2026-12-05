@@ -30,6 +30,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
 import java.util.Map;
 import java.util.List;
 import java.util.UUID;
@@ -77,6 +78,9 @@ class ModelControllerTest {
     private ModelConfigurationRepository modelRepository;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
     private AuditLogRepository auditLogRepository;
 
     @Autowired
@@ -111,6 +115,7 @@ class ModelControllerTest {
                         ModelProbeStatus.SUCCESS, 1L, true, ModelType.TEXT_GENERATION,
                         List.of(ModelCapability.TEXT_INPUT), Instant.now(), "模型连接正常"));
         sessionRepository.deleteAll();
+        projectRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();

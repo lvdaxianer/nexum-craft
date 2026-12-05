@@ -2,9 +2,9 @@
 
 ## 1. 模型契约移除默认逻辑
 
- - [x] 1.1 先为模型服务和 Controller 补充“同类型多个模型可创建、请求/响应不含默认字段、停用/删除不受默认状态阻止”的失败测试；运行 `cd backend && mvn -q -Dtest=ModelManagementServiceTest,ModelControllerTest test`，确认测试因旧默认逻辑失败
- - [x] 1.2 从 `ModelConfiguration`、`ModelConfigurationDraft`、`ModelRequest`、`ModelResponse`、`ModelManagementService`、`ModelConfigurationRepository` 和 `ModelController` 移除默认字段、默认方法、默认路由和默认保护；运行模型测试与 `cd backend && mvn -q test` 验证通过
- - [x] 1.3 记录历史默认列兼容保留的数据库策略并更新 `apis/model-management.md`，明确默认字段不再属于公共契约；运行 `openspec validate model-project-real-api --strict` 和 API 文档覆盖检查
+- [x] 1.1 先为模型服务和 Controller 补充“同类型多个模型可创建、请求/响应不含默认字段、停用/删除不受默认状态阻止”的失败测试；运行 `cd backend && mvn -q -Dtest=ModelManagementServiceTest,ModelControllerTest test`，确认测试因旧默认逻辑失败
+- [x] 1.2 从 `ModelConfiguration`、`ModelConfigurationDraft`、`ModelRequest`、`ModelResponse`、`ModelManagementService`、`ModelConfigurationRepository` 和 `ModelController` 移除默认字段、默认方法、默认路由和默认保护；运行模型测试与 `cd backend && mvn -q test` 验证通过
+- [x] 1.3 记录历史默认列兼容保留的数据库策略并更新 `apis/model-management.md`，明确默认字段不再属于公共契约；运行 `openspec validate model-project-real-api --strict` 和 API 文档覆盖检查
 
 ## 2. 模型广场前端契约
 
@@ -13,9 +13,9 @@
 
 ## 3. 项目后端与双模型绑定
 
-- [ ] 3.1 先为项目实体、服务和 Controller 添加创建成功、缺少模型、类型不匹配、停用模型、跨平台模型和重复请求场景的失败测试；运行 `cd backend && mvn -q -Dtest=Project*Test test` 确认测试失败
-- [ ] 3.2 新增项目表、项目实体/仓储/服务/Controller/统一错误映射，创建和更新事务内校验两个模型 ID 并返回模型摘要；运行项目测试、Flyway 测试和 `cd backend && mvn -q test`
-- [ ] 3.3 更新 `apis/project-management.md` 和前端项目契约样例，验证每个项目 Controller 路由均有请求、响应、错误和 curl 示例
+- [x] 3.1 先为项目实体、服务和 Controller 添加创建成功、缺少模型、类型不匹配、停用模型、跨平台模型和重复请求场景的失败测试；运行 `cd backend && mvn -q -Dtest=ProjectControllerTest test` 确认测试失败
+- [x] 3.2 新增项目表、项目实体/仓储/服务/Controller/统一错误映射，创建和更新事务内校验两个模型 ID 并返回模型摘要；运行项目测试、Flyway 测试和 `cd backend && mvn -q test`
+- [x] 3.3 更新 `apis/project-management.md` 和前端项目契约样例，验证每个项目 Controller 路由均有请求、响应、错误和 curl 示例
 
 ## 4. 新建项目前端模型选择
 

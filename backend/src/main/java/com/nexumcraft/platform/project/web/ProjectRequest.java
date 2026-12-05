@@ -1,0 +1,32 @@
+package com.nexumcraft.platform.project.web;
+
+import com.nexumcraft.platform.project.domain.ProjectType;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+/**
+ * 项目创建和更新请求。
+ *
+ * @param name 项目名称
+ * @param description 项目描述
+ * @param type 项目类型
+ * @param source 项目来源
+ * @param textModelId 文本生成模型 ID
+ * @param multimodalModelId 多模态模型 ID
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-05
+ */
+public record ProjectRequest(
+        @NotBlank @Size(max = 128) String name,
+        @Size(max = 500) String description,
+        @NotNull ProjectType type,
+        @NotBlank @Size(max = 512) String source,
+        @NotNull @Positive Long textModelId,
+        @NotNull @Positive Long multimodalModelId) {
+    public ProjectRequest {
+        description = description == null ? "" : description;
+        source = source == null ? "" : source;
+    }
+}

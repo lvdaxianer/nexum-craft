@@ -7,6 +7,7 @@ import com.nexumcraft.platform.model.service.ModelException;
 import com.nexumcraft.platform.delivery.domain.DeliveryWorkflowException;
 import com.nexumcraft.platform.delivery.service.DeliveryException;
 import com.nexumcraft.platform.organization.service.OrganizationException;
+import com.nexumcraft.platform.project.service.ProjectException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -93,6 +94,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ModelException.class)
     public ResponseEntity<ApiErrorResponse> handleModelException(ModelException exception) {
         LOG.warn("[模型拒绝] model request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /**
+     * 处理项目模型绑定和资源范围业务异常。
+     *
+     * @param exception 项目业务异常
+     * @return 统一项目错误响应
+     */
+    @ExceptionHandler(ProjectException.class)
+    public ResponseEntity<ApiErrorResponse> handleProjectException(ProjectException exception) {
+        LOG.warn("[项目拒绝] project request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }
