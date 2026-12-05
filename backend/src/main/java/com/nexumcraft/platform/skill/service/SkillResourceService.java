@@ -5,7 +5,13 @@ import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.skill.domain.SkillName;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillResourceSnapshot;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
+import java.io.InputStream;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Skill 资源领域服务。
@@ -13,8 +19,11 @@ import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
+@Service
 public class SkillResourceService {
     private final SkillResourceRepository repository;
+    private final SkillFileStorage storage;
+    private final SkillPackageValidator packageValidator;
 
     /**
      * 创建 Skill 资源领域服务。
@@ -22,7 +31,22 @@ public class SkillResourceService {
      * @param repository Skill 资源持久化端口
      */
     public SkillResourceService(SkillResourceRepository repository) {
+        this(repository, null, null);
+    }
+
+    /**
+     * 创建带文件校验与存储端口的 Skill 资源服务。
+     *
+     * @param repository Skill 资源持久化端口
+     * @param storage Skill 文件存储端口
+     * @param packageValidator Skill 包校验器
+     */
+    @Autowired
+    public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
+                                SkillPackageValidator packageValidator) {
         this.repository = repository;
+        this.storage = storage;
+        this.packageValidator = packageValidator;
     }
 
     /**
@@ -37,6 +61,38 @@ public class SkillResourceService {
         return repository.findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName)
                 .map(existing -> replace(existing, draft))
                 .orElseGet(() -> repository.saveAndFlush(SkillResource.create(platformId, draft)));
+    }
+
+    /**
+     * 校验、写入并持久化一个 Skill 包。
+     *
+     * @param platformId 平台标识
+     * @param upload 上传命令
+     * @return 保存后的资源
+     */
+    public SkillResource upload(String platformId, SkillUpload upload) {
+        ensureUploadDependencies();
+        try (InputStream content = upload.openContent()) {
+            packageValidator.validate(content);
+        } catch (java.io.IOException exception) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        }
+        String normalizedName = new SkillName(upload.name()).normalized();
+        Optional<SkillResource> existing = repository
+                .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
+        existing.ifPresent(this::ensureCanReplace);
+        long version = existing.map(resource -> resource.getVersion() + 1L).orElse(1L);
+        String token = existing.filter(resource -> resource.getId() != null)
+                .map(resource -> String.valueOf(resource.getId()))
+                .orElseGet(() -> UUID.randomUUID().toString());
+        String objectKey = SkillObjectKeys.forResource(platformId, token, version);
+        StoredSkillFile stored;
+        try (InputStream content = upload.openContent()) {
+            stored = storage.store(objectKey, content, upload.contentLength(), upload.contentType());
+        } catch (java.io.IOException exception) {
+            throw new SkillStorageException(exception);
+        }
+        return persistUploadedResource(platformId, existing, upload, stored);
     }
 
     /**
@@ -117,6 +173,51 @@ public class SkillResourceService {
     private SkillResource replace(SkillResource existing, SkillResourceDraft draft) {
         existing.replace(draft);
         return repository.saveAndFlush(existing);
+    }
+
+    private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,
+                                                  SkillUpload upload, StoredSkillFile stored) {
+        String objectKey = stored.objectKey();
+        try {
+            SkillResourceDraft draft = new SkillResourceDraft(
+                    upload.name(), upload.description(), upload.tagsJson(), upload.originalFilename(),
+                    stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
+            if (existing.isEmpty()) {
+                return repository.saveAndFlush(SkillResource.create(platformId, draft));
+            }
+            SkillResource resource = existing.orElseThrow();
+            SkillResourceSnapshot snapshot = resource.snapshot();
+            try {
+                resource.replace(draft);
+                return repository.saveAndFlush(resource);
+            } catch (RuntimeException exception) {
+                resource.restore(snapshot);
+                throw exception;
+            }
+        } catch (RuntimeException exception) {
+            deleteAfterFailure(objectKey, exception);
+            throw exception;
+        }
+    }
+
+    private void ensureCanReplace(SkillResource resource) {
+        if (resource.isEnabled()) {
+            throw new SkillDomainException(SkillErrorCode.ENABLED_NAME_CONFLICT);
+        }
+    }
+
+    private void ensureUploadDependencies() {
+        if (storage == null || packageValidator == null) {
+            throw new IllegalStateException("skill upload dependencies are not configured");
+        }
+    }
+
+    private void deleteAfterFailure(String objectKey, RuntimeException original) {
+        try {
+            storage.delete(objectKey);
+        } catch (RuntimeException cleanupFailure) {
+            original.addSuppressed(cleanupFailure);
+        }
     }
 
     private SkillResource findForUpdate(String platformId, Long id) {

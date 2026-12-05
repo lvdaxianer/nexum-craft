@@ -46,6 +46,30 @@ class SkillPackageValidatorTest {
                 .isInstanceOf(SkillDomainException.class);
     }
 
+    /**
+     * 超出压缩包原始字节上限的上传必须被拒绝。
+     */
+    @Test
+    void shouldRejectArchiveExceedingCompressedLimit() throws IOException {
+        SkillPackageValidator boundedValidator = new SkillPackageValidator(64, 8, 2048);
+        byte[] zip = zip("SKILL.md", "content");
+
+        assertThatThrownBy(() -> boundedValidator.validate(new ByteArrayInputStream(zip)))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
+    /**
+     * 超出解压后字节上限的上传必须被拒绝。
+     */
+    @Test
+    void shouldRejectArchiveExceedingExpandedLimit() throws IOException {
+        SkillPackageValidator boundedValidator = new SkillPackageValidator(1024, 8, 4);
+        byte[] zip = zip("SKILL.md", "12345");
+
+        assertThatThrownBy(() -> boundedValidator.validate(new ByteArrayInputStream(zip)))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
     private byte[] zip(String name, String content) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
