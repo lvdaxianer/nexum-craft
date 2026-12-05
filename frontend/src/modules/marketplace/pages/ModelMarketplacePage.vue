@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { ElButton, ElInput, ElMessage, ElOption, ElSelect } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
 import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
@@ -272,7 +273,7 @@ onMounted(() => {
     </section>
 
     <p v-if="store.modelError" class="notice notice--error" role="alert">{{ store.modelError }}</p>
-    <div v-if="store.modelLoading" class="loading-state" role="status">正在加载模型目录…</div>
+    <ListSkeleton v-if="store.modelLoading && !filteredModelIds.length" variant="card" />
     <div v-if="filteredModelIds.length" class="resource-grid">
       <ModelCard
         v-for="id in filteredModelIds"
@@ -339,7 +340,6 @@ onMounted(() => {
 .model-toolbar :deep(.el-input__wrapper), .model-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
 .model-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
 .notice--error { border-color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
-.loading-state { padding: 2.5rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
 .empty-state { display: grid; justify-items: center; gap: 0.45rem; padding: 3rem 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
 .empty-state strong { color: var(--color-text-primary); }

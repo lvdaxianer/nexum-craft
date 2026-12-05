@@ -2,6 +2,18 @@ import { ApiError, type ApiRequest, type ApiTransport } from './client'
 
 const DEFAULT_BASE_URL = '/api/v1'
 
+const isDevRuntime = import.meta.env.MODE === 'development'
+
+/**
+ * 开发环境下模拟网络延迟，便于观察骨架屏等加载态；生产与测试环境始终为 0。
+ * @return  artificial delay in milliseconds
+ */
+function resolveDevDelayMs() {
+  if (!isDevRuntime) return 0
+  const value = Number(import.meta.env.VITE_API_DELAY_MS || 0)
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
 function buildUrl(baseUrl: string, request: ApiRequest) {
   const normalizedBase = baseUrl.replace(/\/$/, '')
   const normalizedPath = request.path.startsWith('/') ? request.path : `/${request.path}`
@@ -22,6 +34,8 @@ export class HttpApiTransport implements ApiTransport {
   constructor(private readonly baseUrl = DEFAULT_BASE_URL) {}
 
   async request<TResponse>(request: ApiRequest) {
+    const devDelayMs = resolveDevDelayMs()
+    if (devDelayMs > 0) await new Promise((resolve) => window.setTimeout(resolve, devDelayMs))
     const headers = new Headers({ Accept: 'application/json', ...request.headers })
     const hasBody = request.body !== undefined
     const isMultipart = typeof FormData !== 'undefined' && request.body instanceof FormData

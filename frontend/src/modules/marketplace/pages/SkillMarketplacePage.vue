@@ -2,6 +2,7 @@
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElDialog, ElEmpty, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
@@ -143,7 +144,7 @@ async function deleteSkill(id: string): Promise<void> {
           <ElButton text :loading="skillTabs.reviewed.loading" @click="store.loadSkills('REVIEWED')">刷新</ElButton>
         </div>
         <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="store.loadSkills('REVIEWED')">重试</ElButton></p>
-        <div v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" class="state-message" aria-live="polite">正在加载已审核 Skill…</div>
+        <ListSkeleton v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" variant="card" />
         <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" description="暂无已审核 Skill" />
         <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deleteSkill" /></div>
       </ElTabPane>
@@ -153,7 +154,7 @@ async function deleteSkill(id: string): Promise<void> {
           <ElButton text :loading="skillTabs.pending.loading" @click="store.loadSkills('PENDING')">刷新</ElButton>
         </div>
         <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="store.loadSkills('PENDING')">重试</ElButton></p>
-        <div v-else-if="skillTabs.pending.loading && skillTabs.pending.items.length === 0" class="state-message" aria-live="polite">正在加载待审核 Skill…</div>
+        <ListSkeleton v-else-if="skillTabs.pending.loading && skillTabs.pending.items.length === 0" variant="card" />
         <ElEmpty v-else-if="skillTabs.pending.items.length === 0" description="暂无待审核 Skill" />
         <div v-else class="resource-grid"><SkillResourceCard v-for="id in pendingSkillIds" :key="id" :skill-id="id" :pending-tab="true" @review="openReview" @delete="deleteSkill" /></div>
       </ElTabPane>
@@ -185,7 +186,7 @@ async function deleteSkill(id: string): Promise<void> {
 .tab-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 2.3rem; color: var(--color-text-muted); font-size: 0.72rem; }
 .tab-toolbar :deep(.el-button) { color: var(--color-accent); }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); gap: 0.75rem; }
-.state-message, .state-error { padding: 1.5rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); font-size: 0.78rem; text-align: center; }
+.state-error { padding: 1.5rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); font-size: 0.78rem; text-align: center; }
 .state-error { color: var(--color-danger); }
 .state-error :deep(.el-button) { color: var(--color-danger); }
 .review-hint { margin: 0.55rem 0 0; color: var(--color-text-muted); font-size: 0.72rem; }

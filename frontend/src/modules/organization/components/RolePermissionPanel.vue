@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useOrganizationStore } from '../stores/organization.store'
 import { ElButton } from 'element-plus'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 
 const store = useOrganizationStore()
 </script>
@@ -17,6 +18,7 @@ const store = useOrganizationStore()
       <ElButton class="role-card__action" text :aria-label="`配置${role.name}`">配置</ElButton>
     </article>
   </div>
+  <ListSkeleton v-else-if="store.isRefreshing" variant="card" :count="4" />
   <div v-else class="role-empty" role="status">
     <strong>暂无可用角色</strong>
     <span>当前组织还没有配置角色。</span>

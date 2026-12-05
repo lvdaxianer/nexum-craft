@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElMessage } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 
@@ -64,7 +65,8 @@ async function revoke() {
 <template>
   <section class="resource-view">
     <div class="resource-view__heading"><div><span class="resource-kicker">MCP MARKETPLACE</span><h2>MCP 广场</h2><p>授权可控的工具服务，并明确平台、项目和工作区作用域。</p></div><span class="resource-view__policy">默认最小权限</span></div>
-    <div class="resource-grid">
+    <ListEmpty v-if="!mcpState.length" title="暂无 MCP 服务" description="平台还没有接入 MCP 工具服务，接入后可以在这里授权给项目和工作区使用。" />
+    <div v-else class="resource-grid">
       <article v-for="mcp in mcpState" :key="mcp.id" class="resource-card">
         <div class="resource-card__top"><span class="resource-icon">⌘</span><span class="scope-badge" :class="{ 'is-off': !mcp.authorized }">{{ mcp.authorized ? '已授权' : '未授权' }}</span></div>
         <h3>{{ mcp.name }}</h3><p>{{ mcp.description }}</p>

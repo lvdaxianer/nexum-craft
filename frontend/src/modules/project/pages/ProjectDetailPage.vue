@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useProjectStore, projectTypeLabels } from '../stores/project.store'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 
 const route = useRoute()
 const projectStore = useProjectStore()
@@ -60,7 +61,8 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         <span class="section-heading__count">{{ projectWorkspaces.length }} 个</span>
       </div>
 
-      <div v-if="projectWorkspaces.length" class="workspace-list">
+      <ListSkeleton v-if="workspaceStore.isRefreshing && !projectWorkspaces.length" variant="row" :count="2" />
+      <div v-else-if="projectWorkspaces.length" class="workspace-list">
         <RouterLink v-for="workspace in projectWorkspaces" :key="workspace.id" class="workspace-row" :to="`/workspaces/${workspace.id}`">
           <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
           <span class="workspace-row__main">

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import { useProjectStore } from '../stores/project.store'
 import { ElButton } from 'element-plus'
@@ -29,9 +31,13 @@ onMounted(() => { void store.loadProjects() })
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
 
-    <section class="project-grid" aria-label="项目列表">
+    <ListSkeleton v-if="store.isRefreshing && !projectState.length" variant="card" />
+    <section v-else-if="projectState.length" class="project-grid" aria-label="项目列表">
       <ProjectCard v-for="project in projectState" :key="project.id" :project-id="project.id" />
     </section>
+    <ListEmpty v-else-if="!store.errorMessage" title="暂无项目" description="项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。">
+      <RouterLink to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    </ListEmpty>
   </div>
 </template>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElTree } from 'element-plus'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 interface DepartmentNode {
@@ -59,6 +60,7 @@ function selectDepartment(node: DepartmentNode) {
         </span>
       </template>
     </ElTree>
+    <ListSkeleton v-else-if="store.isRefreshing" variant="row" :count="5" />
     <div v-else class="department-tree__empty" role="status">暂无可访问的部门</div>
   </div>
 </template>

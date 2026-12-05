@@ -2,6 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { ElButton } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
 interface Props { workspaceId: string }
@@ -84,7 +85,7 @@ function closeRestoreConfirm(): void {
         <ElButton :disabled="Boolean(restoringSnapshotId)" @click="requestRestoreSnapshot(snapshot.id, $event)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
       </div>
     </div>
-    <p v-else-if="isLoading" class="snapshot-empty">正在加载快照…</p>
+    <div v-else-if="isLoading" class="snapshot-loading"><ListSkeleton variant="row" :count="3" /></div>
     <p v-else-if="!snapshotError" class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
     <ActionConfirmPopover
       :open="Boolean(confirmRestoreSnapshotId)"
@@ -117,4 +118,5 @@ function closeRestoreConfirm(): void {
 .snapshot-row__main small { color: var(--color-text-muted); font-size: 0.68rem; }
 .snapshot-row button { padding: 0.4rem 0.55rem; background: transparent; }
 .snapshot-empty { margin: 0; padding: 1.25rem 0 0.25rem; color: var(--color-text-muted); font-size: 0.78rem; }
+.snapshot-loading { padding-top: 0.5rem; }
 </style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { ElPagination } from 'element-plus'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
@@ -13,7 +14,8 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
       <span>{{ activeDepartment?.name || '全部部门' }}</span>
       <span>{{ activeUsers.length }} 位成员</span>
     </div>
-    <div v-if="activeUsers.length" class="user-table__list" role="table" aria-label="人员目录">
+    <ListSkeleton v-if="isUsersRefreshing && !activeUsers.length" variant="row" :count="5" />
+    <div v-else-if="activeUsers.length" class="user-table__list" role="table" aria-label="人员目录">
       <div v-for="user in activeUsers" :key="user.id" class="user-row" role="row">
         <span class="user-row__avatar" aria-hidden="true">{{ user.name.slice(0, 1) }}</span>
         <span class="user-row__name">
