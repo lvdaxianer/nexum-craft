@@ -32,7 +32,9 @@ mvn package
 
 开发环境默认使用 Dinghai File Storage 的 `local` provider，Skill 包写入
 `NEXUM_SKILL_STORAGE_ROOT`（默认 `./runtime/skill-files`），测试环境使用独立的临时目录。
-上传内容必须是 ZIP，且根目录必须包含 `SKILL.md`；对象 Key 由服务端生成，不使用用户上传路径。
+上传内容必须是 ZIP，支持根目录直接包含 `SKILL.md`，或所有内容位于唯一顶层目录且该目录包含 `SKILL.md`；对象 Key 由服务端生成，不使用用户上传路径。
+扁平包使用 ZIP 文件名（去掉 `.zip`）作为 Skill 名称，单目录包使用顶层目录名作为 Skill 名称；描述从 `SKILL.md` frontmatter 的 `description` 字段提取。
+压缩包原始大小上限为 100 MB，解压后总大小上限为 500 MB，最多 2000 个条目；多顶层目录、混入顶层文件和不安全路径会被拒绝。
 
 Skill 首次上传进入“待审核”。审核通过后才能启用或发布；同平台同名的已启用 Skill 拒绝覆盖，
 未启用 Skill 可以覆盖，覆盖后的资源会回到待审核且保持停用/下架。删除前必须先停用并下架；

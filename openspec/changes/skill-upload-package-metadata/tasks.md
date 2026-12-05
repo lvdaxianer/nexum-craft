@@ -4,8 +4,8 @@
 
 - [x] 1.1 为 `SkillPackageValidator` 增加扁平 ZIP、单顶层目录 ZIP、多顶层目录、混入顶层文件、包名提取和 `description` 提取的失败测试，并确认测试在当前实现下按预期失败
 - [x] 1.2 实现有界 ZIP inspection 结果、扁平/单目录布局识别和 frontmatter `description` 提取，保持现有路径、重复条目、条目数、压缩大小和解压大小限制，并通过 validator 测试
-- [ ] 1.3 更新上传服务和 Controller，使请求只接收 `file`，使用 inspection 结果生成名称、描述和空标签；补充服务回滚、同名替换和 Controller 契约测试并通过
-- [ ] 1.4 更新 `apis/skill-marketplace.md` 和后端 README 的上传契约、包结构、限制和 curl 示例，并用文档自检确保字段与 Controller 一致
+- [x] 1.3 更新上传服务和 Controller，使请求只接收 `file`，使用 inspection 结果生成名称、描述和空标签；补充服务回滚、同名替换和 Controller 契约测试并通过
+- [x] 1.4 更新 `apis/skill-marketplace.md` 和后端 README 的上传契约、包结构、限制和 curl 示例，并用文档自检确保字段与 Controller 一致
 
 ## 2. 前端上传组件与 API 契约
 

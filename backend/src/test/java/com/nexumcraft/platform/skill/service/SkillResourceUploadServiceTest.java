@@ -47,6 +47,8 @@ class SkillResourceUploadServiceTest {
     @BeforeEach
     void setUp() {
         service = new SkillResourceService(repository, storage, validator);
+        when(validator.inspect(any(), anyString())).thenReturn(
+                new SkillPackageInspection("Skill", "SKILL.md", "description"));
     }
 
     /**
@@ -59,11 +61,11 @@ class SkillResourceUploadServiceTest {
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenThrow(new SkillStorageException());
 
-        assertThatThrownBy(() -> service.upload("platform-a", upload("Skill")))
+        assertThatThrownBy(() -> service.upload("platform-a", upload("skill.zip")))
                 .isInstanceOf(SkillStorageException.class);
 
         verify(repository, never()).saveAndFlush(any());
-        verify(validator).validate(any());
+        verify(validator).inspect(any(), eq("skill.zip"));
     }
 
     /**
@@ -81,7 +83,7 @@ class SkillResourceUploadServiceTest {
         doThrow(new IllegalStateException("db unavailable"))
                 .when(repository).saveAndFlush(existing);
 
-        assertThatThrownBy(() -> service.upload("platform-a", upload(" skill ")))
+        assertThatThrownBy(() -> service.upload("platform-a", upload("skill.zip")))
                 .isInstanceOf(IllegalStateException.class);
 
         verify(storage).delete(stored.objectKey());
@@ -103,10 +105,13 @@ class SkillResourceUploadServiceTest {
                 .thenReturn(stored);
         when(repository.saveAndFlush(existing)).thenReturn(existing);
 
-        service.upload("platform-a", upload("Skill"));
+        service.upload("platform-a", upload("skill.zip"));
 
         verify(storage).delete("skills/package.zip");
         assertThat(existing.getObjectKey()).isEqualTo(stored.objectKey());
+        assertThat(existing.getName()).isEqualTo("Skill");
+        assertThat(existing.getDescription()).isEqualTo("description");
+        assertThat(existing.getTagsJson()).isEqualTo("[]");
     }
 
     /**
@@ -121,19 +126,15 @@ class SkillResourceUploadServiceTest {
                         invocation.getArgument(0), 32L, "sha256"));
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        SkillResource resource = service.upload("platform-a", upload("Skill", "../../evil.zip"));
+        SkillResource resource = service.upload("platform-a", upload("../../evil.zip"));
 
         assertThat(resource.getObjectKey()).startsWith("skills/");
         assertThat(resource.getObjectKey()).doesNotContain("evil.zip", "..", "\\");
     }
 
-    private SkillUpload upload(String name) {
-        return upload(name, name);
-    }
-
-    private SkillUpload upload(String name, String originalFilename) {
+    private SkillUpload upload(String originalFilename) {
         return new SkillUpload(
-                name, "description", "[]", originalFilename, "application/zip", 32L,
+                originalFilename, "application/zip", 32L,
                 () -> new ByteArrayInputStream(new byte[] {1, 2, 3}));
     }
 

@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SkillResourceService {
+    private static final int MAX_SKILL_NAME_LENGTH = 128;
+    private static final int MAX_SKILL_DESCRIPTION_LENGTH = 500;
     private final SkillResourceRepository repository;
     private final SkillFileStorage storage;
     private final SkillPackageValidator packageValidator;
@@ -83,12 +85,14 @@ public class SkillResourceService {
     @Transactional
     public SkillResource upload(String platformId, SkillUpload upload) {
         ensureUploadDependencies();
+        SkillPackageInspection inspection;
         try (InputStream content = upload.openContent()) {
-            packageValidator.validate(content);
+            inspection = packageValidator.inspect(content, upload.originalFilename());
         } catch (java.io.IOException exception) {
             throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
-        String normalizedName = new SkillName(upload.name()).normalized();
+        validateDerivedMetadata(inspection);
+        String normalizedName = new SkillName(inspection.packageName()).normalized();
         Optional<SkillResource> existing = repository
                 .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
         existing.ifPresent(this::ensureCanReplace);
@@ -103,7 +107,7 @@ public class SkillResourceService {
         } catch (java.io.IOException exception) {
             throw new SkillStorageException(exception);
         }
-        return persistUploadedResource(platformId, existing, upload, stored);
+        return persistUploadedResource(platformId, existing, upload, inspection, stored);
     }
 
     /**
@@ -263,11 +267,12 @@ public class SkillResourceService {
     }
 
     private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,
-                                                  SkillUpload upload, StoredSkillFile stored) {
+                                                  SkillUpload upload, SkillPackageInspection inspection,
+                                                  StoredSkillFile stored) {
         String objectKey = stored.objectKey();
         try {
             SkillResourceDraft draft = new SkillResourceDraft(
-                    upload.name(), upload.description(), upload.tagsJson(), upload.originalFilename(),
+                    inspection.packageName(), inspection.description(), "[]", upload.originalFilename(),
                     stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
             if (existing.isEmpty()) {
                 return repository.saveAndFlush(SkillResource.create(platformId, draft));
@@ -298,6 +303,13 @@ public class SkillResourceService {
     private void ensureUploadDependencies() {
         if (storage == null || packageValidator == null) {
             throw new IllegalStateException("skill upload dependencies are not configured");
+        }
+    }
+
+    private void validateDerivedMetadata(SkillPackageInspection inspection) {
+        if (inspection.packageName().length() > MAX_SKILL_NAME_LENGTH
+                || inspection.description().length() > MAX_SKILL_DESCRIPTION_LENGTH) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
     }
 
