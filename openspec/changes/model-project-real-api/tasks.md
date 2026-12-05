@@ -35,25 +35,25 @@
 
 ## 7. 工作台聚合真实接口
 
-- [ ] 7.1 先为 dashboard 统计、项目摘要、活动记录的真实聚合和空集合响应添加失败的 Controller/Service 测试；运行 `cd backend && mvn -q -Dtest=Dashboard*Test test` 确认失败
-- [ ] 7.2 实现 dashboard 查询服务和三个分页/统计接口，更新 `apis/workbench-management.md`；运行 dashboard 测试与 `cd backend && mvn -q test`
-- [ ] 7.3 移除 dashboard store 的 fixture 初始值和错误 fallback，补充空态/加载失败/重试测试；运行 `cd frontend && npm run test -- --run src/modules/dashboard && npm run typecheck`
+- [x] 7.1 先为 dashboard 统计、项目摘要、活动记录的真实聚合和空集合响应添加失败的 Controller/Service 测试；运行 `cd backend && mvn -q -Dtest=Dashboard*Test test` 确认失败
+- [x] 7.2 实现 dashboard 查询服务和三个分页/统计接口，更新 `apis/workbench-management.md`；运行 dashboard 测试与 `cd backend && mvn -q test`
+- [x] 7.3 移除 dashboard store 的 fixture 初始值和错误 fallback，补充空态/加载失败/重试测试；运行 `cd frontend && npm run test:unit -- --run src/modules/dashboard && npm run typecheck`
 
 ## 8. 代码工作台真实文件与受控终端
 
-- [ ] 8.1 先为工作区 root 路径校验、文件保存、越界路径拒绝、终端白名单和工作区访问边界添加失败测试；运行 `cd backend && mvn -q -Dtest=Coding*Test test` 确认失败
-- [ ] 8.2 实现现有 coding API 路由 `GET /workspaces/{id}/coding`、`PUT /workspaces/{id}/files/{fileId}`、`POST /workspaces/{id}/terminal`，使用 workspace root 和受控命令执行；运行 coding 安全测试与 `cd backend && mvn -q test`
-- [ ] 8.3 移除 coding store 的 fixture 初始文件、终端和 diff，改为 API 返回并覆盖保存失败/重试和空数据；运行 coding 单元测试、`cd frontend && npm run typecheck && npm run build`
+- [x] 8.1 先为工作区 root 路径校验、文件保存、越界路径拒绝、终端白名单和工作区访问边界添加失败测试；运行 `cd backend && mvn -q -Dtest=Coding*Test test` 确认失败
+- [x] 8.2 实现现有 coding API 路由 `GET /workspaces/{id}/coding`、`PUT /workspaces/{id}/files/{fileId}`、`POST /workspaces/{id}/terminal`，使用 workspace root 和受控命令执行；运行 coding 安全测试与 `cd backend && mvn -q test`
+- [x] 8.3 移除 coding store 的 fixture 初始文件、终端和 diff，改为 API 返回并覆盖保存失败/重试和空数据；运行 coding 单元测试、`cd frontend && npm run typecheck && npm run build`
 
 ## 9. SQLite POC profile 与完整接口文档
 
-- [ ] 9.1 添加 SQLite JDBC、Flyway/方言依赖和 `application-poc.yml`，补充 workspace root 配置及 README 启动说明；运行 `SPRING_PROFILES_ACTIVE=poc` 启动后端并确认 Flyway、JPA 和健康检查成功
-- [ ] 9.2 完善 `apis/model-management.md`、`apis/project-management.md`、`apis/workspace-management.md`、`apis/workbench-management.md` 与 `apis/frontend-transport.md`，验证文档路由覆盖所有新增/修改 Controller
+- [x] 9.1 添加 SQLite JDBC、Flyway/方言依赖和 `application-poc.yml`，补充 workspace root 配置及 README 启动说明；运行 `SPRING_PROFILES_ACTIVE=poc` 启动后端并确认 Flyway、JPA 和健康检查成功
+- [x] 9.2 完善 `apis/model-management.md`、`apis/project-management.md`、`apis/workspace-management.md`、`apis/workbench-management.md` 与 `apis/frontend-transport.md`，验证文档路由覆盖所有新增/修改 Controller
 
 ## 10. 集成验收
 
-- [ ] 10.1 运行 `openspec validate --change model-project-real-api --strict`、`cd backend && mvn -q test`、`cd frontend && npm run typecheck && npm run test -- --run && npm run build`
-- [ ] 10.2 使用真实后端完成“创建两个同类型模型 → 选择两类模型创建项目 → 创建工作区 → 刷新工作台/工作区 → 保存文件/创建快照 → 进入交付入口”的 smoke 流程，并确认数据库和 workspace root 中数据可恢复
+- [x] 10.1 运行 `openspec validate model-project-real-api --strict --type change`、`cd backend && mvn -q test`、`cd frontend && npm run typecheck && npm run test:unit -- --run && npm run build`
+- [x] 10.2 使用真实后端完成“创建两个同类型模型 → 选择两类模型创建项目 → 创建工作区 → 刷新工作台/工作区 → 保存文件/创建快照 → 进入交付入口”的 smoke 流程，并确认数据库和 workspace root 中数据可恢复
 
 ## Workflow follow-up
 

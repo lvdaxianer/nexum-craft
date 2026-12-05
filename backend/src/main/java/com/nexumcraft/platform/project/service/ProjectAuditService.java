@@ -5,7 +5,6 @@ import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.web.TraceContext;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,7 +21,7 @@ public class ProjectAuditService {
         this.auditLogRepository = auditLogRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void record(AuthenticatedUser actor, String action, Long projectId, String details) {
         auditLogRepository.save(new AuditLog(
                 actor.platformId(), actor.id(), action, "PROJECT",

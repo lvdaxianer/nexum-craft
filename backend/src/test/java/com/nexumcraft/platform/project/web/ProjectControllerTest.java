@@ -19,6 +19,9 @@ import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
 import com.nexumcraft.platform.organization.domain.RolePermission;
@@ -75,6 +78,15 @@ class ProjectControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceTaskRepository workspaceTaskRepository;
+
+    @Autowired
+    private WorkspaceSnapshotRepository workspaceSnapshotRepository;
+
+    @Autowired
     private RoleRepository roleRepository;
 
     @Autowired
@@ -93,6 +105,9 @@ class ProjectControllerTest {
     void prepareUsersAndModels() {
         org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
+        workspaceSnapshotRepository.deleteAll();
+        workspaceTaskRepository.deleteAll();
+        workspaceRepository.deleteAll();
         projectRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();

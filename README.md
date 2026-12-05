@@ -4,7 +4,7 @@ Nexum Craft 是基于 Vue、Spring Boot 和 nexum-ai 的私有化 AI Coding 平�
 
 ## 当前阶段
 
-第一阶段先完成前端原型，页面通过 Mock API 跑通；后续按业务模块逐步接入 Spring Boot 和 Nexum Bridge 接口。
+第一阶段先完成前端原型，页面通过 Mock API 跑通；当前模型、项目、工作区、工作台和 Coding 文件接口已接入 Spring Boot 真实 API。
 
 ## 技术方向
 
@@ -20,3 +20,17 @@ Nexum Craft 是基于 Vue、Spring Boot 和 nexum-ai 的私有化 AI Coding 平�
 前端本机默认使用 HTTP API 模式；如只做页面开发，可设置 `VITE_DELIVERY_MODE=mock` 回退到现有演示适配器。
 
 本机验收可直接运行 `./scripts/delivery-poc-smoke.sh`。脚本会启动带模型配置的 Nexum Runtime，验证认证、Capabilities、Session 与 SQLite 恢复，再执行 Spring/H2 交付闭环和前端生产构建。
+
+## Spring Boot SQLite POC
+
+不依赖 PostgreSQL 时，可以用 SQLite 跑通模型 → 项目 → 工作区 → 工作台 → Coding 的最小闭环：
+
+```bash
+cd backend
+SPRING_PROFILES_ACTIVE=poc \
+NEXUM_POC_DB_PATH=./runtime/nexum-craft.sqlite \
+NEXUM_WORKSPACE_ROOT=./runtime/workspaces \
+mvn spring-boot:run
+```
+
+POC 默认把业务数据库写入 `backend/runtime/nexum-craft.sqlite`，工作区文件和中间产物写入 `backend/runtime/workspaces`，Skill 文件写入 `backend/runtime/skill-files`。这些目录不进入 Git；删除它们会清理本地 POC 数据。SQLite profile 使用小连接池，审计写入与业务事务保持一致，适合本地闭环验证，不作为生产并发数据库配置。
