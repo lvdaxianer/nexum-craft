@@ -143,6 +143,13 @@ public class SkillResource extends BasePlatformEntity {
     }
 
     /**
+     * 下架资源但保留启用状态，供管理员稍后重新发布。
+     */
+    public void unpublish() {
+        publicationStatus = SkillPublicationStatus.OFFLINE;
+    }
+
+    /**
      * 停用资源并自动下架。
      */
     public void disable() {

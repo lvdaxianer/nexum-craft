@@ -50,6 +50,23 @@ public enum ApiErrorCode {
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
     /** 工作区任务当前不允许执行目标操作。 */
     WORKSPACE_TASK_INVALID(HttpStatus.CONFLICT, "WORKSPACE_TASK_INVALID", "工作区任务状态不允许当前操作"),
+    /** Skill 请求内容不符合包或元数据约束。 */
+    SKILL_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "SKILL_INVALID_RESOURCE", "Skill 资源无效"),
+    /** Skill 尚未审核通过。 */
+    SKILL_REVIEW_REQUIRED(HttpStatus.CONFLICT, "SKILL_REVIEW_REQUIRED", "Skill 尚未审核通过"),
+    /** 已启用同名 Skill 不允许覆盖。 */
+    SKILL_ENABLED_NAME_CONFLICT(HttpStatus.CONFLICT,
+            "SKILL_ENABLED_NAME_CONFLICT", "已启用同名 Skill 不允许覆盖"),
+    /** Skill 当前状态不允许删除。 */
+    SKILL_DELETE_NOT_ALLOWED(HttpStatus.CONFLICT,
+            "SKILL_DELETE_NOT_ALLOWED", "Skill 当前状态不允许删除"),
+    /** Skill 版本已发生变化。 */
+    SKILL_VERSION_CONFLICT(HttpStatus.CONFLICT,
+            "SKILL_VERSION_CONFLICT", "Skill 版本已发生变化"),
+    /** Skill 当前状态不允许目标操作。 */
+    SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
+    /** Skill 资源不存在。 */
+    SKILL_NOT_FOUND(HttpStatus.NOT_FOUND, "SKILL_NOT_FOUND", "Skill 资源不存在"),
     /** 请求超过服务端限流边界。 */
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
     /** 服务端发生未预期异常。 */

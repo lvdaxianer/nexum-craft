@@ -7,7 +7,7 @@
 - [x] 1.3 新增 Skill Flyway migration、实体、枚举、值对象和平台范围 repository；验证 H2/PostgreSQL schema 校验通过，平台隔离、规范化名称唯一约束和版本字段存在
 - [x] 1.4 实现 Dinghai 文件适配、Skill 包安全校验和 Skill 管理服务，保证文件写入失败或数据库失败时旧资源不被破坏；验证 1.2 的服务测试转绿，并覆盖对象 Key 不包含用户路径、文件大小/条目限制和摘要元数据
 - [x] 1.5 先为 Skill Controller 编写 MockMvc RED 契约测试，覆盖分页筛选、multipart 上传、内容读取、审核、启停、发布/下架、删除、鉴权、权限、冲突和统一错误响应；验证测试在 Controller 实现前失败
-- [ ] 1.6 实现 `/api/v1/skills` REST Controller/DTO，接入认证、权限、审计、traceId 和稳定错误码；验证 Skill Controller 契约测试、跨平台访问测试和迁移上下文测试通过
+- [x] 1.6 实现 `/api/v1/skills` REST Controller/DTO，接入认证、权限、审计、traceId 和稳定错误码；验证 Skill Controller 契约测试、跨平台访问测试和迁移上下文测试通过
 - [ ] 1.7 更新 `apis/skill-marketplace.md`，覆盖每个 Skill Controller 路由的请求 multipart 字段、分页、鉴权、幂等/版本约定、成功/失败响应和 curl 示例；验证文档端点覆盖表与 Controller 路由逐一对应
 
 ## 2. Skill 广场前端真实接口

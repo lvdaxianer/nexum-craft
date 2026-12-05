@@ -22,6 +22,14 @@ public interface SkillFileStorage {
                           String contentType);
 
     /**
+     * 打开已保存对象，用于受控下载。
+     *
+     * @param objectKey 对象 Key
+     * @return 下载对象
+     */
+    SkillFileDownload open(String objectKey);
+
+    /**
      * 删除一个 Skill 对象。
      *
      * @param objectKey 对象 Key

@@ -1,0 +1,169 @@
+package com.nexumcraft.platform.skill.web;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.service.SkillFileDownload;
+import com.nexumcraft.platform.skill.service.SkillAuditService;
+import com.nexumcraft.platform.skill.service.SkillResourceService;
+import com.nexumcraft.platform.skill.service.SkillUpload;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * Skill 广场 REST 接口。
+ */
+@RestController
+@Validated
+@RequestMapping("/api/v1/skills")
+public class SkillController {
+    private final SkillResourceService service;
+    private final SkillAuditService auditService;
+
+    /**
+     * 创建 Skill 控制器。
+     *
+     * @param service Skill 资源服务
+     */
+    public SkillController(SkillResourceService service, SkillAuditService auditService) {
+        this.service = service;
+        this.auditService = auditService;
+    }
+
+    /**
+     * 查询审核 Tab。
+     */
+    @GetMapping
+    public PageResponse<SkillResponse> list(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid SkillQuery query) {
+        return service.list(actor.platformId(), query);
+    }
+
+    /**
+     * 上传 Skill 包，首次进入待审核状态。
+     */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<SkillResponse> upload(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestParam @NotBlank String name,
+            @RequestParam(defaultValue = "") String description,
+            @RequestParam(defaultValue = "[]") String tags,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        Objects.requireNonNull(file, "file");
+        byte[] content = file.getBytes();
+        String contentType = file.getContentType() == null
+                ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.getContentType();
+        SkillUpload upload = new SkillUpload(
+                name, description, tags, file.getOriginalFilename(), contentType, content.length,
+                () -> new ByteArrayInputStream(content));
+        SkillResource saved = service.upload(actor.platformId(), upload);
+        auditService.record(actor, "SKILL_UPLOADED", saved.getId(), "name=" + saved.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(SkillResponse.from(saved));
+    }
+
+    /**
+     * 下载 Skill 包内容。
+     */
+    @GetMapping("/{id}/content")
+    public ResponseEntity<StreamingResponseBody> content(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id) {
+        SkillFileDownload download = service.openContent(actor.platformId(), id);
+        StreamingResponseBody body = output -> stream(download, output);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(download.contentType()))
+                .contentLength(download.contentLength())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=skill.zip")
+                .body(body);
+    }
+
+    /**
+     * 审核通过或驳回资源。
+     */
+    @PostMapping("/{id}/review")
+    public SkillResponse review(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody SkillReviewRequest request) {
+        SkillResource saved = request.decision() == SkillReviewDecision.APPROVE
+                ? service.approve(actor.platformId(), id, request.version(), actor.username())
+                : service.reject(actor.platformId(), id, request.version(), request.comment());
+        auditService.record(actor, "SKILL_REVIEWED", id, "decision=" + request.decision());
+        return SkillResponse.from(saved);
+    }
+
+    /**
+     * 启用或停用资源。
+     */
+    @PostMapping("/{id}/enabled")
+    public SkillResponse enabled(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody SkillEnabledRequest request) {
+        SkillResource saved = request.enabled()
+                ? service.enable(actor.platformId(), id, request.version())
+                : service.disable(actor.platformId(), id, request.version());
+        auditService.record(actor, "SKILL_ENABLED_CHANGED", id, "enabled=" + request.enabled());
+        return SkillResponse.from(saved);
+    }
+
+    /**
+     * 发布或下架资源。
+     */
+    @PostMapping("/{id}/publication")
+    public SkillResponse publication(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody SkillPublicationRequest request) {
+        SkillResource saved = request.published()
+                ? service.publish(actor.platformId(), id, request.version())
+                : service.unpublish(actor.platformId(), id, request.version());
+        auditService.record(actor, "SKILL_PUBLICATION_CHANGED", id,
+                "published=" + request.published());
+        return SkillResponse.from(saved);
+    }
+
+    /**
+     * 删除已停用且已下架资源。
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @RequestParam @PositiveOrZero long version) {
+        service.delete(actor.platformId(), id, version);
+        auditService.record(actor, "SKILL_DELETED", id, "version=" + version);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void stream(SkillFileDownload download, java.io.OutputStream output) {
+        try (download) {
+            download.content().transferTo(output);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}
