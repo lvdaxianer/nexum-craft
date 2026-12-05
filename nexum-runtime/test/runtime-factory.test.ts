@@ -28,6 +28,16 @@ describe("delivery Nexum runtime factory", () => {
     await rm(directory, { recursive: true, force: true })
   })
 
+  test("starts without a bootstrap model for Spring controlled model sync", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "nexum-craft-runtime-empty-"))
+    const bundle = await createDeliveryRuntime(undefined, join(directory, "nexum.sqlite"))
+
+    expect(bundle.modelId).toBeUndefined()
+    await bundle.runtime.close()
+    bundle.persistence.close()
+    await rm(directory, { recursive: true, force: true })
+  })
+
   test("recovers a session after reopening the same SQLite database", async () => {
     const directory = await mkdtemp(join(tmpdir(), "nexum-craft-recovery-"))
     const databasePath = join(directory, "nexum.sqlite")
@@ -43,6 +53,13 @@ describe("delivery Nexum runtime factory", () => {
       name: "恢复测试",
       mode: "build",
     })
+    await first.persistence.messageStore.save(session.sessionID, [{ role: "user", content: "重启后继续" }])
+    await first.persistence.eventHub.publish({
+      eventID: "recovery-event-1",
+      type: "session.created",
+      sessionID: session.sessionID,
+      sequence: 1,
+    })
     await first.runtime.close()
     first.persistence.close()
 
@@ -51,6 +68,17 @@ describe("delivery Nexum runtime factory", () => {
       sessionID: session.sessionID,
       name: "恢复测试",
     })
+    await expect(second.persistence.messageStore.load(session.sessionID)).resolves.toEqual([
+      { role: "user", content: "重启后继续" },
+    ])
+    expect(second.persistence.eventHub.lastSequence(session.sessionID)).toBe(1)
+    const replay = second.persistence.eventHub.subscribe(session.sessionID, { afterSequence: 0 })
+    const iterator = replay[Symbol.asyncIterator]()
+    await expect(iterator.next()).resolves.toMatchObject({
+      value: { eventID: "recovery-event-1", sequence: 1 },
+      done: false,
+    })
+    await iterator.return?.()
     await second.runtime.close()
     second.persistence.close()
     await rm(directory, { recursive: true, force: true })

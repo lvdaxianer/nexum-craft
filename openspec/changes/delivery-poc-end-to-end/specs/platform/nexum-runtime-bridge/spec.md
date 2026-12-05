@@ -20,11 +20,11 @@
 
 ### Requirement: Runtime instance uses an explicit selected model
 
-系统 SHALL 在实例化 Nexum Runtime 时注入平台选定且已启用的模型配置，并在模型不存在、未启用或配置不完整时拒绝创建可执行会话。
+系统 SHALL 在创建可执行 Session 前，将平台选定且已启用的模型配置从 Spring 受控同步到 Nexum Runtime；模型不存在、未启用或配置不完整时拒绝创建可执行会话。
 
 #### Scenario: Instantiate runtime with selected model
-- **WHEN** 交付服务为有效平台和工作区启动 Nexum Runtime
-- **THEN** Runtime 使用已解析的模型访问地址、模型标识和安全凭据配置运行，后续 Session 使用该模型
+- **WHEN** 交付服务为有效平台和工作区创建 Nexum Session
+- **THEN** Spring 通过服务端模型同步协议写入模型访问地址、模型标识和安全凭据，后续 Session 使用已保存的模型快照
 
 #### Scenario: Selected model is unavailable
 - **WHEN** 平台没有可用的选定模型或模型探测状态不允许使用

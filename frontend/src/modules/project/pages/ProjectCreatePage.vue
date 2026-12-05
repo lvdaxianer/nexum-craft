@@ -31,15 +31,24 @@ const canSubmit = computed(() => Boolean(
   && rootStatus.value?.usable === true
 ))
 
-const scenarioOptions: Array<{ scenario: ProjectScenario; label: string; detail: string }> = [
-  { scenario: 'delivery', label: '代码交付', detail: '从需求分析、PRD、OpenSpec 到开发、测试和部署验收' },
-  { scenario: 'qa', label: 'AI 问答', detail: '围绕参考资料持续问答，使用一个长期主会话' },
+const scenarioOptions: Array<{ scenario: ProjectScenario; icon: string; label: string; detail: string }> = [
+  { scenario: 'delivery', icon: '🚀', label: '代码交付', detail: '从需求分析、PRD、OpenSpec 到开发、测试和部署验收' },
+  { scenario: 'qa', icon: '💬', label: 'AI 问答', detail: '围绕参考资料持续问答，使用一个长期主会话' },
 ]
 
-const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> = [
-  { type: 'git', label: 'Git 仓库', detail: '从远程仓库 Clone 代码' },
-  { type: 'folder', label: '普通文件夹', detail: '使用服务器上的已有目录' },
-  { type: 'blank', label: '空白探索', detail: '创建一个全新的实验目录' },
+const upcomingScenarios: Array<{ icon: string; label: string; detail: string }> = [
+  { icon: '🔍', label: '代码分析', detail: '挂载已有仓库（只读），生成架构梳理与技术债报告' },
+  { icon: '📝', label: '文档创作', detail: '方案 / 标书 / 制度：大纲 → 初稿 → 评审 → 定稿导出' },
+  { icon: '🧩', label: '原型验证', detail: '一句话需求生成可交互原型与预览链接' },
+  { icon: '📊', label: '数据分析', detail: '上传 Excel/CSV，沙箱分析并生成图表报告' },
+  { icon: '⏱️', label: '定时巡检', detail: '调度驱动的日报、巡检与异常提醒' },
+  { icon: '🛠️', label: 'Skill 工坊', detail: '开发、调试、评测 Skill，直通广场审核' },
+]
+
+const typeOptions: Array<{ type: ProjectType; icon: string; label: string; detail: string }> = [
+  { type: 'git', icon: '🗃️', label: 'Git 仓库', detail: '从远程仓库 Clone 代码' },
+  { type: 'folder', icon: '📁', label: '普通文件夹', detail: '使用服务器上的已有目录' },
+  { type: 'blank', icon: '✨', label: '空白探索', detail: '创建一个全新的实验目录' },
 ]
 
 function selectScenario(scenario: ProjectScenario): void {
@@ -141,36 +150,47 @@ async function submit() {
             <h2 id="scenario-title">工作场景</h2>
           </div>
         </div>
-        <div class="type-grid">
+        <div class="scenario-grid">
           <button
             v-for="option in scenarioOptions"
             :key="option.scenario"
-            class="type-option"
-            :class="{ 'type-option--active': selectedScenario === option.scenario }"
+            class="scenario-card"
+            :class="{ 'scenario-card--active': selectedScenario === option.scenario }"
             type="button"
             :data-scenario="option.scenario"
             @click="selectScenario(option.scenario)"
           >
-            <span class="type-option__radio" aria-hidden="true"></span>
+            <span class="scenario-card__icon" aria-hidden="true">{{ option.icon }}</span>
             <strong>{{ option.label }}</strong>
-            <span>{{ option.detail }}</span>
+            <span class="scenario-card__detail">{{ option.detail }}</span>
+            <span v-if="selectedScenario === option.scenario" class="scenario-card__check" aria-hidden="true">✓</span>
           </button>
+          <div v-for="option in upcomingScenarios" :key="option.label" class="scenario-card scenario-card--soon" aria-disabled="true">
+            <span class="scenario-card__soon">即将上线</span>
+            <span class="scenario-card__icon" aria-hidden="true">{{ option.icon }}</span>
+            <strong>{{ option.label }}</strong>
+            <span class="scenario-card__detail">{{ option.detail }}</span>
+          </div>
         </div>
+        <p class="scenario-note">不同场景只是「工具箱」不同：创建后都会进入同一个会话工作台。</p>
         <div v-if="selectedScenario === 'delivery'" class="source-section">
           <p class="surface-panel__eyebrow">CODE SOURCE</p>
-          <div class="type-grid">
+          <div class="source-list">
             <button
               v-for="option in typeOptions"
               :key="option.type"
-              class="type-option"
-              :class="{ 'type-option--active': selectedType === option.type }"
+              class="source-card"
+              :class="{ 'source-card--active': selectedType === option.type }"
               type="button"
               :data-type="option.type"
               @click="selectedType = option.type"
             >
-              <span class="type-option__radio" aria-hidden="true"></span>
-              <strong>{{ option.label }}</strong>
-              <span>{{ option.detail }}</span>
+              <span class="source-card__icon" aria-hidden="true">{{ option.icon }}</span>
+              <span class="source-card__body">
+                <strong>{{ option.label }}</strong>
+                <span>{{ option.detail }}</span>
+              </span>
+              <span v-if="selectedType === option.type" class="source-card__check" aria-hidden="true">✓</span>
             </button>
           </div>
         </div>
@@ -189,9 +209,9 @@ async function submit() {
             <span>项目名称</span>
             <ElInput data-testid="project-name-input" v-model="form.name" required placeholder="例如：订单服务重构" />
           </label>
-          <label class="field">
+          <label class="field field--full">
             <span>项目描述</span>
-            <ElInput v-model="form.description" type="textarea" :rows="4" placeholder="描述这个项目的用途和边界" />
+            <ElInput v-model="form.description" type="textarea" :rows="3" placeholder="描述这个项目的用途和边界" />
           </label>
           <label class="field">
             <span>文本生成模型 <em>必选</em></span>
@@ -218,7 +238,7 @@ async function submit() {
           <p v-if="modelLoading" class="field-hint">正在加载平台可用模型…</p>
           <p v-else-if="modelError" class="form-error" role="alert">{{ modelError }} 可重试后继续，当前输入已保留。</p>
           <p v-else-if="textModels.length === 0 || multimodalModels.length === 0" class="field-hint">平台需要同时配置启用的文本生成模型和多模态模型。</p>
-          <label v-if="selectedScenario === 'delivery' && selectedType !== 'blank'" class="field">
+          <label v-if="selectedScenario === 'delivery' && selectedType !== 'blank'" class="field field--full">
             <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
             <ElInput
               v-model="form.source"
@@ -284,7 +304,7 @@ async function submit() {
 
 .create-layout {
   display: grid;
-  grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.2fr);
+  grid-template-columns: 1fr;
   gap: 1rem;
 }
 
@@ -306,52 +326,199 @@ async function submit() {
   font-size: 1rem;
 }
 
-.type-grid,
-.form-fields {
+.type-grid {
   display: grid;
   gap: 0.65rem;
 }
 
-.type-option {
+.form-fields {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.15rem 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.form-fields > .field--full,
+.form-fields > .field-hint,
+.form-fields > .form-error {
+  grid-column: 1 / -1;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.scenario-card {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
   padding: 0.9rem;
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text-secondary);
   cursor: pointer;
   text-align: left;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
-.type-option:hover,
-.type-option--active {
+.scenario-card:hover {
   border-color: var(--color-accent-line);
+}
+
+.scenario-card--active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.scenario-card__icon {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  font-size: 1.05rem;
+}
+
+.scenario-card--active .scenario-card__icon {
+  background: var(--color-surface);
+}
+
+.scenario-card strong {
+  color: var(--color-text-primary);
+  font-size: 0.84rem;
+}
+
+.scenario-card__detail {
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  line-height: 1.55;
+}
+
+.scenario-card__check {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: grid;
+  width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.62rem;
+  font-weight: 900;
+}
+
+.scenario-card--soon {
+  border-style: dashed;
+  background: var(--color-surface-inset);
+  cursor: default;
+  opacity: 0.62;
+}
+
+.scenario-card--soon .scenario-card__icon {
+  background: var(--color-fill);
+}
+
+.scenario-card__soon {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.6rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-text-muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.scenario-note {
+  margin: 0.7rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+
+.source-section {
+  margin-top: 1.1rem;
+}
+
+.source-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+}
+
+.source-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.source-card:hover {
+  border-color: var(--color-accent-line);
+}
+
+.source-card--active {
+  border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
 
-.type-option__radio {
-  grid-row: span 2;
-  align-self: center;
-  width: 0.8rem;
-  height: 0.8rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 50%;
+.source-card__icon {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--color-fill);
+  font-size: 0.92rem;
 }
 
-.type-option--active .type-option__radio {
-  border: 0.25rem solid var(--color-accent);
+.source-card--active .source-card__icon {
+  background: var(--color-surface);
 }
 
-.type-option strong {
+.source-card__body {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.source-card__body strong {
   color: var(--color-text-primary);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
-.type-option > span:last-child {
+.source-card__body span {
   color: var(--color-text-muted);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+}
+
+.source-card__check {
+  display: grid;
+  width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.62rem;
+  font-weight: 900;
 }
 
 .field {
@@ -419,7 +586,12 @@ async function submit() {
 }
 
 @media (max-width: 56rem) {
-  .create-layout {
+  .scenario-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .source-list,
+  .form-fields {
     grid-template-columns: 1fr;
   }
 }
@@ -432,6 +604,10 @@ async function submit() {
 
   .page-heading__back {
     align-self: flex-start;
+  }
+
+  .scenario-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

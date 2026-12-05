@@ -4,16 +4,23 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.model.service.ModelCredentialCipher;
 import com.nexumcraft.platform.project.service.ProjectException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -21,20 +28,41 @@ import org.springframework.stereotype.Service;
 @Service
 public class HttpNexumSessionGateway implements NexumSessionGateway {
     private static final Logger LOG = LoggerFactory.getLogger(HttpNexumSessionGateway.class);
-    private static final String SESSION_CREATE_PATH = "/api/experimental/nexum/session";
+    private static final String SESSION_CREATE_PATH = "/api/nexum/session";
+    private static final String MODEL_UPSERT_PATH = "/api/experimental/nexum/models";
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String runtimeUrl;
     private final String runtimeToken;
+    private final ModelConfigurationRepository modelRepository;
+    private final ModelCredentialCipher credentialCipher;
 
+    @Autowired
     public HttpNexumSessionGateway(
             ObjectMapper objectMapper,
+            ModelConfigurationRepository modelRepository,
+            ModelCredentialCipher credentialCipher,
             @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
             @Value("${nexum.bridge.token:}") String runtimeToken) {
+        this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+                runtimeUrl, runtimeToken, modelRepository, credentialCipher);
+    }
+
+    HttpNexumSessionGateway(ObjectMapper objectMapper, String runtimeUrl, String runtimeToken) {
+        this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+                runtimeUrl, runtimeToken, null, null);
+    }
+
+    private HttpNexumSessionGateway(
+            ObjectMapper objectMapper, HttpClient httpClient, String runtimeUrl,
+            String runtimeToken, ModelConfigurationRepository modelRepository,
+            ModelCredentialCipher credentialCipher) {
         this.objectMapper = objectMapper;
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        this.httpClient = httpClient;
         this.runtimeUrl = trimTrailingSlash(runtimeUrl);
         this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
+        this.modelRepository = modelRepository;
+        this.credentialCipher = credentialCipher;
     }
 
     @Override
@@ -42,6 +70,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         long startedAt = System.nanoTime();
         LOG.debug("Nexum session create started target={}", runtimeUrl);
         try {
+            syncModels(request);
             HttpResponse<byte[]> response = httpClient.send(
                     buildRequest(request), HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -57,12 +86,18 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             LOG.debug("Nexum session create completed durationMs={}", elapsedMs(startedAt));
             return new NexumSessionResult(sessionId, 0L);
         } catch (IOException exception) {
-            LOG.warn("Nexum session create failed durationMs={}", elapsedMs(startedAt));
+            LOG.warn("Nexum session create failed durationMs={}", elapsedMs(startedAt), exception);
             throw unavailable("Runtime 连接失败");
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             LOG.warn("Nexum session create interrupted durationMs={}", elapsedMs(startedAt));
             throw unavailable("Runtime 请求被中断");
+        } catch (RuntimeException exception) {
+            if (exception instanceof ProjectException projectException) {
+                throw projectException;
+            }
+            LOG.warn("Nexum session create failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 模型配置同步失败");
         }
     }
 
@@ -82,6 +117,59 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             builder.header("Authorization", "Bearer " + runtimeToken);
         }
         return builder.build();
+    }
+
+    private void syncModels(NexumSessionRequest request) throws IOException, InterruptedException {
+        if (modelRepository == null || credentialCipher == null) return;
+        syncModel(findModel(request.platformId(), request.textModelId()), false);
+        syncModel(findModel(request.platformId(), request.multimodalModelId()), true);
+        setDefaultModel(request.textModelId());
+    }
+
+    private ModelConfiguration findModel(String platformId, Long id) {
+        return modelRepository.findByPlatformIdAndId(platformId, id)
+                .orElseThrow(() -> unavailable("平台模型不存在"));
+    }
+
+    private void syncModel(ModelConfiguration model, boolean multimodal)
+            throws IOException, InterruptedException {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("id", String.valueOf(model.getId()));
+        body.put("kind", multimodal ? "multimodal" : "llm");
+        body.set("capabilities", objectMapper.valueToTree(capabilities(multimodal)));
+        body.put("baseUrl", model.getAccessUrl());
+        body.put("model", model.getModel());
+        String apiKey = credentialCipher.decrypt(model.getApiKeyCiphertext());
+        if (apiKey != null && !apiKey.isBlank()) body.put("credential", apiKey);
+        sendJson("PUT", MODEL_UPSERT_PATH, body);
+    }
+
+    private void setDefaultModel(Long modelId) throws IOException, InterruptedException {
+        sendJson("PUT", MODEL_UPSERT_PATH + "/"
+                + URLEncoder.encode(String.valueOf(modelId), StandardCharsets.UTF_8) + "/default", null);
+    }
+
+    private void sendJson(String method, String path, ObjectNode body)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(runtimeUrl + path))
+                .timeout(Duration.ofSeconds(30))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json");
+        if (!runtimeToken.isEmpty()) builder.header("Authorization", "Bearer " + runtimeToken);
+        HttpRequest request = body == null
+                ? builder.method(method, HttpRequest.BodyPublishers.noBody()).build()
+                : builder.method(method, HttpRequest.BodyPublishers.ofByteArray(
+                        objectMapper.writeValueAsBytes(body))).build();
+        HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw unavailable("Runtime 模型配置同步失败");
+        }
+    }
+
+    private List<String> capabilities(boolean multimodal) {
+        return multimodal
+                ? List.of("text", "vision", "streaming", "tool_calling")
+                : List.of("text", "streaming", "tool_calling");
     }
 
     private ProjectException unavailable(String reason) {

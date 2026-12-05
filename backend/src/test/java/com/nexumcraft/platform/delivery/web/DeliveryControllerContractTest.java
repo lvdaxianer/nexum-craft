@@ -127,4 +127,20 @@ class DeliveryControllerContractTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DELIVERY_INVALID_STATE"));
     }
+
+    @Test
+    void shouldForwardIdempotencyKeyForCreate() throws Exception {
+        DeliveryMaterial material = new DeliveryMaterial("test-platform", "workspace-1", "需求", "正文");
+        DeliveryRound round = new DeliveryRound("test-platform", "workspace-1", null);
+        when(service.createRound(any(), eq("workspace-1"), eq("需求"), eq("正文"), eq("create-1")))
+                .thenReturn(new DeliverySnapshot(material, round, List.of(), List.of()));
+
+        mockMvc.perform(post("/api/v1/workspaces/workspace-1/deliveries")
+                        .header("Idempotency-Key", "create-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"需求\",\"content\":\"正文\"}"))
+                .andExpect(status().isCreated());
+
+        verify(service).createRound(any(), eq("workspace-1"), eq("需求"), eq("正文"), eq("create-1"));
+    }
 }

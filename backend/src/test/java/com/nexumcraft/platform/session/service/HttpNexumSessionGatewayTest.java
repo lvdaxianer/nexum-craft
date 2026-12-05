@@ -1,0 +1,85 @@
+package com.nexumcraft.platform.session.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.model.service.ModelCredentialCipher;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class HttpNexumSessionGatewayTest {
+    private HttpServer runtime;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        runtime.createContext("/api/nexum/session", this::respond);
+        runtime.start();
+    }
+
+    @AfterEach
+    void tearDown() {
+        runtime.stop(0);
+    }
+
+    @Test
+    void createsSessionThroughStableNexumProtocolPath() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", 1L, 2L, ProjectScenario.QA, 3L, 4L, Path.of("/data/1/2")));
+
+        assertThat(result.sessionId()).isEqualTo("session-1");
+    }
+
+    @Test
+    void synchronizesSpringModelsBeforeCreatingSession() {
+        runtime.createContext("/api/experimental/nexum/models", this::respond);
+        runtime.createContext("/api/experimental/nexum/models/3/default", this::respond);
+        ModelConfiguration text = model(3L, "text-model", "http://text.example/v1");
+        ModelConfiguration multimodal = model(4L, "vision-model", "http://vision.example/v1");
+        ModelConfigurationRepository models = mock(ModelConfigurationRepository.class);
+        when(models.findByPlatformIdAndId("platform-1", 3L)).thenReturn(Optional.of(text));
+        when(models.findByPlatformIdAndId("platform-1", 4L)).thenReturn(Optional.of(multimodal));
+        ModelCredentialCipher cipher = mock(ModelCredentialCipher.class);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), models, cipher,
+                "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", 1L, 2L, ProjectScenario.QA, 3L, 4L, Path.of("/data/1/2")));
+
+        assertThat(result.sessionId()).isEqualTo("session-1");
+    }
+
+    private ModelConfiguration model(Long id, String name, String accessUrl) {
+        ModelConfiguration model = mock(ModelConfiguration.class);
+        when(model.getId()).thenReturn(id);
+        when(model.getModel()).thenReturn(name);
+        when(model.getAccessUrl()).thenReturn(accessUrl);
+        when(model.getApiKeyCiphertext()).thenReturn(null);
+        return model;
+    }
+
+    private void respond(HttpExchange exchange) throws IOException {
+        byte[] body = "{\"data\":{\"id\":\"session-1\"}}".getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(200, body.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(body);
+        }
+    }
+}
