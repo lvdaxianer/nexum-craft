@@ -29,12 +29,14 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -129,14 +131,17 @@ class SkillControllerContractTest {
 
         mockMvc.perform(multipart("/api/v1/skills")
                         .file(file)
-                        .param("name", "Code Review")
-                        .param("description", "review helper")
-                        .param("tags", "[\"review\"]")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reviewStatus").value("PENDING"))
                 .andExpect(jsonPath("$.enabled").value(false));
+
+        ArgumentCaptor<com.nexumcraft.platform.skill.service.SkillUpload> upload =
+                ArgumentCaptor.forClass(com.nexumcraft.platform.skill.service.SkillUpload.class);
+        verify(service).upload(org.mockito.ArgumentMatchers.eq(PLATFORM_ID), upload.capture());
+        org.assertj.core.api.Assertions.assertThat(upload.getValue().originalFilename())
+                .isEqualTo("skill.zip");
     }
 
     /**

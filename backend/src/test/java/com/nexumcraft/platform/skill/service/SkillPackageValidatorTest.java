@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.skill.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
@@ -13,7 +14,7 @@ import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 Skill ZIP 包必须安全且包含根目录 SKILL.md。
+ * 验证 Skill ZIP 包布局、元数据和安全边界。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
@@ -25,14 +26,92 @@ class SkillPackageValidatorTest {
      * 缺少根目录 SKILL.md 的压缩包必须被拒绝。
      */
     @Test
-    void shouldRejectPackageWithoutRootSkillMarkdown() throws IOException {
-        byte[] zip = zip("docs/SKILL.md", "content");
+    void shouldRejectPackageWithoutSkillMarkdown() throws IOException {
+        byte[] zip = zip("docs/readme.md", "content");
 
         assertThatThrownBy(() -> validator.validate(new ByteArrayInputStream(zip)))
                 .isInstanceOf(SkillDomainException.class)
                 .satisfies(error -> org.assertj.core.api.Assertions.assertThat(
                         ((SkillDomainException) error).getCode())
                         .isEqualTo(SkillErrorCode.INVALID_RESOURCE));
+    }
+
+    /**
+     * 扁平包应使用 ZIP 文件名作为 Skill 名称并提取描述。
+     */
+    @Test
+    void shouldInspectFlatPackageUsingZipFilename() throws IOException {
+        byte[] zip = zipEntries(
+                entry("SKILL.md", "---\ndescription: 检查代码质量\n---\n# Skill"),
+                entry("scripts/check.sh", "echo ok"));
+
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "code-review.zip");
+
+        assertThat(inspection.packageName()).isEqualTo("code-review");
+        assertThat(inspection.skillMarkdownEntry()).isEqualTo("SKILL.md");
+        assertThat(inspection.description()).isEqualTo("检查代码质量");
+    }
+
+    /**
+     * 单顶层目录包应使用目录名作为 Skill 名称。
+     */
+    @Test
+    void shouldInspectSingleDirectoryPackageUsingDirectoryName() throws IOException {
+        byte[] zip = zipEntries(
+                entry("code-review/SKILL.md", "---\ndescription: 目录包\n---\n# Skill"),
+                entry("code-review/scripts/check.sh", "echo ok"));
+
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "download.zip");
+
+        assertThat(inspection.packageName()).isEqualTo("code-review");
+        assertThat(inspection.skillMarkdownEntry()).isEqualTo("code-review/SKILL.md");
+        assertThat(inspection.description()).isEqualTo("目录包");
+    }
+
+    /**
+     * 没有根目录 SKILL.md 时不能存在多个顶层目录。
+     */
+    @Test
+    void shouldRejectMultipleTopLevelDirectoriesWithoutRootSkillMarkdown() throws IOException {
+        byte[] zip = zipEntries(
+                entry("first/SKILL.md", "content"),
+                entry("second/readme.md", "content"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "multiple.zip"))
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.INVALID_RESOURCE));
+    }
+
+    /**
+     * 单目录包不能在顶层混入文件。
+     */
+    @Test
+    void shouldRejectWrappedPackageWithRootFile() throws IOException {
+        byte[] zip = zipEntries(
+                entry("README.md", "content"),
+                entry("code-review/SKILL.md", "content"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "mixed.zip"))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
+    /**
+     * 同一个包不能同时声明扁平和单目录两个 SKILL.md。
+     */
+    @Test
+    void shouldRejectPackageWithMultipleSkillMarkdownFiles() throws IOException {
+        byte[] zip = zipEntries(
+                entry("SKILL.md", "---\ndescription: root\n---"),
+                entry("nested/SKILL.md", "---\ndescription: nested\n---"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "ambiguous.zip"))
+                .isInstanceOf(SkillDomainException.class);
     }
 
     /**
@@ -71,12 +150,24 @@ class SkillPackageValidatorTest {
     }
 
     private byte[] zip(String name, String content) throws IOException {
+        return zipEntries(entry(name, content));
+    }
+
+    private byte[] zipEntries(ZipEntryContent... entries) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
-            zip.putNextEntry(new ZipEntry(name));
-            zip.write(content.getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
+            for (ZipEntryContent item : entries) {
+                zip.putNextEntry(new ZipEntry(item.name()));
+                zip.write(item.content().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
         }
         return output.toByteArray();
     }
+
+    private ZipEntryContent entry(String name, String content) {
+        return new ZipEntryContent(name, content);
+    }
+
+    private record ZipEntryContent(String name, String content) { }
 }

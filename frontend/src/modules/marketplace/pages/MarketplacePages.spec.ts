@@ -61,10 +61,13 @@ describe('marketplace pages', () => {
     })
 
     await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
-    await wrapper.get('input[placeholder="例如：代码审查助手"]').setValue('代码审查助手')
-    const fileInput = wrapper.get('[data-testid="skill-upload-file"]')
-    Object.defineProperty(fileInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
-    await fileInput.trigger('change')
+    expect(wrapper.find('input[placeholder="例如：代码审查助手"]').exists()).toBe(false)
+    expect(wrapper.find('textarea[placeholder="说明 Skill 的用途"]').exists()).toBe(false)
+    expect(wrapper.find('input[placeholder="多个标签用逗号分隔"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="skill-upload-upload"]').exists()).toBe(true)
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
     await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
     await flushPromises()
 

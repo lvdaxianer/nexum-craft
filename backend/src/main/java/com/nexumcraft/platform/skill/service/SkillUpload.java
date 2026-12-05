@@ -7,9 +7,6 @@ import java.util.function.Supplier;
 /**
  * Skill 上传命令，内容通过供应器支持重复打开以完成校验和存储。
  *
- * @param name Skill 名称
- * @param description 描述
- * @param tagsJson 标签 JSON
  * @param originalFilename 原始文件名
  * @param contentType 内容类型
  * @param contentLength 内容长度
@@ -18,9 +15,6 @@ import java.util.function.Supplier;
  * @date 2026-12-05
  */
 public record SkillUpload(
-        String name,
-        String description,
-        String tagsJson,
         String originalFilename,
         String contentType,
         long contentLength,

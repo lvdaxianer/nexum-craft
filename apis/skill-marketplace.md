@@ -86,12 +86,11 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `name` | 文本 | 是 | Skill 展示名称；服务端 trim，按不区分大小写判定同名 |
-| `description` | 文本 | 否 | 描述；缺省为空字符串 |
-| `tags` | 文本 | 否 | 标签 JSON 字符串；缺省为 `[]` |
-| `file` | 文件 | 是 | ZIP Skill 包；根目录必须包含 `SKILL.md` |
+| `file` | 文件 | 是 | ZIP Skill 包；支持根目录 `SKILL.md` 或唯一顶层目录下的 `SKILL.md` |
 
-服务端会限制压缩包原始大小、条目数和解压后总大小，并拒绝路径穿越、重复条目及不安全路径。
+服务端会限制压缩包原始大小（100 MB）、条目数（2000）和解压后总大小（500 MB），并拒绝路径穿越、重复条目及不安全路径。
+扁平包的名称取 ZIP 文件名去掉 `.zip`；单目录包的名称取唯一顶层目录名。服务端从
+`SKILL.md` frontmatter 的 `description` 字段提取描述，缺少描述时保存为空；新上传标签固定为空数组。
 上传成功后状态固定为 `reviewStatus=PENDING`、`enabled=false`、`publicationStatus=OFFLINE`，返回 `201`。
 
 同一平台内名称比较规则为 `trim + Locale.ROOT 小写`：
@@ -106,9 +105,6 @@
 curl --request POST 'http://localhost:8080/api/v1/skills' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Accept: application/json' \
-  --form 'name=代码审查助手' \
-  --form 'description=检查代码质量、风险和可维护性。' \
-  --form 'tags=["审查","质量"]' \
   --form 'file=@./code-review.zip;type=application/zip'
 ```
 

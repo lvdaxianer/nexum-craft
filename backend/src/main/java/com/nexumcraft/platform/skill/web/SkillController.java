@@ -8,7 +8,6 @@ import com.nexumcraft.platform.skill.service.SkillAuditService;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillUpload;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.io.ByteArrayInputStream;
@@ -68,16 +67,13 @@ public class SkillController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SkillResponse> upload(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @RequestParam @NotBlank String name,
-            @RequestParam(defaultValue = "") String description,
-            @RequestParam(defaultValue = "[]") String tags,
             @RequestPart("file") MultipartFile file) throws IOException {
         Objects.requireNonNull(file, "file");
         byte[] content = file.getBytes();
         String contentType = file.getContentType() == null
                 ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.getContentType();
         SkillUpload upload = new SkillUpload(
-                name, description, tags, file.getOriginalFilename(), contentType, content.length,
+                file.getOriginalFilename(), contentType, content.length,
                 () -> new ByteArrayInputStream(content));
         SkillResource saved = service.upload(actor.platformId(), upload);
         auditService.record(actor, "SKILL_UPLOADED", saved.getId(), "name=" + saved.getName());
