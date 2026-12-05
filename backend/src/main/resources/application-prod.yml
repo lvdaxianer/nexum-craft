@@ -17,6 +17,17 @@ nexum:
   auth:
     refresh-cookie-secure: ${NEXUM_AUTH_REFRESH_COOKIE_SECURE:true}
 
+dinghai:
+  file-storage:
+    provider: local
+    bucket: ${NEXUM_SKILL_STORAGE_BUCKET:skills}
+    storage-alias: ${NEXUM_SKILL_STORAGE_ALIAS:nexum-craft-skills}
+    local:
+      root: ${NEXUM_SKILL_STORAGE_ROOT}
+    security:
+      signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY}
+      stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY}
+
 management:
   server:
     address: ${MANAGEMENT_SERVER_ADDRESS:127.0.0.1}

@@ -22,6 +22,17 @@ nexum:
   model:
     credential-key: test-model-credential-key
 
+dinghai:
+  file-storage:
+    provider: local
+    bucket: skills
+    storage-alias: nexum-craft-skills-test
+    local:
+      root: ${NEXUM_TEST_SKILL_STORAGE_ROOT:${java.io.tmpdir}/nexum-craft-skill-files-test}
+    security:
+      signing-key: test-signing-key
+      stable-id-key: test-stable-id-key-0123456789abcdef
+
 logging:
   file:
     path: ${TEST_LOG_DIRECTORY:./target/test-logs}

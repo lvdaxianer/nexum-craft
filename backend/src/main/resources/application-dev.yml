@@ -22,6 +22,17 @@ nexum:
     admin:
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}
 
+dinghai:
+  file-storage:
+    provider: local
+    bucket: skills
+    storage-alias: nexum-craft-skills
+    local:
+      root: ${NEXUM_SKILL_STORAGE_ROOT:./runtime/skill-files}
+    security:
+      signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY:local-dev-signing-key}
+      stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY:local-dev-stable-id-key-0123456789abcdef}
+
 logging:
   level:
     com.nexumcraft: INFO
