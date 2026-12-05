@@ -178,6 +178,30 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('切换为当前版本')
   })
 
+  it('reviews a pending version from the version drawer', async () => {
+    const approved = buildSkill({ id: 'skill-versioned', name: '版本化助手', reviewStatus: 'APPROVED', enabled: true })
+    const versions: SkillVersion[] = [
+      { id: 'v2', skillId: 'skill-versioned', name: approved.name, description: '待审核版本', originalFilename: 'v2.zip', contentType: 'application/zip', fileSize: 20, sha256: 'sha-v2', version: 2, lockVersion: 5, reviewStatus: 'PENDING', reviewComment: null, reviewedBy: null, reviewedAt: null, current: false },
+      { id: 'v1', skillId: 'skill-versioned', name: approved.name, description: '当前版本', originalFilename: 'v1.zip', contentType: 'application/zip', fileSize: 10, sha256: 'sha-v1', version: 1, lockVersion: 2, reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'admin', reviewedAt: null, current: true },
+    ]
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [approved], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    vi.spyOn(marketplaceApi, 'listSkillVersionsRequest').mockResolvedValue({ items: versions, page: 1, pageSize: 20, total: 2, totalPages: 1 })
+    const reviewVersion = vi.spyOn(marketplaceApi, 'reviewSkillVersionRequest').mockResolvedValue({ ...versions[0], reviewStatus: 'APPROVED' })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-version-history-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="skill-version-approve-button"]').trigger('click')
+    expect(wrapper.text()).toContain('通过 v2 审核')
+
+    await wrapper.get('[data-testid="skill-review-submit"]').trigger('click')
+    await flushPromises()
+
+    expect(reviewVersion).toHaveBeenCalledWith('skill-versioned', 2, { decision: 'APPROVE', comment: undefined, version: 5 })
+    expect(dialogOverlayStyle(wrapper, 'skill-review-dialog')).toContain('display: none')
+  })
+
   it('renders the model marketplace view', async () => {
     const wrapper = mount(ModelMarketplacePage, {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElLink, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTabPane, ElTabs, ElTag } from 'element-plus'
+import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
@@ -20,6 +21,7 @@ const reviewSkillId = shallowRef<string | null>(null)
 const reviewDecision = shallowRef<SkillReviewDecision>('APPROVE')
 const reviewComment = shallowRef('')
 const reviewSubmitting = shallowRef(false)
+const reviewVersion = shallowRef<number | null>(null)
 const versionDrawerOpen = shallowRef(false)
 const versionSkillId = shallowRef<string | null>(null)
 const versionSwitching = shallowRef(false)
@@ -57,29 +59,48 @@ function openReview(id: string, decision: SkillReviewDecision): void {
   reviewSkillId.value = id
   reviewDecision.value = decision
   reviewComment.value = ''
+  reviewVersion.value = null
   reviewOpen.value = true
+}
+
+function openVersionReview(id: string, version: number, decision: SkillReviewDecision): void {
+  openReview(id, decision)
+  reviewVersion.value = version
 }
 
 function closeReview(force = false): void {
   if (reviewSubmitting.value && !force) return
   reviewOpen.value = false
   reviewSkillId.value = null
+  reviewVersion.value = null
 }
+
+const reviewDialogTitle = computed(() => {
+  const action = reviewDecision.value === 'APPROVE' ? '通过' : '驳回'
+  return reviewVersion.value != null ? `${action} v${reviewVersion.value} 审核` : `${action} Skill 审核`
+})
 
 async function submitReview(): Promise<void> {
   const target = reviewTarget.value
   if (!target) return
   reviewSubmitting.value = true
   try {
-    const input = {
-      decision: reviewDecision.value,
-      comment: reviewComment.value.trim() || undefined,
-      version: target.lockVersion,
+    const comment = reviewComment.value.trim() || undefined
+    if (reviewVersion.value != null) {
+      const record = versionState.value?.items.find((item) => item.version === reviewVersion.value)
+      await store.reviewSkillVersion(target.id, reviewVersion.value, {
+        decision: reviewDecision.value,
+        comment,
+        version: record?.lockVersion ?? target.resourceLockVersion ?? target.lockVersion,
+      })
+    } else if (target.current) {
+      await store.reviewSkill(target.id, { decision: reviewDecision.value, comment, version: target.lockVersion })
+      if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
+    } else {
+      await store.reviewSkillVersion(target.id, target.version, { decision: reviewDecision.value, comment, version: target.lockVersion })
+      if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
     }
-    if (target.current) await store.reviewSkill(target.id, input)
-    else await store.reviewSkillVersion(target.id, target.version, input)
     closeReview(true)
-    if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
     ElMessage.success(reviewDecision.value === 'APPROVE' ? 'Skill 审核已通过。' : 'Skill 已驳回。')
   } catch (error) {
     showError(error, 'Skill 审核失败，请重试。')
@@ -139,6 +160,12 @@ async function openVersionHistory(id: string): Promise<void> {
   versionSkillId.value = id
   versionDrawerOpen.value = true
   await store.loadSkillVersions(id)
+}
+
+function formatVersionSize(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function closeVersionHistory(): void {
@@ -218,7 +245,7 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <div class="skill-review-dialog__heading">
           <div>
             <p>SKILL REVIEW</p>
-            <h2>{{ reviewDecision === 'APPROVE' ? '通过 Skill 审核' : '驳回 Skill 审核' }}</h2>
+            <h2>{{ reviewDialogTitle }}</h2>
           </div>
           <ElButton text aria-label="关闭审核对话框" :disabled="reviewSubmitting" @click="closeReview()">×</ElButton>
         </div>
@@ -241,39 +268,56 @@ async function switchCurrentVersion(version: number): Promise<void> {
       data-testid="skill-version-drawer"
       class="version-drawer"
       :model-value="versionDrawerOpen"
-      title="版本历史"
-      size="min(100%, 46rem)"
+      size="min(100%, 40rem)"
+      :show-close="false"
       :close-on-press-escape="!versionSwitching"
       @close="closeVersionHistory"
     >
-      <div v-if="versionTarget" class="version-drawer__heading">
-        <div>
-          <span class="resource-kicker">SKILL VERSION HISTORY</span>
-          <h3>{{ versionTarget.name }}</h3>
+      <template #header>
+        <div class="version-drawer__heading">
+          <div>
+            <span class="resource-kicker">SKILL VERSION HISTORY</span>
+            <h3>版本历史</h3>
+          </div>
+          <div class="version-drawer__heading-side">
+            <span v-if="versionState" class="version-drawer__count">{{ versionState.total }} 个版本</span>
+            <ElButton text aria-label="关闭版本历史" :disabled="versionSwitching" @click="closeVersionHistory">×</ElButton>
+          </div>
         </div>
-        <span v-if="versionState" class="version-drawer__count">{{ versionState.total }} 个版本</span>
+      </template>
+
+      <div v-if="versionTarget" class="version-drawer__target">
+        <span class="version-drawer__target-badge" aria-hidden="true">SKILL</span>
+        <strong>{{ versionTarget.name }}</strong>
       </div>
+
       <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="versionSkillId && store.loadSkillVersions(versionSkillId)">重试</ElButton></p>
-      <ElEmpty v-else-if="versionState?.loading" description="正在加载版本历史" />
-      <ElTable v-else :data="versionState?.items ?? []" row-key="id">
-        <ElTableColumn prop="version" label="版本" width="90">
-          <template #default="scope"><span class="version-number">v{{ scope.row.version }}</span><ElTag v-if="scope.row.current" size="small" type="success">当前</ElTag></template>
-        </ElTableColumn>
-        <ElTableColumn prop="reviewStatus" label="审核状态" width="110">
-          <template #default="scope"><ElTag :type="scope.row.reviewStatus === 'APPROVED' ? 'success' : scope.row.reviewStatus === 'REJECTED' ? 'danger' : 'warning'">{{ scope.row.reviewStatus === 'APPROVED' ? '已通过' : scope.row.reviewStatus === 'REJECTED' ? '已驳回' : '待审核' }}</ElTag></template>
-        </ElTableColumn>
-        <ElTableColumn prop="originalFilename" label="文件" min-width="150" show-overflow-tooltip />
-        <ElTableColumn prop="sha256" label="SHA-256" min-width="150" show-overflow-tooltip />
-        <ElTableColumn prop="reviewedBy" label="审核人" width="110">
-          <template #default="scope">{{ scope.row.reviewedBy || '—' }}</template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="180" fixed="right">
-          <template #default="scope">
-            <ElLink :href="getSkillVersionContentUrl(scope.row.skillId, scope.row.version)" target="_blank" type="primary">下载</ElLink>
-            <ElButton link type="primary" :disabled="versionSwitching || scope.row.current || scope.row.reviewStatus !== 'APPROVED'" @click="switchCurrentVersion(scope.row.version)">切换为当前版本</ElButton>
-          </template>
-        </ElTableColumn>
-      </ElTable>
+      <ListSkeleton v-else-if="versionState?.loading && !versionState.items.length" variant="row" :count="3" />
+      <ListEmpty v-else-if="!versionState?.items.length" title="暂无版本记录" description="上传新版本后，可以在这里追溯与切换历史版本。" />
+      <div v-else class="version-list">
+        <article v-for="item in versionState.items" :key="item.id" class="version-row" :class="{ 'version-row--current': item.current }">
+          <div class="version-row__version">
+            <strong>v{{ item.version }}</strong>
+            <span v-if="item.current" class="version-row__current-badge">当前</span>
+          </div>
+          <div class="version-row__meta">
+            <span class="version-row__file">{{ item.originalFilename }} · {{ formatVersionSize(item.fileSize) }}</span>
+            <span class="version-row__sha" :title="item.sha256">SHA-256 {{ item.sha256 }}</span>
+            <span class="version-row__reviewer">审核人 {{ item.reviewedBy || '—' }}</span>
+          </div>
+          <div class="version-row__side">
+            <span class="version-status" :class="`version-status--${item.reviewStatus.toLowerCase()}`">{{ item.reviewStatus === 'APPROVED' ? '已通过' : item.reviewStatus === 'REJECTED' ? '已驳回' : '待审核' }}</span>
+            <div class="version-row__actions">
+              <template v-if="item.reviewStatus === 'PENDING'">
+                <ElButton link type="primary" :disabled="versionSwitching" data-testid="skill-version-approve-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'APPROVE')">通过</ElButton>
+                <ElButton link type="danger" :disabled="versionSwitching" data-testid="skill-version-reject-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'REJECT')">驳回</ElButton>
+              </template>
+              <a class="version-row__download" :href="getSkillVersionContentUrl(item.skillId, item.version)" target="_blank" rel="noopener">下载</a>
+              <ElButton link type="primary" :disabled="versionSwitching || item.current || item.reviewStatus !== 'APPROVED'" @click="switchCurrentVersion(item.version)">切换为当前版本</ElButton>
+            </div>
+          </div>
+        </article>
+      </div>
     </ElDrawer>
   </section>
 </template>
@@ -294,12 +338,41 @@ async function switchCurrentVersion(version: number): Promise<void> {
 .state-error { color: var(--color-danger); }
 .state-error :deep(.el-button) { color: var(--color-danger); }
 .review-hint { margin: 0.55rem 0 0; color: var(--color-text-muted); font-size: 0.72rem; }
-.version-drawer__heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+.version-drawer :deep(.el-drawer) {
+  border-left: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+.version-drawer :deep(.el-drawer__header) { margin: 0; padding: 1.15rem 1.35rem 0.9rem; border-bottom: 1px solid var(--color-border); color: inherit; }
+.version-drawer :deep(.el-drawer__body) { padding: 1rem 1.35rem 1.35rem; }
+.version-drawer__heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; width: 100%; }
 .version-drawer__heading h3 { margin: 0.35rem 0 0; color: var(--color-text-primary); font-size: 1.15rem; }
-.version-drawer__count { color: var(--color-text-muted); font-size: 0.75rem; }
-.version-number { display: inline-block; min-width: 2rem; margin-right: 0.35rem; color: var(--color-text-primary); font-weight: 800; }
-.version-drawer :deep(.el-table) { --el-table-header-bg-color: var(--color-surface-inset); --el-table-border-color: var(--color-border); --el-table-row-hover-bg-color: var(--color-accent-soft); background: transparent; color: var(--color-text-secondary); }
-.version-drawer :deep(.el-button.is-disabled) { opacity: 0.45; }
+.version-drawer__heading-side { display: flex; align-items: center; gap: 0.7rem; }
+.version-drawer__heading-side :deep(.el-button) { padding: 0; color: var(--color-text-muted); font-size: 1.4rem; line-height: 1; }
+.version-drawer__count { color: var(--color-text-muted); font-size: 0.72rem; white-space: nowrap; }
+.version-drawer__target { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; padding: 0.6rem 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
+.version-drawer__target-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.04em; }
+.version-drawer__target strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
+.version-list { display: grid; gap: 0.6rem; }
+.version-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; padding: 0.8rem 0.9rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.version-row--current { border-color: var(--color-accent-line); background: linear-gradient(100deg, var(--color-accent-soft), transparent 60%), var(--color-surface); }
+.version-row__version { display: grid; justify-items: center; gap: 0.3rem; min-width: 2.6rem; }
+.version-row__version strong { color: var(--color-text-primary); font-size: 1rem; letter-spacing: -0.02em; }
+.version-row__current-badge { padding: 0.15rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.6rem; font-weight: 800; }
+.version-row__meta { display: grid; min-width: 0; gap: 0.25rem; }
+.version-row__file { overflow: hidden; color: var(--color-text-primary); font-size: 0.78rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.version-row__sha { overflow: hidden; color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.64rem; text-overflow: ellipsis; white-space: nowrap; }
+.version-row__reviewer { color: var(--color-text-muted); font-size: 0.66rem; }
+.version-row__side { display: grid; justify-items: end; gap: 0.4rem; }
+.version-status { padding: 0.22rem 0.5rem; border-radius: var(--radius-pill); font-size: 0.62rem; font-weight: 700; }
+.version-status--approved { background: var(--color-accent-soft); color: var(--color-accent); }
+.version-status--rejected { background: var(--color-danger-soft); color: var(--color-danger); }
+.version-status--pending { background: var(--color-warning-soft); color: var(--color-warning); }
+.version-row__actions { display: flex; align-items: center; gap: 0.6rem; }
+.version-row__actions :deep(.el-button) { font-size: 0.72rem; font-weight: 700; }
+.version-row__actions :deep(.el-button.is-disabled) { opacity: 0.45; }
+.version-row__download { color: var(--color-accent); font-size: 0.72rem; font-weight: 700; text-decoration: none; }
+.version-row__download:hover { text-decoration: underline; }
 .skill-review-dialog :deep(.el-dialog) { width: min(100% - 2rem, 28rem); padding: 1.35rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xl); }
 .skill-review-dialog :deep(.el-dialog__header) { margin: 0; padding: 0; }
 .skill-review-dialog :deep(.el-dialog__body) { padding: 0; }
@@ -315,5 +388,5 @@ async function switchCurrentVersion(version: number): Promise<void> {
 .skill-review-dialog__actions .el-button { min-height: 2.45rem; padding: 0 0.95rem; border-radius: var(--radius-md); font-weight: 700; }
 .skill-review-dialog__actions .el-button--primary { border: 0; background: var(--color-accent); color: var(--color-on-accent); font-weight: 800; }
 .skill-review-dialog__actions .el-button--primary:hover:not(:disabled) { background: var(--color-accent-strong); }
-@media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-grid { grid-template-columns: 1fr; } }
+@media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-grid { grid-template-columns: 1fr; } .version-row { grid-template-columns: auto minmax(0, 1fr); } .version-row__side { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; } }
 </style>
