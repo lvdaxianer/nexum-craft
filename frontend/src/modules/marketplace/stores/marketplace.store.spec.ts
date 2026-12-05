@@ -14,7 +14,6 @@ const multimodalModel: ModelFormValues = {
   capabilities: ['text-input', 'image-input'],
   description: '用于多模态探索。',
   enabled: true,
-  isDefault: false,
 }
 
 describe('marketplace model store', () => {
@@ -24,23 +23,21 @@ describe('marketplace model store', () => {
     mockApiControl.setDelay(0)
   })
 
-  it('keeps defaults independent for text and multimodal models', async () => {
+  it('allows multiple models of the same type and lifecycle changes', async () => {
     const store = useMarketplaceStore()
-    const created = await store.createModel(multimodalModel)
+    const first = await store.createModel(multimodalModel)
+    const second = await store.createModel({ ...multimodalModel, name: 'Vision Explore 2', model: 'vision-explore-2' })
 
-    await store.setModelDefault(created.id)
-
-    expect(store.findModel('model-nexum')?.isDefault).toBe(true)
-    expect(store.findModel(created.id)?.isDefault).toBe(true)
+    expect(first.type).toBe(second.type)
+    expect(Object.hasOwn(first, 'isDefault')).toBe(false)
+    expect(Object.hasOwn(second, 'isDefault')).toBe(false)
+    await store.setModelEnabled(first.id, false)
+    expect(store.findModel(first.id)?.enabled).toBe(false)
+    await store.removeModel(second.id)
+    expect(store.findModel(second.id)).toBeUndefined()
   })
 
-  it('rejects disabling the current default model', async () => {
-    const store = useMarketplaceStore()
-
-    await expect(store.setModelEnabled('model-nexum', false)).rejects.toThrow('请先设置新的默认模型')
-  })
-
-  it('creates, updates, and removes a non-default model', async () => {
+  it('creates, updates, and removes a model', async () => {
     const store = useMarketplaceStore()
     const created = await store.createModel(multimodalModel)
 
@@ -49,13 +46,6 @@ describe('marketplace model store', () => {
 
     await store.removeModel(created.id)
     expect(store.findModel(created.id)).toBeUndefined()
-  })
-
-  it('rejects using a disabled model as the default', async () => {
-    const store = useMarketplaceStore()
-    const created = await store.createModel({ ...multimodalModel, enabled: false })
-
-    await expect(store.setModelDefault(created.id)).rejects.toThrow('请先启用模型后再设置默认')
   })
 
   it('rejects a duplicate model identifier', async () => {

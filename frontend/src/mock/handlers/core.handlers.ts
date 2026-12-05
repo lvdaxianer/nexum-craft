@@ -26,7 +26,6 @@ const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
 const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
-const MODEL_DEFAULT_PATH = /^\/models\/([^/]+)\/default$/
 const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
 export interface MockDatabase {
@@ -88,10 +87,7 @@ function modelId(request: ApiRequest, pattern: RegExp): string {
 }
 
 function replaceModel(database: MockDatabase, next: ModelRecord): ModelRecord {
-  database.models = database.models.map((model) => {
-    if (model.type !== next.type || model.id === next.id) return model
-    return next.isDefault ? { ...model, isDefault: false } : model
-  }).map((model) => model.id === next.id ? next : model)
+  database.models = database.models.map((model) => model.id === next.id ? next : model)
   return clone(next)
 }
 
@@ -112,7 +108,6 @@ function ensureModelInput(
   if (typeof input.contextWindow !== 'number' || input.contextWindow < 1) {
     throw new ApiError(400, 'VALIDATION_ERROR', '上下文长度必须大于 0')
   }
-  if (input.isDefault && !input.enabled) throw new ApiError(409, 'CONFLICT', '默认模型必须处于启用状态')
   const duplicate = database.models.some((model) => model.id !== currentId && model.model.toLowerCase() === input.model.toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '模型标识已存在')
 }
@@ -157,7 +152,6 @@ function handleUpdateModel(request: ApiRequest, database: MockDatabase) {
   const current = ensureModel(database, id)
   const input = readBody<ModelFormValues>(request)
   ensureModelInput(database, input, id)
-  if (current.isDefault && (!input.isDefault || input.type !== current.type)) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
   const { apiKey, ...safeInput } = input
   return replaceModel(database, {
     ...current,
@@ -176,21 +170,13 @@ function handleUpdateModel(request: ApiRequest, database: MockDatabase) {
 function handleDeleteModel(request: ApiRequest, database: MockDatabase) {
   const id = modelId(request, MODEL_ID_PATH)
   const model = ensureModel(database, id)
-  if (model.isDefault) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
   database.models = database.models.filter((item) => item.id !== id)
   return null
-}
-
-function handleSetDefaultModel(request: ApiRequest, database: MockDatabase) {
-  const model = ensureModel(database, modelId(request, MODEL_DEFAULT_PATH))
-  if (!model.enabled) throw new ApiError(409, 'CONFLICT', '请先启用模型后再设置默认')
-  return replaceModel(database, { ...model, isDefault: true })
 }
 
 function handleSetModelEnabled(request: ApiRequest, database: MockDatabase) {
   const model = ensureModel(database, modelId(request, MODEL_ENABLED_PATH))
   const enabled = readBody<{ enabled: boolean }>(request).enabled
-  if (!enabled && model.isDefault) throw new ApiError(409, 'CONFLICT', '请先设置新的默认模型')
   return replaceModel(database, { ...model, enabled })
 }
 
@@ -471,7 +457,6 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: MODEL_PATH, handler: handleCreateModel },
     { method: 'PUT', pattern: MODEL_ID_PATH, handler: handleUpdateModel },
     { method: 'DELETE', pattern: MODEL_ID_PATH, handler: handleDeleteModel },
-    { method: 'POST', pattern: MODEL_DEFAULT_PATH, handler: handleSetDefaultModel },
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },

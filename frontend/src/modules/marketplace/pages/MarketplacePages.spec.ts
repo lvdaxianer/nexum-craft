@@ -72,6 +72,9 @@ describe('marketplace pages', () => {
     expect(wrapper.find('[data-testid="model-form-drawer"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="model-form"]').exists()).toBe(true)
     expect((wrapper.get('input[type="number"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('[data-testid="model-default-button"]').exists()).toBe(false)
+    expect(wrapper.find('.el-checkbox').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('设为该类型默认模型')
     expect(wrapper.text()).toContain('探测并保存')
   })
 
