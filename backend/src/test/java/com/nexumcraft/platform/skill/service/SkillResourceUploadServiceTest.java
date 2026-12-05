@@ -7,13 +7,18 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillDomainException;
+import com.nexumcraft.platform.skill.domain.SkillErrorCode;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
+import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import java.io.ByteArrayInputStream;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 验证 Skill 上传服务的文件与数据库失败保护。
@@ -39,6 +45,9 @@ class SkillResourceUploadServiceTest {
     @Mock
     private SkillPackageValidator validator;
 
+    @Mock
+    private SkillResourceVersionRepository versionRepository;
+
     private SkillResourceService service;
 
     /**
@@ -46,8 +55,8 @@ class SkillResourceUploadServiceTest {
      */
     @BeforeEach
     void setUp() {
-        service = new SkillResourceService(repository, storage, validator);
-        when(validator.inspect(any(), anyString())).thenReturn(
+        service = new SkillResourceService(repository, storage, validator, versionRepository);
+        lenient().when(validator.inspect(any(), anyString())).thenReturn(
                 new SkillPackageInspection("Skill", "SKILL.md", "description"));
     }
 
@@ -72,16 +81,18 @@ class SkillResourceUploadServiceTest {
      * 数据库提交失败时必须清理新对象并恢复旧资源元数据。
      */
     @Test
-    void shouldCleanupNewObjectAndRestoreOldResourceWhenDatabaseFails() {
+    void shouldCleanupNewObjectWhenVersionPersistenceFails() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(existing, "id", 7L);
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
+        when(versionRepository.findMaxVersionBySkillResourceId(7L)).thenReturn(1L);
         StoredSkillFile stored = new StoredSkillFile(
                 "skills/platform-a/resource/v2/package.zip", 32L, "sha256");
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenReturn(stored);
         doThrow(new IllegalStateException("db unavailable"))
-                .when(repository).saveAndFlush(existing);
+                .when(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
 
         assertThatThrownBy(() -> service.upload("platform-a", upload("skill.zip")))
                 .isInstanceOf(IllegalStateException.class);
@@ -95,23 +106,25 @@ class SkillResourceUploadServiceTest {
      * 替换成功后必须清理旧对象，避免 Dinghai 本地目录产生孤儿包。
      */
     @Test
-    void shouldDeleteOldObjectAfterSuccessfulReplacement() {
+    void shouldKeepOldObjectAfterSuccessfulNewVersion() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(existing, "id", 7L);
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
+        when(versionRepository.findMaxVersionBySkillResourceId(7L)).thenReturn(1L);
         StoredSkillFile stored = new StoredSkillFile(
                 "skills/platform-a/resource/v2/package.zip", 32L, "sha256");
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenReturn(stored);
-        when(repository.saveAndFlush(existing)).thenReturn(existing);
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         service.upload("platform-a", upload("skill.zip"));
 
-        verify(storage).delete("skills/package.zip");
-        assertThat(existing.getObjectKey()).isEqualTo(stored.objectKey());
+        verify(storage, never()).delete("skills/package.zip");
+        assertThat(existing.getObjectKey()).isEqualTo("skills/package.zip");
         assertThat(existing.getName()).isEqualTo("Skill");
         assertThat(existing.getDescription()).isEqualTo("description");
-        assertThat(existing.getTagsJson()).isEqualTo("[]");
     }
 
     /**
@@ -132,6 +145,81 @@ class SkillResourceUploadServiceTest {
         assertThat(resource.getObjectKey()).doesNotContain("evil.zip", "..", "\\");
     }
 
+    /**
+     * 同名新包必须创建新版本并保留当前启用资源。
+     */
+    @Test
+    void shouldCreateNewVersionWithoutChangingActiveResource() {
+        SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(existing, "id", 7L);
+        existing.approve("reviewer");
+        existing.enable();
+        existing.publish();
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+                .thenReturn(Optional.of(existing));
+        when(versionRepository.findMaxVersionBySkillResourceId(existing.getId())).thenReturn(1L);
+        when(versionRepository.existsBySkillResourceIdAndSha256(existing.getId(), "sha-v2"))
+                .thenReturn(false);
+        StoredSkillFile stored = new StoredSkillFile(
+                "skills/platform-a/resource/v2/package.zip", 32L, "sha-v2");
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(stored);
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.upload("platform-a", upload("skill.zip"));
+
+        assertThat(existing.getVersion()).isOne();
+        assertThat(existing.getObjectKey()).isEqualTo("skills/package.zip");
+        assertThat(existing.isEnabled()).isTrue();
+        assertThat(existing.isPublic()).isTrue();
+        verify(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
+        verify(storage, never()).delete("skills/package.zip");
+    }
+
+    /**
+     * 同一逻辑 Skill 的重复内容不能生成重复版本。
+     */
+    @Test
+    void shouldRejectDuplicateVersionContent() {
+        SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(existing, "id", 7L);
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+                .thenReturn(Optional.of(existing));
+        when(versionRepository.existsBySkillResourceIdAndSha256(existing.getId(), "sha256"))
+                .thenReturn(true);
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(new StoredSkillFile(
+                        "skills/platform-a/resource/v2/package.zip", 32L, "sha256"));
+
+        assertThatThrownBy(() -> service.upload("platform-a", upload("skill.zip")))
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.DUPLICATE_VERSION_CONTENT));
+        verify(storage).delete("skills/platform-a/resource/v2/package.zip");
+    }
+
+    /**
+     * 精确版本下载必须打开版本自身的对象 Key。
+     */
+    @Test
+    void shouldOpenExactVersionContent() {
+        SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
+        ReflectionTestUtils.setField(existing, "id", 7L);
+        SkillResourceVersion version = SkillResourceVersion.create(
+                existing, 2L, draftWithPackage("Skill", "skills/platform-a/resource/v2/package.zip", "sha-v2"));
+        when(repository.findByPlatformIdAndIdAndDeletedFalse("platform-a", 7L))
+                .thenReturn(Optional.of(existing));
+        when(versionRepository.findBySkillResourceIdAndVersion(7L, 2L))
+                .thenReturn(Optional.of(version));
+        SkillFileDownload download = new SkillFileDownload(
+                new ByteArrayInputStream(new byte[] {1}), 1L, "application/zip", () -> { });
+        when(storage.open(version.getObjectKey())).thenReturn(download);
+
+        assertThat(service.openVersionContent("platform-a", 7L, 2L)).isSameAs(download);
+        verify(storage).open("skills/platform-a/resource/v2/package.zip");
+    }
+
     private SkillUpload upload(String originalFilename) {
         return new SkillUpload(
                 originalFilename, "application/zip", 32L,
@@ -142,5 +230,11 @@ class SkillResourceUploadServiceTest {
         return new SkillResourceDraft(
                 name, "description", "[]", "skill.zip", "skills/package.zip",
                 "application/zip", 32L, "sha256");
+    }
+
+    private SkillResourceDraft draftWithPackage(String name, String objectKey, String sha256) {
+        return new SkillResourceDraft(
+                name, "description", "[]", "skill.zip", objectKey,
+                "application/zip", 32L, sha256);
     }
 }

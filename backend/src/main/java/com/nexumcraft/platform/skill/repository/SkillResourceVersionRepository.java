@@ -4,6 +4,9 @@ import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -54,6 +57,35 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @return 版本历史
      */
     List<SkillResourceVersion> findBySkillResourceIdOrderByVersionDesc(Long resourceId);
+
+    /**
+     * 按审核状态分页查询平台内版本。
+     *
+     * @param platformId 平台标识
+     * @param reviewStatuses 审核状态
+     * @param keyword 名称关键字
+     * @param pageable 分页参数
+     * @return 版本分页
+     */
+    @Query("""
+            select version from SkillResourceVersion version
+            where version.platformId = :platformId
+              and version.skillResource.deleted = false
+              and version.reviewStatus in :reviewStatuses
+              and (:keyword = '' or lower(version.skillResource.name) like concat('%', :keyword, '%'))
+            order by version.id desc
+            """)
+    Page<SkillResourceVersion> search(String platformId, java.util.Collection<SkillReviewStatus> reviewStatuses,
+                                      String keyword, Pageable pageable);
+
+    /**
+     * 分页查询逻辑 Skill 的版本历史。
+     *
+     * @param resourceId 逻辑资源 ID
+     * @param pageable 分页参数
+     * @return 版本分页
+     */
+    Page<SkillResourceVersion> findBySkillResourceId(Long resourceId, Pageable pageable);
 
     /**
      * 检查同一逻辑资源是否已有相同摘要。

@@ -2,6 +2,7 @@ package com.nexumcraft.platform.skill.web;
 
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.time.Instant;
 
@@ -24,7 +25,9 @@ public record SkillResponse(
         String reviewedBy,
         Instant reviewedAt,
         boolean enabled,
-        SkillPublicationStatus publicationStatus) {
+        SkillPublicationStatus publicationStatus,
+        boolean current,
+        Long resourceLockVersion) {
     /**
      * 从领域资源创建安全响应。
      *
@@ -37,6 +40,26 @@ public record SkillResponse(
                 resource.getOriginalFilename(), resource.getContentType(), resource.getFileSize(),
                 resource.getSha256(), resource.getVersion(), resource.getLockVersion(),
                 resource.getReviewStatus(), resource.getReviewComment(), resource.getReviewedBy(),
-                resource.getReviewedAt(), resource.isEnabled(), resource.getPublicationStatus());
+                resource.getReviewedAt(), resource.isEnabled(), resource.getPublicationStatus(),
+                true, resource.getLockVersion());
+    }
+
+    /**
+     * 从不可变版本创建列表响应。
+     *
+     * @param resource 逻辑 Skill
+     * @param version Skill 版本
+     * @return 版本摘要
+     */
+    public static SkillResponse from(SkillResource resource, SkillResourceVersion version) {
+        boolean current = resource.getVersion() == version.getVersion();
+        return new SkillResponse(
+                resource.getId(), resource.getName(), version.getDescription(), version.getTagsJson(),
+                version.getOriginalFilename(), version.getContentType(), version.getFileSize(),
+                version.getSha256(), version.getVersion(), version.getLockVersion(),
+                version.getReviewStatus(), version.getReviewComment(), version.getReviewedBy(),
+                version.getReviewedAt(), current && resource.isEnabled(),
+                current ? resource.getPublicationStatus() : SkillPublicationStatus.OFFLINE,
+                current, resource.getLockVersion());
     }
 }

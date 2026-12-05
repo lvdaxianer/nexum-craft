@@ -11,8 +11,6 @@ public enum SkillErrorCode {
     INVALID_RESOURCE,
     /** 资源尚未审核通过。 */
     REVIEW_REQUIRED,
-    /** 已启用同名资源不能被覆盖。 */
-    ENABLED_NAME_CONFLICT,
     /** 当前状态不允许删除。 */
     DELETE_NOT_ALLOWED,
     /** 请求携带的版本已过期。 */

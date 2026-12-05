@@ -158,53 +158,25 @@ public class SkillResource extends BasePlatformEntity {
     }
 
     /**
-     * 用新包替换未启用资源并重置审核状态。
+     * 将逻辑资源当前投影切换到已审核版本，保留逻辑资源的启用和发布状态。
      *
-     * @param draft 新包和元数据
+     * @param resourceVersion 已审核版本
      */
-    public void replace(SkillResourceDraft draft) {
-        if (enabled) {
-            throw new SkillDomainException(SkillErrorCode.ENABLED_NAME_CONFLICT);
+    public void switchToVersion(SkillResourceVersion resourceVersion) {
+        if (resourceVersion == null) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
-        applyDraft(draft);
-        version++;
-        reviewStatus = SkillReviewStatus.PENDING;
-        reviewComment = null;
-        reviewedBy = null;
-        reviewedAt = null;
-        enabled = false;
-        publicationStatus = SkillPublicationStatus.OFFLINE;
-    }
-
-    /**
-     * 获取资源当前状态快照，用于跨文件与数据库边界失败时恢复内存状态。
-     *
-     * @return 当前状态快照
-     */
-    public SkillResourceSnapshot snapshot() {
-        return new SkillResourceSnapshot(
-                new SkillResourceDraft(name, description, tagsJson, originalFilename, objectKey,
-                        contentType, fileSize, sha256),
-                version, lockVersion, reviewStatus, reviewComment, reviewedBy, reviewedAt,
-                enabled, publicationStatus, deleted);
-    }
-
-    /**
-     * 恢复资源状态快照。
-     *
-     * @param snapshot 待恢复快照
-     */
-    public void restore(SkillResourceSnapshot snapshot) {
-        applyDraft(snapshot.draft());
-        version = snapshot.version();
-        lockVersion = snapshot.lockVersion();
-        reviewStatus = snapshot.reviewStatus();
-        reviewComment = snapshot.reviewComment();
-        reviewedBy = snapshot.reviewedBy();
-        reviewedAt = snapshot.reviewedAt();
-        enabled = snapshot.enabled();
-        publicationStatus = snapshot.publicationStatus();
-        deleted = snapshot.deleted();
+        resourceVersion.ensureApproved();
+        applyDraft(new SkillResourceDraft(
+                name, resourceVersion.getDescription(), resourceVersion.getTagsJson(),
+                resourceVersion.getOriginalFilename(), resourceVersion.getObjectKey(),
+                resourceVersion.getContentType(), resourceVersion.getFileSize(),
+                resourceVersion.getSha256()));
+        version = resourceVersion.getVersion();
+        reviewStatus = resourceVersion.getReviewStatus();
+        reviewComment = resourceVersion.getReviewComment();
+        reviewedBy = resourceVersion.getReviewedBy();
+        reviewedAt = resourceVersion.getReviewedAt();
     }
 
     /**

@@ -63,7 +63,7 @@ public class SkillResourceVersion extends BasePlatformEntity {
 
     private SkillResourceVersion(SkillResource resource, long version, SkillResourceDraft draft) {
         super(resource == null ? null : resource.getPlatformId());
-        if (resource == null || resource.getId() == null || version < 1) {
+        if (resource == null || version < 1) {
             throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
         this.skillResource = resource;

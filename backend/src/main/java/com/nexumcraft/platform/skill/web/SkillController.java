@@ -62,6 +62,18 @@ public class SkillController {
     }
 
     /**
+     * 查询逻辑 Skill 的版本历史。
+     */
+    @GetMapping("/{id}/versions")
+    public PageResponse<SkillVersionResponse> versions(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @RequestParam(defaultValue = "1") @Positive int page,
+            @RequestParam(defaultValue = "20") @Positive int pageSize) {
+        return service.listVersions(actor.platformId(), id, page, Math.min(pageSize, 100));
+    }
+
+    /**
      * 上传 Skill 包，首次进入待审核状态。
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -97,6 +109,23 @@ public class SkillController {
     }
 
     /**
+     * 下载指定 Skill 版本。
+     */
+    @GetMapping("/{id}/versions/{version}/content")
+    public ResponseEntity<StreamingResponseBody> versionContent(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @PathVariable @Positive long version) {
+        SkillFileDownload download = service.openVersionContent(actor.platformId(), id, version);
+        StreamingResponseBody body = output -> stream(download, output);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(download.contentType()))
+                .contentLength(download.contentLength())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=skill.zip")
+                .body(body);
+    }
+
+    /**
      * 审核通过或驳回资源。
      */
     @PostMapping("/{id}/review")
@@ -108,6 +137,41 @@ public class SkillController {
                 ? service.approve(actor.platformId(), id, request.version(), actor.username())
                 : service.reject(actor.platformId(), id, request.version(), request.comment());
         auditService.record(actor, "SKILL_REVIEWED", id, "decision=" + request.decision());
+        return SkillResponse.from(saved);
+    }
+
+    /**
+     * 审核指定 Skill 版本。
+     */
+    @PostMapping("/{id}/versions/{version}/review")
+    public SkillVersionResponse reviewVersion(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @PathVariable @Positive long version,
+            @Valid @org.springframework.web.bind.annotation.RequestBody SkillReviewRequest request) {
+        SkillVersionResponse saved = request.decision() == SkillReviewDecision.APPROVE
+                ? service.approveVersion(actor.platformId(), id, version, request.version(),
+                        actor.username())
+                : service.rejectVersion(actor.platformId(), id, version, request.version(),
+                        request.comment());
+        auditService.record(actor, "SKILL_VERSION_REVIEWED", id,
+                "version=" + version + ",decision=" + request.decision());
+        return saved;
+    }
+
+    /**
+     * 将审核通过的 Skill 版本显式设置为当前版本。
+     */
+    @PostMapping("/{id}/versions/{version}/current")
+    public SkillResponse currentVersion(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @PathVariable @Positive long version,
+            @Valid @org.springframework.web.bind.annotation.RequestBody SkillCurrentVersionRequest request) {
+        SkillResource saved = service.setCurrentVersion(
+                actor.platformId(), id, version, request.version());
+        auditService.record(actor, "SKILL_CURRENT_VERSION_CHANGED", id,
+                "version=" + version);
         return SkillResponse.from(saved);
     }
 

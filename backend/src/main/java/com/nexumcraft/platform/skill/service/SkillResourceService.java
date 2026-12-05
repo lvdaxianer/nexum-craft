@@ -5,12 +5,14 @@ import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.skill.domain.SkillName;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
-import com.nexumcraft.platform.skill.domain.SkillResourceSnapshot;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
+import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import com.nexumcraft.platform.skill.web.SkillQuery;
 import com.nexumcraft.platform.skill.web.SkillResponse;
 import com.nexumcraft.platform.skill.web.SkillReviewTab;
+import com.nexumcraft.platform.skill.web.SkillVersionResponse;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +38,7 @@ public class SkillResourceService {
     private final SkillResourceRepository repository;
     private final SkillFileStorage storage;
     private final SkillPackageValidator packageValidator;
+    private final SkillResourceVersionRepository versionRepository;
 
     /**
      * 创建 Skill 资源领域服务。
@@ -43,7 +46,7 @@ public class SkillResourceService {
      * @param repository Skill 资源持久化端口
      */
     public SkillResourceService(SkillResourceRepository repository) {
-        this(repository, null, null);
+        this(repository, null, null, null);
     }
 
     /**
@@ -52,27 +55,16 @@ public class SkillResourceService {
      * @param repository Skill 资源持久化端口
      * @param storage Skill 文件存储端口
      * @param packageValidator Skill 包校验器
+     * @param versionRepository Skill 版本持久化端口
      */
     @Autowired
     public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
-                                SkillPackageValidator packageValidator) {
+                                SkillPackageValidator packageValidator,
+                                SkillResourceVersionRepository versionRepository) {
         this.repository = repository;
         this.storage = storage;
         this.packageValidator = packageValidator;
-    }
-
-    /**
-     * 创建资源或替换同名未启用资源。
-     *
-     * @param platformId 平台标识
-     * @param draft 包和元数据
-     * @return 保存后的资源
-     */
-    public SkillResource createOrReplace(String platformId, SkillResourceDraft draft) {
-        String normalizedName = new SkillName(draft.name()).normalized();
-        return repository.findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName)
-                .map(existing -> replace(existing, draft))
-                .orElseGet(() -> repository.saveAndFlush(SkillResource.create(platformId, draft)));
+        this.versionRepository = versionRepository;
     }
 
     /**
@@ -95,8 +87,7 @@ public class SkillResourceService {
         String normalizedName = new SkillName(inspection.packageName()).normalized();
         Optional<SkillResource> existing = repository
                 .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
-        existing.ifPresent(this::ensureCanReplace);
-        long version = existing.map(resource -> resource.getVersion() + 1L).orElse(1L);
+        long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
         String token = existing.filter(resource -> resource.getId() != null)
                 .map(resource -> String.valueOf(resource.getId()))
                 .orElseGet(() -> UUID.randomUUID().toString());
@@ -107,7 +98,14 @@ public class SkillResourceService {
         } catch (java.io.IOException exception) {
             throw new SkillStorageException(exception);
         }
-        return persistUploadedResource(platformId, existing, upload, inspection, stored);
+        if (existing.isPresent() && versionRepository.existsBySkillResourceIdAndSha256(
+                existing.orElseThrow().getId(), stored.sha256())) {
+            SkillDomainException duplicate = new SkillDomainException(
+                    SkillErrorCode.DUPLICATE_VERSION_CONTENT);
+            deleteAfterFailure(stored.objectKey(), duplicate);
+            throw duplicate;
+        }
+        return persistUploadedResource(platformId, existing, upload, inspection, stored, version);
     }
 
     /**
@@ -126,10 +124,33 @@ public class SkillResourceService {
         String keyword = query.keyword() == null
                 ? ""
                 : query.keyword().toLowerCase(Locale.ROOT);
-        Page<SkillResource> page = repository.search(
+        Page<SkillResourceVersion> page = versionRepository.search(
                 platformId, statuses, keyword, PageRequest.of(query.page() - 1, query.pageSize()));
-        List<SkillResponse> items = page.getContent().stream().map(SkillResponse::from).toList();
+        List<SkillResponse> items = page.getContent().stream()
+                .map(version -> SkillResponse.from(version.getSkillResource(), version))
+                .toList();
         return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
+    }
+
+    /**
+     * 分页查询单个 Skill 的版本历史。
+     *
+     * @param platformId 平台标识
+     * @param id 逻辑资源 ID
+     * @param page 页码
+     * @param pageSize 页大小
+     * @return 版本历史
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<SkillVersionResponse> listVersions(String platformId, Long id,
+                                                            int page, int pageSize) {
+        SkillResource resource = findResource(platformId, id);
+        Page<SkillResourceVersion> versions = versionRepository.findBySkillResourceId(
+                resource.getId(), PageRequest.of(page - 1, pageSize));
+        List<SkillVersionResponse> items = versions.getContent().stream()
+                .map(version -> SkillVersionResponse.from(resource, version))
+                .toList();
+        return PageResponse.of(items, page, pageSize, versions.getTotalElements());
     }
 
     /**
@@ -147,6 +168,20 @@ public class SkillResourceService {
     }
 
     /**
+     * 打开指定版本内容。
+     *
+     * @param platformId 平台标识
+     * @param id 逻辑资源 ID
+     * @param version 版本号
+     * @return 下载流
+     */
+    @Transactional(readOnly = true)
+    public SkillFileDownload openVersionContent(String platformId, Long id, long version) {
+        SkillResourceVersion resourceVersion = findVersion(platformId, id, version);
+        return storage.open(resourceVersion.getObjectKey());
+    }
+
+    /**
      * 审核通过资源。
      *
      * @param platformId 平台标识
@@ -159,6 +194,11 @@ public class SkillResourceService {
     public SkillResource approve(String platformId, Long id, long expectedVersion, String reviewer) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        if (versionRepository != null) {
+            SkillResourceVersion current = findVersionForUpdate(resource.getId(), resource.getVersion());
+            current.approve(reviewer);
+            versionRepository.saveAndFlush(current);
+        }
         resource.approve(reviewer);
         return repository.saveAndFlush(resource);
     }
@@ -176,7 +216,74 @@ public class SkillResourceService {
     public SkillResource reject(String platformId, Long id, long expectedVersion, String comment) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        if (versionRepository != null) {
+            SkillResourceVersion current = findVersionForUpdate(resource.getId(), resource.getVersion());
+            current.reject(comment);
+            versionRepository.saveAndFlush(current);
+        }
         resource.reject(comment);
+        return repository.saveAndFlush(resource);
+    }
+
+    /**
+     * 审核指定版本。
+     *
+     * @param platformId 平台标识
+     * @param id 逻辑资源 ID
+     * @param version 版本号
+     * @param expectedVersion 版本乐观锁
+     * @param reviewer 审核人
+     * @return 版本响应
+     */
+    @Transactional
+    public SkillVersionResponse approveVersion(String platformId, Long id, long version,
+                                               long expectedVersion, String reviewer) {
+        SkillResource resource = findResourceForUpdate(platformId, id);
+        SkillResourceVersion resourceVersion = findVersionForUpdate(resource.getId(), version);
+        resourceVersion.ensureVersion(expectedVersion);
+        resourceVersion.approve(reviewer);
+        SkillResourceVersion saved = versionRepository.saveAndFlush(resourceVersion);
+        return SkillVersionResponse.from(resource, saved);
+    }
+
+    /**
+     * 驳回指定版本。
+     *
+     * @param platformId 平台标识
+     * @param id 逻辑资源 ID
+     * @param version 版本号
+     * @param expectedVersion 版本乐观锁
+     * @param comment 驳回原因
+     * @return 版本响应
+     */
+    @Transactional
+    public SkillVersionResponse rejectVersion(String platformId, Long id, long version,
+                                              long expectedVersion, String comment) {
+        SkillResource resource = findResourceForUpdate(platformId, id);
+        SkillResourceVersion resourceVersion = findVersionForUpdate(resource.getId(), version);
+        resourceVersion.ensureVersion(expectedVersion);
+        resourceVersion.reject(comment);
+        SkillResourceVersion saved = versionRepository.saveAndFlush(resourceVersion);
+        return SkillVersionResponse.from(resource, saved);
+    }
+
+    /**
+     * 显式切换逻辑 Skill 的当前版本。
+     *
+     * @param platformId 平台标识
+     * @param id 逻辑资源 ID
+     * @param version 目标版本号
+     * @param expectedVersion 逻辑资源乐观锁
+     * @return 当前资源
+     */
+    @Transactional
+    public SkillResource setCurrentVersion(String platformId, Long id, long version,
+                                           long expectedVersion) {
+        SkillResource resource = findResourceForUpdate(platformId, id);
+        resource.ensureVersion(expectedVersion);
+        SkillResourceVersion target = findVersionForUpdate(resource.getId(), version);
+        target.ensureApproved();
+        resource.switchToVersion(target);
         return repository.saveAndFlush(resource);
     }
 
@@ -256,52 +363,43 @@ public class SkillResourceService {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.ensureDeletable();
-        storage.delete(resource.getObjectKey());
+        List<SkillResourceVersion> versions = versionRepository == null
+                ? List.of() : versionRepository.findBySkillResourceIdOrderByVersionDesc(resource.getId());
+        if (versions.isEmpty()) {
+            storage.delete(resource.getObjectKey());
+        } else {
+            versions.forEach(version -> storage.delete(version.getObjectKey()));
+            versionRepository.deleteAll(versions);
+            versionRepository.flush();
+        }
         repository.delete(resource);
         repository.flush();
     }
 
-    private SkillResource replace(SkillResource existing, SkillResourceDraft draft) {
-        existing.replace(draft);
-        return repository.saveAndFlush(existing);
-    }
-
     private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,
                                                   SkillUpload upload, SkillPackageInspection inspection,
-                                                  StoredSkillFile stored) {
+                                                  StoredSkillFile stored, long version) {
         String objectKey = stored.objectKey();
         try {
             SkillResourceDraft draft = new SkillResourceDraft(
                     inspection.packageName(), inspection.description(), "[]", upload.originalFilename(),
                     stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
             if (existing.isEmpty()) {
-                return repository.saveAndFlush(SkillResource.create(platformId, draft));
+                SkillResource resource = repository.saveAndFlush(SkillResource.create(platformId, draft));
+                versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
+                return resource;
             }
             SkillResource resource = existing.orElseThrow();
-            SkillResourceSnapshot snapshot = resource.snapshot();
-            try {
-                resource.replace(draft);
-                SkillResource saved = repository.saveAndFlush(resource);
-                storage.delete(snapshot.draft().objectKey());
-                return saved;
-            } catch (RuntimeException exception) {
-                resource.restore(snapshot);
-                throw exception;
-            }
+            versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
+            return resource;
         } catch (RuntimeException exception) {
             deleteAfterFailure(objectKey, exception);
             throw exception;
         }
     }
 
-    private void ensureCanReplace(SkillResource resource) {
-        if (resource.isEnabled()) {
-            throw new SkillDomainException(SkillErrorCode.ENABLED_NAME_CONFLICT);
-        }
-    }
-
     private void ensureUploadDependencies() {
-        if (storage == null || packageValidator == null) {
+        if (storage == null || packageValidator == null || versionRepository == null) {
             throw new IllegalStateException("skill upload dependencies are not configured");
         }
     }
@@ -325,4 +423,30 @@ public class SkillResourceService {
         return repository.findByPlatformIdAndIdForUpdate(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
+
+    private SkillResource findResource(String platformId, Long id) {
+        return repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
+                .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+    }
+
+    private SkillResource findResourceForUpdate(String platformId, Long id) {
+        return repository.findByPlatformIdAndIdForUpdate(platformId, id)
+                .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+    }
+
+    private SkillResourceVersion findVersion(String platformId, Long id, long version) {
+        SkillResource resource = findResource(platformId, id);
+        return versionRepository.findBySkillResourceIdAndVersion(resource.getId(), version)
+                .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+    }
+
+    private SkillResourceVersion findVersionForUpdate(Long resourceId, long version) {
+        return versionRepository.findBySkillResourceIdAndVersionForUpdate(resourceId, version)
+                .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+    }
+
+    private long nextVersion(Long resourceId) {
+        return versionRepository.findMaxVersionBySkillResourceId(resourceId) + 1L;
+    }
+
 }
