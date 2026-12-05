@@ -53,9 +53,6 @@ export function listSkillResourcesRequest(query: SkillListQuery = {}): Promise<P
 
 export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<SkillResource> {
   const form = new FormData()
-  form.set('name', input.name)
-  form.set('description', input.description)
-  form.set('tags', JSON.stringify(input.tags))
   form.set('file', input.file)
   return apiClient.post<BackendSkillResource, FormData>('/skills', form).then(normalizeSkill)
 }

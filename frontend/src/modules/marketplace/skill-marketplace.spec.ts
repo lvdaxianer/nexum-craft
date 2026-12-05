@@ -67,15 +67,16 @@ describe('skill marketplace API', () => {
     const remove = vi.spyOn(apiClient, 'delete').mockResolvedValue(null)
     const file = new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })
 
-    await uploadSkillResourceRequest({ name: '代码审查助手', description: '检查代码质量。', tags: ['审查'], file })
+    await uploadSkillResourceRequest({ file })
     await reviewSkillResourceRequest('42', { decision: 'APPROVE', version: 7 })
     await setSkillResourceEnabledRequest('42', { enabled: false, version: 8 })
     await setSkillResourcePublicationRequest('42', { published: true, version: 9 })
     await deleteSkillResourceRequest('42', 10)
 
     const form = post.mock.calls[0][1] as FormData
-    expect(form.get('name')).toBe('代码审查助手')
-    expect(form.get('tags')).toBe('["审查"]')
+    expect(form.get('name')).toBeNull()
+    expect(form.get('description')).toBeNull()
+    expect(form.get('tags')).toBeNull()
     expect(form.get('file')).toBe(file)
     expect(post.mock.calls.map(([path]) => path)).toEqual(['/skills', '/skills/42/review', '/skills/42/enabled', '/skills/42/publication'])
     expect(remove).toHaveBeenCalledWith('/skills/42', { query: { version: 10 } })

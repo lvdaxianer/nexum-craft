@@ -30,9 +30,6 @@ export interface SkillListQuery {
 }
 
 export interface SkillUploadInput {
-  name: string
-  description: string
-  tags: string[]
   file: File
 }
 
