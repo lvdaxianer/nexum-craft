@@ -1,5 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
 import { createPageResult, DEFAULT_PAGE, mergePageItems, type PageResult } from '@/api/pagination'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '@/mock/fixtures/dashboard.fixture'
 import { getDashboardActivities, getDashboardProjects, getDashboardStats } from '../api'
@@ -94,9 +95,11 @@ function applyDashboardData(
 export const useDashboardStore = defineStore('dashboard', () => {
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
-  const projectsState = shallowRef([...dashboardProjectFixtures])
-  const activitiesState = shallowRef([...dashboardActivityFixtures])
-  const statsState = shallowRef({ ...dashboardStatsFixture })
+  const projectsState = shallowRef<DashboardProject[]>(isHttpApiMode ? [] : [...dashboardProjectFixtures])
+  const activitiesState = shallowRef<DashboardActivity[]>(isHttpApiMode ? [] : [...dashboardActivityFixtures])
+  const statsState = shallowRef<DashboardStats>(isHttpApiMode
+    ? { projectCount: 0, workspaceCount: 0, activeTaskCount: 0 }
+    : { ...dashboardStatsFixture })
   const projectPage = shallowRef<PageResult<DashboardProject>>(createPageResult(projectsState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
   const activityPage = shallowRef<PageResult<DashboardActivity>>(createPageResult(activitiesState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
   const projectCount = computed(() => statsState.value.projectCount)

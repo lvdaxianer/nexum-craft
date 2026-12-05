@@ -2,6 +2,53 @@ import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { DashboardActivity, DashboardProject, DashboardStats } from './stores/dashboard.store'
 
+interface BackendDashboardProject extends Omit<DashboardProject, 'id' | 'updatedAt' | 'accent'> {
+  id: number | string
+  updatedAt: string
+  accent?: string
+}
+
+interface BackendDashboardActivity extends Omit<DashboardActivity, 'id'> {
+  id: number | string
+}
+
+function accentForType(type: DashboardProject['type']) {
+  return type === 'git' ? '#6ee7b7' : type === 'folder' ? '#93c5fd' : '#f9a8d4'
+}
+
+function formatUpdatedAt(value: string) {
+  const updatedAt = Date.parse(value)
+  if (Number.isNaN(updatedAt)) return value
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000))
+  if (elapsedSeconds < 60) return '刚刚'
+  const minutes = Math.floor(elapsedSeconds / 60)
+  if (minutes < 60) return `${minutes} 分钟前`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} 小时前`
+  const days = Math.floor(hours / 24)
+  return days < 30 ? `${days} 天前` : '较早前'
+}
+
+function normalizeProject(project: BackendDashboardProject): DashboardProject {
+  return {
+    ...project,
+    id: String(project.id),
+    updatedAt: formatUpdatedAt(project.updatedAt),
+    accent: project.accent || accentForType(project.type),
+  }
+}
+
+function normalizeActivity(activity: BackendDashboardActivity): DashboardActivity {
+  return { ...activity, id: String(activity.id) }
+}
+
+function normalizePage<TBackend, TFrontend>(
+  page: PageResult<TBackend>,
+  normalize: (item: TBackend) => TFrontend,
+): PageResult<TFrontend> {
+  return { ...page, items: page.items.map(normalize) }
+}
+
 /**
  * 查询首页最近项目分页。
  *
@@ -12,7 +59,8 @@ import type { DashboardActivity, DashboardProject, DashboardStats } from './stor
  * @date 2026-12-02
  */
 export function getDashboardProjects(page: number, pageSize: number) {
-  return apiClient.get<PageResult<DashboardProject>>('/dashboard/projects', { query: { page, pageSize } })
+  return apiClient.get<PageResult<BackendDashboardProject>>('/dashboard/projects', { query: { page, pageSize } })
+    .then((result) => normalizePage(result, normalizeProject))
 }
 
 /**
@@ -25,7 +73,8 @@ export function getDashboardProjects(page: number, pageSize: number) {
  * @date 2026-12-02
  */
 export function getDashboardActivities(page: number, pageSize: number) {
-  return apiClient.get<PageResult<DashboardActivity>>('/dashboard/activities', { query: { page, pageSize } })
+  return apiClient.get<PageResult<BackendDashboardActivity>>('/dashboard/activities', { query: { page, pageSize } })
+    .then((result) => normalizePage(result, normalizeActivity))
 }
 
 /**
