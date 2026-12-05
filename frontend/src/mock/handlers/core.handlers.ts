@@ -236,8 +236,23 @@ function getPathMatch(path: string, pattern: RegExp) {
  * @date 2026-12-02
  */
 function createProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source'>>(request)
-  const project: ProjectRecord = { ...body, id: createId('project'), workspaceCount: 0, memberCount: 1, updatedAt: '刚刚', accent: body.type === 'git' ? '#6ee7b7' : body.type === 'folder' ? '#93c5fd' : '#f9a8d4' }
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const textModel = ensureModel(database, body.textModelId)
+  const multimodalModel = ensureModel(database, body.multimodalModelId)
+  if (!textModel.enabled || textModel.type !== 'text-generation' || !multimodalModel.enabled || multimodalModel.type !== 'multimodal') {
+    throw new ApiError(400, 'PROJECT_MODEL_INVALID', '项目模型绑定无效')
+  }
+  const modelSummary = (model: ModelRecord) => ({ id: model.id, name: model.name, model: model.model, type: model.type, enabled: model.enabled })
+  const project: ProjectRecord = {
+    ...body,
+    id: createId('project'),
+    textModel: modelSummary(textModel),
+    multimodalModel: modelSummary(multimodalModel),
+    workspaceCount: 0,
+    memberCount: 1,
+    updatedAt: '刚刚',
+    accent: body.type === 'git' ? '#6ee7b7' : body.type === 'folder' ? '#93c5fd' : '#f9a8d4',
+  }
   database.projects.unshift(project)
   return clone(project)
 }

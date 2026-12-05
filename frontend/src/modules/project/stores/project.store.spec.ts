@@ -36,4 +36,20 @@ describe('project store api lifecycle', () => {
     await expect(store.loadProjects()).resolves.toBe(true)
     expect(store.errorMessage).toBe('')
   })
+
+  it('creates a project with both selected model ids', async () => {
+    const store = useProjectStore()
+
+    const project = await store.createProject({
+      name: '双模型项目',
+      description: '项目创建契约',
+      type: 'blank',
+      source: '空白目录',
+      textModelId: 'model-nexum',
+      multimodalModelId: 'model-local',
+    })
+
+    expect(project.textModelId).toBe('model-nexum')
+    expect(project.multimodalModelId).toBe('model-local')
+  })
 })

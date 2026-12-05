@@ -19,8 +19,8 @@
 
 ## 4. 新建项目前端模型选择
 
-- [ ] 4.1 先为新建项目页和 project store 添加“两个模型均为必选、按类型过滤启用模型、接口失败保留输入”的失败测试；运行 `cd frontend && npm run test -- --run src/modules/project/pages/ProjectCreatePage.spec.ts src/modules/project/stores/project.store.spec.ts` 确认失败
-- [ ] 4.2 接入 marketplace 模型列表，在创建表单中增加 `text-generation` 和 `multimodal` 两个必选选择器并提交模型 ID；运行项目单元测试、`cd frontend && npm run typecheck` 和生产构建验证通过
+- [x] 4.1 先为新建项目页和 project store 添加“两个模型均为必选、按类型过滤启用模型、接口失败保留输入”的失败测试；运行 `cd frontend && npm run test:unit -- --run src/modules/project/pages/ProjectCreatePage.spec.ts src/modules/project/stores/project.store.spec.ts` 确认失败
+- [x] 4.2 接入 marketplace 模型列表，在创建表单中增加 `text-generation` 和 `multimodal` 两个必选选择器并提交模型 ID；运行项目单元测试、`cd frontend && npm run typecheck` 和生产构建验证通过
 
 ## 5. 工作区持久化与任务/快照
 
