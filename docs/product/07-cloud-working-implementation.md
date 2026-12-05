@@ -6,6 +6,8 @@
 
 成功后一次性返回项目、首个工作区、首个 Nexum 会话和稳定会话路由。前端只有在 `status=READY` 且存在 `sessionRoute` 时才跳转；初始化失败会保留幂等键、检查点和错误码，同一请求重试不会重复创建项目和工作区。
 
+平台设置使用真实的 `GET/PUT /api/v1/platform/settings` 接口。保存根目录时，服务端会先校验并准备目录：空路径返回 `ROOT_INVALID`，不存在的目录会被创建，路径是文件、无法创建或不可写时返回 `ROOT_UNAVAILABLE`。根目录及 `_platform/{tmp,trash,locks}` 准备成功后才持久化设置并更新运行时配置；服务重启后恢复最后一次成功保存的根目录。
+
 ## 物理目录
 
 新资源统一落在：
@@ -27,6 +29,8 @@
 平台通过 `NexumSessionGateway` 访问 Nexum-AI；Runtime 凭证和管理权限只存在于服务端。工作区会话恢复读取 `GET /api/v1/workspaces/{workspaceId}/session`，返回 `sessionId`、模型配置快照和 `lastEventSequence`，供断线续传和 Runtime 重启后的恢复流程使用。
 
 平台侧生命周期入口包括 `GET /api/v1/projects/{projectId}/provisioning`（恢复初始化检查点）、`GET /api/v1/workspaces/{workspaceId}/session`（幂等找回或创建绑定）和 `POST /api/v1/workspaces/{workspaceId}/session/archive`（归档绑定）。
+
+项目创建仍然保留独立的根目录状态检查和后端二次校验，不能仅依赖浏览器按钮禁用状态。
 
 真实 API 模式下，浏览器只访问同源的 `/api/v1/workspaces/{workspaceId}/session/nexum/**` 代理。平台后端校验当前工作区绑定的 session ID、转发 `Last-Event-ID`/`afterSequence`，透传 Runtime 的 SSE 心跳与事件，并单调保存已观察到的事件序号；归档会话会被代理拒绝。消息幂等键、消息/事件/执行持久化、取消、失败和重试由 beta4 Runtime 的协议与持久化层提供，平台保留业务绑定、模型快照、恢复游标和归档状态。
 

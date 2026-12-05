@@ -5,6 +5,7 @@ import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/module
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
+import type { PlatformSettingsRecord } from '@/modules/settings/api'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
@@ -32,6 +33,7 @@ const MODEL_ID_PATH = /^\/models\/([^/]+)$/
 const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
 const PLATFORM_ROOT_STATUS_PATH = /^\/platform\/root-status$/
+const PLATFORM_SETTINGS_PATH = /^\/platform\/settings$/
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -44,6 +46,7 @@ export interface MockDatabase {
   snapshots: WorkspaceSnapshot[]
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
+  platformSettings: PlatformSettingsRecord
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -216,6 +219,13 @@ export function createMockDatabase(): MockDatabase {
     snapshots: clone(workspaceSnapshotFixtures),
     codingFilesByWorkspace: clone(codingFilesByWorkspace),
     models: clone(modelFixtures),
+    platformSettings: {
+      rootDirectory: '/data/nexum',
+      runtime: 'docker',
+      cpuQuota: 16,
+      memoryQuota: 64,
+      storageQuota: 500,
+    },
   }
 }
 
@@ -330,8 +340,22 @@ function archiveSession(request: ApiRequest, database: MockDatabase) {
   return { ...getSessionBinding({ ...request, path: request.path.replace('/archive', '') }, database), status: 'ARCHIVED' }
 }
 
-function getPlatformRootStatus() {
-  return { configured: true, usable: true, status: 'READY', message: '平台根目录可用' }
+function getPlatformRootStatus(_request: ApiRequest, database: MockDatabase) {
+  const configured = Boolean(database.platformSettings.rootDirectory.trim())
+  return configured
+    ? { configured: true, usable: true, status: 'READY', message: '平台根目录可用' }
+    : { configured: false, usable: false, status: 'ROOT_INVALID', message: '平台根目录尚未配置' }
+}
+
+function getPlatformSettings(_request: ApiRequest, database: MockDatabase) {
+  return clone(database.platformSettings)
+}
+
+function updatePlatformSettings(request: ApiRequest, database: MockDatabase) {
+  const settings = readBody<PlatformSettingsRecord>(request)
+  if (!settings.rootDirectory?.trim()) throw new ApiError(400, 'ROOT_INVALID', '平台根目录不能为空')
+  database.platformSettings = { ...settings, rootDirectory: settings.rootDirectory.trim() }
+  return clone(database.platformSettings)
 }
 
 /**
@@ -552,6 +576,8 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
     { method: 'GET', pattern: PLATFORM_ROOT_STATUS_PATH, handler: getPlatformRootStatus },
+    { method: 'GET', pattern: PLATFORM_SETTINGS_PATH, handler: getPlatformSettings },
+    { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },

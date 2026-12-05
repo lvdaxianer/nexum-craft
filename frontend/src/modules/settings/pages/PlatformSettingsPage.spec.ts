@@ -20,6 +20,7 @@ describe('PlatformSettingsPage', () => {
     expect(wrapper.text()).toContain('运行环境')
     expect(wrapper.text()).toContain('资源配额')
 
+    await new Promise((resolve) => window.setTimeout(resolve, 240))
     await wrapper.get('form').trigger('submit')
     await new Promise((resolve) => window.setTimeout(resolve, 320))
     expect(document.body.textContent).toContain('保存成功，新的平台设置已生效。')

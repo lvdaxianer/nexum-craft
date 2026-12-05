@@ -1,9 +1,11 @@
 import { reactive } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
+import { getPlatformSettingsRequest, updatePlatformSettingsRequest, type PlatformRuntime } from '../api'
 
 export interface PlatformSettings {
   rootDirectory: string
-  runtime: 'docker' | 'podman' | 'host'
+  runtime: PlatformRuntime
   cpuQuota: number
   memoryQuota: number
   storageQuota: number
@@ -20,17 +22,32 @@ const initialSettings: PlatformSettings = {
 export const useSettingsStore = defineStore('settings', () => {
   const settings = reactive({ ...initialSettings })
 
-  function saveSettings() {
-    return new Promise<void>((resolve, reject) => {
+  async function loadSettings() {
+    if (!isHttpApiMode) return settings
+    const remoteSettings = await getPlatformSettingsRequest()
+    Object.assign(settings, remoteSettings)
+    return settings
+  }
+
+  async function saveSettings() {
+    const rootDirectory = settings.rootDirectory.trim()
+    if (!rootDirectory) throw new Error('平台根目录不能为空')
+
+    if (isHttpApiMode) {
+      const savedSettings = await updatePlatformSettingsRequest({
+        ...settings,
+        rootDirectory,
+      })
+      Object.assign(settings, savedSettings)
+      return settings
+    }
+
+    return new Promise<void>((resolve) => {
       window.setTimeout(() => {
-        if (!settings.rootDirectory.trim()) {
-          reject(new Error('平台根目录不能为空'))
-          return
-        }
         resolve()
       }, 280)
     })
   }
 
-  return { saveSettings, settings }
+  return { loadSettings, saveSettings, settings }
 })

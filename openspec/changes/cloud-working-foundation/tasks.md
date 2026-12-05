@@ -5,6 +5,7 @@
 - [x] 1.1 Add scenario keys, code-source metadata, provisioning status/checkpoint, and session-binding records with platform-scoped persistence; verify repository tests cover create, reload, and idempotency uniqueness.
 - [x] 1.2 Add root/path boundary validation and directory layout services for `<root>/<projectId>/<workspaceId>/references`, optional `git`, and `artifacts`; verify traversal, empty-root, unwritable-root, and repeat-initialization tests fail before implementation and pass afterward.
 - [x] 1.3 Add the project initialization request/result/error contract, including idempotency key, recovery checkpoint, session entrypoint, and model snapshot; verify controller contract tests assert safe error bodies and no Runtime credentials.
+- [x] 1.4 Add real platform settings read/write APIs; validate and prepare the configured root before persistence, update runtime configuration only after success, and restore the persisted root after restart.
 
 ## 2. Provisioning and session binding
 

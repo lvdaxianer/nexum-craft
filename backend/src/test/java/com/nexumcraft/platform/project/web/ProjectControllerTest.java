@@ -2,6 +2,7 @@ package com.nexumcraft.platform.project.web;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +23,7 @@ import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.settings.repository.PlatformSettingRepository;
 import com.nexumcraft.platform.session.service.NexumSessionGateway;
 import com.nexumcraft.platform.session.service.NexumSessionResult;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
@@ -37,6 +39,8 @@ import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,6 +87,9 @@ class ProjectControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private PlatformSettingRepository platformSettingRepository;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -117,6 +124,7 @@ class ProjectControllerTest {
         workspaceTaskRepository.deleteAll();
         workspaceRepository.deleteAll();
         projectRepository.deleteAll();
+        platformSettingRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();
@@ -375,6 +383,44 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+    }
+
+    @Test
+    void shouldCreateAndValidatePlatformRootBeforeSavingSettings() throws Exception {
+        String token = login("admin");
+        Path root = Path.of(System.getProperty("java.io.tmpdir"), "nexum-settings-" + System.nanoTime());
+        String body = objectMapper.writeValueAsString(Map.of(
+                "rootDirectory", root.toString(),
+                "runtime", "docker",
+                "cpuQuota", 16,
+                "memoryQuota", 64,
+                "storageQuota", 500));
+
+        mockMvc.perform(put("/api/v1/platform/settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
+        org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(root));
+        mockMvc.perform(get("/api/v1/platform/settings")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
+
+        Path file = Files.createTempFile("nexum-root-file-", ".tmp");
+        String invalidBody = objectMapper.writeValueAsString(Map.of(
+                "rootDirectory", file.toString(),
+                "runtime", "docker",
+                "cpuQuota", 16,
+                "memoryQuota", 64,
+                "storageQuota", 500));
+        mockMvc.perform(put("/api/v1/platform/settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidBody)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("ROOT_UNAVAILABLE"));
     }
 
     private String projectBody(Long textModelId, Long multimodalModelId) throws Exception {
