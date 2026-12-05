@@ -27,3 +27,13 @@ mvn package
 ```
 
 测试使用独立 H2 内存数据库和 `test` profile，不连接开发或生产数据库。生产 profile 要求通过部署环境注入数据库连接、连接池上限和平台标识。
+
+## Skill 文件存储
+
+开发环境默认使用 Dinghai File Storage 的 `local` provider，Skill 包写入
+`NEXUM_SKILL_STORAGE_ROOT`（默认 `./runtime/skill-files`），测试环境使用独立的临时目录。
+上传内容必须是 ZIP，且根目录必须包含 `SKILL.md`；对象 Key 由服务端生成，不使用用户上传路径。
+
+Skill 首次上传进入“待审核”。审核通过后才能启用或发布；同平台同名的已启用 Skill 拒绝覆盖，
+未启用 Skill 可以覆盖，覆盖后的资源会回到待审核且保持停用/下架。删除前必须先停用并下架；
+如果需要回滚，重新上传已知可用的 ZIP，或在审核通过前删除当前待审核资源，不直接操作存储目录。
