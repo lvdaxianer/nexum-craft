@@ -1,5 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { isHttpApiMode } from '@/api'
 import { createProjectRequest, listProjectsRequest, type ProjectInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
@@ -11,10 +12,22 @@ export interface ProjectRecord {
   description: string
   type: ProjectType
   source: string
+  textModelId: string
+  multimodalModelId: string
+  textModel?: ProjectModelSummary
+  multimodalModel?: ProjectModelSummary
   workspaceCount: number
   memberCount: number
   updatedAt: string
   accent: string
+}
+
+export interface ProjectModelSummary {
+  id: string
+  name: string
+  model: string
+  type: 'text-generation' | 'multimodal'
+  enabled: boolean
 }
 
 export const projectTypeLabels: Record<ProjectType, string> = {
@@ -24,7 +37,7 @@ export const projectTypeLabels: Record<ProjectType, string> = {
 }
 
 export const useProjectStore = defineStore('project', () => {
-  const projectState = shallowRef([...projectFixtures])
+  const projectState = shallowRef<ProjectRecord[]>(isHttpApiMode ? [] : [...projectFixtures])
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const projectCount = computed(() => projectState.value.length)

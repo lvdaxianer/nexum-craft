@@ -1,7 +1,38 @@
-import { apiClient } from '@/api'
-import type { ProjectRecord } from './stores/project.store'
+import { apiClient, isHttpApiMode } from '@/api'
+import type { ProjectModelSummary, ProjectRecord } from './stores/project.store'
 
-export type ProjectInput = Pick<ProjectRecord, 'name' | 'description' | 'type' | 'source'>
+export interface ProjectInput {
+  name: string
+  description: string
+  type: ProjectRecord['type']
+  source: string
+  textModelId: string
+  multimodalModelId: string
+}
+
+interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
+  id: number | string
+  textModelId?: number | string
+  multimodalModelId?: number | string
+  textModel?: Omit<ProjectModelSummary, 'id'> & { id: number | string }
+  multimodalModel?: Omit<ProjectModelSummary, 'id'> & { id: number | string }
+}
+
+function accentForType(type: ProjectRecord['type']): string {
+  return type === 'git' ? '#6ee7b7' : type === 'folder' ? '#93c5fd' : '#f9a8d4'
+}
+
+function normalizeProject(project: BackendProjectRecord): ProjectRecord {
+  return {
+    ...project,
+    id: String(project.id),
+    textModelId: String(project.textModelId ?? project.textModel?.id ?? ''),
+    multimodalModelId: String(project.multimodalModelId ?? project.multimodalModel?.id ?? ''),
+    textModel: project.textModel ? { ...project.textModel, id: String(project.textModel.id) } : undefined,
+    multimodalModel: project.multimodalModel ? { ...project.multimodalModel, id: String(project.multimodalModel.id) } : undefined,
+    accent: accentForType(project.type),
+  }
+}
 
 /**
  * 获取项目列表。
@@ -10,7 +41,7 @@ export type ProjectInput = Pick<ProjectRecord, 'name' | 'description' | 'type' |
  * @date 2026-12-02
  */
 export function listProjectsRequest(): Promise<ProjectRecord[]> {
-  return apiClient.get<ProjectRecord[]>('/projects')
+  return apiClient.get<BackendProjectRecord[]>('/projects').then((projects) => projects.map(normalizeProject))
 }
 
 /**
@@ -21,5 +52,11 @@ export function listProjectsRequest(): Promise<ProjectRecord[]> {
  * @date 2026-12-02
  */
 export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord> {
-  return apiClient.post<ProjectRecord, ProjectInput>('/projects', input)
+  type ProjectRequestBody = Omit<ProjectInput, 'textModelId' | 'multimodalModelId'> & { textModelId: string | number; multimodalModelId: string | number }
+  const modelId = (value: string) => isHttpApiMode ? Number(value) : value
+  return apiClient.post<BackendProjectRecord, ProjectRequestBody>('/projects', {
+    ...input,
+    textModelId: modelId(input.textModelId),
+    multimodalModelId: modelId(input.multimodalModelId),
+  }).then(normalizeProject)
 }

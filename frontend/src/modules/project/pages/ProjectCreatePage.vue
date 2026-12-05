@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton, ElInput } from 'element-plus'
+import { listModelsRequest } from '@/modules/marketplace/api'
+import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
 import { useProjectStore, type ProjectType } from '../stores/project.store'
 
 const router = useRouter()
@@ -9,7 +11,19 @@ const store = useProjectStore()
 const selectedType = shallowRef<ProjectType>('git')
 const isSubmitting = shallowRef(false)
 const errorMessage = shallowRef('')
-const form = reactive({ name: '', description: '', source: '' })
+const modelLoading = shallowRef(false)
+const modelError = shallowRef('')
+const models = shallowRef<ModelRecord[]>([])
+const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
+
+const textModels = computed(() => models.value.filter((model) => model.type === 'text-generation' && model.enabled))
+const multimodalModels = computed(() => models.value.filter((model) => model.type === 'multimodal' && model.enabled))
+const canSubmit = computed(() => Boolean(
+  form.name.trim()
+  && (selectedType.value === 'blank' || form.source.trim())
+  && form.textModelId
+  && form.multimodalModelId,
+))
 
 const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> = [
   { type: 'git', label: 'Git 仓库', detail: '从远程仓库 Clone 代码' },
@@ -17,8 +31,26 @@ const typeOptions: Array<{ type: ProjectType; label: string; detail: string }> =
   { type: 'blank', label: '空白探索', detail: '创建一个全新的实验目录' },
 ]
 
+async function loadModels() {
+  modelLoading.value = true
+  modelError.value = ''
+  try {
+    const result = await listModelsRequest({ enabled: true })
+    models.value = result.items
+  } catch (error) {
+    modelError.value = error instanceof Error ? error.message : '模型加载失败，请重试。'
+  } finally {
+    modelLoading.value = false
+  }
+}
+
+onMounted(() => { void loadModels() })
+
 async function submit() {
-  if (!form.name.trim()) return
+  if (!canSubmit.value) {
+    errorMessage.value = '请填写项目名称、来源并选择文本生成模型和多模态模型。'
+    return
+  }
   isSubmitting.value = true
   errorMessage.value = ''
 
@@ -27,7 +59,9 @@ async function submit() {
       name: form.name.trim(),
       description: form.description.trim() || '暂无项目描述',
       type: selectedType.value,
-      source: form.source.trim() || (selectedType.value === 'blank' ? '空白目录' : '待配置'),
+      source: form.source.trim() || '空白目录',
+      textModelId: form.textModelId,
+      multimodalModelId: form.multimodalModelId,
     })
     await router.push(`/projects/${project.id}`)
   } catch (error) {
@@ -84,16 +118,46 @@ async function submit() {
         <div class="form-fields">
           <label class="field">
             <span>项目名称</span>
-            <ElInput v-model="form.name" required placeholder="例如：订单服务重构" />
+            <ElInput data-testid="project-name-input" v-model="form.name" required placeholder="例如：订单服务重构" />
           </label>
           <label class="field">
             <span>项目描述</span>
             <ElInput v-model="form.description" type="textarea" :rows="4" placeholder="描述这个项目的用途和边界" />
           </label>
+          <label class="field">
+            <span>文本生成模型 <em>必选</em></span>
+            <select
+              v-model="form.textModelId"
+              data-testid="text-model-select"
+              :disabled="modelLoading || textModels.length === 0"
+            >
+              <option value="">请选择文本生成模型</option>
+              <option v-for="model in textModels" :key="model.id" :value="model.id">
+                {{ model.name }}（{{ model.model }}）
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span>多模态模型 <em>必选</em></span>
+            <select
+              v-model="form.multimodalModelId"
+              data-testid="multimodal-model-select"
+              :disabled="modelLoading || multimodalModels.length === 0"
+            >
+              <option value="">请选择多模态模型</option>
+              <option v-for="model in multimodalModels" :key="model.id" :value="model.id">
+                {{ model.name }}（{{ model.model }}）
+              </option>
+            </select>
+          </label>
+          <p v-if="modelLoading" class="field-hint">正在加载平台可用模型…</p>
+          <p v-else-if="modelError" class="form-error" role="alert">{{ modelError }} 可重试后继续，当前输入已保留。</p>
+          <p v-else-if="textModels.length === 0 || multimodalModels.length === 0" class="field-hint">平台需要同时配置启用的文本生成模型和多模态模型。</p>
           <label v-if="selectedType !== 'blank'" class="field">
             <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
             <ElInput
               v-model="form.source"
+              data-testid="project-source-input"
               required
               :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
             />
@@ -102,7 +166,7 @@ async function submit() {
         </div>
         <div class="form-actions">
           <RouterLink class="form-actions__cancel" to="/projects">取消</RouterLink>
-          <ElButton class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting">
+          <ElButton data-testid="project-submit" class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting || !canSubmit">
             {{ isSubmitting ? '正在创建…' : '创建项目' }}
           </ElButton>
         </div>
@@ -236,6 +300,32 @@ async function submit() {
 .field :deep(.el-input__wrapper),
 .field :deep(.el-textarea__inner) {
   background: var(--color-surface-inset);
+}
+
+.field select {
+  min-height: 2.35rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.field select:focus {
+  outline: 2px solid var(--color-accent-line);
+  outline-offset: 1px;
+}
+
+.field select:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.field em {
+  color: var(--color-danger);
+  font-size: 0.68rem;
+  font-style: normal;
 }
 
 .field-hint {

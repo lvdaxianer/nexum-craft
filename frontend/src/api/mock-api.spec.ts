@@ -65,6 +65,8 @@ describe('mock api', () => {
       description: '验证统一 Mock API',
       type: 'blank',
       source: '空白目录',
+      textModelId: 'model-nexum',
+      multimodalModelId: 'model-local',
     })
     const projects = await apiClient.get<ProjectRecord[]>('/projects')
     const workspace = await apiClient.post<WorkspaceRecord>('/workspaces/workspace-main/clone', { name: '验收副本' })
