@@ -36,6 +36,13 @@ export interface ProjectProvisionResponse {
   project?: ProjectRecord
 }
 
+export interface PlatformRootStatus {
+  configured: boolean
+  usable: boolean
+  status: string
+  message: string
+}
+
 interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
   id: number | string
   textModelId?: number | string
@@ -109,4 +116,12 @@ export function provisionProjectRequest(input: ProjectProvisionInput): Promise<P
     multimodalModelId: modelId(input.multimodalModelId),
     idempotencyKey,
   })
+}
+
+/**
+ * 查询平台根目录状态。
+ * @return 根目录可用性
+ */
+export function getPlatformRootStatusRequest(): Promise<PlatformRootStatus> {
+  return apiClient.get<PlatformRootStatus>('/platform/root-status')
 }

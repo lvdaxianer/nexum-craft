@@ -8,9 +8,9 @@
 
 ## 2. Provisioning and session binding
 
-- [ ] 2.1 Implement the idempotent project provisioning Saga with durable checkpoints, retry, and safe compensation; verify QA and DELIVERY initialization tests create exactly one project, workspace, references directory, and session binding.
-- [ ] 2.2 Implement the platform-side Nexum session binding adapter and get-or-create policy; verify QA reopens one long-lived session and DELIVERY binds one session per Delivery Round while all stages share it.
-- [ ] 2.3 Add recovery reads for refresh, reconnect, and Runtime restart, including last event position and persisted model configuration snapshot; verify recovery tests return a resumable state without creating duplicate sessions.
+- [x] 2.1 Implement the idempotent project provisioning Saga with durable checkpoints, retry, and safe compensation; verify QA and DELIVERY initialization tests create exactly one project, workspace, references directory, and session binding.
+- [x] 2.2 Implement the platform-side Nexum session binding adapter and get-or-create policy; verify QA reopens one long-lived session and DELIVERY binds one session per Delivery Round while all stages share it.
+- [x] 2.3 Add recovery reads for refresh, reconnect, and Runtime restart, including last event position and persisted model configuration snapshot; verify recovery tests return a resumable state without creating duplicate sessions.
 
 ## 3. Scenario creation experience
 
@@ -20,10 +20,11 @@
 
 ## 4. Integration verification and documentation
 
-- [ ] 4.1 Add API documentation for provisioning, root status, session binding, idempotency, and recovery error codes; verify the documented examples match controller tests.
-- [ ] 4.2 Run backend tests, frontend typecheck/unit/build, OpenSpec validation, project-hygiene checks, and a smoke test against a configured root; record failures and recovery behavior in the change notes.
+- [x] 4.1 Add API documentation for provisioning, root status, session binding, idempotency, and recovery error codes; verify the documented examples match controller tests.
+- [x] 4.2 Run backend tests, frontend typecheck/unit/build, OpenSpec validation, project-hygiene checks, and a smoke test against a configured root; record failures and recovery behavior in the change notes.
 
 ## Workflow follow-up
 
-- This first slice intentionally leaves actual Nexum Runtime message/SSE/cancel/archive behavior, Delivery Round session lifecycle, source cloning, and reconciliation jobs behind the typed gateway contract for the next slice.
+- Nexum Runtime message/SSE/cancel/retry behavior is consumed through the beta4 protocol and the platform-controlled bridge; the platform persists the business binding, model snapshot, archive state, and event cursor.
+- The platform intentionally does not implement multiplayer same-file editing.
 - Archive the OpenSpec change after implementation, review, verification, and task audit pass.

@@ -17,6 +17,7 @@ class SessionBindingControllerTest {
 
         assertEquals("qa", response.scenario());
         assertEquals(42L, response.lastEventSequence());
+        assertEquals("ACTIVE", response.status());
         assertEquals("/projects/7/workspaces/9/session", response.sessionRoute());
     }
 }

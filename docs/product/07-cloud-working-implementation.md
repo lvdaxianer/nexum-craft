@@ -12,7 +12,7 @@
 
 ```text
 <platformRoot>/<projectId>/<workspaceId>/
-├── references/
+├── references/{raw,prd,openspec,design,api,assets}/
 ├── artifacts/
 └── git/                 # 仅 Git 来源创建
 ```
@@ -26,8 +26,12 @@
 
 平台通过 `NexumSessionGateway` 访问 Nexum-AI；Runtime 凭证和管理权限只存在于服务端。工作区会话恢复读取 `GET /api/v1/workspaces/{workspaceId}/session`，返回 `sessionId`、模型配置快照和 `lastEventSequence`，供断线续传和 Runtime 重启后的恢复流程使用。
 
+平台侧生命周期入口包括 `GET /api/v1/projects/{projectId}/provisioning`（恢复初始化检查点）、`GET /api/v1/workspaces/{workspaceId}/session`（幂等找回或创建绑定）和 `POST /api/v1/workspaces/{workspaceId}/session/archive`（归档绑定）。
+
+真实 API 模式下，浏览器只访问同源的 `/api/v1/workspaces/{workspaceId}/session/nexum/**` 代理。平台后端校验当前工作区绑定的 session ID、转发 `Last-Event-ID`/`afterSequence`，透传 Runtime 的 SSE 心跳与事件，并单调保存已观察到的事件序号；归档会话会被代理拒绝。消息幂等键、消息/事件/执行持久化、取消、失败和重试由 beta4 Runtime 的协议与持久化层提供，平台保留业务绑定、模型快照、恢复游标和归档状态。
+
 前端 Chat Protocol 依赖锁定为 `nexum-ai@0.1.0-beta.4`。本项目不修改 Nexum-AI Runtime 内部实现，Runtime 协议适配由 Nexum-AI 侧维护。
 
 ## 当前边界
 
-这一阶段完成创建、目录边界、首会话绑定、入口导航和失败重试契约；消息幂等、SSE 断线续传、事件心跳、取消/归档等运行时细节继续通过 `NexumSessionGateway` 的后续适配契约接入，不在浏览器直连 Runtime。
+平台负责项目、工作区、Delivery Round 和会话绑定的业务生命周期；Nexum-AI beta4 负责会话内消息、事件、执行状态和 Runtime 恢复。平台不实现多人同时编辑同一文件，也不把 Runtime 管理 API 或 token 暴露给浏览器。

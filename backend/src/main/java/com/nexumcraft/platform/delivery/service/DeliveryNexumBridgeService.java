@@ -7,6 +7,8 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
 import com.nexumcraft.platform.delivery.web.DeliverySnapshot;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
@@ -36,6 +38,7 @@ public class DeliveryNexumBridgeService {
 
     private final ObjectMapper objectMapper;
     private final DeliveryWorkflowService workflowService;
+    private final WorkspaceRepository workspaceRepository;
     private final HttpClient httpClient;
     private final String runtimeUrl;
     private final String runtimeToken;
@@ -45,12 +48,41 @@ public class DeliveryNexumBridgeService {
     public DeliveryNexumBridgeService(
             ObjectMapper objectMapper,
             DeliveryWorkflowService workflowService,
+            WorkspaceRepository workspaceRepository,
             @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
             @Value("${nexum.bridge.token:}") String runtimeToken,
-            @Value("${nexum.workspace-root:/data/nexum}") String workspaceRoot) {
-        this(objectMapper, workflowService,
+            @Value("${nexum.root-directory:${nexum.workspace-root:/data/nexum}}") String workspaceRoot) {
+        this(objectMapper, workflowService, workspaceRepository,
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 runtimeUrl, runtimeToken, workspaceRoot);
+    }
+
+    public DeliveryNexumBridgeService(
+            ObjectMapper objectMapper,
+            DeliveryWorkflowService workflowService,
+            @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
+            @Value("${nexum.bridge.token:}") String runtimeToken,
+            @Value("${nexum.root-directory:${nexum.workspace-root:/data/nexum}}") String workspaceRoot) {
+        this(objectMapper, workflowService, null,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+                runtimeUrl, runtimeToken, workspaceRoot);
+    }
+
+    DeliveryNexumBridgeService(
+            ObjectMapper objectMapper,
+            DeliveryWorkflowService workflowService,
+            WorkspaceRepository workspaceRepository,
+            HttpClient httpClient,
+            String runtimeUrl,
+            String runtimeToken,
+            String workspaceRoot) {
+        this.objectMapper = objectMapper;
+        this.workflowService = workflowService;
+        this.workspaceRepository = workspaceRepository;
+        this.httpClient = httpClient;
+        this.runtimeUrl = trimTrailingSlash(runtimeUrl);
+        this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
+        this.workspaceRoot = Path.of(workspaceRoot).toAbsolutePath().normalize();
     }
 
     DeliveryNexumBridgeService(
@@ -60,12 +92,7 @@ public class DeliveryNexumBridgeService {
             String runtimeUrl,
             String runtimeToken,
             String workspaceRoot) {
-        this.objectMapper = objectMapper;
-        this.workflowService = workflowService;
-        this.httpClient = httpClient;
-        this.runtimeUrl = trimTrailingSlash(runtimeUrl);
-        this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
-        this.workspaceRoot = Path.of(workspaceRoot).toAbsolutePath().normalize();
+        this(objectMapper, workflowService, null, httpClient, runtimeUrl, runtimeToken, workspaceRoot);
     }
 
     public void proxy(
@@ -82,7 +109,7 @@ public class DeliveryNexumBridgeService {
         try {
             byte[] body = request.getInputStream().readAllBytes();
             if (isSessionCreate(path, request.getMethod())) {
-                body = rewriteSessionCreateBody(round, body);
+                body = rewriteSessionCreateBody(actor, round, body);
             }
             HttpRequest downstreamRequest = buildRequest(path, request, body);
             if (isEventStream(path, request)) {
@@ -174,13 +201,13 @@ public class DeliveryNexumBridgeService {
         }
     }
 
-    private byte[] rewriteSessionCreateBody(DeliveryRound round, byte[] body) throws IOException {
+    private byte[] rewriteSessionCreateBody(AuthenticatedUser actor, DeliveryRound round, byte[] body) throws IOException {
         JsonNode parsed = body.length == 0
                 ? objectMapper.createObjectNode() : objectMapper.readTree(body);
         if (parsed == null || !parsed.isObject()) {
             throw new DeliveryException(ApiErrorCode.VALIDATION_ERROR);
         }
-        Path workspaceDirectory = workspaceRoot.resolve(round.getWorkspaceId()).normalize();
+        Path workspaceDirectory = resolveWorkspaceDirectory(actor, round);
         if (!workspaceDirectory.startsWith(workspaceRoot)) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
         }
@@ -188,6 +215,20 @@ public class DeliveryNexumBridgeService {
         ObjectNode payload = (ObjectNode) parsed;
         payload.put("directory", workspaceDirectory.toString());
         return objectMapper.writeValueAsBytes(payload);
+    }
+
+    private Path resolveWorkspaceDirectory(AuthenticatedUser actor, DeliveryRound round) {
+        if (workspaceRepository != null) {
+            try {
+                Long workspaceId = Long.valueOf(round.getWorkspaceId());
+                WorkspaceConfiguration workspace = workspaceRepository
+                        .findByPlatformIdAndId(actor.platformId(), workspaceId).orElse(null);
+                if (workspace != null) return Path.of(workspace.getPath()).toAbsolutePath().normalize();
+            } catch (NumberFormatException ignored) {
+                // Legacy tests and pre-migration rounds can still use an opaque workspace key.
+            }
+        }
+        return workspaceRoot.resolve(round.getWorkspaceId()).normalize();
     }
 
     private void bindCreatedSession(

@@ -120,7 +120,11 @@ public class ProjectProvisioningService {
                 project.getId(), workspace.getId());
         provisioningRepository.saveAndFlush(provisioning);
 
-        createDirectory(boundary.referencesDirectory(project.getId().toString(), workspace.getId().toString()));
+        Path references = boundary.referencesDirectory(project.getId().toString(), workspace.getId().toString());
+        createDirectory(references);
+        for (String referenceSlot : List.of("raw", "prd", "openspec", "design", "api", "assets")) {
+            createDirectory(references.resolve(referenceSlot));
+        }
         createDirectory(boundary.artifactsDirectory(project.getId().toString(), workspace.getId().toString()));
         if (request.scenario() == com.nexumcraft.platform.project.domain.ProjectScenario.DELIVERY
                 && request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
@@ -141,6 +145,14 @@ public class ProjectProvisioningService {
             provisioningRepository.saveAndFlush(provisioning);
             return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
         }
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectProvisionResponse latest(AuthenticatedUser actor, Long projectId) {
+        ProjectProvisioning provisioning = provisioningRepository
+                .findTopByPlatformIdAndProjectIdOrderByIdDesc(actor.platformId(), projectId)
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        return ProjectProvisionResponse.from(provisioning, workspacePath(provisioning));
     }
 
     private ProjectProvisionResponse retrySessionBinding(

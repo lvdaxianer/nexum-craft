@@ -23,6 +23,9 @@ public final class PlatformRootService {
     public Path ensureUsable() {
         try {
             Files.createDirectories(root);
+            Files.createDirectories(root.resolve("_platform").resolve("tmp"));
+            Files.createDirectories(root.resolve("_platform").resolve("trash"));
+            Files.createDirectories(root.resolve("_platform").resolve("locks"));
         } catch (IOException | SecurityException exception) {
             throw new WorkspaceException(ApiErrorCode.ROOT_UNAVAILABLE);
         }

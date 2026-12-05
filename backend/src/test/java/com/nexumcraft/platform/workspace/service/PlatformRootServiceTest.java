@@ -18,5 +18,8 @@ class PlatformRootServiceTest {
 
         assertEquals(tempRoot.toAbsolutePath().normalize(), service.ensureUsable());
         assertTrue(Files.isDirectory(tempRoot));
+        assertTrue(Files.isDirectory(tempRoot.resolve("_platform/tmp")));
+        assertTrue(Files.isDirectory(tempRoot.resolve("_platform/trash")));
+        assertTrue(Files.isDirectory(tempRoot.resolve("_platform/locks")));
     }
 }

@@ -66,6 +66,13 @@ public class ProjectController {
                 .body(provisioningService.provision(actor, request));
     }
 
+    @GetMapping("/{id}/provisioning")
+    public ProjectProvisionResponse provisioning(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id) {
+        return provisioningService.latest(actor, id);
+    }
+
     @PutMapping("/{id}")
     public ProjectResponse update(
             @AuthenticationPrincipal AuthenticatedUser actor,

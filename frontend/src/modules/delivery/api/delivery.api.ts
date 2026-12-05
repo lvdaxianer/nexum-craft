@@ -83,7 +83,19 @@ export function createDeliveryNexumAdapter(roundId: number | string): ChatProtoc
     if (token) headers.set('Authorization', `Bearer ${token}`)
     return fetch(input, { ...init, headers })
   }
-  return createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch })
+  const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
+  const adapter = createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch })
+  return {
+    ...adapter,
+    sendMessage: async (input) => {
+      await client.experimental.nexum.session.prompt({
+        ...input,
+        idempotencyKey: typeof globalThis.crypto?.randomUUID === 'function'
+          ? globalThis.crypto.randomUUID()
+          : `delivery-message-${Date.now()}`,
+      })
+    },
+  }
 }
 
 export async function createAndBindDeliverySession(

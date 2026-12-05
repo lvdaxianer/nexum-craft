@@ -19,6 +19,7 @@ const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
 const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
+const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/archive$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
 const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
@@ -30,6 +31,7 @@ const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
 const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
+const PLATFORM_ROOT_STATUS_PATH = /^\/platform\/root-status$/
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -319,8 +321,17 @@ function getSessionBinding(request: ApiRequest, database: MockDatabase) {
     multimodalModelId: project?.multimodalModelId || '',
     modelSnapshot: '{}',
     lastEventSequence: 0,
+    status: 'ACTIVE',
     sessionRoute: `/projects/${workspace.projectId}/workspaces/${workspaceId}/session`,
   }
+}
+
+function archiveSession(request: ApiRequest, database: MockDatabase) {
+  return { ...getSessionBinding({ ...request, path: request.path.replace('/archive', '') }, database), status: 'ARCHIVED' }
+}
+
+function getPlatformRootStatus() {
+  return { configured: true, usable: true, status: 'READY', message: '平台根目录可用' }
 }
 
 /**
@@ -540,11 +551,13 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'DELETE', pattern: MODEL_ID_PATH, handler: handleDeleteModel },
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
+    { method: 'GET', pattern: PLATFORM_ROOT_STATUS_PATH, handler: getPlatformRootStatus },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
+    { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
     { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
     { method: 'POST', pattern: TASK_ACTION_PATH, handler: handleTaskAction },

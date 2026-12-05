@@ -1,10 +1,8 @@
 package com.nexumcraft.platform.session.web;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
-import com.nexumcraft.platform.common.api.ApiErrorCode;
-import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.session.domain.SessionBinding;
-import com.nexumcraft.platform.session.repository.SessionBindingRepository;
+import com.nexumcraft.platform.session.service.SessionBindingService;
 import jakarta.validation.constraints.Positive;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -18,18 +16,24 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RequestMapping("/api/v1/workspaces")
 public class SessionBindingController {
-    private final SessionBindingRepository repository;
+    private final SessionBindingService bindingService;
 
-    public SessionBindingController(SessionBindingRepository repository) {
-        this.repository = repository;
+    public SessionBindingController(SessionBindingService bindingService) {
+        this.bindingService = bindingService;
     }
 
     @GetMapping("/{workspaceId}/session")
     public SessionBindingResponse get(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable @Positive Long workspaceId) {
-        SessionBinding binding = repository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
-                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        SessionBinding binding = bindingService.getOrCreate(actor, workspaceId);
         return SessionBindingResponse.from(binding);
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/{workspaceId}/session/archive")
+    public SessionBindingResponse archive(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long workspaceId) {
+        return SessionBindingResponse.from(bindingService.archive(actor, workspaceId));
     }
 }

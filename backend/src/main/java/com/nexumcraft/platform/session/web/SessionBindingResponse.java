@@ -12,12 +12,13 @@ public record SessionBindingResponse(
         Long multimodalModelId,
         String modelSnapshot,
         Long lastEventSequence,
+        String status,
         String sessionRoute) {
     public static SessionBindingResponse from(SessionBinding binding) {
         return new SessionBindingResponse(
                 binding.getProjectId(), binding.getWorkspaceId(), binding.getScenario().value(),
                 binding.getSessionId(), binding.getTextModelId(), binding.getMultimodalModelId(),
-                binding.getModelSnapshot(), binding.getLastEventSequence(),
+                binding.getModelSnapshot(), binding.getLastEventSequence(), binding.getStatus().name(),
                 "/projects/" + binding.getProjectId() + "/workspaces/"
                         + binding.getWorkspaceId() + "/session");
     }

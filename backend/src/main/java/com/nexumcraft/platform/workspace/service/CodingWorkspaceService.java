@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,18 +35,15 @@ public class CodingWorkspaceService {
 
     private final PlatformProperties platformProperties;
     private final WorkspaceRepository workspaceRepository;
-    private final Path workspaceRoot;
     private final WorkspaceAuditService auditService;
 
     public CodingWorkspaceService(
             PlatformProperties platformProperties,
             WorkspaceRepository workspaceRepository,
-            WorkspaceAuditService auditService,
-            @Value("${nexum.workspace-root:/data/nexum}") String workspaceRoot) {
+            WorkspaceAuditService auditService) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
-        this.workspaceRoot = Path.of(workspaceRoot).toAbsolutePath().normalize();
     }
 
     @Transactional(readOnly = true)
@@ -170,7 +166,8 @@ public class CodingWorkspaceService {
 
     private Path root(WorkspaceConfiguration workspace) {
         Path root = Path.of(workspace.getPath()).toAbsolutePath().normalize();
-        if (!root.startsWith(workspaceRoot) || !Files.isDirectory(root)) {
+        Path platformRoot = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
+        if (!root.startsWith(platformRoot) || !Files.isDirectory(root)) {
             throw new WorkspaceException(ApiErrorCode.NOT_FOUND);
         }
         return root;

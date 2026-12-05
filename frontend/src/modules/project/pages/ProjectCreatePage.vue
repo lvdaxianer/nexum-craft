@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { listModelsRequest } from '@/modules/marketplace/api'
 import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
+import { getPlatformRootStatusRequest, type PlatformRootStatus } from '../api'
 import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
 
 const router = useRouter()
@@ -15,6 +16,8 @@ const errorMessage = shallowRef('')
 const modelLoading = shallowRef(false)
 const modelError = shallowRef('')
 const models = shallowRef<ModelRecord[]>([])
+const rootStatus = shallowRef<PlatformRootStatus | null>(null)
+const rootLoading = shallowRef(false)
 const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
 const idempotencyKey = shallowRef('')
 
@@ -24,7 +27,8 @@ const canSubmit = computed(() => Boolean(
   form.name.trim()
   && (selectedScenario.value === 'qa' || selectedType.value === 'blank' || form.source.trim())
   && form.textModelId
-  && form.multimodalModelId,
+  && form.multimodalModelId
+  && rootStatus.value?.usable === true
 ))
 
 const scenarioOptions: Array<{ scenario: ProjectScenario; label: string; detail: string }> = [
@@ -56,7 +60,18 @@ async function loadModels() {
   }
 }
 
-onMounted(() => { void loadModels() })
+async function loadRootStatus() {
+  rootLoading.value = true
+  try {
+    rootStatus.value = await getPlatformRootStatusRequest()
+  } catch (error) {
+    rootStatus.value = { configured: false, usable: false, status: 'ROOT_UNAVAILABLE', message: error instanceof Error ? error.message : '平台根目录状态不可用' }
+  } finally {
+    rootLoading.value = false
+  }
+}
+
+onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
   () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value],
@@ -112,6 +127,11 @@ async function submit() {
       </div>
       <RouterLink class="page-heading__back" to="/projects">返回项目列表</RouterLink>
     </section>
+
+    <p v-if="rootLoading" class="field-hint" data-testid="root-loading">正在检查平台根目录…</p>
+    <p v-else-if="rootStatus && !rootStatus.usable" class="form-error" role="alert" data-testid="root-error">
+      {{ rootStatus.message }}。平台根目录不可用前不能创建项目，请先到平台设置中修复。
+    </p>
 
     <form class="create-layout" @submit.prevent="submit">
       <section class="surface-panel" aria-labelledby="scenario-title">

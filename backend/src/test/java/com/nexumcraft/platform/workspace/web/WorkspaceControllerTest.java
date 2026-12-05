@@ -69,7 +69,7 @@ class WorkspaceControllerTest {
 
     @DynamicPropertySource
     static void registerWorkspaceRoot(DynamicPropertyRegistry registry) {
-        registry.add("nexum.workspace-root", () -> workspaceRoot.toString());
+        registry.add("nexum.root-directory", () -> workspaceRoot.toString());
         registry.add("nexum.root-directory", () -> workspaceRoot.toString());
     }
 

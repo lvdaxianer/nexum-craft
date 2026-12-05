@@ -40,6 +40,10 @@ public class SessionBinding extends BasePlatformEntity {
     @Column(name = "last_event_sequence", nullable = false)
     private Long lastEventSequence;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private SessionBindingStatus status;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -60,7 +64,15 @@ public class SessionBinding extends BasePlatformEntity {
         this.multimodalModelId = multimodalModelId;
         this.modelSnapshot = modelSnapshot;
         this.lastEventSequence = lastEventSequence;
+        this.status = SessionBindingStatus.ACTIVE;
         this.version = 0L;
+    }
+
+    public void archive() { this.status = SessionBindingStatus.ARCHIVED; }
+    public void markBroken() { this.status = SessionBindingStatus.BROKEN; }
+    public void markActive() { this.status = SessionBindingStatus.ACTIVE; }
+    public void recordEventSequence(long sequence) {
+        if (sequence > lastEventSequence) this.lastEventSequence = sequence;
     }
 
     public Long getProjectId() { return projectId; }
@@ -71,5 +83,6 @@ public class SessionBinding extends BasePlatformEntity {
     public Long getMultimodalModelId() { return multimodalModelId; }
     public String getModelSnapshot() { return modelSnapshot; }
     public Long getLastEventSequence() { return lastEventSequence; }
+    public SessionBindingStatus getStatus() { return status; }
     public Long getVersion() { return version; }
 }

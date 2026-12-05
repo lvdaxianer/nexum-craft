@@ -1,0 +1,93 @@
+package com.nexumcraft.platform.session.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
+import com.nexumcraft.platform.session.domain.SessionBinding;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+class SessionNexumBridgeServiceTest {
+    private final AuthenticatedUser actor = new AuthenticatedUser(
+            7L, "platform-1", "operator", Set.of(), Set.of());
+    private HttpServer runtime;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        runtime.start();
+    }
+
+    @AfterEach
+    void tearDown() { runtime.stop(0); }
+
+    @Test
+    void forwardsSseOnlyForTheBoundSessionAndPersistsHighestSequence() throws Exception {
+        runtime.createContext("/api/nexum/session/session-1/events", exchange -> respond(
+                exchange, 200, "text/event-stream; charset=utf-8",
+                "data: {\"sequence\":7,\"type\":\"transport.heartbeat\"}\n\n"));
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, 9L)).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        MockHttpServletRequest request = request("GET", "api/nexum/session/session-1/events");
+        request.addHeader("Accept", "text/event-stream");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        bridge.proxy(actor, 9L, "api/nexum/session/session-1/events", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"sequence\":7");
+        verify(bindings).recordEventSequence(actor, 9L, 7L);
+    }
+
+    @Test
+    void rejectsAnotherSessionBeforeCallingRuntime() {
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, 9L)).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        assertThatThrownBy(() -> bridge.proxy(actor, 9L,
+                "api/nexum/session/foreign/state", request("GET", "api/nexum/session/foreign/state"),
+                new MockHttpServletResponse()))
+                .isInstanceOf(com.nexumcraft.platform.project.service.ProjectException.class);
+    }
+
+    private SessionBinding binding() {
+        return new SessionBinding("platform-1", 7L, 9L, ProjectScenario.QA,
+                "session-1", 11L, 13L, "{}", 0L);
+    }
+
+    private SessionNexumBridgeService bridge(SessionBindingService bindings) {
+        return new SessionNexumBridgeService(new ObjectMapper(), bindings, HttpClient.newHttpClient(),
+                "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+    }
+
+    private MockHttpServletRequest request(String method, String uri) {
+        return new MockHttpServletRequest(method, "/" + uri);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String contentType, String body)
+            throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (var output = exchange.getResponseBody()) { output.write(bytes); }
+    }
+}

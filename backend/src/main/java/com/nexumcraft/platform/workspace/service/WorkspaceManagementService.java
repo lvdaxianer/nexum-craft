@@ -235,7 +235,11 @@ public class WorkspaceManagementService {
 
     private void createWorkspaceLayout(Path workspacePath, com.nexumcraft.platform.project.domain.ProjectType type) {
         createDirectory(workspacePath);
-        createDirectory(workspacePath.resolve("references"));
+        Path references = workspacePath.resolve("references");
+        createDirectory(references);
+        for (String referenceSlot : List.of("raw", "prd", "openspec", "design", "api", "assets")) {
+            createDirectory(references.resolve(referenceSlot));
+        }
         createDirectory(workspacePath.resolve("artifacts"));
         if (type == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
             createDirectory(workspacePath.resolve("git"));

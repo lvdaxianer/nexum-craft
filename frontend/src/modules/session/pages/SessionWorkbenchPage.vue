@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
+import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
-import { getSessionBindingRequest, type SessionBindingRecord } from '../api'
+import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
+import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, type SessionBindingRecord } from '../api'
 
 const route = useRoute()
 const workspaceId = computed(() => String(route.params.id ?? ''))
 const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
 const sessionError = shallowRef('')
+const archiveLoading = shallowRef(false)
+const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
+const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
 
 const resourceSlots = [
   { key: 'references', label: 'references', detail: '需求原文、资料和上下文', state: '已就绪' },
@@ -22,6 +28,7 @@ async function loadSession(): Promise<void> {
   sessionError.value = ''
   try {
     sessionBinding.value = await getSessionBindingRequest(workspaceId.value)
+    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
   } catch (error) {
     sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
   } finally {
@@ -30,6 +37,19 @@ async function loadSession(): Promise<void> {
 }
 
 onMounted(() => { void loadSession() })
+
+async function archiveSession(): Promise<void> {
+  if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
+  archiveLoading.value = true
+  sessionError.value = ''
+  try {
+    sessionBinding.value = await archiveSessionRequest(workspaceId.value)
+  } catch (error) {
+    sessionError.value = error instanceof Error ? error.message : '会话归档失败，请重试。'
+  } finally {
+    archiveLoading.value = false
+  }
+}
 </script>
 
 <template>
@@ -46,11 +66,21 @@ onMounted(() => { void loadSession() })
         <span class="session-heading__separator">·</span>
         <span>工作区 {{ workspaceId }}</span>
         <span v-if="sessionBinding">· {{ sessionBinding.sessionId }}</span>
+        <button
+          v-if="sessionBinding"
+          class="session-heading__archive"
+          type="button"
+          :disabled="archiveLoading || sessionBinding.status === 'ARCHIVED'"
+          @click="archiveSession"
+        >
+          {{ sessionBinding.status === 'ARCHIVED' ? '已归档' : (archiveLoading ? '归档中…' : '归档会话') }}
+        </button>
       </div>
     </section>
 
     <p v-if="sessionLoading" class="session-feedback" role="status">正在从服务端恢复会话…</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
+    <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
 
     <section class="session-layout" aria-label="云端工作台">
       <aside class="resource-panel" aria-labelledby="resource-title">
@@ -80,7 +110,14 @@ onMounted(() => { void loadSession() })
         </div>
       </aside>
 
-      <AgentPanel :workspace-id="workspaceId" />
+      <AgentChatSurface
+        v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
+        :key="sessionBinding.sessionId"
+        :session-id="sessionBinding.sessionId"
+        :adapter="sessionAdapter || undefined"
+        title="云端主会话"
+      />
+      <AgentPanel v-else :workspace-id="workspaceId" />
     </section>
   </div>
   <section v-else class="session-empty" role="alert">
@@ -98,6 +135,8 @@ onMounted(() => { void loadSession() })
 .session-heading p:last-child { margin: 0.55rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
 .session-heading__meta { display: flex; align-items: center; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.68rem; white-space: nowrap; }
 .session-heading__separator { color: var(--color-border-strong); }
+.session-heading__archive { padding: 0.35rem 0.55rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; }
+.session-heading__archive:disabled { cursor: default; opacity: 0.6; }
 .status-mark, .recovery-note__dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--color-accent); box-shadow: 0 0 0 0.22rem var(--color-accent-soft); }
 .session-feedback { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
 .session-feedback--error { border-color: var(--color-danger-line); background: var(--color-danger-soft); color: var(--color-danger); }
