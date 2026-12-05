@@ -74,18 +74,6 @@ export function deleteModelRequest(id: string): Promise<null> {
 }
 
 /**
- * 设置模型为同类型默认模型。
- *
- * @param id 模型标识
- * @return 更新后的模型
- * @author lvdaxianer@yeah.net
- * @date 2026-12-03
- */
-export function setModelDefaultRequest(id: string): Promise<ModelRecord> {
-  return apiClient.post<BackendModelRecord>(`/models/${id}/default`).then(normalizeModel)
-}
-
-/**
  * 更新模型启用状态。
  *
  * @param id 模型标识

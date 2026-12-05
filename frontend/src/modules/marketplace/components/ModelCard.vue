@@ -12,7 +12,6 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{
   edit: [id: string]
-  setDefault: [id: string]
   toggleEnabled: [id: string, event: MouseEvent]
   remove: [id: string, event: MouseEvent]
   probe: [id: string]
@@ -50,7 +49,6 @@ function formatContext(contextWindow: number): string {
       <div class="model-card__heading">
         <div class="model-card__title-row">
           <h3>{{ model.name }}</h3>
-          <span v-if="model.isDefault" class="default-mark">默认</span>
         </div>
         <p class="model-card__provider">{{ MODEL_SERVICE_SOURCE_LABELS[model.provider] }} · {{ MODEL_TYPE_LABELS[model.type] }}</p>
       </div>
@@ -74,16 +72,9 @@ function formatContext(contextWindow: number): string {
       <ElButton data-testid="model-probe-button" text type="primary" :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? '探测中…' : '探测' }}</ElButton>
     </div>
     <footer class="model-card__actions">
-      <ElButton
-        data-testid="model-default-button"
-        type="primary"
-        :loading="pending"
-        :disabled="pending || model.isDefault || !model.enabled"
-        @click="emit('setDefault', model.id)"
-      >{{ model.isDefault ? '当前默认' : model.enabled ? '设为默认' : '请先启用' }}</ElButton>
       <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
-      <ElButton data-testid="model-toggle-enabled-button" class="secondary-action" text :disabled="pending || model.isDefault" @click="emit('toggleEnabled', model.id, $event)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
-      <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending || model.isDefault" @click="emit('remove', model.id, $event)">删除</ElButton>
+      <ElButton data-testid="model-toggle-enabled-button" class="secondary-action" text :disabled="pending" @click="emit('toggleEnabled', model.id, $event)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
+      <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending" @click="emit('remove', model.id, $event)">删除</ElButton>
     </footer>
   </article>
 </template>
@@ -96,7 +87,6 @@ function formatContext(contextWindow: number): string {
 .model-card__heading { min-width: 0; flex: 1; }
 .model-card__title-row { display: flex; align-items: baseline; gap: 0.45rem; }
 .model-card h3 { margin: 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.92rem; text-overflow: ellipsis; white-space: nowrap; }
-.default-mark { flex: 0 0 auto; color: var(--color-accent); font-size: 0.62rem; font-weight: 800; }
 .model-card__provider { margin: 0.25rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; }
 .scope-badge { flex: 0 0 auto; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; font-weight: 700; }
 .scope-badge.is-off { background: var(--color-fill); color: var(--color-text-muted); }

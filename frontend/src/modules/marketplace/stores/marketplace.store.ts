@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from '../api'
+import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelEnabledRequest, updateModelRequest } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
@@ -41,7 +41,6 @@ export interface ModelRecord {
   capabilities: ModelCapability[]
   description: string
   enabled: boolean
-  isDefault: boolean
   probeStatus?: ModelProbeStatus | null
   probeLatencyMs?: number | null
   probeAt?: string | null
@@ -65,7 +64,6 @@ export interface ModelFormValues {
   capabilities: ModelCapability[]
   description: string
   enabled: boolean
-  isDefault: boolean
 }
 
 export const MODEL_TYPE_LABELS: Record<ModelType, string> = {
@@ -142,9 +140,6 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
 function validateModelValues(models: ModelRecord[], values: ModelFormValues, currentId?: string): void {
   if (!values.name || !values.provider || !values.accessUrl || !values.model) throw new Error('模型名称、服务来源、访问 URL 和模型标识不能为空')
   if (typeof values.contextWindow !== 'number' || values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
-  if (values.isDefault && !values.enabled) throw new Error('默认模型必须处于启用状态')
-  const current = currentId ? models.find((model) => model.id === currentId) : undefined
-  if (current?.isDefault && (!values.isDefault || values.type !== current.type)) throw new Error('请先设置新的默认模型')
   const duplicate = models.some((model) => model.id !== currentId && model.model.toLowerCase() === values.model.toLowerCase())
   if (duplicate) throw new Error('模型标识已存在，请更换后重试')
 }
@@ -186,20 +181,9 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     }
   }
 
-  async function setModelDefault(id: string): Promise<ModelRecord> {
-    const target = modelState.value.find((model) => model.id === id)
-    if (!target) throw new Error('模型不存在')
-    if (!target.enabled) throw new Error('请先启用模型后再设置默认')
-    modelRevision += 1
-    const updated = await setModelDefaultRequest(id)
-    modelState.value = modelState.value.map((model) => model.type === updated.type ? { ...model, isDefault: model.id === updated.id } : model)
-    return updated
-  }
-
   async function setModelEnabled(id: string, enabled: boolean): Promise<ModelRecord> {
     const target = modelState.value.find((model) => model.id === id)
     if (!target) throw new Error('模型不存在')
-    if (!enabled && target.isDefault) throw new Error('请先设置新的默认模型')
     modelRevision += 1
     const updated = await setModelEnabledRequest(id, enabled)
     modelState.value = modelState.value.map((model) => model.id === id ? updated : model)
@@ -246,9 +230,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     validateModelValues(modelState.value, normalized)
     modelRevision += 1
     const record = await createModelRequest(normalized)
-    modelState.value = record.isDefault
-      ? [...modelState.value.map((model) => model.type === record.type ? { ...model, isDefault: false } : model), record]
-      : [...modelState.value, record]
+    modelState.value = [...modelState.value, record]
     return record
   }
 
@@ -268,12 +250,12 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     validateModelValues(modelState.value, normalized, id)
     modelRevision += 1
     const updated = await updateModelRequest(id, normalized)
-    modelState.value = modelState.value.map((model) => model.type === updated.type && updated.isDefault ? { ...model, isDefault: false } : model.id === id ? updated : model)
+    modelState.value = modelState.value.map((model) => model.id === id ? updated : model)
     return updated
   }
 
   /**
-   * 删除非默认模型。
+   * 删除模型。
    *
    * @param id - 模型 ID
    * @returns 无返回值
@@ -283,11 +265,10 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   async function removeModel(id: string): Promise<void> {
     const target = findModel(id)
     if (!target) throw new Error('模型不存在')
-    if (target.isDefault) throw new Error('请先设置新的默认模型')
     modelRevision += 1
     await deleteModelRequest(id)
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, probeModel, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelDefault, setModelEnabled, setSkillPublic, skillState, updateModel }
+  return { createModel, findModel, loadModels, mcpState, modelError, modelLoading, modelState, probeModel, publicSkillCount, referenceSkill, removeModel, setMcpAuthorized, setModelEnabled, setSkillPublic, skillState, updateModel }
 })

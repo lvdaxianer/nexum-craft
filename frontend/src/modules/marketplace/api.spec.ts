@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
-import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelDefaultRequest, setModelEnabledRequest, updateModelRequest } from './api'
+import { createModelRequest, deleteModelRequest, listModelsRequest, probeModelRequest, setModelEnabledRequest, updateModelRequest } from './api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
 const modelInput: ModelFormValues = {
@@ -14,7 +14,6 @@ const modelInput: ModelFormValues = {
   capabilities: ['text-input', 'image-input'],
   description: '用于多模态探索。',
   enabled: true,
-  isDefault: false,
 }
 
 describe('marketplace model API', () => {
@@ -38,15 +37,17 @@ describe('marketplace model API', () => {
     expect(afterDelete.items).toHaveLength(0)
   })
 
-  it('rotates defaults only within the same model type', async () => {
-    const created = await createModelRequest({ ...modelInput, isDefault: true })
-    const switched = await setModelDefaultRequest(created.id)
-    expect(switched.isDefault).toBe(true)
+  it('allows multiple models of the same type without default metadata', async () => {
+    const first = await createModelRequest(modelInput)
+    const second = await createModelRequest({ ...modelInput, name: 'Vision Explore 2', model: 'vision-explore-2' })
 
-    const textModels = await listModelsRequest({ type: 'text-generation' })
+    expect(first.type).toBe('multimodal')
+    expect(second.type).toBe('multimodal')
+    expect(Object.hasOwn(first, 'isDefault')).toBe(false)
+    expect(Object.hasOwn(second, 'isDefault')).toBe(false)
     const multimodalModels = await listModelsRequest({ type: 'multimodal' })
-    expect(textModels.items.find((model) => model.id === 'model-nexum')?.isDefault).toBe(true)
-    expect(multimodalModels.items.find((model) => model.id === created.id)?.isDefault).toBe(true)
+    expect(multimodalModels.items.filter((model) => model.type === 'multimodal')).toHaveLength(3)
+    expect(multimodalModels.items.every((model) => !Object.hasOwn(model, 'isDefault'))).toBe(true)
   })
 
   it('updates enablement through the same API contract', async () => {

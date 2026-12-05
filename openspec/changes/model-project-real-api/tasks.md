@@ -8,8 +8,8 @@
 
 ## 2. 模型广场前端契约
 
-- [ ] 2.1 先为 marketplace store、ModelCard、ModelFormDrawer 添加“同类型多模型、不显示默认操作、停用/删除不依赖默认状态”的失败测试；运行 `cd frontend && npm run test -- --run src/modules/marketplace` 确认测试失败
-- [ ] 2.2 移除前端模型类型、表单、卡片、store、API client 和页面中的默认字段及默认请求，保留启停、删除、探测和筛选；运行 `cd frontend && npm run test -- --run src/modules/marketplace && npm run typecheck` 验证通过
+- [x] 2.1 先为 marketplace store、ModelCard、ModelFormDrawer 添加“同类型多模型、不显示默认操作、停用/删除不依赖默认状态”的失败测试；运行 `cd frontend && npm run test:unit -- --run src/modules/marketplace` 确认测试失败
+- [x] 2.2 移除前端模型类型、表单、卡片、store、API client 和页面中的默认字段及默认请求，保留启停、删除、探测和筛选；运行 `cd frontend && npm run test:unit -- --run src/modules/marketplace && npm run typecheck` 验证通过
 
 ## 3. 项目后端与双模型绑定
 

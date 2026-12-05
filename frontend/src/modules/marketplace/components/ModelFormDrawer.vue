@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ElButton, ElCheckbox, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
 import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelCapability, type ModelFormValues, type ModelServiceSource, type ModelType } from '../stores/marketplace.store'
 
 interface Props {
@@ -38,12 +38,12 @@ const rules: FormRules<ModelFormValues> = {
 /**
  * 创建空白模型表单。
  *
- * @returns 默认模型表单
+ * @returns 空白模型表单
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
 function createEmptyForm(): ModelFormValues {
-  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: null, capabilities: [], description: '', enabled: true, isDefault: false }
+  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: null, capabilities: [], description: '', enabled: true }
 }
 
 /**
@@ -85,10 +85,6 @@ async function submit(): Promise<void> {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid || !hasRequiredValues()) {
       validationMessage.value = '请完善表单后再提交'
-      return
-    }
-    if (modelForm.value.isDefault && !modelForm.value.enabled) {
-      validationMessage.value = '默认模型必须处于启用状态'
       return
     }
     emit('submit', { ...modelForm.value, apiKey: apiKeyInput.value, capabilities: [...modelForm.value.capabilities] })
@@ -147,7 +143,6 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <ElFormItem label="模型描述"><ElInput v-model="modelForm.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
         <div class="form-options">
           <label><span>启用模型</span><ElSwitch v-model="modelForm.enabled" /></label>
-          <label><ElCheckbox v-model="modelForm.isDefault">设为该类型默认模型</ElCheckbox></label>
         </div>
         <p v-if="submitError || validationMessage" class="form-error" role="alert">{{ submitError || validationMessage }}</p>
         <div class="drawer-actions">

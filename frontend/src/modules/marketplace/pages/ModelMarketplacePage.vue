@@ -124,26 +124,6 @@ async function saveModel(values: ModelFormValues): Promise<void> {
 }
 
 /**
- * 设置模型默认状态。
- *
- * @param id - 模型 ID
- * @returns 异步操作结果
- * @author lvdaxianer@yeah.net
- * @date 2026-12-03
- */
-async function setDefault(id: string): Promise<void> {
-  pendingId.value = id
-  try {
-    await store.setModelDefault(id)
-    ElMessage.success('默认模型已更新，后续 Agent 会话将优先使用该类型模型。')
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '默认模型更新失败，请重试。')
-  } finally {
-    pendingId.value = null
-  }
-}
-
-/**
  * 切换模型启停状态。
  *
  * @param id - 模型 ID
@@ -276,7 +256,7 @@ onMounted(() => {
       <div>
         <span class="resource-kicker">MODEL MARKETPLACE</span>
         <h2>模型广场</h2>
-        <p>统一管理公司 Key 下可用模型、默认模型和上下文能力。</p>
+        <p>统一管理公司 Key 下可用模型和上下文能力。</p>
       </div>
       <div class="resource-view__header-actions">
         <span class="resource-view__policy">Key 由平台统一托管</span>
@@ -301,7 +281,6 @@ onMounted(() => {
         :pending="pendingId === id"
         :probe-pending="probingId === id"
         @edit="openEditDrawer"
-        @set-default="setDefault"
         @toggle-enabled="requestToggleEnabled"
         @remove="requestDelete"
         @probe="probeModel"
@@ -337,7 +316,7 @@ onMounted(() => {
       :open="Boolean(togglingModelId)"
       :reference="togglingModelReference"
       title="确认停用模型？"
-      description="停用后，新的 Agent 会话将不能选择此模型；当前默认模型不能直接停用。"
+      description="停用后，新的 Agent 会话将不能选择此模型。"
       :submitting="pendingId === togglingModelId"
       :error="toggleError"
       danger
