@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,9 +34,12 @@ public class DeliveryController {
     public ResponseEntity<DeliveryResponse> create(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable String workspaceId,
-            @Valid @RequestBody CreateDeliveryRequest request) {
+            @Valid @RequestBody CreateDeliveryRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return ResponseEntity.status(HttpStatus.CREATED).body(DeliveryResponse.from(
-                service.createRound(actor, workspaceId, request.title(), request.content())));
+                hasKey(idempotencyKey)
+                        ? service.createRound(actor, workspaceId, request.title(), request.content(), idempotencyKey)
+                        : service.createRound(actor, workspaceId, request.title(), request.content())));
     }
 
     @GetMapping("/deliveries/{roundId}")
@@ -56,9 +60,12 @@ public class DeliveryController {
     public DeliveryResponse generate(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable @Positive Long roundId,
-            @Valid @RequestBody GenerateArtifactRequest request) {
-        return DeliveryResponse.from(service.generate(
-                actor, roundId, DeliveryStage.fromValue(request.stage()), request.content()));
+            @Valid @RequestBody GenerateArtifactRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        DeliveryStage targetStage = DeliveryStage.fromValue(request.stage());
+        return DeliveryResponse.from(hasKey(idempotencyKey)
+                ? service.generate(actor, roundId, targetStage, request.content(), idempotencyKey)
+                : service.generate(actor, roundId, targetStage, request.content()));
     }
 
     @PostMapping("/deliveries/{roundId}/artifacts/{stage}/review")
@@ -66,10 +73,18 @@ public class DeliveryController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable @Positive Long roundId,
             @PathVariable String stage,
-            @Valid @RequestBody ReviewArtifactRequest request) {
-        return DeliveryResponse.from(service.review(
-                actor, roundId, DeliveryStage.fromValue(stage), request.version(),
-                request.approved(), request.comment()));
+            @Valid @RequestBody ReviewArtifactRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        DeliveryStage targetStage = DeliveryStage.fromValue(stage);
+        return DeliveryResponse.from(hasKey(idempotencyKey)
+                ? service.review(actor, roundId, targetStage, request.version(),
+                        request.approved(), request.comment(), idempotencyKey)
+                : service.review(actor, roundId, targetStage, request.version(),
+                        request.approved(), request.comment()));
+    }
+
+    private boolean hasKey(String idempotencyKey) {
+        return idempotencyKey != null && !idempotencyKey.isBlank();
     }
 
     @PostMapping("/deliveries/{roundId}/testing/run")

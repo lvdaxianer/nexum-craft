@@ -24,23 +24,38 @@ public class DeliveryWorkflowService {
     private final DeliveryArtifactRepository artifactRepository;
     private final DeliveryExecutionRepository executionRepository;
     private final DeliveryAuditService auditService;
+    private final DeliveryIdempotencyService idempotencyService;
 
     public DeliveryWorkflowService(
             DeliveryMaterialRepository materialRepository,
             DeliveryRoundRepository roundRepository,
             DeliveryArtifactRepository artifactRepository,
             DeliveryExecutionRepository executionRepository,
-            DeliveryAuditService auditService) {
+            DeliveryAuditService auditService,
+            DeliveryIdempotencyService idempotencyService) {
         this.materialRepository = materialRepository;
         this.roundRepository = roundRepository;
         this.artifactRepository = artifactRepository;
         this.executionRepository = executionRepository;
         this.auditService = auditService;
+        this.idempotencyService = idempotencyService;
     }
 
     @Transactional
     public DeliverySnapshot createRound(
             AuthenticatedUser actor, String workspaceId, String title, String content) {
+        return createRound(actor, workspaceId, title, content, null);
+    }
+
+    @Transactional
+    public DeliverySnapshot createRound(
+            AuthenticatedUser actor, String workspaceId, String title,
+            String content, String idempotencyKey) {
+        var idempotentRound = idempotencyService.findExisting(actor, "CREATE_ROUND", idempotencyKey,
+                workspaceId, title, content);
+        if (idempotentRound.isPresent()) {
+            return snapshot(actor, idempotentRound.get());
+        }
         String platformId = actor.platformId();
         DeliveryMaterial material = materialRepository
                 .findByPlatformIdAndWorkspaceId(platformId, workspaceId)
@@ -60,6 +75,8 @@ public class DeliveryWorkflowService {
                 DeliveryArtifactStatus.APPROVED, content));
         auditService.record(actor, "DELIVERY_ROUND_CREATED", String.valueOf(round.getId()),
                 "workspaceId=" + workspaceId + ",materialId=" + material.getId());
+        idempotencyService.remember(actor, "CREATE_ROUND", idempotencyKey, round.getId(),
+                workspaceId, title, content);
         return snapshot(actor, round.getId());
     }
 
@@ -87,6 +104,18 @@ public class DeliveryWorkflowService {
     @Transactional
     public DeliverySnapshot generate(
             AuthenticatedUser actor, Long roundId, DeliveryStage stage, String content) {
+        return generate(actor, roundId, stage, content, null);
+    }
+
+    @Transactional
+    public DeliverySnapshot generate(
+            AuthenticatedUser actor, Long roundId, DeliveryStage stage,
+            String content, String idempotencyKey) {
+        var existing = idempotencyService.findExisting(actor, "GENERATE_ARTIFACT", idempotencyKey,
+                String.valueOf(roundId), stage.value(), content);
+        if (existing.isPresent()) {
+            return snapshot(actor, existing.get());
+        }
         DeliveryRound round = findRoundForUpdate(actor, roundId);
         DeliveryArtifact latest = artifactRepository
                 .findTopByPlatformIdAndRoundIdAndStageOrderByArtifactVersionDesc(
@@ -111,6 +140,8 @@ public class DeliveryWorkflowService {
                 DeliveryArtifactStatus.PENDING_REVIEW, content));
         auditService.record(actor, "DELIVERY_ARTIFACT_GENERATED", String.valueOf(roundId),
                 "stage=" + stage.value() + ",version=" + nextVersion);
+        idempotencyService.remember(actor, "GENERATE_ARTIFACT", idempotencyKey, roundId,
+                String.valueOf(roundId), stage.value(), content);
         return snapshot(actor, roundId);
     }
 
@@ -118,6 +149,19 @@ public class DeliveryWorkflowService {
     public DeliverySnapshot review(
             AuthenticatedUser actor, Long roundId, DeliveryStage stage, Long version,
             boolean approved, String comment) {
+        return review(actor, roundId, stage, version, approved, comment, null);
+    }
+
+    @Transactional
+    public DeliverySnapshot review(
+            AuthenticatedUser actor, Long roundId, DeliveryStage stage, Long version,
+            boolean approved, String comment, String idempotencyKey) {
+        var existing = idempotencyService.findExisting(actor, "REVIEW_ARTIFACT", idempotencyKey,
+                String.valueOf(roundId), stage.value(), String.valueOf(version),
+                String.valueOf(approved), comment == null ? "" : comment);
+        if (existing.isPresent()) {
+            return snapshot(actor, existing.get());
+        }
         DeliveryRound round = findRoundForUpdate(actor, roundId);
         DeliveryArtifact artifact = artifactRepository
                 .findByPlatformIdAndRoundIdAndStageAndArtifactVersion(
@@ -129,6 +173,9 @@ public class DeliveryWorkflowService {
         artifact.review(actor.id(), approved, comment);
         auditService.record(actor, approved ? "DELIVERY_ARTIFACT_APPROVED" : "DELIVERY_ARTIFACT_REJECTED",
                 String.valueOf(roundId), "stage=" + stage.value() + ",version=" + version);
+        idempotencyService.remember(actor, "REVIEW_ARTIFACT", idempotencyKey, roundId,
+                String.valueOf(roundId), stage.value(), String.valueOf(version),
+                String.valueOf(approved), comment == null ? "" : comment);
         return snapshot(actor, roundId);
     }
 

@@ -4,7 +4,7 @@
 
 当前前端已经具备六阶段交付工作台的交互闭环，但交付状态、制品、审核和执行结果仍保存在浏览器内存中，刷新或更换浏览器后即丢失。Spring Boot 后端已经具备平台、组织、模型配置、统一错误和审计边界，但还没有交付领域的持久化模型与执行 API。
 
-本次 POC 需要把一条固定工作区的真实链路跑通：从需求文档创建交付轮次，依次生成并审核 PRD、OpenSpec、开发、测试和部署/验收制品，执行固定测试与部署命令，并通过健康检查确认结果。同时，交互式生成需要接入 Nexum 的 Chat Protocol；Nexum 会话使用其 SQLite 持久化，模型必须在 Nexum Runtime 实例化时注入。
+本次 POC 需要把一条固定工作区的真实链路跑通：从需求文档创建交付轮次，依次生成并审核 PRD、OpenSpec、开发、测试和部署/验收制品，执行固定测试与部署命令，并通过健康检查确认结果。同时，交互式生成需要接入 Nexum 的 Chat Protocol；Nexum 会话使用其 SQLite 持久化，模型由 Spring 管理并在创建会话前同步到 Runtime。
 
 ## Goals / Non-Goals
 
@@ -13,7 +13,7 @@
 - 在 Spring Boot 中持久化工作区、交付轮次、阶段制品、审核和执行证据。
 - 保证六个阶段按顺序推进，并以数据库状态机拒绝越级、重复或过期写入。
 - 为每个交付轮次建立一个可恢复的 Nexum Session，前端通过 Chat Protocol 访问历史、消息和事件。
-- 在创建 Nexum Runtime 前解析并校验本轮使用的启用模型，把模型配置作为 Runtime 构造输入；模型不可用时不创建会话。
+- 在创建 Nexum Session 前解析并校验本轮使用的启用模型，通过服务端协议同步模型配置；模型不可用时不创建会话。
 - 提供固定本机测试环境下可重复执行的测试、部署和健康检查入口。
 - 将现有前端交付工作台从内存 mock 切换为后端 API，同时保留 mock 作为无后端开发回退。
 - 用最小可审计日志和统一错误码支持问题定位。
@@ -40,11 +40,11 @@ POC 在本机以 Bun 启动 Nexum Server，使用 Nexum 自带 SQLite 持久化�
 
 采用独立进程是因为 Nexum Runtime/Server 的目标运行时是 Bun，Spring Boot 仍保持 JVM 领域服务的职责。POC 暂不引入容器编排，但会把 SQLite 文件路径、认证 token 和端口纳入本机启动配置。
 
-### 3. 模型在 Runtime 实例化时注入
+### 3. Spring 控制模型同步与 Session 快照
 
-创建 Nexum Runtime 前，由 Spring 的模型配置边界解析平台当前启用且可用的模型，生成 Nexum 所需的模型 port/config，并作为 Runtime 构造参数传入。Runtime 创建失败或模型校验失败时，整个会话创建请求失败，不留下半成品交付轮次。
+创建 Nexum Session 前，由 Spring 的模型配置边界解析平台当前启用且可用的模型，通过服务端 HTTP 将模型定义同步到 Runtime，并将文本模型设为默认模型。Runtime 模型同步失败或模型校验失败时，整个会话创建请求失败，不留下半成品交付轮次。
 
-首个 POC 只使用平台当前启用模型作为默认模型；不会在会话创建后再通过消息或普通更新接口“补设模型”，以避免会话已经绑定错误模型。
+首个 POC 为文本和多模态模型都保存定义，创建会话时使用文本模型快照；不会把 Runtime 管理权限交给浏览器，也不会通过普通消息接口补设模型。
 
 ### 4. 数据库状态机驱动六阶段闭环
 
@@ -89,4 +89,4 @@ Spring 记录 Nexum session id、创建时模型标识和最后同步序号；Ne
 ## Resolved Implementation Notes
 
 - 仓库入口已经确认：后端 `mvn test` / `mvn package`，前端 `npm run test:unit` / `npm run build`。部署 POC 采用本机隔离目录作为目标，不启动长期驻留的生产服务。
-- 当前 `nexum-ai` 类型声明明确支持 `createLocalRuntime({ model: ModelPort, persistence, ... })`、`createEmbeddedRuntime` 和 `createSqliteRuntime`；实现会把 `createOpenAICompatibleModelPort({ config, modelID })` 与 `createLocalRuntime({ model, ... })` 封装在 `NexumRuntimeFactory`，确保模型在 Runtime 实例化时注入。
+- 当前 `nexum-ai@0.1.0-beta.4` 支持持久化模型注册表和会话模型快照；Runtime 工厂支持可选引导模型，Spring 通过受控模型同步接口把业务模型定义写入 SQLite 后再创建 Session。

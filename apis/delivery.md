@@ -7,6 +7,7 @@
 ```http
 POST /api/v1/workspaces/{workspaceId}/deliveries
 Content-Type: application/json
+Idempotency-Key: delivery-create-001
 Authorization: Bearer <access-token>
 
 {
@@ -32,6 +33,7 @@ GET /api/v1/deliveries/{roundId}
 ```http
 POST /api/v1/deliveries/{roundId}/artifacts
 Content-Type: application/json
+Idempotency-Key: artifact-prd-001
 
 {
   "stage": "prd",
@@ -48,6 +50,7 @@ Content-Type: application/json
 ```http
 POST /api/v1/deliveries/{roundId}/artifacts/prd/review
 Content-Type: application/json
+Idempotency-Key: review-prd-001
 
 {
   "version": 1,
@@ -82,9 +85,9 @@ POC 只允许仓库固定命令：后端 `mvn test`、`mvn package -DskipTests`�
 }
 ```
 
-当前交付错误码：`DELIVERY_NOT_FOUND`、`DELIVERY_INVALID_STATE`、`DELIVERY_VERSION_CONFLICT`、`DELIVERY_EXECUTION_FAILED`、`DELIVERY_NEXUM_UNAVAILABLE`。
+当前交付错误码：`DELIVERY_NOT_FOUND`、`DELIVERY_INVALID_STATE`、`DELIVERY_VERSION_CONFLICT`、`DELIVERY_EXECUTION_FAILED`、`DELIVERY_NEXUM_UNAVAILABLE`、`IDEMPOTENCY_CONFLICT`。
 
-POC 的测试和部署执行采用服务端状态去重：同一轮次已有成功执行时重复调用只返回既有快照，不重复执行命令。制品版本由服务端生成，客户端不能提交版本号覆盖既有制品；显式 `Idempotency-Key` 和更细粒度的重试语义保留在后续增强项中。
+POC 的测试和部署执行采用服务端状态去重：同一轮次已有成功执行时重复调用只返回既有快照，不重复执行命令。创建 round、生成制品和审核制品使用持久化 `Idempotency-Key`；相同键与相同请求只返回原资源，键对应不同请求返回 `409 IDEMPOTENCY_CONFLICT`。制品版本由服务端生成，客户端不能提交版本号覆盖既有制品。
 
 `round.version` 是快照版本字段；客户端提交审核时必须带制品 `version`，服务端发现制品已经审核或版本不存在时返回冲突/不存在错误。
 
@@ -92,7 +95,7 @@ POC 的测试和部署执行采用服务端状态去重：同一轮次已有成�
 
 Nexum Runtime 由独立 Bun 服务承载，使用 SQLite 文件保存 session、message 和 event。业务 round 保存 Nexum `sessionId` 与最后事件序号。前端只访问 Spring 的 round-scoped bridge，不持有 Runtime token；Spring 校验当前登录用户、round、session id 和允许的 Chat Protocol 路径后，才把请求转发到 Nexum。SSE 重连使用 `afterSequence`，bridge 会记录已转发的最大 sequence，事件 sequence 单调递增。
 
-前端首次创建 Nexum session 后必须绑定到交付轮次：
+前端首次创建 Nexum session 后必须绑定到交付轮次。稳定的 Runtime 创建路径是 `/api/nexum/session`，模型同步和 Runtime 管理路径不经过浏览器：
 
 ```http
 POST /api/v1/deliveries/{roundId}/nexum/api/nexum/session
@@ -102,8 +105,8 @@ Authorization: Bearer <access-token>
 { "directory": "client-value-is-replaced-by-bridge", "name": "需求交付会话", "mode": "build" }
 ```
 
-bridge 会把 `directory` 替换为服务端配置的 `NEXUM_WORKSPACE_ROOT/{workspaceId}`，然后在 Spring 侧把返回的 session id 绑定到 round。一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。前端 ChatSurface 的历史、消息、权限、问题、取消、继续和 SSE 请求都使用同一 round-scoped bridge base URL。
+bridge 会把 `directory` 替换为服务端计算的工作区目录，然后在 Spring 侧把返回的 session id 绑定到 round。一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。前端 ChatSurface 的历史、消息、权限、问题、取消、继续和 SSE 请求都使用同一 round-scoped bridge base URL。完整的 Spring/Runtime 协议见 [`docs/nexum-runtime-springboot-protocol.md`](../docs/nexum-runtime-springboot-protocol.md)。
 
 ## Runtime 启动自检
 
-`nexum-runtime/package.json` 声明 Bun `>=1.4.4`。启动前必须提供模型 id、模型 base URL、模型名和 Runtime token；`NEXUM_PORT` 必须是 `0..65535` 的整数，SQLite 父目录会自动创建并校验读写权限。任一配置失败时 Runtime 在监听端口前退出。
+`nexum-runtime/package.json` 声明 Bun `>=1.4.4`，当前依赖 `nexum-ai@0.1.0-beta.4`。启动前必须提供 Runtime token 和端口；模型 id、模型 base URL、模型名可以由 Spring 在创建项目会话前同步。`NEXUM_PORT` 必须是 `0..65535` 的整数，SQLite 父目录会自动创建并校验读写权限。任一配置失败时 Runtime 在监听端口前退出。

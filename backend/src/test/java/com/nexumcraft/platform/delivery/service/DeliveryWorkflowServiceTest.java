@@ -50,4 +50,44 @@ class DeliveryWorkflowServiceTest {
                 ACTOR, created.round().getId(), DeliveryStage.OPENSPEC, "跳过 PRD"))
                 .isInstanceOf(DeliveryWorkflowException.class);
     }
+
+    @Test
+    void shouldReturnSameRoundForRepeatedCreateIdempotencyKey() {
+        DeliverySnapshot first = service.createRound(
+                ACTOR, "workspace-idempotent", "需求", "需求正文", "delivery-create-1");
+        DeliverySnapshot retry = service.createRound(
+                ACTOR, "workspace-idempotent", "需求", "需求正文", "delivery-create-1");
+
+        assertThat(retry.round().getId()).isEqualTo(first.round().getId());
+        assertThat(retry.artifacts()).hasSize(first.artifacts().size());
+    }
+
+    @Test
+    void shouldRejectSameKeyWithDifferentCreatePayload() {
+        service.createRound(
+                ACTOR, "workspace-conflict", "需求", "正文", "delivery-create-2");
+
+        assertThatThrownBy(() -> service.createRound(
+                ACTOR, "workspace-conflict", "需求", "不同正文", "delivery-create-2"))
+                .isInstanceOf(DeliveryException.class)
+                .extracting("errorCode")
+                .isEqualTo(com.nexumcraft.platform.common.api.ApiErrorCode.IDEMPOTENCY_CONFLICT);
+    }
+
+    @Test
+    void shouldNotDuplicateArtifactOrReviewOnRetry() {
+        DeliverySnapshot created = service.createRound(
+                ACTOR, "workspace-artifact-idempotent", "需求", "正文", "round-1");
+        DeliverySnapshot first = service.generate(
+                ACTOR, created.round().getId(), DeliveryStage.PRD, "PRD", "artifact-1");
+        DeliverySnapshot retry = service.generate(
+                ACTOR, created.round().getId(), DeliveryStage.PRD, "PRD", "artifact-1");
+        assertThat(retry.artifacts()).hasSize(first.artifacts().size());
+
+        DeliverySnapshot reviewed = service.review(
+                ACTOR, created.round().getId(), DeliveryStage.PRD, 1L, true, "通过", "review-1");
+        DeliverySnapshot reviewRetry = service.review(
+                ACTOR, created.round().getId(), DeliveryStage.PRD, 1L, true, "通过", "review-1");
+        assertThat(reviewRetry.artifacts()).hasSize(reviewed.artifacts().size());
+    }
 }
