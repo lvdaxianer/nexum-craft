@@ -6,6 +6,7 @@ import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceSnapshotPanel from './WorkspaceSnapshotPanel.vue'
+import WorkspaceSyncStatusPanel from './WorkspaceSyncStatusPanel.vue'
 import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 
@@ -170,6 +171,7 @@ async function deleteCurrentWorkspace(): Promise<void> {
         </section>
 
         <WorkspaceTaskStatus :workspace-id="workspace.id" />
+        <WorkspaceSyncStatusPanel :workspace-id="workspace.id" />
         <WorkspaceSnapshotPanel :workspace-id="workspace.id" />
 
         <section class="drawer-danger">
