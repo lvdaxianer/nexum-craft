@@ -12,6 +12,6 @@ import jakarta.validation.constraints.Size;
  * @date 2026-12-06
  */
 public record WorkspaceVersionCreateRequest(
-        @Pattern(regexp = "references|artifacts") String scopeDir,
+        @Pattern(regexp = "references|artifacts|git") String scopeDir,
         @Size(max = 128) String label) {
 }

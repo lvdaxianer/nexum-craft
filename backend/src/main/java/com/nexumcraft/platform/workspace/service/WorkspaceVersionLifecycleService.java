@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WorkspaceVersionLifecycleService {
     private static final String SYSTEM_ACTOR = "system-versioning";
-    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
     private static final List<WorkspaceVersionKind> USER_VISIBLE_KINDS = List.of(
             WorkspaceVersionKind.BASELINE, WorkspaceVersionKind.MANUAL);
 
@@ -198,7 +198,7 @@ public class WorkspaceVersionLifecycleService {
     }
 
     private String validateScope(String scopeDir) {
-        if (!MANAGED_SCOPES.contains(scopeDir)) {
+        if (!directoryCatalog.isManagedScope(scopeDir)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR,
                     java.util.Map.of("field", "scopeDir"));
         }

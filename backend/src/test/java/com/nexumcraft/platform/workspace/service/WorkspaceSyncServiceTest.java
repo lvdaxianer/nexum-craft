@@ -67,14 +67,29 @@ class WorkspaceSyncServiceTest {
         assertThat(entry.getPath()).isEqualTo("build.zip");
     }
 
-    /** git 目录不得进入版本同步 outbox。 */
+    /** Git 代码文件应进入同步 outbox，Git 元数据和生成目录仍必须忽略。 */
     @Test
-    void shouldIgnoreGitPath() {
+    void shouldEnqueueGitCodeButIgnoreGitMetadataAndGeneratedPath() throws Exception {
         WorkspaceSyncEntryRepository repository = Mockito.mock(WorkspaceSyncEntryRepository.class);
+        when(repository.save(any(WorkspaceSyncEntry.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         WorkspaceSyncService service = new WorkspaceSyncService(repository);
+        Files.createDirectories(workspaceRoot.resolve("git/src"));
+        Files.writeString(workspaceRoot.resolve("git/src/App.java"), "class App {}");
+        Files.createDirectories(workspaceRoot.resolve("git/target/classes"));
+        Files.writeString(workspaceRoot.resolve("git/target/classes/App.class"), "generated");
 
         assertThat(service.enqueueFileChange(
-                PLATFORM_ID, WORKSPACE_ID, workspaceRoot, "git/config",
+                PLATFORM_ID, WORKSPACE_ID, workspaceRoot, "git/src/App.java",
+                WorkspaceSyncOperation.UPSERT)).isPresent();
+        assertThat(service.enqueueFileChange(
+                PLATFORM_ID, WORKSPACE_ID, workspaceRoot, "git/.git/index",
+                WorkspaceSyncOperation.UPSERT)).isEmpty();
+        assertThat(service.enqueueFileChange(
+                PLATFORM_ID, WORKSPACE_ID, workspaceRoot, "git/target/classes/App.class",
+                WorkspaceSyncOperation.UPSERT)).isEmpty();
+        assertThat(service.enqueueFileChange(
+                PLATFORM_ID, WORKSPACE_ID, workspaceRoot, "other/notes.txt",
                 WorkspaceSyncOperation.UPSERT)).isEmpty();
     }
 }

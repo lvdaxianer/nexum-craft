@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 从最近 checkpoint 原子重建缺失或空的工作区目录。 */
 @Service
 public class WorkspaceRecoveryService {
-    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     private final PlatformProperties platformProperties;
     private final WorkspaceAccessPolicy accessPolicy;
@@ -87,7 +87,7 @@ public class WorkspaceRecoveryService {
     }
 
     private RecoveryPlan loadPlan(UUID workspaceId) {
-        List<ScopePlan> scopes = MANAGED_SCOPES.stream()
+        List<ScopePlan> scopes = directoryCatalog.managedScopeNames().stream()
                 .map(scope -> loadScope(workspaceId, scope))
                 .toList();
         int fileCount = scopes.stream().mapToInt(scope -> scope.files().size()).sum();

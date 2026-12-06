@@ -51,6 +51,7 @@ public class WorkspaceVersionRestoreService {
     private final WorkspaceVersionLifecycleService lifecycleService;
     private final WorkspaceSyncService syncService;
     private final WorkspaceBlobStore blobStore;
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     /** 创建工作区版本恢复服务。 */
     public WorkspaceVersionRestoreService(
@@ -164,7 +165,7 @@ public class WorkspaceVersionRestoreService {
     }
 
     private Path scopeRoot(Path workspaceRoot, String scopeDir) {
-        if (!"references".equals(scopeDir) && !"artifacts".equals(scopeDir)) {
+        if (!directoryCatalog.isManagedScope(scopeDir)) {
             throw new WorkspaceException(ApiErrorCode.NOT_FOUND);
         }
         Path scopeRoot = workspaceRoot.resolve(scopeDir).normalize();

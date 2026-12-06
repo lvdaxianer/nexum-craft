@@ -185,7 +185,8 @@ public class WorkspaceSyncEntry {
     private static void validate(String platformId, UUID workspaceId, String scopeDir,
             WorkspaceSyncOperation operation, String path, String blobHash) {
         boolean validPath = path != null && !path.isBlank();
-        boolean validScope = "references".equals(scopeDir) || "artifacts".equals(scopeDir);
+        boolean validScope = "references".equals(scopeDir) || "artifacts".equals(scopeDir)
+                || "git".equals(scopeDir);
         boolean validBlob = operation == WorkspaceSyncOperation.DELETE
                 ? blobHash == null : blobHash != null && !blobHash.isBlank();
         if (platformId == null || platformId.isBlank() || workspaceId == null || !validScope

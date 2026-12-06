@@ -9,7 +9,10 @@ import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
+import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPrompt;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPromptRenderer;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -39,33 +42,44 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
     private final String runtimeToken;
     private final ModelConfigurationRepository modelRepository;
     private final ModelCredentialCipher credentialCipher;
+    private final WorkspaceSessionPromptRenderer promptRenderer;
 
     @Autowired
     public HttpNexumSessionGateway(
             ObjectMapper objectMapper,
             ModelConfigurationRepository modelRepository,
             ModelCredentialCipher credentialCipher,
+            WorkspaceSessionPromptRenderer promptRenderer,
             @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
             @Value("${nexum.bridge.token:}") String runtimeToken) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                runtimeUrl, runtimeToken, modelRepository, credentialCipher);
+                runtimeUrl, runtimeToken, modelRepository, credentialCipher, promptRenderer);
     }
 
     HttpNexumSessionGateway(ObjectMapper objectMapper, String runtimeUrl, String runtimeToken) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                runtimeUrl, runtimeToken, null, null);
+                runtimeUrl, runtimeToken, null, null, new WorkspaceSessionPromptRenderer());
+    }
+
+    HttpNexumSessionGateway(
+            ObjectMapper objectMapper, ModelConfigurationRepository modelRepository,
+            ModelCredentialCipher credentialCipher, String runtimeUrl, String runtimeToken) {
+        this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+                runtimeUrl, runtimeToken, modelRepository, credentialCipher,
+                new WorkspaceSessionPromptRenderer());
     }
 
     private HttpNexumSessionGateway(
             ObjectMapper objectMapper, HttpClient httpClient, String runtimeUrl,
             String runtimeToken, ModelConfigurationRepository modelRepository,
-            ModelCredentialCipher credentialCipher) {
+            ModelCredentialCipher credentialCipher, WorkspaceSessionPromptRenderer promptRenderer) {
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
         this.runtimeUrl = trimTrailingSlash(runtimeUrl);
         this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
         this.modelRepository = modelRepository;
         this.credentialCipher = credentialCipher;
+        this.promptRenderer = promptRenderer;
     }
 
     @Override
@@ -73,9 +87,11 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         long startedAt = System.nanoTime();
         LOG.debug("Nexum session create started target={}", runtimeUrl);
         try {
+            WorkspaceSessionPrompt prompt = promptRenderer.render(
+                    promptContext(request), request.userPrompt());
             syncModels(request);
             HttpResponse<byte[]> response = httpClient.send(
-                    buildRequest(request), HttpResponse.BodyHandlers.ofByteArray());
+                    buildRequest(request, prompt), HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 LOG.warn("Nexum session create failed status={} durationMs={}",
                         response.statusCode(), elapsedMs(startedAt));
@@ -105,11 +121,13 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         }
     }
 
-    private HttpRequest buildRequest(NexumSessionRequest request) throws IOException {
+    private HttpRequest buildRequest(NexumSessionRequest request, WorkspaceSessionPrompt prompt)
+            throws IOException {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("directory", request.workspaceDirectory().toString());
         body.put("name", request.scenario().value().equals("qa") ? "长期问答会话" : "需求交付会话");
         body.put("mode", "build");
+        body.put("systemPrompt", prompt.effectivePrompt());
         body.set("extensionContext", extensionContext(request));
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create(runtimeUrl + SESSION_CREATE_PATH))
@@ -131,7 +149,18 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         context.put("projectId", request.projectId().toString());
         context.put("workspaceId", request.workspaceId().toString());
         context.put("scenario", request.scenario().value());
+        context.put("workspaceName", request.workspaceName());
+        context.put("projectType",
+                request.projectType() == null ? "unknown" : request.projectType().value());
         return context;
+    }
+
+    private WorkspaceSessionPromptRenderer.Context promptContext(NexumSessionRequest request) {
+        return new WorkspaceSessionPromptRenderer.Context(
+                request.workspaceName(), request.workspaceId().toString(),
+                request.workspaceDirectory().toString(),
+                request.projectType() == null ? ProjectType.FOLDER.value() : request.projectType().value(),
+                request.scenario().value());
     }
 
     private void activateTokenUsagePlugin(NexumSessionRequest request, String sessionId) {

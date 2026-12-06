@@ -27,7 +27,7 @@ public class WorkspaceSyncReconciliationService {
     private static final List<WorkspaceSyncStatus> ACTIVE_STATUSES = List.of(
             WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING,
             WorkspaceSyncStatus.FAILED, WorkspaceSyncStatus.DONE);
-    private static final List<String> SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceVersionRepository versionRepository;
@@ -68,7 +68,7 @@ public class WorkspaceSyncReconciliationService {
         WorkspaceConfiguration workspace = workspaceRepository.findByPlatformIdAndId(platformId, workspaceId)
                 .orElseThrow(() -> new IllegalArgumentException("workspace does not exist"));
         int enqueued = 0;
-        for (String scope : SCOPES) {
+        for (String scope : directoryCatalog.managedScopeNames()) {
             enqueued += reconcileScope(platformId, workspace, scope);
         }
         return enqueued;

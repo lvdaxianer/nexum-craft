@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class WorkspaceSyncStatusService {
-    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
     private final PlatformProperties platformProperties;
     private final WorkspaceAccessPolicy accessPolicy;
     private final WorkspaceSyncEntryRepository entryRepository;
@@ -55,7 +55,8 @@ public class WorkspaceSyncStatusService {
     @Transactional(readOnly = true)
     public List<WorkspaceSyncStatusResponse> status(UUID workspaceId) {
         accessPolicy.requireActiveWorkspace(workspaceId);
-        return MANAGED_SCOPES.stream().map(scope -> statusFor(workspaceId, scope)).toList();
+        return directoryCatalog.managedScopeNames().stream()
+                .map(scope -> statusFor(workspaceId, scope)).toList();
     }
 
     /**
@@ -102,7 +103,7 @@ public class WorkspaceSyncStatusService {
     }
 
     private void validateScope(String scopeDir) {
-        if (!MANAGED_SCOPES.contains(scopeDir)) {
+        if (!directoryCatalog.isManagedScope(scopeDir)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR,
                     java.util.Map.of("field", "scopeDir"));
         }

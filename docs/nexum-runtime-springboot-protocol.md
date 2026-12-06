@@ -24,7 +24,7 @@ NEXUM_BRIDGE_TOKEN=<与 NEXUM_AUTH_TOKEN 相同的服务端密钥>
 ## 创建项目到创建会话
 
 1. 浏览器提交 `POST /api/v1/projects/provision`，必须携带文本模型 ID、多模态模型 ID 和幂等键。
-2. Spring 校验平台根目录、模型类型/启用状态和项目初始化幂等键，并创建项目、首个工作区及 `references/` 目录。
+2. Spring 校验平台根目录、模型类型/启用状态和项目初始化幂等键，并创建项目、首个工作区及固定目录。
 3. Spring 使用工作区 ID 计算物理目录，不接受浏览器提交的物理路径。
 4. Spring 将两个模型的非敏感配置和解密后的 API Key 通过服务端 HTTP `PUT /api/experimental/nexum/models` 同步给 Runtime；API Key 不写日志、不返回浏览器。
 5. Spring 将文本模型设为 Runtime 默认模型：`PUT /api/experimental/nexum/models/{modelId}/default`。
@@ -42,9 +42,12 @@ Content-Type: application/json
 {
   "directory": "/data/nexum/12/34",
   "name": "长期问答会话",
-  "mode": "build"
+  "mode": "build",
+  "systemPrompt": "<服务端从 classpath TXT 模板渲染的工作区内置规则>"
 }
 ```
+
+`systemPrompt` 只能由 Spring 服务端生成：其中包含当前工作区名称、ID、服务端工作区地址、项目类型、场景和固定目录策略。用户自定义会话提示词若存在，只能由服务端追加到内置规则之后，不能替换或降低内置规则优先级；浏览器不得传入物理路径或系统提示词。
 
 Runtime 返回的 `data.id` 是平台后续访问会话的唯一标识。当前稳定路径是 `/api/nexum/session`；`/api/experimental/nexum/session` 不属于创建会话协议。
 

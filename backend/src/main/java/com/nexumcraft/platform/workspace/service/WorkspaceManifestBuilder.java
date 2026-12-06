@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkspaceManifestBuilder {
     private final WorkspaceVersionProperties properties;
+    private final WorkspaceIgnoreRules ignoreRules;
 
     /**
      * 创建 manifest builder。
@@ -30,6 +31,7 @@ public class WorkspaceManifestBuilder {
      */
     public WorkspaceManifestBuilder(WorkspaceVersionProperties properties) {
         this.properties = properties;
+        this.ignoreRules = new WorkspaceIgnoreRules();
     }
 
     /**
@@ -40,17 +42,33 @@ public class WorkspaceManifestBuilder {
      */
     public WorkspaceManifestSnapshot build(Path scopeRoot) {
         Path root = requireDirectory(scopeRoot);
-        List<WorkspaceManifestFile> files = scan(root);
+        String scopeDir = root.getFileName() == null ? null : root.getFileName().toString();
+        return build(root, scopeDir);
+    }
+
+    /**
+     * 扫描指定受管 scope，并应用该 scope 的排除规则。
+     *
+     * @param scopeRoot scope 物理目录
+     * @param scopeDir 工作区顶层目录名
+     * @return manifest 快照
+     */
+    public WorkspaceManifestSnapshot build(Path scopeRoot, String scopeDir) {
+        Path root = requireDirectory(scopeRoot);
+        List<WorkspaceManifestFile> files = scan(root, scopeDir);
         if (files.size() > properties.getMaxManifestFiles()) {
             throw new IllegalArgumentException("workspace manifest file limit exceeded");
         }
         return snapshot(files);
     }
 
-    private List<WorkspaceManifestFile> scan(Path root) {
+    private List<WorkspaceManifestFile> scan(Path root, String scopeDir) {
+        List<String> gitignoreRules = WorkspaceDirectoryCatalog.GIT.equals(scopeDir)
+                ? ignoreRules.loadGitignore(root) : List.of();
         try (Stream<Path> paths = Files.walk(root)) {
             return paths.filter(path -> path.startsWith(root))
                     .filter(path -> !Files.isSymbolicLink(path))
+                    .filter(path -> !isIgnored(root, scopeDir, path, gitignoreRules))
                     .filter(Files::isRegularFile)
                     .filter(path -> !isTemporary(path.getFileName().toString()))
                     .map(path -> toManifestFile(root, path))
@@ -60,6 +78,11 @@ public class WorkspaceManifestBuilder {
         } catch (IOException exception) {
             throw new WorkspaceBlobStorageException(exception);
         }
+    }
+
+    private boolean isIgnored(Path root, String scopeDir, Path path, List<String> gitignoreRules) {
+        return WorkspaceDirectoryCatalog.GIT.equals(scopeDir)
+                && ignoreRules.isExcluded(root, path, gitignoreRules);
     }
 
     private Optional<WorkspaceManifestFile> toManifestFile(Path root, Path path) {

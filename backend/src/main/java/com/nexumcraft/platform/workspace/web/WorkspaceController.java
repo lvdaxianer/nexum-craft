@@ -214,7 +214,7 @@ public class WorkspaceController {
         return ApiResponse.success(service.restoreSnapshot(actor, workspaceId, snapshotId));
     }
 
-    /** 查询工作区 references/artifacts 的异步同步状态。 */
+    /** 查询工作区 references/artifacts/git 的异步同步状态。 */
     @GetMapping("/{id}/sync-status")
     public ApiResponse<List<WorkspaceSyncStatusResponse>> syncStatus(
             @AuthenticationPrincipal AuthenticatedUser actor,

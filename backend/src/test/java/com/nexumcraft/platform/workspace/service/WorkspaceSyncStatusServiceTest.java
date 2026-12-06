@@ -71,7 +71,7 @@ class WorkspaceSyncStatusServiceTest {
         List<WorkspaceSyncStatusResponse> statuses = service.status(WORKSPACE_ID);
 
         assertThat(statuses).extracting(WorkspaceSyncStatusResponse::state)
-                .containsExactly("synced", "failed");
+                .containsExactly("synced", "failed", "synced");
         assertThat(statuses.getFirst().lastSyncedAt()).isNotNull();
         assertThat(statuses.get(1).failedCount()).isEqualTo(1L);
     }
@@ -92,7 +92,7 @@ class WorkspaceSyncStatusServiceTest {
     /** 非法 scope 必须返回稳定校验错误，不得触碰 worker。 */
     @Test
     void shouldRejectUnmanagedScope() {
-        assertThatThrownBy(() -> service.retry(WORKSPACE_ID, "git"))
+        assertThatThrownBy(() -> service.retry(WORKSPACE_ID, "other"))
                 .isInstanceOf(WorkspaceException.class)
                 .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
                 .isEqualTo(ApiErrorCode.VALIDATION_ERROR);

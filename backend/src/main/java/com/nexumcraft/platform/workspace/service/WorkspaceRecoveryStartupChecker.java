@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class WorkspaceRecoveryStartupChecker {
     private static final Logger LOG = LoggerFactory.getLogger(WorkspaceRecoveryStartupChecker.class);
-    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     private final PlatformProperties platformProperties;
     private final WorkspaceRepository workspaceRepository;
@@ -84,7 +84,7 @@ public class WorkspaceRecoveryStartupChecker {
 
     private boolean hasCheckpoint(WorkspaceConfiguration workspace) {
         String platformId = platformProperties.getPlatformId();
-        return MANAGED_SCOPES.stream().anyMatch(scope -> !versionRepository
+        return directoryCatalog.managedScopeNames().stream().anyMatch(scope -> !versionRepository
                 .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
                         platformId, workspace.getId(), scope, WorkspaceVersionKind.CHECKPOINT)
                 .isEmpty());

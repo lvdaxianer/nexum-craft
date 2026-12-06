@@ -17,7 +17,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "workspace_versions")
 public class WorkspaceVersion extends BasePlatformEntity {
-    private static final Set<String> MANAGED_SCOPES = Set.of("references", "artifacts");
+    private static final Set<String> MANAGED_SCOPES = Set.of("references", "artifacts", "git");
 
     @Column(name = "workspace_id", nullable = false)
     private UUID workspaceId;

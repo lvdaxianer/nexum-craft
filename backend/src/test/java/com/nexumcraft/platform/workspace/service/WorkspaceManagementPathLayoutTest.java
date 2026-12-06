@@ -19,10 +19,12 @@ class WorkspaceManagementPathLayoutTest {
         Files.createDirectories(boundary.referencesDirectory("uu", "id01"));
         Files.createDirectories(boundary.artifactsDirectory("uu", "id01"));
         Files.createDirectories(boundary.gitDirectory("uu", "id01"));
+        Files.createDirectories(boundary.otherDirectory("uu", "id01"));
 
         assertEquals(root.resolve("uu").resolve("id01"), workspace);
         assertTrue(Files.isDirectory(workspace.resolve("references")));
         assertTrue(Files.isDirectory(workspace.resolve("artifacts")));
         assertTrue(Files.isDirectory(workspace.resolve("git")));
+        assertTrue(Files.isDirectory(workspace.resolve("other")));
     }
 }
