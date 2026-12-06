@@ -58,6 +58,8 @@ Runtime 返回的 `data.id` 是平台后续访问会话的唯一标识。当前�
 
 Spring 根据工作区绑定校验 session ID 和允许的路径，再注入 Runtime token 转发。允许的能力包括历史消息、发送消息、取消、继续、恢复信息、权限/问题交互和 SSE 事件流。Runtime 管理端点、模型注册表和 token 不对浏览器开放。
 
+前端 Nexum client 和 ChatSurface adapter 使用当前浏览器 origin 将上述 bridge 路径解析为绝对 HTTP(S) URL，再发起普通请求和 SSE 订阅；不得把相对路径直接作为 Nexum `baseUrl`，否则事件流初始化会触发 `Invalid URL`。
+
 ## SSE 恢复
 
 - Runtime 事件带单调递增 `sequence`，并发送心跳。

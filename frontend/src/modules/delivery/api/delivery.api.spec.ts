@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDeliveryApi } from './delivery.api'
+import { createDeliveryApi, createDeliveryNexumAdapter } from './delivery.api'
 
 describe('delivery api contract', () => {
   it('uses the backend round and artifact endpoints', async () => {
@@ -29,6 +29,26 @@ describe('delivery api contract', () => {
     expect(client.post).toHaveBeenNthCalledWith(6,
       '/deliveries/8/nexum-session',
       { sessionId: 'session-1' },
+    )
+  })
+
+  it('subscribes through an absolute round bridge URL', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error('aborted by test'))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort()
+    const adapter = createDeliveryNexumAdapter(8)
+
+    const events = adapter.subscribeEvents({
+      sessionID: 'session-1',
+      signal: controller.signal,
+    })[Symbol.asyncIterator]()
+
+    await expect(events.next()).rejects.toBeDefined()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      `${window.location.origin}/api/v1/deliveries/8/nexum/api/nexum/session/session-1/events`,
     )
   })
 })

@@ -105,7 +105,7 @@ Authorization: Bearer <access-token>
 { "directory": "client-value-is-replaced-by-bridge", "name": "需求交付会话", "mode": "build" }
 ```
 
-bridge 会把 `directory` 替换为服务端计算的工作区目录，然后在 Spring 侧把返回的 session id 绑定到 round。一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。前端 ChatSurface 的历史、消息、权限、问题、取消、继续和 SSE 请求都使用同一 round-scoped bridge base URL。完整的 Spring/Runtime 协议见 [`docs/nexum-runtime-springboot-protocol.md`](../docs/nexum-runtime-springboot-protocol.md)。
+bridge 会把 `directory` 替换为服务端计算的工作区目录，然后在 Spring 侧把返回的 session id 绑定到 round。一个 round 只能绑定一个 session；重复绑定同一 id 幂等，绑定不同 id 返回 `409 DELIVERY_INVALID_STATE`。前端 ChatSurface 的历史、消息、权限、问题、取消、继续和 SSE 请求都使用同一 round-scoped bridge base URL；前端会先基于当前浏览器 origin 将 bridge 路径解析为绝对 HTTP(S) URL，避免 Nexum SSE 初始化出现 `Invalid URL`。完整的 Spring/Runtime 协议见 [`docs/nexum-runtime-springboot-protocol.md`](../docs/nexum-runtime-springboot-protocol.md)。
 
 ## Runtime 启动自检
 

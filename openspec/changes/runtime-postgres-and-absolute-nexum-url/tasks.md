@@ -8,8 +8,8 @@
 
 ## 2. Nexum bridge URL 修复
 
-- [ ] 2.1 新增绝对 URL 解析函数及单元测试，覆盖相对路径、绝对路径、尾斜杠和缺少 origin 的错误场景。
-- [ ] 2.2 让 Session 与 Delivery Nexum adapter 使用共享 URL 解析结果；运行前端类型检查、单元测试和构建，确认 SSE URL 不再触发 Invalid URL。
+- [x] 2.1 新增绝对 URL 解析函数及单元测试，覆盖相对路径、绝对路径、尾斜杠和缺少 origin 的错误场景。
+- [x] 2.2 让 Session 与 Delivery Nexum adapter 使用共享 URL 解析结果；运行前端类型检查、单元测试和构建，确认 SSE URL 不再触发 Invalid URL。
 
 ## 3. 集成验证
 
