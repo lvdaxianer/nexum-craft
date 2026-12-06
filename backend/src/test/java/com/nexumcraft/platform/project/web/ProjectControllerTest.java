@@ -162,22 +162,22 @@ class ProjectControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.textModel.id").value(textModel.getId().toString()))
-                .andExpect(jsonPath("$.textModel.type").value("text-generation"))
-                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId().toString()))
-                .andExpect(jsonPath("$.multimodalModel.type").value("multimodal"))
+                .andExpect(jsonPath("$.data.textModel.id").value(textModel.getId().toString()))
+                .andExpect(jsonPath("$.data.textModel.type").value("text-generation"))
+                .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()))
+                .andExpect(jsonPath("$.data.multimodalModel.type").value("multimodal"))
                 .andReturn().getResponse().getContentAsString();
-        String projectId = objectMapper.readTree(response).get("id").asText();
+        String projectId = objectMapper.readTree(response).path("data").path("id").asText();
 
         mockMvc.perform(get("/api/v1/projects")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(projectId))
-                .andExpect(jsonPath("$[0].textModel.id").value(textModel.getId().toString()));
+                .andExpect(jsonPath("$.data[0].id").value(projectId))
+                .andExpect(jsonPath("$.data[0].textModel.id").value(textModel.getId().toString()));
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId().toString()));
+                .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()));
     }
 
     @Test
@@ -201,7 +201,7 @@ class ProjectControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.scenario").value("qa"));
+                .andExpect(jsonPath("$.data.scenario").value("qa"));
     }
 
     @Test
@@ -228,14 +228,14 @@ class ProjectControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("READY"))
-                .andExpect(jsonPath("$.sessionId").value("qa-session-1"))
+                .andExpect(jsonPath("$.data.status").value("READY"))
+                .andExpect(jsonPath("$.data.sessionId").value("qa-session-1"))
                 .andReturn().getResponse().getContentAsString();
         JsonNode provision = objectMapper.readTree(response);
         org.junit.jupiter.api.Assertions.assertEquals(
-                "/projects/" + provision.get("projectId").asText()
-                        + "/workspaces/" + provision.get("workspaceId").asText() + "/session",
-                provision.get("sessionRoute").asText());
+                "/projects/" + provision.path("data").path("projectId").asText()
+                        + "/workspaces/" + provision.path("data").path("workspaceId").asText() + "/session",
+                provision.path("data").path("sessionRoute").asText());
     }
 
     @Test
@@ -260,8 +260,8 @@ class ProjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("FAILED"))
-                .andExpect(jsonPath("$.retryable").value(true))
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.retryable").value(true))
                 .andReturn().getResponse().getContentAsString();
         JsonNode failed = objectMapper.readTree(failedResponse);
         long projectCount = projectRepository.count();
@@ -274,10 +274,10 @@ class ProjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("READY"))
-                .andExpect(jsonPath("$.sessionId").value("qa-session-retry"))
-                .andExpect(jsonPath("$.projectId").value(failed.get("projectId").asText()))
-                .andExpect(jsonPath("$.workspaceId").value(failed.get("workspaceId").asText()));
+                .andExpect(jsonPath("$.data.status").value("READY"))
+                .andExpect(jsonPath("$.data.sessionId").value("qa-session-retry"))
+                .andExpect(jsonPath("$.data.projectId").value(failed.path("data").path("projectId").asText()))
+                .andExpect(jsonPath("$.data.workspaceId").value(failed.path("data").path("workspaceId").asText()));
 
         org.junit.jupiter.api.Assertions.assertEquals(projectCount, projectRepository.count());
         org.junit.jupiter.api.Assertions.assertEquals(workspaceCount, workspaceRepository.count());
@@ -403,12 +403,12 @@ class ProjectControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
+                .andExpect(jsonPath("$.data.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
         org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(root));
         mockMvc.perform(get("/api/v1/platform/settings")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
+                .andExpect(jsonPath("$.data.rootDirectory").value(root.toAbsolutePath().normalize().toString()));
 
         Path file = Files.createTempFile("nexum-root-file-", ".tmp");
         String invalidBody = objectMapper.writeValueAsString(Map.of(
@@ -453,14 +453,14 @@ class ProjectControllerTest {
     private String login(String username) throws Exception {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
         String body = "{\"username\":\"" + username + "\",\"password\":\""
                 + PASSWORD + "\",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
     }
 
     private String bearer(String token) {

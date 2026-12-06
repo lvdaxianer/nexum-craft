@@ -149,11 +149,11 @@ class CodingWorkspaceControllerTest {
         mockMvc.perform(get("/api/v1/workspaces/{id}/coding", workspace.getId())
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.files[0].path").value("src"))
-                .andExpect(jsonPath("$.files[1].path").value("src/App.vue"))
-                .andExpect(jsonPath("$.files[1].content").value("<template>old</template>\n"))
-                .andExpect(jsonPath("$.terminalLines").isEmpty())
-                .andExpect(jsonPath("$.diffLines").isEmpty());
+                .andExpect(jsonPath("$.data.files[0].path").value("src"))
+                .andExpect(jsonPath("$.data.files[1].path").value("src/App.vue"))
+                .andExpect(jsonPath("$.data.files[1].content").value("<template>old</template>\n"))
+                .andExpect(jsonPath("$.data.terminalLines").isEmpty())
+                .andExpect(jsonPath("$.data.diffLines").isEmpty());
 
         mockMvc.perform(put("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(), "src-App-vue")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -162,9 +162,9 @@ class CodingWorkspaceControllerTest {
                                 "content", "<template>new</template>\n")))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.path").value("src/App.vue"))
-                .andExpect(jsonPath("$.content").value("<template>new</template>\n"))
-                .andExpect(jsonPath("$.saveStatus").value("saved"));
+                .andExpect(jsonPath("$.data.path").value("src/App.vue"))
+                .andExpect(jsonPath("$.data.content").value("<template>new</template>\n"))
+                .andExpect(jsonPath("$.data.saveStatus").value("saved"));
         org.junit.jupiter.api.Assertions.assertEquals(
                 "<template>new</template>\n", Files.readString(root.resolve("src/App.vue")));
     }
@@ -193,7 +193,7 @@ class CodingWorkspaceControllerTest {
                         .content("{\"command\":\"pwd\"}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].type").value("output"))
+                .andExpect(jsonPath("$.data[0].type").value("output"))
                 .andReturn().getResponse().getContentAsString();
         org.junit.jupiter.api.Assertions.assertTrue(response.contains(workspace.getPath()));
     }
@@ -223,14 +223,14 @@ class CodingWorkspaceControllerTest {
     private String login(String username) throws Exception {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
         String body = "{\"username\":\"" + username + "\",\"password\":\""
                 + PASSWORD + "\",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
     }
 
     private String bearer(String token) {

@@ -3,6 +3,7 @@ package com.nexumcraft.platform.model.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.model.service.ModelManagementService;
 import jakarta.validation.Valid;
@@ -49,8 +50,8 @@ public class ModelController {
      * @return 模型分页
      */
     @GetMapping
-    public PageResponse<ModelResponse> list(@Valid @ModelAttribute ModelQuery query) {
-        return service.list(query);
+    public ApiResponse<PageResponse<ModelResponse>> list(@Valid @ModelAttribute ModelQuery query) {
+        return ApiResponse.success(service.list(query));
     }
 
     /**
@@ -61,10 +62,11 @@ public class ModelController {
      * @return 新模型
      */
     @PostMapping
-    public ResponseEntity<ModelResponse> create(
+    public ResponseEntity<ApiResponse<ModelResponse>> create(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody ModelRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(actor, request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.create(actor, request)));
     }
 
     /**
@@ -76,11 +78,11 @@ public class ModelController {
      * @return 更新后的模型
      */
     @PutMapping("/{id}")
-    public ModelResponse update(
+    public ApiResponse<ModelResponse> update(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody ModelRequest request) {
-        return service.update(actor, id, request);
+        return ApiResponse.success(service.update(actor, id, request));
     }
 
     /**
@@ -107,11 +109,11 @@ public class ModelController {
      * @return 更新后的模型
      */
     @PostMapping("/{id}/enabled")
-    public ModelResponse setEnabled(
+    public ApiResponse<ModelResponse> setEnabled(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody ModelEnabledRequest request) {
-        return service.setEnabled(actor, id, request);
+        return ApiResponse.success(service.setEnabled(actor, id, request));
     }
 
     /**
@@ -122,9 +124,9 @@ public class ModelController {
      * @return 探测后的模型摘要
      */
     @PostMapping("/{id}/probe")
-    public ModelResponse probe(
+    public ApiResponse<ModelResponse> probe(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return service.probe(actor, id);
+        return ApiResponse.success(service.probe(actor, id));
     }
 }

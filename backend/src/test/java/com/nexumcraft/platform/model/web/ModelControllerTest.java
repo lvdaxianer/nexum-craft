@@ -187,8 +187,8 @@ class ModelControllerTest {
                         .param("pageSize", "20")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].model").value(keyword));
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].model").value(keyword));
         org.assertj.core.api.Assertions.assertThat(auditLogRepository
                 .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
                 .anyMatch(log -> "MODEL_CREATED".equals(log.getAction()));
@@ -213,15 +213,15 @@ class ModelControllerTest {
                         .param("type", "text-generation")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(2))
-                .andExpect(jsonPath("$.items[0].isDefault").doesNotExist())
-                .andExpect(jsonPath("$.items[1].isDefault").doesNotExist());
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items[0].isDefault").doesNotExist())
+                .andExpect(jsonPath("$.data.items[1].isDefault").doesNotExist());
         mockMvc.perform(post("/api/v1/models/{id}/enabled", second)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("enabled", false)))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.enabled").value(false));
+                .andExpect(jsonPath("$.data.enabled").value(false));
         mockMvc.perform(delete("/api/v1/models/{id}", second)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
@@ -356,7 +356,7 @@ class ModelControllerTest {
                         .param("keyword", model)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(0));
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     /**
@@ -394,7 +394,7 @@ class ModelControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("id").asText();
+        return objectMapper.readTree(response).path("data").path("id").asText();
     }
 
     /**
@@ -409,14 +409,14 @@ class ModelControllerTest {
     private String login(String username) throws Exception {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
         String body = "{\"username\":\"" + username + "\",\"password\":\""
                 + PASSWORD + "\",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
     }
 
     /**

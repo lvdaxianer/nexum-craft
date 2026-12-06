@@ -135,10 +135,10 @@ class OrganizationQueryEndpointTest {
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(2))
-                .andExpect(jsonPath("$.items.length()").value(2))
-                .andExpect(jsonPath("$.items[0].name").value("研发中心"))
-                .andExpect(jsonPath("$.items[0].children.length()").value(1));
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].name").value("研发中心"))
+                .andExpect(jsonPath("$.data.items[0].children.length()").value(1));
     }
 
     /**
@@ -158,11 +158,11 @@ class OrganizationQueryEndpointTest {
                         .param("pageSize", "1")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page").value(1))
-                .andExpect(jsonPath("$.pageSize").value(1))
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.items[0].username").value("alice"));
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.pageSize").value(1))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.totalPages").value(1))
+                .andExpect(jsonPath("$.data.items[0].username").value("alice"));
     }
 
     /**
@@ -181,16 +181,16 @@ class OrganizationQueryEndpointTest {
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].code").value("operator"));
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].code").value("operator"));
 
         mockMvc.perform(get("/api/v1/organization/permissions")
                         .param("page", "1")
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].code").value("platform:user:manage"));
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].code").value("platform:user:manage"));
     }
 
     /**
@@ -228,9 +228,9 @@ class OrganizationQueryEndpointTest {
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.items.length()").value(0));
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.totalPages").value(1))
+                .andExpect(jsonPath("$.data.items.length()").value(0));
     }
 
     /**
@@ -332,7 +332,7 @@ class OrganizationQueryEndpointTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String captchaId = objectMapper.readTree(captchaResponse).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captchaResponse).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username
@@ -344,7 +344,7 @@ class OrganizationQueryEndpointTest {
                 .getResponse()
                 .getContentAsString();
         JsonNode response = objectMapper.readTree(body);
-        return response.get("accessToken").asText();
+        return response.path("data").path("accessToken").asText();
     }
 
     /**

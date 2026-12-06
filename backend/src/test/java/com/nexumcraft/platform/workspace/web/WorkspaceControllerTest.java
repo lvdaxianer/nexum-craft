@@ -164,26 +164,26 @@ class WorkspaceControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.projectId").value(projectId.toString()))
-                .andExpect(jsonPath("$.status").value("ready"))
-                .andExpect(jsonPath("$.agentTask.status").value("queued"))
+                .andExpect(jsonPath("$.data.projectId").value(projectId.toString()))
+                .andExpect(jsonPath("$.data.status").value("ready"))
+                .andExpect(jsonPath("$.data.agentTask.status").value("queued"))
                 .andReturn().getResponse().getContentAsString();
         JsonNode workspace = objectMapper.readTree(response);
-        String workspaceId = workspace.get("id").asText();
-        Path workspacePath = Path.of(workspace.get("path").asText());
+        String workspaceId = workspace.path("data").path("id").asText();
+        Path workspacePath = Path.of(workspace.path("data").path("path").asText());
         org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(workspacePath));
 
         mockMvc.perform(get("/api/v1/workspaces").param("projectId", projectId.toString())
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(workspaceId));
+                .andExpect(jsonPath("$.data[0].id").value(workspaceId));
 
         mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspaceId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"主线开发副本\"}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.name").value("主线开发副本"));
+                .andExpect(jsonPath("$.data.name").value("主线开发副本"));
 
         mockMvc.perform(delete("/api/v1/workspaces/{id}", workspaceId)
                         .header("Authorization", bearer(token)))
@@ -198,30 +198,30 @@ class WorkspaceControllerTest {
         String token = login("admin");
         UUID projectId = projectRepository.findAll().getFirst().getId();
         JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "快照实验"));
-        String workspaceId = workspace.get("id").asText();
-        String taskId = workspace.get("agentTask").get("id").asText();
+        String workspaceId = workspace.path("data").path("id").asText();
+        String taskId = workspace.path("data").path("agentTask").path("id").asText();
 
         mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel", workspaceId, taskId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.agentTask.status").value("cancelled"));
+                .andExpect(jsonPath("$.data.agentTask.status").value("cancelled"));
         mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/retry", workspaceId, taskId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.agentTask.status").value("queued"));
+                .andExpect(jsonPath("$.data.agentTask.status").value("queued"));
 
         String snapshotResponse = mockMvc.perform(post("/api/v1/workspaces/{id}/snapshots", workspaceId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"初始化快照\"}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.name").value("初始化快照"))
+                .andExpect(jsonPath("$.data.name").value("初始化快照"))
                 .andReturn().getResponse().getContentAsString();
-        String snapshotId = objectMapper.readTree(snapshotResponse).get("id").asText();
+        String snapshotId = objectMapper.readTree(snapshotResponse).path("data").path("id").asText();
         mockMvc.perform(get("/api/v1/workspaces/{id}/snapshots", workspaceId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("初始化快照"));
+                .andExpect(jsonPath("$.data[0].name").value("初始化快照"));
         mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore", workspaceId, snapshotId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk());
@@ -277,14 +277,14 @@ class WorkspaceControllerTest {
     private String login(String username) throws Exception {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
         String body = "{\"username\":\"" + username + "\",\"password\":\""
                 + PASSWORD + "\",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
     }
 
     private String bearer(String token) {

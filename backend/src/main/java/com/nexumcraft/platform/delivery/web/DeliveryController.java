@@ -3,6 +3,7 @@ package com.nexumcraft.platform.delivery.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.delivery.domain.DeliveryStage;
 import com.nexumcraft.platform.delivery.service.DeliveryWorkflowService;
 import com.nexumcraft.platform.delivery.service.DeliveryExecutionService;
@@ -33,56 +34,56 @@ public class DeliveryController {
     }
 
     @PostMapping("/workspaces/{workspaceId}/deliveries")
-    public ResponseEntity<DeliveryResponse> create(
+    public ResponseEntity<ApiResponse<DeliveryResponse>> create(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable String workspaceId,
             @Valid @RequestBody CreateDeliveryRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(DeliveryResponse.from(
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(DeliveryResponse.from(
                 hasKey(idempotencyKey)
                         ? service.createRound(actor, workspaceId, request.title(), request.content(), idempotencyKey)
-                        : service.createRound(actor, workspaceId, request.title(), request.content())));
+                        : service.createRound(actor, workspaceId, request.title(), request.content()))));
     }
 
     @GetMapping("/deliveries/{roundId}")
-    public DeliveryResponse snapshot(
+    public ApiResponse<DeliveryResponse> snapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId) {
-        return DeliveryResponse.from(service.snapshot(actor, roundId));
+        return ApiResponse.success(DeliveryResponse.from(service.snapshot(actor, roundId)));
     }
 
     @GetMapping("/workspaces/{workspaceId}/deliveries/latest")
-    public DeliveryResponse latest(
+    public ApiResponse<DeliveryResponse> latest(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable String workspaceId) {
-        return DeliveryResponse.from(service.latestRound(actor, workspaceId));
+        return ApiResponse.success(DeliveryResponse.from(service.latestRound(actor, workspaceId)));
     }
 
     @PostMapping("/deliveries/{roundId}/artifacts")
-    public DeliveryResponse generate(
+    public ApiResponse<DeliveryResponse> generate(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId,
             @Valid @RequestBody GenerateArtifactRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         DeliveryStage targetStage = DeliveryStage.fromValue(request.stage());
-        return DeliveryResponse.from(hasKey(idempotencyKey)
+        return ApiResponse.success(DeliveryResponse.from(hasKey(idempotencyKey)
                 ? service.generate(actor, roundId, targetStage, request.content(), idempotencyKey)
-                : service.generate(actor, roundId, targetStage, request.content()));
+                : service.generate(actor, roundId, targetStage, request.content())));
     }
 
     @PostMapping("/deliveries/{roundId}/artifacts/{stage}/review")
-    public DeliveryResponse review(
+    public ApiResponse<DeliveryResponse> review(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId,
             @PathVariable String stage,
             @Valid @RequestBody ReviewArtifactRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         DeliveryStage targetStage = DeliveryStage.fromValue(stage);
-        return DeliveryResponse.from(hasKey(idempotencyKey)
+        return ApiResponse.success(DeliveryResponse.from(hasKey(idempotencyKey)
                 ? service.review(actor, roundId, targetStage, request.version(),
                         request.approved(), request.comment(), idempotencyKey)
                 : service.review(actor, roundId, targetStage, request.version(),
-                        request.approved(), request.comment()));
+                        request.approved(), request.comment())));
     }
 
     private boolean hasKey(String idempotencyKey) {
@@ -90,24 +91,25 @@ public class DeliveryController {
     }
 
     @PostMapping("/deliveries/{roundId}/testing/run")
-    public DeliveryResponse runTests(
+    public ApiResponse<DeliveryResponse> runTests(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId) {
-        return DeliveryResponse.from(executionService.runTests(actor, roundId));
+        return ApiResponse.success(DeliveryResponse.from(executionService.runTests(actor, roundId)));
     }
 
     @PostMapping("/deliveries/{roundId}/nexum-session")
-    public DeliveryResponse bindNexumSession(
+    public ApiResponse<DeliveryResponse> bindNexumSession(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId,
             @Valid @RequestBody BindNexumSessionRequest request) {
-        return DeliveryResponse.from(service.bindNexumSession(actor, roundId, request.sessionId()));
+        return ApiResponse.success(DeliveryResponse.from(
+                service.bindNexumSession(actor, roundId, request.sessionId())));
     }
 
     @PostMapping("/deliveries/{roundId}/deployment/run")
-    public DeliveryResponse deploy(
+    public ApiResponse<DeliveryResponse> deploy(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roundId) {
-        return DeliveryResponse.from(executionService.deploy(actor, roundId));
+        return ApiResponse.success(DeliveryResponse.from(executionService.deploy(actor, roundId)));
     }
 }
