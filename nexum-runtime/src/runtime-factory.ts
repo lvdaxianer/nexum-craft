@@ -1,6 +1,6 @@
 import { createLocalRuntime, type NexumDefaultRuntime } from "nexum-ai/application"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
-import { createSqlitePersistence, type SqlitePersistence } from "nexum-ai/persistence/sqlite"
+import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
 
 export type RuntimeModel = {
   id: string
@@ -12,19 +12,31 @@ export type RuntimeModel = {
 
 export type RuntimeBundle = {
   runtime: NexumDefaultRuntime
-  persistence: SqlitePersistence
+  persistence: PostgresPersistence
   modelId?: string
+}
+
+export type RuntimeDatabaseConfig = {
+  databaseUrl: string
+  maxConnections?: number
+  connectTimeoutMs?: number
+  queryTimeoutMs?: number
+  transactionTimeoutMs?: number
+  closeTimeoutMs?: number
 }
 
 export async function createDeliveryRuntime(
   model: RuntimeModel | undefined,
-  databasePath: string,
+  database: RuntimeDatabaseConfig,
 ): Promise<RuntimeBundle> {
   if (model && (!model.id.trim() || !model.baseUrl.trim() || !model.model.trim())) {
     throw new Error("NEXUM_MODEL_UNAVAILABLE")
   }
+  if (!database.databaseUrl.trim()) {
+    throw new Error("NEXUM_DATABASE_URL is required")
+  }
 
-  const persistence = await createSqlitePersistence({ databasePath })
+  const persistence = await createPostgresPersistence(database)
   try {
     if (model) {
       await persistence.modelConfig.upsert({
@@ -58,7 +70,7 @@ export async function createDeliveryRuntime(
     })
     return { runtime, persistence }
   } catch (error) {
-    persistence.close()
+    await persistence.close()
     throw error
   }
 }

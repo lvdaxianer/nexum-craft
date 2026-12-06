@@ -2,13 +2,13 @@
 
 ## 目标
 
-Nexum Craft 的业务事实由 Spring Boot/PostgreSQL 管理，会话、消息、事件和执行状态由 `nexum-runtime`/SQLite 管理。浏览器只访问 Spring Boot，永远不持有 Runtime token，也不能调用 Runtime 管理接口。
+Nexum Craft 的业务事实由 Spring Boot/PostgreSQL 管理，会话、消息、事件、执行状态和幂等记录由 `nexum-runtime` 使用同一 PostgreSQL 集群中的 Runtime 表管理。浏览器只访问 Spring Boot，永远不持有 Runtime token，也不能调用 Runtime 管理接口。
 
 当前协议版本：`nexum.runtime.v1`。
 
 ## 启动与边界
 
-`nexum-runtime` 是独立的 Bun 服务。它启动时必须具备 Bun `>= 1.4.4`、`NEXUM_AUTH_TOKEN`、`NEXUM_PORT`，并且 SQLite 路径的父目录可读写。
+`nexum-runtime` 是独立的 Bun 服务。它启动时必须具备 Bun `>= 1.4.4`、`NEXUM_AUTH_TOKEN`、`NEXUM_PORT` 和 `NEXUM_DATABASE_URL`；Runtime 会在监听业务端口前完成 PostgreSQL 连接检查和 Nexum schema migration。
 
 模型变量可以作为启动引导配置，也可以全部省略。省略时 Runtime 先启动为 `pending-spring-sync`，由 Spring 在创建项目会话前通过受控模型同步接口写入模型配置；模型配置不再以浏览器或 Runtime 环境变量作为业务事实源。
 
@@ -19,7 +19,7 @@ NEXUM_BRIDGE_URL=http://127.0.0.1:4317
 NEXUM_BRIDGE_TOKEN=<与 NEXUM_AUTH_TOKEN 相同的服务端密钥>
 ```
 
-启动成功后，Runtime 提供 `/health/live`、`/health/ready` 和 `/api/nexum/capabilities`。Spring 启动探针或运维脚本必须先检查 ready，再允许项目初始化进入会话绑定阶段。收到 SIGINT/SIGTERM 时，Runtime 先停止接收请求，再关闭 SQLite 和 Runtime 资源。
+启动成功后，Runtime 提供 `/health/live`、`/health/ready` 和 `/api/nexum/capabilities`。Spring 启动探针或运维脚本必须先检查 ready，再允许项目初始化进入会话绑定阶段。收到 SIGINT/SIGTERM 时，Runtime 先停止接收请求，再关闭 PostgreSQL 连接池和 Runtime 资源。
 
 ## 创建项目到创建会话
 
@@ -63,8 +63,8 @@ Spring 根据工作区绑定校验 session ID 和允许的路径，再注入 Run
 - Runtime 事件带单调递增 `sequence`，并发送心跳。
 - Spring 持久化工作区绑定的最大已观察序号。
 - 浏览器重连时携带 `afterSequence` 或 `Last-Event-ID`。
-- Runtime 从 SQLite 重新读取消息/事件并只发送游标之后的事件。
-- 页面刷新、断线、换设备、Spring 重启或 Runtime 重启都通过数据库绑定和 SQLite 会话恢复，不创建第二个主会话。
+- Runtime 从 PostgreSQL 重新读取消息/事件并只发送游标之后的事件。
+- 页面刷新、断线、换设备、Spring 重启或 Runtime 重启都通过数据库绑定和 PostgreSQL 会话恢复，不创建第二个主会话。
 
 ## 错误与安全
 
