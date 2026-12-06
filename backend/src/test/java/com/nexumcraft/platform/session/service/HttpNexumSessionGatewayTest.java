@@ -12,6 +12,7 @@ import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
+import com.nexumcraft.platform.project.domain.ProjectType;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -77,6 +78,26 @@ class HttpNexumSessionGatewayTest {
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
+    }
+
+    /** 创建 Runtime Session 时必须携带服务端渲染的内置提示词，用户内容只能追加。 */
+    @Test
+    void sendsBuiltInWorkspacePromptBeforeOptionalUserPrompt() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"),
+                "代码工作区", ProjectType.GIT, "本次只补充接口文档"));
+
+        String body = sessionRequestBody.get();
+        assertThat(body).contains("\"systemPrompt\"");
+        assertThat(body).contains("代码工作区");
+        assertThat(body).contains("/data/1/2");
+        assertThat(body).contains("references/");
+        assertThat(body).contains("本次只补充接口文档");
+        assertThat(body.indexOf("references/")).isLessThan(body.indexOf("本次只补充接口文档"));
     }
 
     private ModelConfiguration model(UUID id, String name, String accessUrl) {

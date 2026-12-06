@@ -8,7 +8,7 @@
 
 ### Requirement: Managed file changes are asynchronously persisted
 
-系统 SHALL 在受管目录的上传、保存、Agent 任务完成和定时对账发现变更后创建可重试的同步任务；同步任务完成前不得阻塞工作副本的正常读写。
+系统 SHALL 对 `references`、`artifacts` 和 `git` 中未被平台默认规则或项目 `.gitignore` 排除的文件创建可重试同步任务；`other/`、工作区根目录和排除目录不得创建 outbox 或 checkpoint 内容。同步任务完成前不得阻塞工作副本的正常读写。
 
 #### Scenario: Save enqueues persistence
 - **WHEN** 用户或 Agent 修改受管目录中的文件并完成保存
@@ -17,6 +17,10 @@
 #### Scenario: Reconciliation catches an unrecorded change
 - **WHEN** 定时对账发现工作副本与最近 checkpoint 不一致且不存在对应待处理任务
 - **THEN** 系统补充同步任务，不覆盖或删除工作副本内容
+
+#### Scenario: Other content is not persisted
+- **WHEN** 用户或 Agent 修改 `other/` 或被排除的 Git 路径
+- **THEN** 系统不创建对应的同步任务或 checkpoint 内容
 
 ### Requirement: Checkpoints are complete recovery points
 
@@ -44,7 +48,7 @@
 
 ### Requirement: Recovery is atomic and retryable
 
-系统 SHALL 能从受管目录最近 checkpoint 重建工作副本；恢复必须先在临时目录准备全部内容，全部成功后原子切换，任一内容不可用时不得创建半恢复工作区。
+系统 SHALL 从各受管 scope（包括 `git`）的最近 checkpoint 原子重建工作区；`other/` 和被排除的生成物不属于恢复内容，恢复必须先在临时目录准备全部内容，全部成功后原子切换，任一内容不可用时不得创建半恢复工作区。
 
 #### Scenario: Recover a missing workspace
 - **WHEN** 工作区目录缺失或为空且存在最近 checkpoint
@@ -53,6 +57,10 @@
 #### Scenario: Storage is unavailable during recovery
 - **WHEN** 恢复时任一内容无法从独立存储读取
 - **THEN** 系统进入可重试的 RECOVERING failed 状态，保留原有可用目录或空目录，不报告恢复成功
+
+#### Scenario: Recover managed Git code
+- **WHEN** Git 工作树目录缺失或为空且存在最近 checkpoint
+- **THEN** 系统恢复未被排除的代码文件，并保持 `other/` 内容不受恢复流程管理
 
 ### Requirement: Recovery point age is observable
 

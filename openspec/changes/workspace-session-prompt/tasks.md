@@ -12,10 +12,10 @@
 
 ## 3. Runtime injection
 
-- [ ] 3.1 Extend the session request/gateway contract to compose built-in and optional user prompt content and send the result to Runtime without exposing physical paths to the browser.
-- [ ] 3.2 Add gateway contract and provisioning/session tests for payload ordering, dynamic values, missing template failures, and idempotent session reuse.
+- [x] 3.1 Extend the session request/gateway contract to compose built-in and optional user prompt content and send the result to Runtime without exposing physical paths to the browser.
+- [x] 3.2 Add gateway contract and provisioning/session tests for payload ordering, dynamic values, missing template failures, and idempotent session reuse.
 
 ## 4. Verification and delivery
 
-- [ ] 4.1 Run focused RED/GREEN tests, backend full test suite, frontend unit/typecheck/build, OpenSpec strict validation, diff hygiene and secret/artifact checks.
-- [ ] 4.2 Perform code/domain review, update the implementation plan and task markers, commit, merge into `develop`, clean the task worktree, and push only after user asks.
+- [x] 4.1 Run focused RED/GREEN tests, backend full test suite, frontend unit/typecheck/build, OpenSpec strict validation, diff hygiene and secret/artifact checks.
+- [x] 4.2 Perform code/domain review, update the implementation plan and task markers, commit, merge into `develop`, clean the task worktree, and push only after user asks.
