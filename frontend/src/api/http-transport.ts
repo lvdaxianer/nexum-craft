@@ -1,4 +1,5 @@
 import { ApiError, type ApiRequest, type ApiTransport } from './client'
+import { asApiRecord, unwrapApiSuccessResponse } from './response'
 
 const DEFAULT_BASE_URL = '/api/v1'
 
@@ -51,22 +52,29 @@ export class HttpApiTransport implements ApiTransport {
     })
     const payload = await readPayload(response)
     if (!response.ok) {
-      const probeMessage = typeof payload?.details?.probeMessage === 'string'
-        ? payload.details.probeMessage
+      const errorPayload = asApiRecord(payload)
+      const details = asApiRecord(errorPayload?.details)
+      const probeMessage = typeof details?.probeMessage === 'string'
+        ? details.probeMessage
         : undefined
       throw new ApiError(
         response.status,
-        payload?.errorCode ?? `HTTP_${response.status}`,
-        probeMessage ?? payload?.message ?? '请求失败',
+        typeof errorPayload?.errorCode === 'string' ? errorPayload.errorCode : `HTTP_${response.status}`,
+        probeMessage ?? (typeof errorPayload?.message === 'string' ? errorPayload.message : '请求失败'),
       )
     }
-    return payload as TResponse
+    if (payload === null) return null as TResponse
+    try {
+      return unwrapApiSuccessResponse<TResponse>(payload)
+    } catch {
+      throw new ApiError(response.status, 'INVALID_RESPONSE', 'API 成功响应结构无效')
+    }
   }
 }
 
-async function readPayload(response: Response): Promise<Record<string, any> | null> {
+async function readPayload(response: Response): Promise<unknown> {
   if (response.status === 204) return null
   const contentType = response.headers.get('content-type') ?? ''
   if (!contentType.includes('application/json')) return null
-  return await response.json() as Record<string, any>
+  return await response.json() as unknown
 }
