@@ -5,8 +5,10 @@ import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
+import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
-import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, type SessionBindingRecord } from '../api'
+import { ElButton, ElMessageBox } from 'element-plus'
+import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 
 const route = useRoute()
 const workspaceId = computed(() => String(route.params.id ?? ''))
@@ -14,20 +16,19 @@ const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
 const sessionError = shallowRef('')
 const archiveLoading = shallowRef(false)
+const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
 const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
 
-const LEFT_PANEL_KEY = 'nexum.session.leftPanel'
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
 const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
-const leftOpen = shallowRef(window.localStorage.getItem(LEFT_PANEL_KEY) === 'expanded')
+const resourceOpen = shallowRef(false)
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
 const terminalMounted = shallowRef(rightOpen.value)
 const terminalWidth = shallowRef(clampTerminalWidth(Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY)) || TERMINAL_DEFAULT_WIDTH))
 const isResizingTerminal = shallowRef(false)
-watch(leftOpen, (open) => window.localStorage.setItem(LEFT_PANEL_KEY, open ? 'expanded' : 'collapsed'))
 watch(rightOpen, (open) => {
   window.localStorage.setItem(RIGHT_PANEL_KEY, open ? 'expanded' : 'collapsed')
   if (open) terminalMounted.value = true
@@ -80,10 +81,31 @@ async function loadSession(): Promise<void> {
   }
 }
 
+async function restoreSession(): Promise<void> {
+  if (restoreLoading.value) return
+  restoreLoading.value = true
+  sessionError.value = ''
+  try {
+    sessionBinding.value = await restoreSessionRequest(workspaceId.value)
+    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
+  } catch (error) {
+    sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
+  } finally {
+    restoreLoading.value = false
+  }
+}
+
 onMounted(() => { void loadSession() })
 
 async function archiveSession(): Promise<void> {
   if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
+  try {
+    await ElMessageBox.confirm(
+      '归档后会话进入只读状态，Agent 桥接将拒绝新的读写操作。确认归档当前会话？',
+      '确认归档会话？',
+      { type: 'warning', confirmButtonText: '确认归档', cancelButtonText: '取消' },
+    )
+  } catch { return }
   archiveLoading.value = true
   sessionError.value = ''
   try {
@@ -110,11 +132,11 @@ async function archiveSession(): Promise<void> {
       </span>
       <button
         class="session-topbar__toggle"
-        :class="{ 'session-topbar__toggle--on': leftOpen }"
+        :class="{ 'session-topbar__toggle--on': resourceOpen }"
         type="button"
         data-testid="toggle-resources"
-        :aria-pressed="leftOpen"
-        @click="leftOpen = !leftOpen"
+        :aria-pressed="resourceOpen"
+        @click="resourceOpen = !resourceOpen"
       >📁 资源</button>
       <button
         class="session-topbar__toggle"
@@ -140,18 +162,34 @@ async function archiveSession(): Promise<void> {
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
 
     <section class="session-layout" aria-label="云端工作台">
-      <aside v-show="!leftOpen" class="session-rail session-rail--left" aria-label="资源窄栏">
-        <button class="session-rail__icon" type="button" title="references/ 需求与资料" @click="leftOpen = true">📁</button>
-        <button class="session-rail__icon" type="button" title="artifacts/ 阶段产物" @click="leftOpen = true">🗂️</button>
-        <button class="session-rail__icon" type="button" title="git/ 代码工作树" @click="leftOpen = true">⎇</button>
-        <button class="session-rail__expand" type="button" aria-label="展开资源面板" @click="leftOpen = true">»</button>
-      </aside>
-
-      <aside v-show="leftOpen" class="resource-panel" aria-labelledby="resource-title">
-        <div class="panel-heading">
-          <h2 id="resource-title">工作区资源</h2>
-          <button class="panel-heading__collapse" type="button" aria-label="收起资源面板" @click="leftOpen = false">« 收起</button>
+      <div class="chat-column">
+        <AgentChatSurface
+          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
+          :key="sessionBinding.sessionId"
+          :session-id="sessionBinding.sessionId"
+          :adapter="sessionAdapter || undefined"
+          title="云端主会话"
+        />
+        <div v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-archived" data-testid="session-archived" role="status">
+          <span class="session-archived__icon" aria-hidden="true">🗄</span>
+          <strong>会话已归档</strong>
+          <p>归档后会话只读，Agent 桥接已拒绝新的读写。恢复后可继续对话，历史消息不受影响。</p>
+          <ElButton type="primary" :loading="restoreLoading" :disabled="restoreLoading" data-testid="restore-session" @click="restoreSession">
+            {{ restoreLoading ? '恢复中…' : '恢复会话' }}
+          </ElButton>
         </div>
+        <AgentPanel v-else :workspace-id="workspaceId" />
+      </div>
+
+      <AppDrawer
+        v-if="resourceOpen"
+        eyebrow="WORKSPACE RESOURCES"
+        title="工作区资源"
+        width="22rem"
+        :z-index="28"
+        data-testid="resource-drawer"
+        @close="resourceOpen = false"
+      >
         <ul class="resource-list">
           <li v-for="resource in resourceSlots" :key="resource.key" class="resource-item">
             <span class="resource-item__icon" aria-hidden="true">{{ resource.icon }}</span>
@@ -164,18 +202,7 @@ async function archiveSession(): Promise<void> {
         </ul>
         <RouterLink class="resource-link" :to="`/workspaces/${workspaceId}`">查看工作区详情 →</RouterLink>
         <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
-      </aside>
-
-      <div class="chat-column">
-        <AgentChatSurface
-          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
-          :key="sessionBinding.sessionId"
-          :session-id="sessionBinding.sessionId"
-          :adapter="sessionAdapter || undefined"
-          title="云端主会话"
-        />
-        <AgentPanel v-else :workspace-id="workspaceId" />
-      </div>
+      </AppDrawer>
 
       <Transition name="terminal-drawer">
         <aside
@@ -341,42 +368,6 @@ async function archiveSession(): Promise<void> {
   gap: 0.75rem;
 }
 
-.session-rail {
-  display: flex;
-  width: 3rem;
-  flex: 0 0 3rem;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.6rem 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.session-rail__icon,
-.session-rail__expand {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-
-.session-rail__icon:hover,
-.session-rail__expand:hover {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.session-rail__expand { margin-top: auto; }
-
-.resource-panel,
 .terminal-panel {
   display: flex;
   min-height: 0;
@@ -384,11 +375,8 @@ async function archiveSession(): Promise<void> {
   gap: 0.6rem;
   padding: 0.85rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
-
-.resource-panel { width: 15.5rem; flex: 0 0 15.5rem; }
 
 /* 终端为右侧抽屉：不占据布局，点击顶部「⌨ 终端」滑出，左缘可拖拽调宽 */
 .terminal-panel {
@@ -552,6 +540,20 @@ async function archiveSession(): Promise<void> {
   min-height: 0;
 }
 
+.session-archived {
+  display: grid;
+  flex: 1;
+  gap: 0.6rem;
+  place-content: center;
+  justify-items: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.session-archived__icon { font-size: 1.8rem; }
+.session-archived strong { color: var(--color-text-primary); font-size: 0.95rem; }
+.session-archived p { max-width: 24rem; margin: 0; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; }
+
 .session-empty {
   display: grid;
   gap: 0.75rem;
@@ -570,20 +572,6 @@ async function archiveSession(): Promise<void> {
 .session-empty a { color: var(--color-accent); font-size: 0.75rem; }
 
 @media (max-width: 58rem) {
-  .session-rail { display: none; }
-
-  .resource-panel {
-    position: fixed;
-    z-index: 30;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(20rem, 85vw);
-    flex-basis: auto;
-    border-radius: 0;
-    box-shadow: var(--shadow-xl);
-  }
-
   .session-topbar { flex-wrap: wrap; }
   .session-topbar__meta { display: none; }
 }

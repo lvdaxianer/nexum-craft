@@ -58,6 +58,11 @@ export function archiveSessionRequest(workspaceId: string): Promise<SessionBindi
   return apiClient.post<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session/archive`)
 }
 
+/** 恢复已归档的工作区会话，恢复后桥接重新放行读写。 */
+export function restoreSessionRequest(workspaceId: string): Promise<SessionBindingRecord> {
+  return apiClient.post<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session/restore`)
+}
+
 /** 创建工作区受控会话代理，Runtime 地址和令牌只存在于平台后端。 */
 export function createSessionNexumAdapter(workspaceId: string): ChatProtocolAdapter {
   const baseUrl = resolveNexumBaseUrl(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/session/nexum`)

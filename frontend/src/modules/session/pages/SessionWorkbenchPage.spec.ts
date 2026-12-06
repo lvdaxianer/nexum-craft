@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ElMessageBox } from 'element-plus'
+import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 
@@ -8,7 +10,25 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'workspace-main' }, query: {} }),
 }))
 
+const archivedBinding = {
+  projectId: 'project-nexum',
+  workspaceId: 'workspace-main',
+  scenario: 'delivery',
+  sessionId: 'delivery-workspace-main',
+  textModelId: 'model-nexum',
+  multimodalModelId: 'model-local',
+  modelSnapshot: '{}',
+  lastEventSequence: 0,
+  status: 'ARCHIVED',
+  sessionRoute: '/workspaces/workspace-main/session',
+}
+
 describe('SessionWorkbenchPage', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    window.localStorage.clear()
+  })
+
   it('opens a recoverable cloud session for the workspace', () => {
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
@@ -18,13 +38,12 @@ describe('SessionWorkbenchPage', () => {
     })
 
     expect(wrapper.text()).toContain('云端会话')
-    expect(wrapper.text()).toContain('工作区资源')
     expect(wrapper.text()).toContain('服务端持久化')
     expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
     expect(wrapper.text()).toContain('workspace-main')
   })
 
-  it('toggles the resource panel and terminal panel independently', async () => {
+  it('opens resources as a right drawer and keeps the terminal drawer independent', async () => {
     window.localStorage.clear()
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
@@ -33,12 +52,12 @@ describe('SessionWorkbenchPage', () => {
       },
     })
 
-    expect(wrapper.get('.resource-panel').attributes('style')).toContain('display: none')
+    expect(wrapper.find('[data-testid="resource-drawer"]').exists()).toBe(false)
     expect(wrapper.find('.terminal-panel').attributes('style')).toContain('display: none')
 
     await wrapper.get('[data-testid="toggle-resources"]').trigger('click')
-    expect(wrapper.get('.resource-panel').attributes('style') ?? '').not.toContain('display: none')
-    expect(window.localStorage.getItem('nexum.session.leftPanel')).toBe('expanded')
+    expect(wrapper.get('[data-testid="resource-drawer"]').text()).toContain('工作区资源')
+    expect(wrapper.get('[data-testid="resource-drawer"]').text()).toContain('references/')
 
     await wrapper.get('[data-testid="toggle-terminal"]').trigger('click')
     await flushPromises()
@@ -47,8 +66,49 @@ describe('SessionWorkbenchPage', () => {
     expect(window.localStorage.getItem('nexum.session.rightPanel')).toBe('expanded')
 
     await wrapper.get('[data-testid="toggle-resources"]').trigger('click')
-    expect(wrapper.get('.resource-panel').attributes('style')).toContain('display: none')
+    expect(wrapper.find('[data-testid="resource-drawer"]').exists()).toBe(false)
     expect(wrapper.get('.terminal-panel').attributes('style') ?? '').not.toContain('display: none')
+  })
+
+  it('shows a read-only archived state with a restore action instead of a composer', async () => {
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({ ...archivedBinding })
+    const restore = vi.spyOn(sessionApi, 'restoreSessionRequest').mockResolvedValue({ ...archivedBinding, status: 'ACTIVE' })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="session-archived"]').text()).toContain('会话已归档')
+    expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(false)
+
+    await wrapper.get('[data-testid="restore-session"]').trigger('click')
+    await flushPromises()
+    expect(restore).toHaveBeenCalledWith('workspace-main')
+  })
+
+  it('asks for confirmation before archiving the session', async () => {
+    const confirmSpy = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    const archive = vi.spyOn(sessionApi, 'archiveSessionRequest')
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('button').some((button) => button.text() === '归档会话')).toBe(true)
+    })
+    const archiveButton = wrapper.findAll('button').find((button) => button.text() === '归档会话')
+    await archiveButton?.trigger('click')
+    await flushPromises()
+
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(archive).not.toHaveBeenCalled()
   })
 
   it('resizes the terminal drawer by dragging its edge and persists the width', async () => {
