@@ -3,6 +3,7 @@ package com.nexumcraft.platform.workspace.web;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
+import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -27,10 +28,32 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkspaceController {
     private final WorkspaceManagementService service;
     private final CodingWorkspaceService codingService;
+    private final WorkspaceTerminalService terminalService;
 
-    public WorkspaceController(WorkspaceManagementService service, CodingWorkspaceService codingService) {
+    public WorkspaceController(
+            WorkspaceManagementService service,
+            CodingWorkspaceService codingService,
+            WorkspaceTerminalService terminalService) {
         this.service = service;
         this.codingService = codingService;
+        this.terminalService = terminalService;
+    }
+
+    @PostMapping("/{id}/terminal/exec")
+    public TerminalExecResponse terminalExec(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody TerminalExecRequest request) {
+        return terminalService.exec(actor, id, request);
+    }
+
+    @PostMapping(value = "/{id}/terminal/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TerminalUploadResponse terminalUpload(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable @Positive Long id,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(value = "cwd", required = false) String cwd) {
+        return terminalService.upload(actor, id, cwd, file);
     }
 
     @GetMapping("/{id}/coding")
