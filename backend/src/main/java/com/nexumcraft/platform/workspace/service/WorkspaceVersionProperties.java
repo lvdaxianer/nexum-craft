@@ -13,12 +13,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class WorkspaceVersionProperties {
     private Duration gcGracePeriod = Duration.ofDays(7);
     private int gcBatchSize = 100;
+    private Duration gcInitialDelay = Duration.ofHours(1);
+    private Duration gcInterval = Duration.ofHours(1);
     private long maxBlobSize = 200L * 1024 * 1024;
     private int maxManifestFiles = 20_000;
     private Duration syncClaimTimeout = Duration.ofMinutes(5);
-    private Duration syncInterval = Duration.ofSeconds(30);
+    private Duration syncInterval = Duration.ofSeconds(60);
     private int maxCount = 5;
     private String onLimit = "manual";
+    private boolean startupRecoveryCheckEnabled = true;
 
     /** @return blob GC 宽限期 */
     public Duration getGcGracePeriod() {
@@ -52,6 +55,40 @@ public class WorkspaceVersionProperties {
             throw new IllegalArgumentException("gc batch size must be positive");
         }
         this.gcBatchSize = gcBatchSize;
+    }
+
+    /** @return GC 首次执行延迟 */
+    public Duration getGcInitialDelay() {
+        return gcInitialDelay;
+    }
+
+    /**
+     * 设置 GC 首次执行延迟。
+     *
+     * @param gcInitialDelay 首次执行延迟
+     */
+    public void setGcInitialDelay(Duration gcInitialDelay) {
+        if (gcInitialDelay == null || gcInitialDelay.isNegative()) {
+            throw new IllegalArgumentException("gc initial delay must not be negative");
+        }
+        this.gcInitialDelay = gcInitialDelay;
+    }
+
+    /** @return GC 定时执行间隔 */
+    public Duration getGcInterval() {
+        return gcInterval;
+    }
+
+    /**
+     * 设置 GC 定时执行间隔。
+     *
+     * @param gcInterval 执行间隔
+     */
+    public void setGcInterval(Duration gcInterval) {
+        if (gcInterval == null || gcInterval.isNegative() || gcInterval.isZero()) {
+            throw new IllegalArgumentException("gc interval must be positive");
+        }
+        this.gcInterval = gcInterval;
     }
 
     /** @return 单个 blob 最大字节数 */
@@ -155,5 +192,19 @@ public class WorkspaceVersionProperties {
             throw new IllegalArgumentException("version on-limit must be manual or auto-rotate");
         }
         this.onLimit = onLimit;
+    }
+
+    /** @return 是否启用启动恢复检查 */
+    public boolean isStartupRecoveryCheckEnabled() {
+        return startupRecoveryCheckEnabled;
+    }
+
+    /**
+     * 设置是否启用启动恢复检查。
+     *
+     * @param startupRecoveryCheckEnabled 开关
+     */
+    public void setStartupRecoveryCheckEnabled(boolean startupRecoveryCheckEnabled) {
+        this.startupRecoveryCheckEnabled = startupRecoveryCheckEnabled;
     }
 }
