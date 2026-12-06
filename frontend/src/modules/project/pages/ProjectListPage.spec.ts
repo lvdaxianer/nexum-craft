@@ -52,16 +52,12 @@ describe('ProjectListPage', () => {
 
     await flushPromises()
     await wrapper.get('input[data-testid="project-keyword-input"]').setValue('payment')
-    await flushPromises()
-
-    expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: 'payment' } })
+    await vi.waitFor(() => expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: 'payment' } }))
     expect(wrapper.get('.list-empty').text()).toContain('没有匹配的项目')
     expect(wrapper.text()).not.toContain('支付流程探索')
 
     await wrapper.get('[data-testid="project-keyword-clear"]').trigger('click')
-    await flushPromises()
-
-    expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: undefined } })
+    await vi.waitFor(() => expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: undefined } }))
     expect(wrapper.findAll('.project-card')).toHaveLength(3)
   })
 

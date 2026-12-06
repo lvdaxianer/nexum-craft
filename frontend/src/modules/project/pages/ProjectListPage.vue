@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -8,6 +8,7 @@ import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -46,11 +47,24 @@ function readKeyword(value: unknown): string {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-06
  */
+let keywordSyncTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * 同步搜索关键字：本地筛选即时生效，路由 query 同步做 300ms 防抖，
+ * 避免每个按键都触发一次路由替换。
+ */
 function syncKeywordQuery(value: string | number | undefined): void {
   const nextKeyword = typeof value === 'string' ? value.trim() : ''
   keyword.value = nextKeyword
-  void router.replace({ query: { ...route.query, like: nextKeyword || undefined } })
+  if (keywordSyncTimer) clearTimeout(keywordSyncTimer)
+  keywordSyncTimer = setTimeout(() => {
+    void router.replace({ query: { ...route.query, like: nextKeyword || undefined } })
+  }, 300)
 }
+
+onBeforeUnmount(() => {
+  if (keywordSyncTimer) clearTimeout(keywordSyncTimer)
+})
 
 /**
  * 清除项目名称关键字筛选。
@@ -99,17 +113,16 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">进行中 <strong>{{ activeProjects.length }}</strong></button>
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
       </span>
-      <label class="project-search">
-        <span class="project-search__label">搜索项目</span>
-        <ElInput
-          data-testid="project-keyword-input"
-          :model-value="keyword"
-          aria-label="按项目名称搜索"
-          clearable
-          placeholder="按项目名称搜索"
-          @update:model-value="syncKeywordQuery"
-        />
-      </label>
+      <ElInput
+        class="project-search"
+        data-testid="project-keyword-input"
+        :model-value="keyword"
+        :prefix-icon="Search"
+        aria-label="按项目名称搜索"
+        clearable
+        placeholder="按项目名称搜索"
+        @update:model-value="syncKeywordQuery"
+      />
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
       <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
@@ -194,12 +207,14 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 .project-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.75rem;
   padding-bottom: 0.8rem;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   font-size: 0.78rem;
 }
+
+.project-toolbar__note { margin-left: auto; }
 
 .project-filter {
   display: inline-flex;
@@ -237,22 +252,28 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 .project-filter__item--on strong { color: var(--color-on-accent); }
 
 .project-search {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: min(18rem, 32vw);
-}
-
-.project-search__label {
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
-  white-space: nowrap;
+  width: min(15rem, 30vw);
 }
 
 .project-search :deep(.el-input__wrapper) {
-  min-height: 2.2rem;
+  min-height: 2.15rem;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-sm);
   background: var(--color-surface-inset);
   box-shadow: 0 0 0 1px var(--color-border) inset;
+  transition: box-shadow 160ms ease;
+}
+
+.project-search :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--color-accent) inset, 0 0 0 3px var(--color-accent-soft);
+}
+
+.project-search :deep(.el-input__inner) {
+  font-size: 0.74rem;
+}
+
+.project-search :deep(.el-input__prefix) {
+  color: var(--color-text-muted);
 }
 
 .project-toolbar strong {
