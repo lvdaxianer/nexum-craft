@@ -2,7 +2,7 @@
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
-import { ElButton, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElDatePicker, ElOption, ElSelect } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import TokenUsageRanking from '../components/TokenUsageRanking.vue'
 import TokenUsageSummary from '../components/TokenUsageSummary.vue'
@@ -76,7 +76,14 @@ function changePage(next: number) {
       <div class="period-switch" role="group" aria-label="统计周期">
         <button v-for="item in [{ value: 'DAY', label: '日' }, { value: 'MONTH', label: '月' }, { value: 'YEAR', label: '年' }]" :key="item.value" :data-period="item.value" :aria-pressed="period === item.value" class="period-switch__item" :class="{ 'is-active': period === item.value }" type="button" @click="selectPeriod(item.value as TokenUsagePeriod)">{{ item.label }}</button>
       </div>
-      <label class="usage-filter"><span>统计日期</span><input v-model="date" type="date" aria-label="统计日期" /></label>
+      <label class="usage-filter"><span>统计日期</span><ElDatePicker
+        v-model="date"
+        type="date"
+        value-format="YYYY-MM-DD"
+        :clearable="false"
+        aria-label="统计日期"
+        data-testid="token-usage-date"
+      /></label>
       <label class="usage-filter usage-filter--project"><span>项目</span><ElSelect :model-value="projectId" clearable placeholder="全部项目" @update:model-value="selectProject"><ElOption value="" label="全部项目" /><ElOption v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
       <ElButton class="usage-refresh" :disabled="isRefreshing" :loading="isRefreshing" @click="usageStore.retry()">{{ isRefreshing ? '刷新中…' : '刷新' }}</ElButton>
     </section>
@@ -102,10 +109,12 @@ function changePage(next: number) {
 .usage-toolbar { display: flex; align-items: end; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .period-switch { display: flex; padding: 0.2rem; border-radius: var(--radius-md); background: var(--color-surface-inset); }
 .period-switch__item { min-width: 2.8rem; padding: 0.55rem 0.7rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.72rem; }
-.period-switch__item:hover, .period-switch__item.is-active { background: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
+.period-switch__item:hover:not(.is-active) { color: var(--color-text-primary); }
+.period-switch__item.is-active { background: var(--color-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 35%, transparent); color: var(--color-on-accent); font-weight: 800; }
 .usage-filter { display: grid; flex: 0 0 10rem; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.65rem; }
 .usage-filter--project { flex: 1 1 14rem; }
-.usage-filter input, .usage-filter :deep(.el-select__wrapper) { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); color: var(--color-text-primary); font: inherit; }
+.usage-filter :deep(.el-select__wrapper), .usage-filter :deep(.el-date-editor) { box-sizing: border-box; width: 100%; min-height: 2.4rem; border-radius: var(--radius-md); background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
+.usage-filter :deep(.el-date-editor .el-input__wrapper) { background: transparent; box-shadow: none; }
 .usage-refresh { min-height: 2.4rem; }
 .usage-error { margin: 0; padding: 0.7rem 0.85rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.72rem; }
 .usage-error :deep(.el-button) { margin-left: 0.35rem; }

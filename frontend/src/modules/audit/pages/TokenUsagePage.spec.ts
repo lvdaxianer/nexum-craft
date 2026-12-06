@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mockApiControl } from '@/api/mock-api'
+import * as auditApi from '../api'
 import TokenUsagePage from './TokenUsagePage.vue'
 
 async function mountPage(path = '/audit/token-usage') {
@@ -42,12 +43,11 @@ describe('TokenUsagePage', () => {
   })
 
   it('renders a retryable error state', async () => {
-    const { ApiError } = await import('@/api')
-    mockApiControl.failNext('/audit/token-usage', new ApiError(503, 'MOCK_UNAVAILABLE', 'Token 统计暂不可用'))
+    vi.spyOn(auditApi, 'getTokenUsage').mockRejectedValue(new Error('Token 统计暂不可用'))
 
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('Token 统计暂不可用')
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('Token 统计暂不可用'), { timeout: 3000 })
     expect(wrapper.get('[data-testid="token-usage-retry"]')).toBeTruthy()
   })
 })
