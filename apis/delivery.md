@@ -93,7 +93,7 @@ POC 的测试和部署执行采用服务端状态去重：同一轮次已有成�
 
 ## Nexum Chat Protocol
 
-Nexum Runtime 由独立 Bun 服务承载，使用 SQLite 文件保存 session、message 和 event。业务 round 保存 Nexum `sessionId` 与最后事件序号。前端只访问 Spring 的 round-scoped bridge，不持有 Runtime token；Spring 校验当前登录用户、round、session id 和允许的 Chat Protocol 路径后，才把请求转发到 Nexum。SSE 重连使用 `afterSequence`，bridge 会记录已转发的最大 sequence，事件 sequence 单调递增。
+Nexum Runtime 由独立 Bun 服务承载，使用平台配置的 PostgreSQL 保存 session、message、execution、幂等记录和 event。业务 round 保存 Nexum `sessionId` 与最后事件序号。前端只访问 Spring 的 round-scoped bridge，不持有 Runtime token；Spring 校验当前登录用户、round、session id 和允许的 Chat Protocol 路径后，才把请求转发到 Nexum。SSE 重连使用 `afterSequence`，bridge 会记录已转发的最大 sequence，事件 sequence 单调递增。
 
 前端首次创建 Nexum session 后必须绑定到交付轮次。稳定的 Runtime 创建路径是 `/api/nexum/session`，模型同步和 Runtime 管理路径不经过浏览器：
 
@@ -109,4 +109,4 @@ bridge 会把 `directory` 替换为服务端计算的工作区目录，然后在
 
 ## Runtime 启动自检
 
-`nexum-runtime/package.json` 声明 Bun `>=1.4.4`，当前依赖 `nexum-ai@0.1.0-beta.4`。启动前必须提供 Runtime token 和端口；模型 id、模型 base URL、模型名可以由 Spring 在创建项目会话前同步。`NEXUM_PORT` 必须是 `0..65535` 的整数，SQLite 父目录会自动创建并校验读写权限。任一配置失败时 Runtime 在监听端口前退出。
+`nexum-runtime/package.json` 声明 Bun `>=1.4.4`，当前依赖 `nexum-ai@0.1.0-beta.4`。启动前必须提供 Runtime token、端口和 `NEXUM_DATABASE_URL`；模型 id、模型 base URL、模型名可以由 Spring 在创建项目会话前同步。`NEXUM_PORT` 必须是 `0..65535` 的整数，PostgreSQL 连接检查和 Nexum schema migration 必须完成后才报告 ready。任一配置或数据库检查失败时 Runtime 在监听业务端口前退出。

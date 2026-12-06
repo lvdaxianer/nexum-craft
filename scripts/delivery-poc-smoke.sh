@@ -6,6 +6,7 @@ runtime_root="$repo_root/nexum-runtime"
 runtime_tmp="$(mktemp -d "${TMPDIR:-/tmp}/nexum-craft-smoke.XXXXXX")"
 runtime_log="$runtime_tmp/runtime.log"
 runtime_pid=""
+: "${NEXUM_DATABASE_URL:?Set NEXUM_DATABASE_URL before running delivery-poc-smoke.sh}"
 
 cleanup() {
   if [[ -n "$runtime_pid" ]] && kill -0 "$runtime_pid" 2>/dev/null; then
@@ -23,7 +24,7 @@ echo "[1/5] start Nexum Runtime with model bound before runtime creation"
   NEXUM_MODEL_BASE_URL=http://127.0.0.1:9999/v1 \
   NEXUM_MODEL_NAME=smoke-model \
   NEXUM_AUTH_TOKEN=smoke-token \
-  NEXUM_SQLITE_PATH="$runtime_tmp/nexum.sqlite" \
+  NEXUM_DATABASE_URL="$NEXUM_DATABASE_URL" \
   NEXUM_PORT=0 \
   exec bun run src/server.ts
 ) >"$runtime_log" 2>&1 &
@@ -39,6 +40,7 @@ for _ in $(seq 1 50); do
 done
 test -n "$runtime_url"
 grep -q "model=smoke-model" "$runtime_log"
+grep -q "storage=postgres" "$runtime_log"
 
 echo "[2/5] verify Runtime authentication and protocol"
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' "$runtime_url/api/nexum/capabilities")"
@@ -51,7 +53,7 @@ session="$(curl -fsS -H 'Authorization: Bearer smoke-token' \
   "$runtime_url/api/nexum/session")"
 grep -q '"name":"delivery-smoke"' <<<"$session"
 
-echo "[3/5] verify SQLite/runtime recovery"
+echo "[3/5] verify PostgreSQL/runtime recovery"
 (
   cd "$runtime_root"
   npm test
