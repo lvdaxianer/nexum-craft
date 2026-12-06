@@ -19,12 +19,14 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileReposito
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceVersionCreateRequest;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 /**
@@ -37,7 +39,7 @@ class WorkspaceVersionLifecycleServiceTest {
     private static final String PLATFORM_ID = "platform-a";
     private static final UUID WORKSPACE_ID = UUID.randomUUID();
     private static final String OLD_HASH = "a".repeat(64);
-    private static final String NEW_HASH = "b".repeat(64);
+    private static final String NEW_HASH = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
     private PlatformProperties platformProperties;
     private WorkspaceAccessPolicy accessPolicy;
@@ -46,13 +48,17 @@ class WorkspaceVersionLifecycleServiceTest {
     private WorkspaceVersionFileRepository fileRepository;
     private WorkspaceManifestBuilder manifestBuilder;
     private WorkspaceVersionManifestStore manifestStore;
+    private WorkspaceBlobStore blobStore;
     private WorkspaceVersionProperties properties;
     private WorkspaceVersionLifecycleService service;
     private WorkspaceConfiguration workspace;
     private AuthenticatedUser actor;
 
+    @TempDir
+    private Path workspaceRoot;
+
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         platformProperties = new PlatformProperties();
         platformProperties.setPlatformId(PLATFORM_ID);
         accessPolicy = Mockito.mock(WorkspaceAccessPolicy.class);
@@ -61,20 +67,24 @@ class WorkspaceVersionLifecycleServiceTest {
         fileRepository = Mockito.mock(WorkspaceVersionFileRepository.class);
         manifestBuilder = Mockito.mock(WorkspaceManifestBuilder.class);
         manifestStore = Mockito.mock(WorkspaceVersionManifestStore.class);
+        blobStore = Mockito.mock(WorkspaceBlobStore.class);
         properties = new WorkspaceVersionProperties();
         service = new WorkspaceVersionLifecycleService(platformProperties, accessPolicy,
                 workspaceRepository, versionRepository, fileRepository, manifestBuilder,
-                manifestStore, properties);
+                manifestStore, blobStore, properties);
         workspace = Mockito.mock(WorkspaceConfiguration.class);
         when(workspace.getId()).thenReturn(WORKSPACE_ID);
-        when(workspace.getPath()).thenReturn("/tmp/workspace");
+        Path references = workspaceRoot.resolve("references");
+        Files.createDirectories(references);
+        Files.writeString(references.resolve("a.txt"), "hello");
+        when(workspace.getPath()).thenReturn(workspaceRoot.toString());
         when(accessPolicy.requireActiveWorkspace(WORKSPACE_ID)).thenReturn(workspace);
         when(workspaceRepository.findByPlatformIdAndIdForUpdate(PLATFORM_ID, WORKSPACE_ID))
                 .thenReturn(Optional.of(workspace));
         actor = new AuthenticatedUser(UUID.randomUUID(), PLATFORM_ID, "alice", Set.of(), Set.of());
         when(manifestBuilder.build(any(Path.class))).thenReturn(
                 new WorkspaceManifestSnapshot(List.of(
-                        new WorkspaceManifestFile("a.txt", NEW_HASH, 1L)), NEW_HASH, 1L));
+                        new WorkspaceManifestFile("a.txt", NEW_HASH, 5L)), NEW_HASH, 5L));
         when(versionRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
                 eq(PLATFORM_ID), eq(WORKSPACE_ID), eq("references"), any()))
                 .thenReturn(List.of());

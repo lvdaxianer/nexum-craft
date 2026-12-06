@@ -9,6 +9,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
 import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionLifecycleService;
+import com.nexumcraft.platform.workspace.service.WorkspaceVersionRestoreService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -36,18 +37,21 @@ public class WorkspaceController {
     private final WorkspaceTerminalService terminalService;
     private final WorkspaceSyncStatusService syncStatusService;
     private final WorkspaceVersionLifecycleService versionService;
+    private final WorkspaceVersionRestoreService restoreService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
             CodingWorkspaceService codingService,
             WorkspaceTerminalService terminalService,
             WorkspaceSyncStatusService syncStatusService,
-            WorkspaceVersionLifecycleService versionService) {
+            WorkspaceVersionLifecycleService versionService,
+            WorkspaceVersionRestoreService restoreService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
         this.syncStatusService = syncStatusService;
         this.versionService = versionService;
+        this.restoreService = restoreService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -251,6 +255,16 @@ public class WorkspaceController {
             @RequestParam(defaultValue = "50") @jakarta.validation.constraints.Min(1)
             @jakarta.validation.constraints.Max(200) int size) {
         return ApiResponse.success(versionService.detail(workspaceId, versionId, page, size));
+    }
+
+    /** 原子恢复 baseline/manual 版本，并安排恢复后的异步 checkpoint。 */
+    @PostMapping("/{workspaceId}/versions/{versionId}/restore")
+    public ApiResponse<WorkspaceVersionRestoreResponse> restoreVersion(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID versionId,
+            @RequestBody(required = false) WorkspaceVersionRestoreRequest request) {
+        return ApiResponse.success(restoreService.restore(actor, workspaceId, versionId, request));
     }
 
     /** 删除 manual 版本；baseline 和 checkpoint 不允许删除。 */
