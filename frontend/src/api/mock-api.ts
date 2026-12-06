@@ -1,4 +1,5 @@
 import { ApiError, type ApiRequest, type ApiTransport } from './client'
+import { createApiSuccessResponse, isApiSuccessResponse, unwrapApiSuccessResponse } from './response'
 import { createCoreHandlers, createMockDatabase, type MockDatabase } from '@/mock/handlers/core.handlers'
 
 const DEFAULT_DELAY_MS = 220
@@ -38,7 +39,9 @@ export const mockApiTransport: ApiTransport = {
     }
     const route = handlers.find((item) => item.method === request.method && item.pattern.test(request.path))
     if (!route) throw new ApiError(404, 'NOT_FOUND', `Mock API 未找到：${request.method} ${request.path}`)
-    return route.handler(request, database) as TResponse
+    const result = route.handler(request, database)
+    const payload = isApiSuccessResponse(result) ? result : createApiSuccessResponse(result)
+    return unwrapApiSuccessResponse<TResponse>(payload)
   },
 }
 
