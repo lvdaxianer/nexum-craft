@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { cancelWorkspaceTaskRequest, cloneWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
+import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
 
 export type WorkspaceStatus = 'ready' | 'running' | 'paused'
@@ -25,6 +25,7 @@ export interface WorkspaceRecord {
   branch: string
   path: string
   status: WorkspaceStatus
+  archived?: boolean
   tags: string[]
   updatedAt: string
   agentTask?: WorkspaceTask
@@ -207,6 +208,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  async function archiveWorkspace(id: string) {
+    const updated = await archiveWorkspaceRequest(id)
+    replaceWorkspace(updated)
+    return updated
+  }
+
+  async function restoreWorkspace(id: string) {
+    const updated = await restoreWorkspaceRequest(id)
+    replaceWorkspace(updated)
+    return updated
+  }
+
   async function cloneWorkspace(id: string, name: string) {
     const clone = await cloneWorkspaceRequest(id, name)
     workspaceState.value = [clone, ...workspaceState.value]
@@ -267,5 +280,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  return { cancelTask, cloneWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getSnapshots, getWorkspaceById, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaces, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
+  return { archiveWorkspace, cancelTask, cloneWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getSnapshots, getWorkspaceById, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaces, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
 })

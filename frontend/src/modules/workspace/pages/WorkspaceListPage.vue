@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import WorkspaceCard from '../components/WorkspaceCard.vue'
+import WorkspaceDrawer from '../components/WorkspaceDrawer.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
@@ -14,6 +15,7 @@ const projectStore = useProjectStore()
 const { workspaceState } = storeToRefs(store)
 const { projectState } = storeToRefs(projectStore)
 const cloneSourceId = shallowRef<string | null>(null)
+const detailWorkspaceId = shallowRef<string | null>(null)
 const isCloning = shallowRef(false)
 const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
 
@@ -25,7 +27,7 @@ interface WorkspaceProjectGroup {
 
 const projectGroups = computed<WorkspaceProjectGroup[]>(() => {
   const groups: WorkspaceProjectGroup[] = []
-  for (const workspace of workspaceState.value) {
+  for (const workspace of workspaceState.value.filter((item) => !item.archived)) {
     let group = groups.find((item) => item.projectId === workspace.projectId)
     if (!group) {
       group = { projectId: workspace.projectId, projectName: workspace.projectName, workspaces: [] }
@@ -101,10 +103,17 @@ async function confirmClone(name: string) {
         </span>
       </header>
       <div class="workspace-grid">
-        <WorkspaceCard v-for="workspace in group.workspaces" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" />
+        <WorkspaceCard v-for="workspace in group.workspaces" :key="workspace.id" :workspace-id="workspace.id" @clone="openClone" @detail="detailWorkspaceId = $event" />
       </div>
     </section>
     </template>
+
+    <WorkspaceDrawer
+      v-if="detailWorkspaceId"
+      :workspace-id="detailWorkspaceId"
+      @close="detailWorkspaceId = null"
+      @deleted="detailWorkspaceId = null"
+    />
 
     <WorkspaceCloneDialog
       :open="Boolean(cloneSource)"

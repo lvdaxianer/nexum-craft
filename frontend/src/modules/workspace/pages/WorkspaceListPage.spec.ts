@@ -29,11 +29,11 @@ describe('WorkspaceListPage', () => {
     })
 
     const groups = wrapper.findAll('.workspace-group')
-    expect(groups).toHaveLength(3)
+    expect(groups).toHaveLength(2)
     expect(groups[0].get('h2').text()).toBe('Nexum Craft 平台')
     expect(groups[0].text()).toContain('3 个工作区')
     expect(groups[1].get('h2').text()).toBe('支付流程探索')
-    expect(groups[2].get('h2').text()).toBe('研发模板实验室')
+    expect(wrapper.text()).not.toContain('空白实验')
   })
 
   it('shows an empty state instead of a blank page when there are no workspaces', async () => {
@@ -86,7 +86,6 @@ describe('WorkspaceListPage', () => {
     expect(wrapper.text()).toContain('处理中')
     expect(wrapper.text()).toContain('已完成')
     expect(wrapper.text()).toContain('失败')
-    expect(wrapper.text()).toContain('已取消')
     expect(wrapper.find('[data-action="task-cancel"]').exists()).toBe(true)
     expect(wrapper.find('[data-action="task-retry"]').exists()).toBe(true)
 

@@ -1,31 +1,86 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
-import { ElButton } from 'element-plus'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElTooltip } from 'element-plus'
 
 interface Props {
   projectId: string
 }
 
 const props = defineProps<Props>()
+const emit = defineEmits<{ openDrawer: [projectId: string, tab: 'workspaces' | 'members' | 'settings'] }>()
+
+const router = useRouter()
 const store = useProjectStore()
-const project = store.getProjectById(props.projectId)
+const workspaceStore = useWorkspaceStore()
+const project = computed(() => store.getProjectById(props.projectId))
+const projectWorkspaces = computed(() =>
+  workspaceStore.workspaceState.filter((workspace) => workspace.projectId === props.projectId && !workspace.archived))
+
+/** 主点击：有工作区进入最近更新的一个；没有则打开抽屉的工作区页签。 */
+function handleMenuCommand(command: string): void {
+  if (command === 'archive') {
+    if (project.value?.archived) void store.restoreProject(props.projectId)
+    else void store.archiveProject(props.projectId)
+    return
+  }
+  emit('openDrawer', props.projectId, command as 'workspaces' | 'members' | 'settings')
+}
+
+function openProject(): void {
+  if (project.value?.archived) {
+    emit('openDrawer', props.projectId, 'settings')
+    return
+  }
+  const target = projectWorkspaces.value[0]
+  if (target) {
+    void router.push(`/workspaces/${target.id}/session`)
+  } else {
+    emit('openDrawer', props.projectId, 'workspaces')
+  }
+}
 </script>
 
 <template>
-  <article v-if="project" class="project-card">
+  <article v-if="project" class="project-card" :class="{ 'project-card--archived': project.archived }" :data-project-id="project.id">
     <div class="project-card__topline">
       <span class="project-card__accent" :style="{ background: project.accent }" aria-hidden="true"></span>
       <span class="project-card__type">{{ projectScenarioLabels[project.scenario] }} · {{ projectTypeLabels[project.type] }}</span>
-      <ElButton class="project-card__more" text :aria-label="`打开${project.name}菜单`">•••</ElButton>
+      <span v-if="project.archived" class="project-card__archived">已归档</span>
+      <ElDropdown trigger="click" @command="handleMenuCommand">
+        <span class="project-card__more-wrap">
+          <ElTooltip content="更多操作：工作区、成员、设置、归档" placement="top" :show-after="150">
+            <button class="project-card__more" type="button" :aria-label="`打开${project.name}更多操作`" :data-testid="`project-menu-${project.id}`">•••</button>
+          </ElTooltip>
+        </span>
+        <template #dropdown>
+          <ElDropdownMenu>
+            <ElDropdownItem command="workspaces">📁 工作区管理</ElDropdownItem>
+            <ElDropdownItem command="members">👥 成员</ElDropdownItem>
+            <ElDropdownItem command="settings">⚙ 项目设置</ElDropdownItem>
+            <ElDropdownItem divided :command="'archive'">{{ project.archived ? '♻ 恢复项目' : '🗄 归档项目' }}</ElDropdownItem>
+          </ElDropdownMenu>
+        </template>
+      </ElDropdown>
     </div>
-    <h2>{{ project.name }}</h2>
-    <p>{{ project.description }}</p>
-    <div class="project-card__meta">
-      <span>{{ project.workspaceCount }} 个工作区</span>
-      <span>{{ project.memberCount }} 位成员</span>
-      <span>{{ project.updatedAt }}</span>
+    <button class="project-card__body" type="button" :data-testid="`project-open-${project.id}`" @click="openProject">
+      <h2>{{ project.name }}</h2>
+      <p>{{ project.description }}</p>
+      <div class="project-card__meta">
+        <span>{{ projectWorkspaces.length }} 个工作区</span>
+        <span>{{ project.memberCount }} 位成员</span>
+        <span>{{ project.updatedAt }}</span>
+      </div>
+    </button>
+    <div class="project-card__footer">
+      <button v-if="project.archived" class="project-card__link" type="button" :data-testid="`project-restore-${project.id}`" @click="store.restoreProject(project.id)">恢复项目</button>
+      <button v-else class="project-card__link" type="button" @click="openProject">
+        {{ projectWorkspaces.length ? '进入工作区' : '新建工作区' }} <span aria-hidden="true">↗</span>
+      </button>
+      <button class="project-card__drawer" type="button" @click="emit('openDrawer', project.id, 'workspaces')">工作区管理</button>
     </div>
-    <RouterLink class="project-card__link" :to="`/projects/${project.id}`">进入项目 <span aria-hidden="true">↗</span></RouterLink>
   </article>
 </template>
 
@@ -43,7 +98,6 @@ const project = store.getProjectById(props.projectId)
 .project-card:hover {
   transform: translateY(-2px);
   border-color: var(--color-accent-line);
-  background: var(--color-surface);
   box-shadow: var(--shadow-panel);
 }
 
@@ -53,14 +107,23 @@ const project = store.getProjectById(props.projectId)
   align-items: center;
 }
 
-.project-card__topline {
-  gap: 0.5rem;
-}
+.project-card__topline { gap: 0.5rem; }
 
 .project-card__accent {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
+}
+
+.project-card--archived { opacity: 0.72; }
+
+.project-card__archived {
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-text-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
 }
 
 .project-card__type,
@@ -69,23 +132,45 @@ const project = store.getProjectById(props.projectId)
   font-size: 0.68rem;
 }
 
-.project-card__more {
+.project-card__topline :deep(.el-dropdown) {
   margin-left: auto;
-  border: 0;
+}
+
+.project-card__more-wrap { display: inline-flex; }
+
+.project-card__more {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
   letter-spacing: 0.12em;
 }
 
-.project-card h2 {
+.project-card__more:hover {
+  border-color: var(--color-border);
+  background: var(--color-fill-subtle);
+  color: var(--color-text-primary);
+}
+
+.project-card__body {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.project-card__body h2 {
   margin: 1.6rem 0 0;
   color: var(--color-text-primary);
   font-size: 1.15rem;
   letter-spacing: -0.04em;
 }
 
-.project-card p {
+.project-card__body p {
   min-height: 2.7rem;
   margin: 0.6rem 0 1rem;
   color: var(--color-text-secondary);
@@ -103,15 +188,26 @@ const project = store.getProjectById(props.projectId)
   content: '·';
 }
 
-.project-card__link {
-  display: inline-flex;
+.project-card__footer {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 0.6rem;
   margin-top: 1.25rem;
   padding-top: 0.85rem;
   border-top: 1px solid var(--color-border);
-  color: var(--color-accent);
+}
+
+.project-card__link,
+.project-card__drawer {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   font-size: 0.76rem;
   font-weight: 800;
-  text-decoration: none;
 }
+
+.project-card__link { color: var(--color-accent); }
+.project-card__drawer { color: var(--color-text-muted); }
+.project-card__drawer:hover { color: var(--color-accent); }
 </style>

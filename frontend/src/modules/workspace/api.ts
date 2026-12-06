@@ -108,6 +108,14 @@ export function retryWorkspaceTaskRequest(workspaceId: string, taskId: string): 
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
+export function archiveWorkspaceRequest(workspaceId: string): Promise<WorkspaceRecord> {
+  return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/archive`).then(normalizeWorkspace)
+}
+
+export function restoreWorkspaceRequest(workspaceId: string): Promise<WorkspaceRecord> {
+  return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/restore`).then(normalizeWorkspace)
+}
+
 export function deleteWorkspaceRequest(workspaceId: string): Promise<{ deleted: boolean }> {
   return apiClient.delete<null>(`/workspaces/${workspaceId}`).then(() => ({ deleted: true }))
 }

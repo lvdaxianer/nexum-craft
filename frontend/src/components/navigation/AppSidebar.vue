@@ -36,14 +36,7 @@ const navSections: NavSection[] = [
     label: '工作空间',
     items: [
       { label: '工作台', path: '/', symbol: '01' },
-      {
-        label: '项目',
-        symbol: '02',
-        children: [
-          { label: '项目列表', path: '/projects' },
-          { label: '工作区', path: '/workspaces' },
-        ],
-      },
+      { label: '项目', path: '/projects', symbol: '02' },
     ],
   },
   {
@@ -75,7 +68,7 @@ const navSections: NavSection[] = [
 
 const collapsed = shallowRef(false)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
-const expandedMenus = reactive<Record<string, boolean>>({ 项目: true, 组织管理: true, 资源广场: true })
+const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true })
 
 function isPathActive(path: string) {
   const current = route?.path ?? ''

@@ -1,0 +1,477 @@
+<script setup lang="ts">
+import { computed, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElButton } from 'element-plus'
+import AppDrawer from '@/components/feedback/AppDrawer.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import WorkspaceCreateForm from '@/modules/workspace/components/WorkspaceCreateForm.vue'
+import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import { useProjectStore } from '../stores/project.store'
+import { useWorkspaceStore, workspaceStatusLabels } from '@/modules/workspace/stores/workspace.store'
+import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
+
+type DrawerTab = 'workspaces' | 'members' | 'settings'
+
+interface Props {
+  projectId: string
+  initialTab?: DrawerTab
+}
+
+const props = withDefaults(defineProps<Props>(), { initialTab: 'workspaces' })
+const emit = defineEmits<{ close: [] }>()
+
+const router = useRouter()
+const projectStore = useProjectStore()
+const workspaceStore = useWorkspaceStore()
+
+const activeTab = shallowRef<DrawerTab>(props.initialTab)
+const createOpen = shallowRef(false)
+const detailWorkspaceId = shallowRef<string | null>(null)
+const workspaceView = shallowRef<'active' | 'archived'>('active')
+const archivingId = shallowRef<string | null>(null)
+const deletingId = shallowRef<string | null>(null)
+const deleteSubmitting = shallowRef(false)
+const lifecycleSubmitting = shallowRef(false)
+const actionError = shallowRef('')
+
+watch(() => props.initialTab, (tab) => { activeTab.value = tab })
+
+const project = computed(() => projectStore.getProjectById(props.projectId))
+const allProjectWorkspaces = computed(() =>
+  workspaceStore.workspaceState.filter((workspace) => workspace.projectId === props.projectId))
+const activeWorkspaces = computed(() => allProjectWorkspaces.value.filter((workspace) => !workspace.archived))
+const archivedWorkspaces = computed(() => allProjectWorkspaces.value.filter((workspace) => workspace.archived))
+const visibleWorkspaces = computed(() => (workspaceView.value === 'archived' ? archivedWorkspaces.value : activeWorkspaces.value))
+const isLoadingWorkspaces = computed(() => workspaceStore.isRefreshing && !workspaceStore.workspaceState.length)
+
+async function toggleProjectArchive(): Promise<void> {
+  if (!project.value || lifecycleSubmitting.value) return
+  lifecycleSubmitting.value = true
+  actionError.value = ''
+  try {
+    if (project.value.archived) await projectStore.restoreProject(project.value.id)
+    else await projectStore.archiveProject(project.value.id)
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+  } finally {
+    lifecycleSubmitting.value = false
+  }
+}
+
+async function toggleArchive(workspace: WorkspaceRecord, archive: boolean): Promise<void> {
+  if (archivingId.value) return
+  archivingId.value = workspace.id
+  actionError.value = ''
+  try {
+    if (archive) await workspaceStore.archiveWorkspace(workspace.id)
+    else await workspaceStore.restoreWorkspace(workspace.id)
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+  } finally {
+    archivingId.value = null
+  }
+}
+
+const tabs: Array<{ key: DrawerTab; label: string }> = [
+  { key: 'workspaces', label: '工作区' },
+  { key: 'members', label: '成员' },
+  { key: 'settings', label: '项目设置' },
+]
+
+function enterWorkspace(workspace: WorkspaceRecord): void {
+  void router.push(`/workspaces/${workspace.id}/session`)
+}
+
+function requestDelete(workspace: WorkspaceRecord): void {
+  actionError.value = ''
+  deletingId.value = workspace.id
+}
+
+function cancelDelete(): void {
+  if (!deleteSubmitting.value) deletingId.value = null
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!deletingId.value) return
+  deleteSubmitting.value = true
+  actionError.value = ''
+  try {
+    await workspaceStore.deleteWorkspace(deletingId.value)
+    deletingId.value = null
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '删除失败，请重试。'
+  } finally {
+    deleteSubmitting.value = false
+  }
+}
+
+function handleCreated(workspace: WorkspaceRecord): void {
+  createOpen.value = false
+  void router.push(`/workspaces/${workspace.id}/session`)
+}
+</script>
+
+<template>
+  <AppDrawer
+    eyebrow="PROJECT"
+    :title="project?.name ?? '项目'"
+    :aria-label="`${project?.name ?? '项目'}管理抽屉`"
+    data-testid="project-drawer"
+    @close="emit('close')"
+  >
+    <template #subheader>
+    <nav class="project-drawer__tabs" aria-label="抽屉页签">
+      <button
+        v-for="tab in tabs"
+        :key="tab.key"
+        class="project-drawer__tab"
+        :class="{ 'project-drawer__tab--active': activeTab === tab.key }"
+        type="button"
+        :data-tab="tab.key"
+        @click="activeTab = tab.key"
+      >{{ tab.label }}<span v-if="tab.key === 'workspaces'"> {{ activeWorkspaces.length }}</span></button>
+    </nav>
+    <p v-if="actionError" class="project-drawer__error" role="alert">{{ actionError }}</p>
+    </template>
+
+    <div v-show="activeTab === 'workspaces'" class="project-drawer__tab-body">
+      <div class="project-drawer__toolbar">
+        <span class="workspace-filter" role="tablist" aria-label="工作区归档筛选">
+          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'active' }" type="button" data-testid="filter-active" @click="workspaceView = 'active'">在用 {{ activeWorkspaces.length }}</button>
+          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'archived' }" type="button" data-testid="filter-archived" @click="workspaceView = 'archived'">已归档 {{ archivedWorkspaces.length }}</button>
+        </span>
+        <ElButton size="small" type="primary" data-testid="drawer-create-workspace" @click="createOpen = true">新建工作区 ＋</ElButton>
+      </div>
+      <ListSkeleton v-if="isLoadingWorkspaces" variant="row" :count="3" />
+      <ListEmpty v-else-if="!visibleWorkspaces.length" :title="workspaceView === 'archived' ? '没有已归档的工作区' : '暂无工作区'" :description="workspaceView === 'archived' ? '归档后的工作区会出现在这里，可随时恢复。' : '工作区是独立的代码、分支与 Agent 执行环境。'">
+        <button v-if="workspaceView === 'active'" type="button" @click="createOpen = true">新建工作区 ＋</button>
+      </ListEmpty>
+      <ul v-else class="workspace-rows">
+        <li v-for="workspace in visibleWorkspaces" :key="workspace.id" class="workspace-row" :class="{ 'workspace-row--archived': workspace.archived }">
+          <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
+          <span class="workspace-row__main">
+            <strong>{{ workspace.name }}</strong>
+            <small>{{ workspace.branch }} · {{ workspace.archived ? '已归档' : workspaceStatusLabels[workspace.status] }}</small>
+          </span>
+          <template v-if="deletingId === workspace.id">
+            <span class="workspace-row__confirm">
+              <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? '删除中…' : '确认删除' }}</ElButton>
+              <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">取消</ElButton>
+            </span>
+          </template>
+          <template v-else-if="workspace.archived">
+            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">恢复</ElButton>
+            <ElButton size="small" text type="danger" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">删除</ElButton>
+          </template>
+          <template v-else>
+            <ElButton size="small" text type="primary" @click="enterWorkspace(workspace)">进入</ElButton>
+            <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">详情</ElButton>
+            <ElButton size="small" text :loading="archivingId === workspace.id" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">归档</ElButton>
+          </template>
+        </li>
+      </ul>
+    </div>
+
+    <div v-show="activeTab === 'members'" class="project-drawer__tab-body">
+      <ul v-if="project?.members?.length" class="member-rows" data-testid="member-list">
+        <li v-for="member in project.members" :key="member.id" class="member-row">
+          <span class="member-row__avatar" aria-hidden="true">{{ member.name.slice(0, 1) }}</span>
+          <span class="member-row__main"><strong>{{ member.name }}</strong></span>
+          <span class="member-row__role">{{ member.role }}</span>
+        </li>
+      </ul>
+      <p v-if="project?.members?.length" class="project-drawer__hint">共 {{ project.memberCount }} 位成员，展示前 {{ project.members.length }} 位；添加与角色调整暂在组织管理中维护。</p>
+      <ListEmpty v-else title="项目成员管理即将上线" :description="`当前项目共 ${project?.memberCount ?? 0} 位成员，成员与角色暂在组织管理中统一维护。`">
+        <RouterLink to="/organization/users" @click="emit('close')">前往组织管理 →</RouterLink>
+      </ListEmpty>
+    </div>
+
+    <div v-show="activeTab === 'settings'" class="project-drawer__tab-body">
+      <dl v-if="project" class="settings-list">
+        <div><dt>项目名称</dt><dd>{{ project.name }}</dd></div>
+        <div><dt>项目描述</dt><dd>{{ project.description || '暂无描述' }}</dd></div>
+        <div><dt>项目类型</dt><dd>{{ project.type === 'git' ? 'Git 仓库' : project.type === 'folder' ? '普通文件夹' : '空白探索' }}</dd></div>
+        <div><dt>来源</dt><dd>{{ project.source }}</dd></div>
+        <div><dt>成员 / 工作区</dt><dd>{{ project.memberCount }} 位成员 · {{ activeWorkspaces.length }} 个工作区</dd></div>
+        <div><dt>状态</dt><dd>{{ project.archived ? '已归档' : '进行中' }}</dd></div>
+      </dl>
+      <div v-if="project" class="lifecycle-block">
+        <div>
+          <strong>{{ project.archived ? '恢复项目' : '归档项目' }}</strong>
+          <p>{{ project.archived ? '恢复后项目回到进行中列表，工作区可继续使用。' : '归档后项目从进行中列表隐藏，工作区与数据保留，可随时恢复。' }}</p>
+        </div>
+        <ElButton
+          :type="project.archived ? 'primary' : 'warning'"
+          plain
+          :loading="lifecycleSubmitting"
+          :disabled="lifecycleSubmitting"
+          data-testid="drawer-project-lifecycle"
+          @click="toggleProjectArchive"
+        >{{ lifecycleSubmitting ? '处理中…' : (project.archived ? '恢复项目' : '归档项目') }}</ElButton>
+      </div>
+      <p class="project-drawer__hint">项目编辑与永久删除能力将随后续版本开放。</p>
+    </div>
+
+    <Transition name="create-slide">
+      <div v-if="createOpen" class="project-drawer__create" data-testid="drawer-create-panel">
+        <div class="panel-heading">
+          <h3>新建工作区</h3>
+          <button class="project-drawer__panel-close" type="button" aria-label="关闭新建面板" @click="createOpen = false">✕</button>
+        </div>
+        <WorkspaceCreateForm :preset-project-id="projectId" @created="handleCreated" @cancel="createOpen = false" />
+      </div>
+    </Transition>
+
+    <WorkspaceDrawer
+      v-if="detailWorkspaceId"
+      :workspace-id="detailWorkspaceId"
+      :z-index="42"
+      @close="detailWorkspaceId = null"
+      @deleted="detailWorkspaceId = null"
+    />
+  </AppDrawer>
+</template>
+
+<style lang="scss" scoped>
+.project-drawer__tabs {
+  display: flex;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.6rem;
+}
+
+.project-drawer__tab {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.project-drawer__tab--active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.project-drawer__tab-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.project-drawer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.project-drawer__error {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.lifecycle-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--color-warning-soft, var(--color-border));
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.lifecycle-block strong { color: var(--color-text-primary); font-size: 0.8rem; }
+.lifecycle-block p { margin: 0.3rem 0 0; color: var(--color-text-muted); font-size: 0.66rem; line-height: 1.5; }
+
+.project-drawer__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.workspace-rows {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.workspace-row__status {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.workspace-row__status.is-ready { background: var(--color-accent); }
+.workspace-row__status.is-running { background: var(--color-warning); box-shadow: 0 0 0 0.2rem var(--color-warning-soft); }
+
+.workspace-row__main {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 0.15rem;
+}
+
+.workspace-row__main strong {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-row__main small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.64rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-row__confirm { display: flex; gap: 0.35rem; }
+
+.workspace-row--archived { opacity: 0.72; }
+
+.workspace-filter {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.15rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+}
+
+.workspace-filter__item {
+  padding: 0.25rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.workspace-filter__item--on {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.member-rows {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.member-row__avatar {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.member-row__main { flex: 1; min-width: 0; }
+.member-row__main strong { color: var(--color-text-primary); font-size: 0.78rem; }
+.member-row__role { color: var(--color-text-muted); font-size: 0.66rem; }
+
+.settings-list {
+  display: grid;
+  margin: 0;
+}
+
+.settings-list > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.8rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--color-fill);
+}
+
+.settings-list dt { color: var(--color-text-muted); font-size: 0.7rem; }
+.settings-list dd { margin: 0; overflow-wrap: anywhere; color: var(--color-text-secondary); font-size: 0.76rem; }
+
+.project-drawer__create {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem;
+  overflow-y: auto;
+  background: var(--color-surface);
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.project-drawer__panel-close {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.project-drawer__panel-close:hover { color: var(--color-accent); }
+
+.panel-heading h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.95rem;
+}
+
+.create-slide-enter-active,
+.create-slide-leave-active { transition: transform 200ms ease, opacity 200ms ease; }
+.create-slide-enter-from,
+.create-slide-leave-to { opacity: 0; transform: translateX(-1rem); }
+</style>

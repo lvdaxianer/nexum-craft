@@ -17,11 +17,13 @@ import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
 const PROJECT_PATH = /^\/projects$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
+const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
 const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
-const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/archive$/
+const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/(archive|restore)$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
+const ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/(archive|restore)$/
 const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
@@ -49,6 +51,7 @@ export interface MockDatabase {
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
   platformSettings: PlatformSettingsRecord
+  sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -228,6 +231,7 @@ export function createMockDatabase(): MockDatabase {
       memoryQuota: 64,
       storageQuota: 500,
     },
+    sessionStatuses: {},
   }
 }
 
@@ -333,13 +337,16 @@ function getSessionBinding(request: ApiRequest, database: MockDatabase) {
     multimodalModelId: project?.multimodalModelId || '',
     modelSnapshot: '{}',
     lastEventSequence: 0,
-    status: 'ACTIVE',
+    status: database.sessionStatuses[workspaceId || ''] || 'ACTIVE',
     sessionRoute: `/projects/${workspace.projectId}/workspaces/${workspaceId}/session`,
   }
 }
 
 function archiveSession(request: ApiRequest, database: MockDatabase) {
-  return { ...getSessionBinding({ ...request, path: request.path.replace('/archive', '') }, database), status: 'ARCHIVED' }
+  const workspaceId = getPathMatch(request.path, SESSION_ARCHIVE_PATH)?.[1] || ''
+  const target = request.path.endsWith('/restore') ? 'ACTIVE' : 'ARCHIVED'
+  database.sessionStatuses[workspaceId] = target
+  return { ...getSessionBinding({ ...request, path: `/workspaces/${workspaceId}/session` }, database), status: target }
 }
 
 function getPlatformRootStatus(_request: ApiRequest, database: MockDatabase) {
@@ -460,6 +467,26 @@ function createQueuedTask(task: WorkspaceTask): WorkspaceTask {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
+function handleProjectArchive(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, PROJECT_ARCHIVE_PATH)
+  const projectId = match?.[1] || ''
+  const archived = match?.[2] === 'archive'
+  const project = database.projects.find((item) => item.id === projectId)
+  if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
+  project.archived = archived
+  return clone(project)
+}
+
+function handleArchive(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, ARCHIVE_PATH)
+  const workspaceId = match?.[1] || ''
+  const archived = match?.[2] === 'archive'
+  const workspace = database.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区不存在')
+  workspace.archived = archived
+  return clone(workspace)
+}
+
 function handleDelete(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
   if (!database.workspaces.some((workspace) => workspace.id === workspaceId)) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
@@ -725,11 +752,13 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
+    { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
     { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
+    { method: 'POST', pattern: ARCHIVE_PATH, handler: handleArchive },
     { method: 'POST', pattern: TASK_ACTION_PATH, handler: handleTaskAction },
     { method: 'DELETE', pattern: WORKSPACE_ID_PATH, handler: handleDelete },
     { method: 'GET', pattern: SNAPSHOT_PATH, handler: handleListSnapshots },

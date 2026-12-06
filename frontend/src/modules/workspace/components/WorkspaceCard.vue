@@ -11,7 +11,7 @@ interface Props {
 const props = defineProps<Props>()
 const store = useWorkspaceStore()
 const workspace = computed(() => store.getWorkspaceById(props.workspaceId))
-const emit = defineEmits<{ clone: [workspaceId: string] }>()
+const emit = defineEmits<{ clone: [workspaceId: string]; detail: [workspaceId: string] }>()
 </script>
 
 <template>
@@ -33,9 +33,9 @@ const emit = defineEmits<{ clone: [workspaceId: string] }>()
       <span>{{ workspace.updatedAt }}</span>
       <div>
         <ElButton data-action="clone" @click="emit('clone', workspace.id)">克隆</ElButton>
+        <ElButton data-action="detail" @click="emit('detail', workspace.id)">详情</ElButton>
         <RouterLink :to="`/projects/${workspace.projectId}/workspaces/${workspace.id}/session`">进入会话</RouterLink>
         <RouterLink v-if="workspace.type === 'git'" :to="`/workspaces/${workspace.id}/coding`">Coding 工作台</RouterLink>
-        <RouterLink :to="`/workspaces/${workspace.id}`">进入工作区 ↗</RouterLink>
       </div>
     </div>
   </article>

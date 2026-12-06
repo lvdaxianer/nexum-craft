@@ -94,6 +94,14 @@ export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord
  * @param input 初始化资料
  * @return 初始化结果和会话入口
  */
+export function archiveProjectRequest(projectId: string): Promise<ProjectRecord> {
+  return apiClient.post<BackendProjectRecord>(`/projects/${projectId}/archive`).then(normalizeProject)
+}
+
+export function restoreProjectRequest(projectId: string): Promise<ProjectRecord> {
+  return apiClient.post<BackendProjectRecord>(`/projects/${projectId}/restore`).then(normalizeProject)
+}
+
 export function provisionProjectRequest(input: ProjectProvisionInput): Promise<ProjectProvisionResponse> {
   type ProvisionBody = Omit<ProjectProvisionInput, 'idempotencyKey'> & {
     idempotencyKey: string

@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createProjectRequest, listProjectsRequest, provisionProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
@@ -20,6 +20,8 @@ export interface ProjectRecord {
   multimodalModel?: ProjectModelSummary
   workspaceCount: number
   memberCount: number
+  members?: Array<{ id: string; name: string; role: string }>
+  archived?: boolean
   updatedAt: string
   accent: string
 }
@@ -55,6 +57,18 @@ export const useProjectStore = defineStore('project', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
+  async function archiveProject(id: string) {
+    const updated = await archiveProjectRequest(id)
+    projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    return updated
+  }
+
+  async function restoreProject(id: string) {
+    const updated = await restoreProjectRequest(id)
+    projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    return updated
+  }
+
   async function loadProjects() {
     if (isRefreshing.value) return false
     isRefreshing.value = true
@@ -93,5 +107,5 @@ export const useProjectStore = defineStore('project', () => {
     return provision
   }
 
-  return { createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState, provisionProject }
+  return { archiveProject, createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState, provisionProject, restoreProject }
 })

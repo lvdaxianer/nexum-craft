@@ -1,15 +1,43 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute, useRouter } from 'vue-router'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
+import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import { ElButton } from 'element-plus'
 
 const store = useProjectStore()
+const workspaceStore = useWorkspaceStore()
 const { projectState } = storeToRefs(store)
-onMounted(() => { void store.loadProjects() })
+const route = useRoute()
+const router = useRouter()
+
+const drawerProjectId = shallowRef<string | null>(null)
+const drawerTab = shallowRef<'workspaces' | 'members' | 'settings'>('workspaces')
+const projectFilter = shallowRef<'active' | 'archived'>('active')
+
+const activeProjects = computed(() => projectState.value.filter((project) => !project.archived))
+const archivedProjects = computed(() => projectState.value.filter((project) => project.archived))
+const visibleProjects = computed(() => (projectFilter.value === 'archived' ? archivedProjects.value : activeProjects.value))
+
+onMounted(() => {
+  void store.loadProjects()
+  void workspaceStore.loadWorkspaces()
+  const drawerTarget = typeof route.query.drawer === 'string' ? route.query.drawer : ''
+  if (drawerTarget) {
+    drawerProjectId.value = drawerTarget
+    void router.replace({ query: { ...route.query, drawer: undefined } })
+  }
+})
+
+function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings'): void {
+  drawerProjectId.value = projectId
+  drawerTab.value = tab
+}
 </script>
 
 <template>
@@ -18,26 +46,37 @@ onMounted(() => { void store.loadProjects() })
       <div>
         <p class="page-heading__eyebrow">PROJECTS / SOURCE BOUNDARIES</p>
         <h1>项目</h1>
-        <p>每个项目可以绑定 Git，也可以作为普通文件夹或空白探索空间。</p>
+        <p>项目是工作区的归属单位；点击卡片直接进入工作区，更多管理收在抽屉里。</p>
       </div>
       <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
     <section class="project-toolbar" aria-label="项目筛选">
-      <span>全部项目 <strong>{{ projectState.length }}</strong></span>
+      <span class="project-filter" role="tablist" aria-label="项目归档筛选">
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">进行中 <strong>{{ activeProjects.length }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
+      </span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <ElButton :disabled="store.isRefreshing" @click="store.loadProjects()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+      <ElButton data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects(); workspaceStore.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !projectState.length" variant="card" />
-    <section v-else-if="projectState.length" class="project-grid" aria-label="项目列表">
-      <ProjectCard v-for="project in projectState" :key="project.id" :project-id="project.id" />
+    <section v-else-if="visibleProjects.length" class="project-grid" aria-label="项目列表">
+      <ProjectCard v-for="project in visibleProjects" :key="project.id" :project-id="project.id" @open-drawer="openDrawer" />
     </section>
-    <ListEmpty v-else-if="!store.errorMessage" title="暂无项目" description="项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。">
-      <RouterLink to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    <ListEmpty v-else-if="!store.errorMessage" :title="projectFilter === 'archived' ? '没有已归档的项目' : '暂无项目'" :description="projectFilter === 'archived' ? '归档后的项目会出现在这里，可随时恢复。' : '项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。'">
+      <RouterLink v-if="projectFilter === 'active'" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
+
+    <ProjectDrawer
+      v-if="drawerProjectId"
+      :key="drawerProjectId"
+      :project-id="drawerProjectId"
+      :initial-tab="drawerTab"
+      @close="drawerProjectId = null"
+    />
   </div>
 </template>
 
@@ -98,6 +137,33 @@ onMounted(() => { void store.loadProjects() })
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   font-size: 0.78rem;
+}
+
+.project-filter {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.15rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+}
+
+.project-filter__item {
+  padding: 0.3rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.project-filter__item strong { font-weight: 800; }
+
+.project-filter__item--on {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 .project-toolbar strong {

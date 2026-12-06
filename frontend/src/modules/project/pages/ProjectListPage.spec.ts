@@ -1,9 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useProjectStore } from '../stores/project.store'
 import ProjectListPage from './ProjectListPage.vue'
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: {}, query: {} }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
 
 describe('ProjectListPage', () => {
   beforeEach(() => {
@@ -22,10 +27,10 @@ describe('ProjectListPage', () => {
     const firstCard = wrapper.find('.project-card').element
     mockApiControl.setDelay(40)
 
-    await wrapper.get('.project-toolbar button').trigger('click')
+    await wrapper.get('[data-testid="project-refresh"]').trigger('click')
 
     expect(wrapper.find('.project-card').element).toBe(firstCard)
-    expect(wrapper.get('.project-toolbar button').text()).toBe('刷新中…')
+    expect(wrapper.get('[data-testid="project-refresh"]').text()).toBe('刷新中…')
     await flushPromises()
   })
 
@@ -44,5 +49,52 @@ describe('ProjectListPage', () => {
 
     expect(wrapper.find('.list-empty').exists()).toBe(true)
     expect(wrapper.text()).toContain('暂无项目')
+  })
+
+  it('opens the matching drawer tab from the card dropdown menu', async () => {
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    const dropdown = wrapper.findComponent({ name: 'ElDropdown' })
+    dropdown.vm.$emit('command', 'members')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="project-drawer"]').exists()).toBe(true)
+    expect(wrapper.get('[data-tab="members"]').attributes('class')).toContain('project-drawer__tab--active')
+
+    await wrapper.get('.app-drawer__close').trigger('click')
+    dropdown.vm.$emit('command', 'settings')
+    await flushPromises()
+    expect(wrapper.get('[data-tab="settings"]').attributes('class')).toContain('project-drawer__tab--active')
+  })
+
+  it('filters archived projects into their own tab and restores them', async () => {
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+    const store = useProjectStore()
+
+    await store.archiveProject('project-template')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="project-filter-archived"]').text()).toContain('1'))
+
+    expect(wrapper.get('[data-testid="project-filter-active"]').text()).toContain('2')
+    expect(wrapper.get('[data-testid="project-filter-archived"]').text()).toContain('1')
+    expect(wrapper.text()).not.toContain('研发模板实验室')
+
+    await wrapper.get('[data-testid="project-filter-archived"]').trigger('click')
+    expect(wrapper.text()).toContain('研发模板实验室')
+    expect(wrapper.text()).toContain('已归档')
+
+    await wrapper.get('[data-testid="project-restore-project-template"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="project-filter-archived"]').text()).toContain('0'))
   })
 })

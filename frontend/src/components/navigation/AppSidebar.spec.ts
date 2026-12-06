@@ -20,7 +20,7 @@ describe('AppSidebar', () => {
     expect(sectionButton.attributes('aria-expanded')).toBe('false')
   })
 
-  it('nests workspaces under the projects group', () => {
+  it('keeps projects as a single top-level entry without a workspaces submenu', () => {
     const wrapper = mount(AppSidebar, {
       props: { open: true },
       global: {
@@ -28,9 +28,8 @@ describe('AppSidebar', () => {
       },
     })
 
-    const group = wrapper.get('.nav-group')
-    expect(group.get('.nav-group__toggle').text()).toContain('项目')
-    const childPaths = group.findAllComponents(RouterLinkStub).map((link: { props: (key: string) => unknown }) => link.props('to'))
-    expect(childPaths).toEqual(['/projects', '/workspaces'])
+    const projectLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('项目'))
+    expect(projectLink?.props('to')).toBe('/projects')
+    expect(wrapper.text()).not.toContain('项目列表')
   })
 })
