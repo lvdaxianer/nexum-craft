@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
@@ -38,12 +38,23 @@ const actionError = shallowRef('')
 watch(() => props.initialTab, (tab) => { activeTab.value = tab })
 
 const project = computed(() => projectStore.getProjectById(props.projectId))
-const allProjectWorkspaces = computed(() =>
-  workspaceStore.workspaceState.filter((workspace) => workspace.projectId === props.projectId))
+const projectDetailState = computed(() => projectStore.getProjectDetailState(props.projectId))
+const projectWorkspaceState = computed(() => workspaceStore.getProjectWorkspaceState(props.projectId))
+const allProjectWorkspaces = computed(() => workspaceStore.getWorkspacesByProject(props.projectId))
 const activeWorkspaces = computed(() => allProjectWorkspaces.value.filter((workspace) => !workspace.archived))
 const archivedWorkspaces = computed(() => allProjectWorkspaces.value.filter((workspace) => workspace.archived))
 const visibleWorkspaces = computed(() => (workspaceView.value === 'archived' ? archivedWorkspaces.value : activeWorkspaces.value))
-const isLoadingWorkspaces = computed(() => workspaceStore.isRefreshing && !workspaceStore.workspaceState.length)
+const isLoadingWorkspaces = computed(() => projectWorkspaceState.value.loading && !allProjectWorkspaces.value.length)
+const drawerLoadError = computed(() => projectDetailState.value.error || projectWorkspaceState.value.error)
+
+async function loadDrawerData(): Promise<void> {
+  await Promise.all([
+    projectStore.loadProjectDetail(props.projectId),
+    workspaceStore.loadWorkspacesByProject(props.projectId),
+  ])
+}
+
+onMounted(() => { void loadDrawerData() })
 
 async function toggleProjectArchive(): Promise<void> {
   if (!project.value || lifecycleSubmitting.value) return
@@ -133,6 +144,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
       >{{ tab.label }}<span v-if="tab.key === 'workspaces'"> {{ activeWorkspaces.length }}</span></button>
     </nav>
     <p v-if="actionError" class="project-drawer__error" role="alert">{{ actionError }}</p>
+    <p v-if="drawerLoadError" class="project-drawer__error" role="alert">{{ drawerLoadError }} <ElButton link type="primary" @click="loadDrawerData">重试</ElButton></p>
     </template>
 
     <div v-show="activeTab === 'workspaces'" class="project-drawer__tab-body">

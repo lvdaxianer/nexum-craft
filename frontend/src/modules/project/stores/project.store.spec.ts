@@ -52,4 +52,19 @@ describe('project store api lifecycle', () => {
     expect(project.textModelId).toBe('model-nexum')
     expect(project.multimodalModelId).toBe('model-local')
   })
+
+  it('loads project detail by id and exposes retryable scoped state', async () => {
+    const store = useProjectStore()
+    const project = await store.loadProjectDetail('project-nexum')
+
+    expect(project?.id).toBe('project-nexum')
+    expect(store.getProjectDetailState('project-nexum')).toMatchObject({ loading: false, error: '' })
+
+    mockApiControl.failNext('/projects/project-nexum', new ApiError(503, 'PROJECT_UNAVAILABLE', '项目详情暂不可用'))
+    await expect(store.loadProjectDetail('project-nexum')).resolves.toBeUndefined()
+    expect(store.getProjectDetailState('project-nexum').error).toContain('项目详情暂不可用')
+
+    await expect(store.loadProjectDetail('project-nexum')).resolves.toMatchObject({ id: 'project-nexum' })
+    expect(store.getProjectDetailState('project-nexum').error).toBe('')
+  })
 })

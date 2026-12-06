@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import ProjectDrawer from './ProjectDrawer.vue'
 
 const pushMock = vi.hoisted(() => vi.fn())
@@ -31,6 +31,15 @@ describe('ProjectDrawer', () => {
     expect(wrapper.text()).toContain('成员')
     expect(wrapper.text()).toContain('项目设置')
     expect(wrapper.findAll('.workspace-row')).toHaveLength(3)
+  })
+
+  it('loads project detail and scoped workspaces when opened', async () => {
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    mountDrawer()
+    await flushPromises()
+
+    expect(requestSpy.mock.calls.some(([request]) => request.path === '/projects/project-nexum')).toBe(true)
+    expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces' && request.query?.projectId === 'project-nexum')).toBe(true)
   })
 
   it('enters a workspace session from the row action', async () => {

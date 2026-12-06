@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
@@ -34,6 +34,13 @@ export interface ProjectModelSummary {
   enabled: boolean
 }
 
+export interface ProjectDetailState {
+  project?: ProjectRecord
+  loading: boolean
+  error: string
+  revision: number
+}
+
 export const projectTypeLabels: Record<ProjectType, string> = {
   git: 'Git 仓库',
   folder: '普通文件夹',
@@ -49,7 +56,22 @@ export const useProjectStore = defineStore('project', () => {
   const projectState = shallowRef<ProjectRecord[]>(isHttpApiMode ? [] : [...projectFixtures])
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
+  const projectDetailStates = shallowRef<Record<string, ProjectDetailState>>({})
   const projectCount = computed(() => projectState.value.length)
+
+  function getProjectDetailState(id: string): ProjectDetailState {
+    return projectDetailStates.value[id] ?? { loading: false, error: '', revision: 0 }
+  }
+
+  function updateProjectDetailState(id: string, patch: Partial<ProjectDetailState>) {
+    projectDetailStates.value = { ...projectDetailStates.value, [id]: { ...getProjectDetailState(id), ...patch } }
+  }
+
+  function mergeProject(project: ProjectRecord) {
+    projectState.value = projectState.value.some((item) => item.id === project.id)
+      ? projectState.value.map((item) => item.id === project.id ? project : item)
+      : [project, ...projectState.value]
+  }
 
   /**
    * 从 API 刷新项目列表，并保留刷新前的内容。
@@ -60,12 +82,14 @@ export const useProjectStore = defineStore('project', () => {
   async function archiveProject(id: string) {
     const updated = await archiveProjectRequest(id)
     projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
     return updated
   }
 
   async function restoreProject(id: string) {
     const updated = await restoreProjectRequest(id)
     projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
     return updated
   }
 
@@ -84,8 +108,25 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  async function loadProjectDetail(id: string) {
+    const revision = getProjectDetailState(id).revision + 1
+    updateProjectDetailState(id, { loading: true, error: '', revision })
+    try {
+      const project = await getProjectRequest(id)
+      if (getProjectDetailState(id).revision !== revision) return undefined
+      mergeProject(project)
+      updateProjectDetailState(id, { project, loading: false, error: '' })
+      return project
+    } catch (error) {
+      if (getProjectDetailState(id).revision === revision) {
+        updateProjectDetailState(id, { loading: false, error: error instanceof Error ? error.message : '项目详情加载失败，请重试。' })
+      }
+      return undefined
+    }
+  }
+
   function getProjectById(id: string) {
-    return projectState.value.find((project) => project.id === id)
+    return getProjectDetailState(id).project ?? projectState.value.find((project) => project.id === id)
   }
 
   /**
@@ -107,5 +148,5 @@ export const useProjectStore = defineStore('project', () => {
     return provision
   }
 
-  return { archiveProject, createProject, errorMessage, getProjectById, isRefreshing, loadProjects, projectCount, projectState, provisionProject, restoreProject }
+  return { archiveProject, createProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject }
 })

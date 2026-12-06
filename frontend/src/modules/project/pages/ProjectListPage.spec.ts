@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import { useProjectStore } from '../stores/project.store'
 import ProjectListPage from './ProjectListPage.vue'
 
@@ -70,6 +70,23 @@ describe('ProjectListPage', () => {
     dropdown.vm.$emit('command', 'settings')
     await flushPromises()
     expect(wrapper.get('[data-tab="settings"]').attributes('class')).toContain('project-drawer__tab--active')
+  })
+
+  it('does not load project workspaces before a project drawer is opened', async () => {
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    expect(requestSpy.mock.calls.filter(([request]) => request.path === '/workspaces')).toHaveLength(0)
+
+    const dropdown = wrapper.findComponent({ name: 'ElDropdown' })
+    dropdown.vm.$emit('command', 'workspaces')
+    await vi.waitFor(() => expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces' && request.query?.projectId === 'project-nexum')).toBe(true))
   })
 
   it('filters archived projects into their own tab and restores them', async () => {

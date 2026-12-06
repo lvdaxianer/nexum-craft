@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
+import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, getWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
 
 export type WorkspaceStatus = 'ready' | 'running' | 'paused'
@@ -39,6 +39,21 @@ export interface WorkspaceSnapshot {
   size: string
 }
 
+export interface ProjectWorkspaceState {
+  items: WorkspaceRecord[]
+  loaded: boolean
+  loading: boolean
+  error: string
+  revision: number
+}
+
+export interface WorkspaceDetailState {
+  workspace?: WorkspaceRecord
+  loading: boolean
+  error: string
+  revision: number
+}
+
 export const workspaceStatusLabels: Record<WorkspaceStatus, string> = {
   ready: '就绪',
   running: '运行中',
@@ -59,7 +74,34 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const pendingTaskIds = shallowRef(new Set<string>())
+  const projectWorkspaceStates = shallowRef<Record<string, ProjectWorkspaceState>>({})
+  const workspaceDetailStates = shallowRef<Record<string, WorkspaceDetailState>>({})
   const workspaceCount = computed(() => workspaceState.value.length)
+
+  function getProjectWorkspaceState(projectId: string): ProjectWorkspaceState {
+    return projectWorkspaceStates.value[projectId] ?? { items: [], loaded: false, loading: false, error: '', revision: 0 }
+  }
+
+  function getWorkspaceDetailState(workspaceId: string): WorkspaceDetailState {
+    return workspaceDetailStates.value[workspaceId] ?? { loading: false, error: '', revision: 0 }
+  }
+
+  function updateProjectWorkspaceState(projectId: string, patch: Partial<ProjectWorkspaceState>) {
+    projectWorkspaceStates.value = { ...projectWorkspaceStates.value, [projectId]: { ...getProjectWorkspaceState(projectId), ...patch } }
+  }
+
+  function updateWorkspaceDetailState(workspaceId: string, patch: Partial<WorkspaceDetailState>) {
+    workspaceDetailStates.value = { ...workspaceDetailStates.value, [workspaceId]: { ...getWorkspaceDetailState(workspaceId), ...patch } }
+  }
+
+  function mergeWorkspaces(workspaces: WorkspaceRecord[]) {
+    const incoming = new Map(workspaces.map((workspace) => [workspace.id, workspace]))
+    const existingIds = new Set(workspaceState.value.map((workspace) => workspace.id))
+    workspaceState.value = [
+      ...workspaceState.value.map((workspace) => incoming.get(workspace.id) ?? workspace),
+      ...workspaces.filter((workspace) => !existingIds.has(workspace.id)),
+    ]
+  }
 
   /**
    * 将未知异常转换为工作区任务错误提示。
@@ -106,7 +148,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * @date 2026-12-02
    */
   function replaceWorkspace(workspace: WorkspaceRecord) {
-    workspaceState.value = workspaceState.value.map((item) => item.id === workspace.id ? workspace : item)
+    mergeWorkspaces([workspace])
+    const detailState = getWorkspaceDetailState(workspace.id)
+    if (detailState.workspace) updateWorkspaceDetailState(workspace.id, { workspace })
+    Object.entries(projectWorkspaceStates.value).forEach(([projectId, state]) => {
+      if (state.items.some((item) => item.id === workspace.id)) {
+        updateProjectWorkspaceState(projectId, { items: state.items.map((item) => item.id === workspace.id ? workspace : item) })
+      }
+    })
   }
 
   /**
@@ -146,8 +195,47 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  async function loadWorkspacesByProject(projectId: string) {
+    const revision = getProjectWorkspaceState(projectId).revision + 1
+    updateProjectWorkspaceState(projectId, { loading: true, error: '', revision })
+    try {
+      const workspaces = await listWorkspacesRequest(projectId)
+      if (getProjectWorkspaceState(projectId).revision !== revision) return []
+      mergeWorkspaces(workspaces)
+      updateProjectWorkspaceState(projectId, { items: workspaces, loaded: true, loading: false, error: '' })
+      return workspaces
+    } catch (error) {
+      if (getProjectWorkspaceState(projectId).revision === revision) {
+        updateProjectWorkspaceState(projectId, { loading: false, error: error instanceof Error ? error.message : '项目工作区加载失败，请重试。' })
+      }
+      return []
+    }
+  }
+
+  async function loadWorkspaceDetail(id: string) {
+    const revision = getWorkspaceDetailState(id).revision + 1
+    updateWorkspaceDetailState(id, { loading: true, error: '', revision })
+    try {
+      const workspace = await getWorkspaceRequest(id)
+      if (getWorkspaceDetailState(id).revision !== revision) return undefined
+      replaceWorkspace(workspace)
+      updateWorkspaceDetailState(id, { workspace, loading: false, error: '' })
+      return workspace
+    } catch (error) {
+      if (getWorkspaceDetailState(id).revision === revision) {
+        updateWorkspaceDetailState(id, { loading: false, error: error instanceof Error ? error.message : '工作区详情加载失败，请重试。' })
+      }
+      return undefined
+    }
+  }
+
   function getWorkspaceById(id: string) {
-    return workspaceState.value.find((workspace) => workspace.id === id)
+    return getWorkspaceDetailState(id).workspace ?? workspaceState.value.find((workspace) => workspace.id === id)
+  }
+
+  function getWorkspacesByProject(projectId: string) {
+    const state = getProjectWorkspaceState(projectId)
+    return state.loaded || isHttpApiMode ? state.items : workspaceState.value.filter((workspace) => workspace.projectId === projectId)
   }
 
   /**
@@ -280,5 +368,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  return { archiveWorkspace, cancelTask, cloneWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getSnapshots, getWorkspaceById, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaces, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
+  return { archiveWorkspace, cancelTask, cloneWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getProjectWorkspaceState, getSnapshots, getWorkspaceById, getWorkspaceDetailState, getWorkspacesByProject, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaceDetail, loadWorkspaces, loadWorkspacesByProject, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
 })

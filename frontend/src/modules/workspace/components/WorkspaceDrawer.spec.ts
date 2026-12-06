@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import WorkspaceDrawer from './WorkspaceDrawer.vue'
 
 const pushMock = vi.hoisted(() => vi.fn())
@@ -11,6 +12,8 @@ vi.mock('vue-router', () => ({
 
 describe('WorkspaceDrawer', () => {
   beforeEach(() => {
+    resetMockApi()
+    mockApiControl.setDelay(0)
     window.localStorage.clear()
     pushMock.mockClear()
   })
@@ -29,6 +32,14 @@ describe('WorkspaceDrawer', () => {
     expect(wrapper.text()).toContain('develop')
     expect(wrapper.text()).toContain('进入会话')
     expect(wrapper.text()).toContain('Coding 工作台')
+  })
+
+  it('loads workspace detail and snapshots when opened', async () => {
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    mountDrawer()
+
+    await vi.waitFor(() => expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces/workspace-main')).toBe(true))
+    expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces/workspace-main/snapshots')).toBe(true)
   })
 
   it('locks the first uploaded material and keeps the convert action available', async () => {

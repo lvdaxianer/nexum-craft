@@ -7,11 +7,9 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
-import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import { ElButton } from 'element-plus'
 
 const store = useProjectStore()
-const workspaceStore = useWorkspaceStore()
 const { projectState } = storeToRefs(store)
 const route = useRoute()
 const router = useRouter()
@@ -26,7 +24,6 @@ const visibleProjects = computed(() => (projectFilter.value === 'archived' ? arc
 
 onMounted(() => {
   void store.loadProjects()
-  void workspaceStore.loadWorkspaces()
   const drawerTarget = typeof route.query.drawer === 'string' ? route.query.drawer : ''
   if (drawerTarget) {
     drawerProjectId.value = drawerTarget
@@ -57,7 +54,7 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
       </span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <ElButton data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects(); workspaceStore.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+      <ElButton data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>

@@ -31,6 +31,8 @@
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
 
+项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
+
 ## 3. 创建请求
 
 ```json

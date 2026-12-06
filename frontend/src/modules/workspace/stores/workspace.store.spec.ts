@@ -60,4 +60,25 @@ describe('workspace long task lifecycle', () => {
     await expect(store.loadSnapshots(workspaceId)).resolves.toHaveLength(initialSnapshotCount)
     expect(store.errorMessage).toBe('')
   })
+
+  it('loads project workspaces and one workspace detail through scoped states', async () => {
+    const store = useWorkspaceStore()
+
+    await expect(store.loadWorkspacesByProject('project-nexum')).resolves.toHaveLength(3)
+    expect(store.getProjectWorkspaceState('project-nexum')).toMatchObject({ loading: false, error: '' })
+
+    await expect(store.loadWorkspaceDetail('workspace-main')).resolves.toMatchObject({ id: 'workspace-main' })
+    expect(store.getWorkspaceDetailState('workspace-main')).toMatchObject({ loading: false, error: '' })
+  })
+
+  it('does not expose a failed scoped request as successful data', async () => {
+    const store = useWorkspaceStore()
+    mockApiControl.failNext('/workspaces/workspace-main', new ApiError(503, 'WORKSPACE_DETAIL_UNAVAILABLE', '工作区详情暂不可用'))
+
+    await expect(store.loadWorkspaceDetail('workspace-main')).resolves.toBeUndefined()
+    expect(store.getWorkspaceDetailState('workspace-main').error).toContain('工作区详情暂不可用')
+
+    await expect(store.loadWorkspaceDetail('workspace-main')).resolves.toMatchObject({ id: 'workspace-main' })
+    expect(store.getWorkspaceDetailState('workspace-main').error).toBe('')
+  })
 })

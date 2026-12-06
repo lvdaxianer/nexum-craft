@@ -79,6 +79,17 @@ export function listProjectsRequest(): Promise<ProjectRecord[]> {
 }
 
 /**
+ * 获取单个项目详情。
+ * @param projectId 项目标识
+ * @return 项目详情
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+export function getProjectRequest(projectId: string): Promise<ProjectRecord> {
+  return apiClient.get<BackendProjectRecord>(`/projects/${projectId}`).then(normalizeProject)
+}
+
+/**
  * 创建项目。
  * @param input 项目资料
  * @return 新项目

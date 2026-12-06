@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton, ElMessage } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceSnapshotPanel from './WorkspaceSnapshotPanel.vue'
 import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
@@ -18,7 +19,9 @@ const emit = defineEmits<{ close: []; deleted: [] }>()
 
 const router = useRouter()
 const store = useWorkspaceStore()
-const workspace = computed(() => store.getWorkspaceById(props.workspaceId))
+const workspaceDetailState = computed(() => store.getWorkspaceDetailState(props.workspaceId))
+const workspace = computed(() => workspaceDetailState.value.workspace ?? store.getWorkspaceById(props.workspaceId))
+const workspaceLoadError = computed(() => workspaceDetailState.value.error)
 
 const showDeleteConfirm = shallowRef(false)
 const deleteReference = shallowRef<HTMLElement | null>(null)
@@ -34,7 +37,16 @@ const materialStorageKey = computed(() => `nexum-craft.workspace-material.${prop
 const materialInput = shallowRef<HTMLInputElement | null>(null)
 const sourceMaterial = shallowRef<SourceMaterial | null>(readStoredMaterial())
 
-watch(() => props.workspaceId, () => { sourceMaterial.value = readStoredMaterial() })
+watch(() => props.workspaceId, () => {
+  sourceMaterial.value = readStoredMaterial()
+  void loadWorkspaceDetail()
+})
+
+async function loadWorkspaceDetail(): Promise<void> {
+  await store.loadWorkspaceDetail(props.workspaceId)
+}
+
+onMounted(() => { void loadWorkspaceDetail() })
 
 function readStoredMaterial(): SourceMaterial | null {
   const stored = window.localStorage.getItem(materialStorageKey.value)
@@ -192,7 +204,14 @@ async function deleteCurrentWorkspace(): Promise<void> {
   </AppDrawer>
 
   <AppDrawer v-else eyebrow="WORKSPACE" title="工作区" data-testid="workspace-drawer" @close="emit('close')">
-    <div class="workspace-drawer__missing">
+    <div v-if="workspaceDetailState.loading" class="workspace-drawer__missing">
+      <ListSkeleton variant="row" :count="3" />
+    </div>
+    <div v-else-if="workspaceLoadError" class="workspace-drawer__missing">
+      <strong>{{ workspaceLoadError }}</strong>
+      <ElButton type="primary" @click="loadWorkspaceDetail">重试</ElButton>
+    </div>
+    <div v-else class="workspace-drawer__missing">
       <strong>工作区不存在或已被移除</strong>
       <ElButton @click="emit('close')">关闭</ElButton>
     </div>

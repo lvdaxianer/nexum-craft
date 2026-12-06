@@ -42,8 +42,20 @@ function normalizeSnapshot(snapshot: BackendSnapshot): WorkspaceSnapshot {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-export function listWorkspacesRequest(): Promise<WorkspaceRecord[]> {
-  return apiClient.get<BackendWorkspaceRecord[]>('/workspaces').then((workspaces) => workspaces.map(normalizeWorkspace))
+export function listWorkspacesRequest(projectId?: string): Promise<WorkspaceRecord[]> {
+  const options = projectId ? { query: { projectId } } : undefined
+  return apiClient.get<BackendWorkspaceRecord[]>('/workspaces', options).then((workspaces) => workspaces.map(normalizeWorkspace))
+}
+
+/**
+ * 获取单个工作区详情。
+ * @param workspaceId 工作区标识
+ * @return 工作区详情
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+export function getWorkspaceRequest(workspaceId: string): Promise<WorkspaceRecord> {
+  return apiClient.get<BackendWorkspaceRecord>(`/workspaces/${workspaceId}`).then(normalizeWorkspace)
 }
 
 /**

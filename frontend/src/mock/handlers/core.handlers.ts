@@ -16,6 +16,7 @@ import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
 const PROJECT_PATH = /^\/projects$/
+const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
@@ -278,6 +279,13 @@ function createProject(request: ApiRequest, database: MockDatabase) {
   return clone(project)
 }
 
+function handleProjectDetail(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_ID_PATH)?.[1]
+  const project = database.projects.find((item) => item.id === projectId)
+  if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
+  return clone(project)
+}
+
 /**
  * 模拟项目初始化 Saga，并返回首个工作区和会话入口。
  * @param request 初始化请求
@@ -379,6 +387,19 @@ function createWorkspace(request: ApiRequest, database: MockDatabase) {
   const body = readBody<Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>>(request)
   const workspace: WorkspaceRecord = { ...body, id: createId('workspace'), status: 'ready', updatedAt: '刚刚' }
   database.workspaces.unshift(workspace)
+  return clone(workspace)
+}
+
+function handleListWorkspaces(request: ApiRequest, database: MockDatabase) {
+  const projectId = typeof request.query?.projectId === 'string' ? request.query.projectId : undefined
+  const workspaces = projectId ? database.workspaces.filter((workspace) => workspace.projectId === projectId) : database.workspaces
+  return clone(workspaces)
+}
+
+function handleWorkspaceDetail(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
+  const workspace = database.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区不存在')
   return clone(workspace)
 }
 
@@ -750,10 +771,12 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: PLATFORM_SETTINGS_PATH, handler: getPlatformSettings },
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
+    { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },
-    { method: 'GET', pattern: WORKSPACE_PATH, handler: (_request, database) => clone(database.workspaces) },
+    { method: 'GET', pattern: WORKSPACE_PATH, handler: handleListWorkspaces },
+    { method: 'GET', pattern: WORKSPACE_ID_PATH, handler: handleWorkspaceDetail },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },

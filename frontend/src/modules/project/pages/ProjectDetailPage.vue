@@ -10,14 +10,14 @@ const route = useRoute()
 const projectStore = useProjectStore()
 const workspaceStore = useWorkspaceStore()
 const { projectState } = storeToRefs(projectStore)
-const { workspaceState } = storeToRefs(workspaceStore)
+const projectWorkspaceState = computed(() => workspaceStore.getProjectWorkspaceState(String(route.params.id)))
 onMounted(() => {
-  void projectStore.loadProjects()
-  void workspaceStore.loadWorkspaces()
+  const projectId = String(route.params.id)
+  void Promise.all([projectStore.loadProjectDetail(projectId), workspaceStore.loadWorkspacesByProject(projectId)])
 })
 
 const project = computed(() => projectStore.getProjectById(String(route.params.id)))
-const projectWorkspaces = computed(() => workspaceState.value.filter((workspace) => workspace.projectId === project.value?.id))
+const projectWorkspaces = computed(() => workspaceStore.getWorkspacesByProject(String(route.params.id)))
 const hasProject = computed(() => projectState.value.some((item) => item.id === route.params.id))
 </script>
 
@@ -61,7 +61,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         <span class="section-heading__count">{{ projectWorkspaces.length }} 个</span>
       </div>
 
-      <ListSkeleton v-if="workspaceStore.isRefreshing && !projectWorkspaces.length" variant="row" :count="2" />
+      <ListSkeleton v-if="projectWorkspaceState.loading && !projectWorkspaces.length" variant="row" :count="2" />
       <div v-else-if="projectWorkspaces.length" class="workspace-list">
         <RouterLink v-for="workspace in projectWorkspaces" :key="workspace.id" class="workspace-row" :to="`/projects/${project.id}/workspaces/${workspace.id}/session`">
           <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
