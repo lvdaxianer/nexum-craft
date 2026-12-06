@@ -17,6 +17,7 @@
 | [03 生命周期与异常场景](03-lifecycles-and-exceptions.md) | 创建项目状态机（Saga）、会话生命周期、53 条异常场景速查 | 创建状态机图 |
 | [04 MVP 与待决事项](04-mvp-and-decisions.md) | MVP 拆分、一致性三件套、场景扩展顺序、待拍板决策清单 | — |
 | [05 场景步骤链路与可观测性](05-scenario-pipelines.md) | 8 个场景从选择到结束的完整步骤定义、统一事件模型、指标与终态 | 可观测性事件管道图 |
+| [06 工作区终端](06-workspace-terminal.md) | xterm.js + 白名单解释器、虚拟根路径沙箱、命令协议与上传通道 | 终端执行时序图 |
 
 ## 三条核心设计主张
 
@@ -37,3 +38,5 @@
 - `observability-pipeline.png` — 场景步骤可观测性事件管道
 - `pipeline-delivery.png` / `pipeline-qa.png` / `pipeline-analysis.png` / `pipeline-doc.png` — MVP 及首批场景的步骤链路图
 - `pipeline-proto.png` / `pipeline-data.png` / `pipeline-cron.png` / `pipeline-skill.png` — 后置场景的步骤链路图
+- `session-3col-*.png` — 三栏会话工作台原型（默认/左栏展开/终端展开）
+- `terminal-exec-sequence.png` — 终端命令执行与路径沙箱时序
