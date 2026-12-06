@@ -36,7 +36,10 @@ import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSyncEntryRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.service.WorkspaceCheckpointService;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncEntry;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation;
 import java.nio.file.Files;
@@ -113,6 +116,15 @@ class WorkspaceControllerTest {
     private WorkspaceSyncEntryRepository syncEntryRepository;
 
     @Autowired
+    private WorkspaceVersionRepository versionRepository;
+
+    @Autowired
+    private WorkspaceBlobObjectRepository blobObjectRepository;
+
+    @Autowired
+    private WorkspaceCheckpointService checkpointService;
+
+    @Autowired
     private RoleRepository roleRepository;
 
     @Autowired
@@ -133,6 +145,8 @@ class WorkspaceControllerTest {
         sessionRepository.deleteAll();
         snapshotRepository.deleteAll();
         taskRepository.deleteAll();
+        versionRepository.deleteAll();
+        blobObjectRepository.deleteAll();
         workspaceRepository.deleteAll();
         projectRepository.deleteAll();
         modelRepository.deleteAll();
@@ -320,6 +334,44 @@ class WorkspaceControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    @Test
+    void shouldCreateListDetailAndDeleteManualVersion() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "版本生命周期工作区"));
+        UUID workspaceId = UUID.fromString(workspace.path("data").path("id").asText());
+        Path workspacePath = Path.of(workspace.path("data").path("path").asText());
+        checkpointService.checkpoint(PLATFORM_ID, workspaceId, "references",
+                workspacePath.resolve("references"));
+        Files.writeString(workspacePath.resolve("references").resolve("需求.md"), "v2");
+
+        String created = mockMvc.perform(post("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scopeDir\":\"references\",\"label\":\"第二版\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.kind").value("manual"))
+                .andExpect(jsonPath("$.data.versionNo").value(2))
+                .andReturn().getResponse().getContentAsString();
+        String manualId = objectMapper.readTree(created).path("data").path("id").asText();
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .param("scopeDir", "references")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.items[0].kind").value("manual"));
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/versions/{versionId}", workspaceId, manualId)
+                        .param("size", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version.id").value(manualId))
+                .andExpect(jsonPath("$.data.files[0].path").value("需求.md"));
+        mockMvc.perform(delete("/api/v1/workspaces/{workspaceId}/versions/{versionId}",
+                        workspaceId, manualId).header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
     }
 
     private String createWorkspace(String token, UUID projectId, String name) throws Exception {

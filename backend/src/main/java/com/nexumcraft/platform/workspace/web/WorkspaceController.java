@@ -8,6 +8,7 @@ import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
 import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
+import com.nexumcraft.platform.workspace.service.WorkspaceVersionLifecycleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -34,16 +35,19 @@ public class WorkspaceController {
     private final CodingWorkspaceService codingService;
     private final WorkspaceTerminalService terminalService;
     private final WorkspaceSyncStatusService syncStatusService;
+    private final WorkspaceVersionLifecycleService versionService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
             CodingWorkspaceService codingService,
             WorkspaceTerminalService terminalService,
-            WorkspaceSyncStatusService syncStatusService) {
+            WorkspaceSyncStatusService syncStatusService,
+            WorkspaceVersionLifecycleService versionService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
         this.syncStatusService = syncStatusService;
+        this.versionService = versionService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -213,5 +217,49 @@ public class WorkspaceController {
             @PathVariable UUID id,
             @Valid @RequestBody WorkspaceSyncRetryRequest request) {
         return ApiResponse.success(syncStatusService.retry(id, request.scopeDir()));
+    }
+
+    /** 生成 baseline/manual 工作区版本。 */
+    @PostMapping("/{id}/versions")
+    public ResponseEntity<ApiResponse<WorkspaceVersionSummaryResponse>> createVersion(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @Valid @RequestBody WorkspaceVersionCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(versionService.create(actor, id, request)));
+    }
+
+    /** 查询工作区可见版本列表。 */
+    @GetMapping("/{id}/versions")
+    public ApiResponse<WorkspaceVersionListResponse> listVersions(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @RequestParam String scopeDir,
+            @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
+            @RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(100) int size) {
+        return ApiResponse.success(versionService.list(id, scopeDir, page, size));
+    }
+
+    /** 查询版本详情及分页 manifest。 */
+    @GetMapping("/{workspaceId}/versions/{versionId}")
+    public ApiResponse<WorkspaceVersionDetailResponse> versionDetail(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID versionId,
+            @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
+            @RequestParam(defaultValue = "50") @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(200) int size) {
+        return ApiResponse.success(versionService.detail(workspaceId, versionId, page, size));
+    }
+
+    /** 删除 manual 版本；baseline 和 checkpoint 不允许删除。 */
+    @DeleteMapping("/{workspaceId}/versions/{versionId}")
+    public ResponseEntity<Void> deleteVersion(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID versionId) {
+        versionService.delete(workspaceId, versionId);
+        return ResponseEntity.noContent().build();
     }
 }

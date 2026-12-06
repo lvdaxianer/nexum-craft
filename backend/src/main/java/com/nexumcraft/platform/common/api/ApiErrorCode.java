@@ -62,6 +62,12 @@ public enum ApiErrorCode {
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "幂等键对应的请求不一致"),
     /** 工作区任务当前不允许执行目标操作。 */
     WORKSPACE_TASK_INVALID(HttpStatus.CONFLICT, "WORKSPACE_TASK_INVALID", "工作区任务状态不允许当前操作"),
+    /** 当前工作区版本数量达到配置上限。 */
+    VERSION_LIMIT_REACHED(HttpStatus.CONFLICT, "VERSION_LIMIT_REACHED", "版本数量已达到上限"),
+    /** 当前工作副本与最近版本没有变化。 */
+    NO_CHANGES(HttpStatus.CONFLICT, "NO_CHANGES", "当前工作副本没有新变化"),
+    /** 基线版本不可删除或修改。 */
+    BASELINE_IMMUTABLE(HttpStatus.BAD_REQUEST, "BASELINE_IMMUTABLE", "基线版本不可删除"),
     /** Skill 请求内容不符合包或元数据约束。 */
     SKILL_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "SKILL_INVALID_RESOURCE", "Skill 资源无效"),
     /** Skill 尚未审核通过。 */
