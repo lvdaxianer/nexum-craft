@@ -7,6 +7,7 @@ import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
+import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -32,14 +33,17 @@ public class WorkspaceController {
     private final WorkspaceManagementService service;
     private final CodingWorkspaceService codingService;
     private final WorkspaceTerminalService terminalService;
+    private final WorkspaceSyncStatusService syncStatusService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
             CodingWorkspaceService codingService,
-            WorkspaceTerminalService terminalService) {
+            WorkspaceTerminalService terminalService,
+            WorkspaceSyncStatusService syncStatusService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
+        this.syncStatusService = syncStatusService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -192,5 +196,22 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID snapshotId) {
         return ApiResponse.success(service.restoreSnapshot(actor, workspaceId, snapshotId));
+    }
+
+    /** 查询工作区 references/artifacts 的异步同步状态。 */
+    @GetMapping("/{id}/sync-status")
+    public ApiResponse<List<WorkspaceSyncStatusResponse>> syncStatus(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(syncStatusService.status(id));
+    }
+
+    /** 重试指定受管目录的失败同步条目。 */
+    @PostMapping("/{id}/sync-retry")
+    public ApiResponse<WorkspaceSyncRetryResponse> syncRetry(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @Valid @RequestBody WorkspaceSyncRetryRequest request) {
+        return ApiResponse.success(syncStatusService.retry(id, request.scopeDir()));
     }
 }

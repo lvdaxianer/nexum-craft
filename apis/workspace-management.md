@@ -29,6 +29,8 @@
 | GET | `/api/v1/workspaces/{id}/snapshots` | 查询快照 |
 | POST | `/api/v1/workspaces/{id}/snapshots` | 创建文件快照 |
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
+| GET | `/api/v1/workspaces/{id}/sync-status` | 查询 references/artifacts 同步状态 |
+| POST | `/api/v1/workspaces/{id}/sync-retry` | 重试指定 scope 的失败同步条目 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
@@ -79,7 +81,44 @@
 
 快照创建会复制工作区当前目录内容并写入快照元数据；恢复会先清理工作区目录，再复制快照内容。工作区删除同时删除其快照目录。
 
-## 5. 错误契约
+## 5. 异步同步状态
+
+`GET /api/v1/workspaces/{id}/sync-status` 返回两个受管 scope 的状态，响应仍使用 `code/message/data` envelope：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": [
+    {
+      "scopeDir": "references",
+      "state": "synced",
+      "pendingCount": 0,
+      "lastSyncedAt": "2026-12-06T08:00:00Z",
+      "failedCount": 0
+    },
+    {
+      "scopeDir": "artifacts",
+      "state": "failed",
+      "pendingCount": 1,
+      "lastSyncedAt": "2026-12-06T07:59:00Z",
+      "failedCount": 1
+    }
+  ]
+}
+```
+
+`state` 只有 `synced`、`syncing`、`failed` 三种值；只要 scope 存在失败 entry，`failed` 就常驻，直到重试成功。`pendingCount` 包含 `pending` 和 `uploading` 条目；`lastSyncedAt` 为该 scope 最近一个 `done` 条目的更新时间。
+
+`POST /api/v1/workspaces/{id}/sync-retry` 请求体：
+
+```json
+{"scopeDir":"references"}
+```
+
+接口只重试该 scope 的 `failed` entries，返回 `retriedCount` 和重试后的状态。`scopeDir` 只能是 `references` 或 `artifacts`；`git` 不进入版本同步体系。工作区 ID 按当前 `nexum.platform-id` 查询，跨平台或不存在的工作区统一返回 `404 NOT_FOUND`，响应不会暴露物理路径。
+
+## 6. 错误契约
 
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
@@ -87,12 +126,13 @@
 | 404 | `NOT_FOUND` | 工作区、项目、任务或快照不存在/不属于当前平台 |
 | 409 | `CONFLICT` | 同项目工作区名称冲突、路径边界或乐观锁冲突 |
 | 409 | `WORKSPACE_TASK_INVALID` | 任务当前状态不允许取消/重试 |
+| 400 | `VALIDATION_ERROR` | `sync-retry` 的 `scopeDir` 不是 `references` 或 `artifacts` |
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 6. Coding 工作台
+## 7. Coding 工作台
 
-### 6.1 查询文件和输出
+### 7.1 查询文件和输出
 
 `GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
 
@@ -114,7 +154,7 @@
 }
 ```
 
-### 6.2 保存文件
+### 7.2 保存文件
 
 `PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
 
@@ -127,7 +167,7 @@
 
 服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
 
-### 6.3 受控终端
+### 7.3 受控终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 
@@ -139,7 +179,7 @@
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-## 7. curl 示例
+## 8. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \
