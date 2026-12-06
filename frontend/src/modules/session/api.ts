@@ -1,7 +1,7 @@
 import { apiClient } from '@/api'
 import { resolveNexumBaseUrl } from '@/api/nexum-url'
+import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from '@/api/nexum-adapter'
 import { Nexum } from 'nexum-ai/client'
-import { createChatProtocolAdapter } from 'nexum-ai/surface-adapter'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 
 export interface SessionBindingRecord {
@@ -66,14 +66,9 @@ export function restoreSessionRequest(workspaceId: string): Promise<SessionBindi
 /** 创建工作区受控会话代理，Runtime 地址和令牌只存在于平台后端。 */
 export function createSessionNexumAdapter(workspaceId: string): ChatProtocolAdapter {
   const baseUrl = resolveNexumBaseUrl(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/session/nexum`)
-  const authenticatedFetch: typeof fetch = (input, init) => {
-    const headers = new Headers(init?.headers)
-    const token = apiClient.getAccessToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(input, { ...init, headers })
-  }
+  const authenticatedFetch = createAuthenticatedFetch()
   const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
-  const adapter = createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch })
+  const adapter = createAuthenticatedChatAdapter(baseUrl)
   return {
     ...adapter,
     sendMessage: async (input) => {

@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '@/api'
 import { createDeliveryApi, createDeliveryNexumAdapter } from './delivery.api'
+
+afterEach(() => {
+  apiClient.setAccessToken(null)
+  vi.unstubAllGlobals()
+})
 
 describe('delivery api contract', () => {
   it('uses the backend round and artifact endpoints', async () => {
@@ -50,5 +56,19 @@ describe('delivery api contract', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       `${window.location.origin}/api/v1/deliveries/8/nexum/api/nexum/session/session-1/events`,
     )
+  })
+
+  it('carries the platform access token for permission policy requests', async () => {
+    apiClient.setAccessToken('delivery-access-token')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { rules: [] } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createDeliveryNexumAdapter('8')
+    await adapter.loadPermissionMode?.('session-1')
+
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe('Bearer delivery-access-token')
   })
 })
