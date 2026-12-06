@@ -49,6 +49,7 @@ export class HttpApiTransport implements ApiTransport {
       body: hasBody
         ? isMultipart ? request.body as FormData : JSON.stringify(request.body)
         : undefined,
+      signal: request.signal,
     })
     const payload = await readPayload(response)
     if (!response.ok) {

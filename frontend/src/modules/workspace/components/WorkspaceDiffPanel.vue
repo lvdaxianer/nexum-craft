@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { DiffInput } from 'dinghai-diff-viewer'
+import { ElButton, ElPagination } from 'element-plus'
+import DiffViewer from '@/components/diff/DiffViewer.vue'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
+import { useWorkspaceDiff } from '../composables/useWorkspaceDiff'
+import type { WorkspaceSyncScope, WorkspaceVersionRef, WorkspaceVersionSummary } from '../api'
+
+interface Props {
+  workspaceId: string
+  scopeDir: WorkspaceSyncScope
+  versions?: WorkspaceVersionSummary[]
+  fromRef?: WorkspaceVersionRef
+  toRef?: WorkspaceVersionRef
+}
+const props = withDefaults(defineProps<Props>(), { versions: () => [], fromRef: 'current', toRef: 'current' })
+const scope = computed(() => props.scopeDir)
+const from = ref<WorkspaceVersionRef>(props.fromRef)
+const to = ref<WorkspaceVersionRef>(props.toRef)
+const diff = useWorkspaceDiff(props.workspaceId, scope, from, to)
+const { response: diffResponse, selectedPath, selectedFile, isLoading: diffIsLoading, isFileLoading, errorMessage, fileErrorMessage, page: diffPage, pageSize: diffPageSize } = diff
+
+const versionOptions = computed<WorkspaceVersionRef[]>(() => {
+  const values = props.versions.map((version) => `v${version.versionNo}` as `v${number}`)
+  return values.length ? values : ['v1']
+})
+const selectedDiffInput = computed<DiffInput | null>(() => {
+  const file = diff.selectedFile.value
+  if (!file || file.binary || file.truncated) return null
+  return {
+    type: 'content',
+    files: [{ path: file.path, oldContent: file.fromContent || '', newContent: file.toContent || '' }],
+  }
+})
+
+watch(() => props.fromRef, (value) => { from.value = value })
+watch(() => props.toRef, (value) => { to.value = value })
+
+function changeFrom(value: string) { from.value = value as WorkspaceVersionRef }
+function changeTo(value: string) { to.value = value as WorkspaceVersionRef }
+function changePage(value: number) { void diff.load(value - 1) }
+function formatBytes(value: number) { return value < 1024 ? `${value} B` : `${(value / 1024).toFixed(1)} KB` }
+</script>
+
+<template>
+  <section class="workspace-diff-panel" aria-labelledby="workspace-diff-title">
+    <header class="workspace-diff-panel__header">
+      <div><span class="workspace-version-timeline__eyebrow">COMPARE / FILE DIFF</span><h2 id="workspace-diff-title">差异对比</h2></div>
+      <div class="workspace-diff-panel__selectors" aria-label="选择对比版本">
+        <label>从 <select data-testid="workspace-diff-from" :value="from" @change="changeFrom(($event.target as HTMLSelectElement).value)"><option value="current">当前工作副本</option><option v-for="version in versionOptions" :key="`from-${version}`" :value="version">{{ version }}</option></select></label>
+        <span aria-hidden="true">→</span>
+        <label>到 <select data-testid="workspace-diff-to" :value="to" @change="changeTo(($event.target as HTMLSelectElement).value)"><option value="current">当前工作副本</option><option v-for="version in versionOptions" :key="`to-${version}`" :value="version">{{ version }}</option></select></label>
+      </div>
+    </header>
+
+    <p v-if="errorMessage" class="workspace-diff-panel__error" role="alert">{{ errorMessage }} <ElButton link type="primary" @click="diff.load(diffPage)">重试</ElButton></p>
+    <div data-testid="workspace-diff-files" class="workspace-diff-panel__files" aria-live="polite">
+      <div v-if="diffIsLoading && !diffResponse.items.length" class="workspace-diff-panel__status">正在计算文件差异…</div>
+      <ListEmpty v-else-if="!diffResponse.items.length" title="两个版本完全一致" description="选择另一组版本，或先生成一个新的手动版本。" />
+      <button v-for="file in diffResponse.items" v-else :key="file.path" :data-testid="`workspace-diff-file-${file.path}`" class="workspace-diff-file" :class="{ 'is-selected': selectedPath === file.path }" type="button" @click="diff.selectFile(file.path)">
+        <span class="workspace-diff-file__type" :class="`is-${file.changeType}`">{{ file.changeType === 'added' ? '新增' : file.changeType === 'deleted' ? '删除' : '修改' }}</span>
+        <span class="workspace-diff-file__path">{{ file.path }}</span>
+        <span v-if="file.binary" class="workspace-diff-file__meta">二进制 · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
+        <span v-else class="workspace-diff-file__meta">+{{ file.addLines }} −{{ file.delLines }} · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
+      </button>
+    </div>
+    <ElPagination v-if="diffResponse.totalPages > 1" :current-page="diffPage + 1" :page-size="diffPageSize" :total="diffResponse.totalElements" layout="prev, pager, next" @current-change="changePage" />
+
+    <section class="workspace-diff-panel__content" aria-live="polite">
+      <div v-if="isFileLoading" class="workspace-diff-panel__status">正在加载文件内容差异…</div>
+      <p v-else-if="fileErrorMessage" class="workspace-diff-panel__error" role="alert">{{ fileErrorMessage }}</p>
+      <p v-else-if="selectedFile?.binary" class="workspace-diff-panel__status">该文件为二进制文件，仅展示大小变化，不提供行级 diff。</p>
+      <p v-else-if="selectedFile?.truncated" class="workspace-diff-panel__status">文件超过行级 diff 大小限制，仅展示文件级变化。</p>
+      <DiffViewer v-else-if="selectedDiffInput" :input="selectedDiffInput" view="split" theme="light" />
+      <p v-else class="workspace-diff-panel__status">选择一个文件查看行级 diff。</p>
+    </section>
+  </section>
+</template>
+
+<style lang="scss" scoped>
+.workspace-diff-panel { display: grid; gap: 0.85rem; min-width: 0; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.workspace-diff-panel__header { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
+.workspace-diff-panel h2 { margin: 0.35rem 0 0; color: var(--color-text-primary); font-size: 1.05rem; }
+.workspace-diff-panel__selectors { display: flex; align-items: center; gap: 0.45rem; color: var(--color-text-muted); font-size: 0.7rem; }
+.workspace-diff-panel__selectors label { display: flex; align-items: center; gap: 0.3rem; }
+.workspace-diff-panel__selectors select { max-width: 10rem; padding: 0.45rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-primary); background: var(--color-surface); font-size: 0.7rem; }
+.workspace-diff-panel__files { display: grid; gap: 0.35rem; }
+.workspace-diff-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.65rem 0.7rem; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--color-text-primary); background: var(--color-surface-inset); cursor: pointer; text-align: left; }
+.workspace-diff-file:hover, .workspace-diff-file.is-selected { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
+.workspace-diff-file__type { min-width: 2.2rem; font-size: 0.62rem; font-weight: 900; }
+.workspace-diff-file__type.is-added { color: var(--color-success); } .workspace-diff-file__type.is-modified { color: var(--color-warning); } .workspace-diff-file__type.is-deleted { color: var(--color-danger); }
+.workspace-diff-file__path { min-width: 0; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-diff-file__meta { color: var(--color-text-muted); font-size: 0.65rem; white-space: nowrap; }
+.workspace-diff-panel__content { display: flex; min-height: 20rem; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.workspace-diff-panel__content :deep(.diff-viewer) { min-height: 20rem; }
+.workspace-diff-panel__status { display: grid; flex: 1; min-height: 12rem; place-items: center; padding: 1rem; color: var(--color-text-muted); font-size: 0.75rem; text-align: center; }
+.workspace-diff-panel__error { margin: 0; padding: 0.65rem; color: var(--color-danger); background: var(--color-danger-soft); font-size: 0.73rem; }
+@media (max-width: 48rem) { .workspace-diff-panel__header { align-items: start; flex-direction: column; } .workspace-diff-panel__selectors { flex-wrap: wrap; } .workspace-diff-file { grid-template-columns: auto minmax(0, 1fr); } .workspace-diff-file__meta { grid-column: 2; white-space: normal; } }
+</style>
