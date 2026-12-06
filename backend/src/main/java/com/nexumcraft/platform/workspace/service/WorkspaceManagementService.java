@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -59,7 +61,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional(readOnly = true)
-    public List<WorkspaceResponse> list(AuthenticatedUser actor, Long projectId) {
+    public List<WorkspaceResponse> list(AuthenticatedUser actor, UUID projectId) {
         List<WorkspaceConfiguration> workspaces = projectId == null
                 ? workspaceRepository.findByPlatformIdOrderByIdDesc(platformId())
                 : workspaceRepository.findByPlatformIdAndProjectIdOrderByIdDesc(platformId(), projectId);
@@ -67,7 +69,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional(readOnly = true)
-    public WorkspaceResponse get(AuthenticatedUser actor, Long id) {
+    public WorkspaceResponse get(AuthenticatedUser actor, UUID id) {
         return toResponse(findWorkspace(id));
     }
 
@@ -91,7 +93,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional
-    public WorkspaceResponse clone(AuthenticatedUser actor, Long id, WorkspaceCloneRequest request) {
+    public WorkspaceResponse clone(AuthenticatedUser actor, UUID id, WorkspaceCloneRequest request) {
         platformRoot().ensureUsable();
         WorkspaceConfiguration source = findWorkspace(id);
         ProjectConfiguration project = findProject(source.getProjectId());
@@ -112,7 +114,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional
-    public void delete(AuthenticatedUser actor, Long id) {
+    public void delete(AuthenticatedUser actor, UUID id) {
         WorkspaceConfiguration workspace = findWorkspace(id);
         snapshotRepository.deleteAll(snapshotRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
         taskRepository.deleteAll(taskRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
@@ -123,7 +125,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional
-    public WorkspaceResponse cancelTask(AuthenticatedUser actor, Long workspaceId, Long taskId) {
+    public WorkspaceResponse cancelTask(AuthenticatedUser actor, UUID workspaceId, UUID taskId) {
         WorkspaceConfiguration workspace = findWorkspace(workspaceId);
         WorkspaceTask task = findTask(workspaceId, taskId);
         if (task.getStatus() != WorkspaceTaskStatus.QUEUED
@@ -135,7 +137,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional
-    public WorkspaceResponse retryTask(AuthenticatedUser actor, Long workspaceId, Long taskId) {
+    public WorkspaceResponse retryTask(AuthenticatedUser actor, UUID workspaceId, UUID taskId) {
         WorkspaceConfiguration workspace = findWorkspace(workspaceId);
         WorkspaceTask task = findTask(workspaceId, taskId);
         if (task.getStatus() != WorkspaceTaskStatus.FAILED
@@ -147,7 +149,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional(readOnly = true)
-    public List<WorkspaceSnapshotResponse> listSnapshots(AuthenticatedUser actor, Long workspaceId) {
+    public List<WorkspaceSnapshotResponse> listSnapshots(AuthenticatedUser actor, UUID workspaceId) {
         findWorkspace(workspaceId);
         return snapshotRepository.findByPlatformIdAndWorkspaceIdOrderByIdDesc(platformId(), workspaceId)
                 .stream().map(WorkspaceSnapshotResponse::from).toList();
@@ -155,7 +157,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceSnapshotResponse createSnapshot(
-            AuthenticatedUser actor, Long workspaceId, WorkspaceSnapshotRequest request) {
+            AuthenticatedUser actor, UUID workspaceId, WorkspaceSnapshotRequest request) {
         WorkspaceConfiguration workspace = findWorkspace(workspaceId);
         Path source = Path.of(workspace.getPath()).toAbsolutePath().normalize();
         Path snapshotPath = snapshotRoot(workspaceId).resolve("pending").normalize();
@@ -172,7 +174,7 @@ public class WorkspaceManagementService {
     }
 
     @Transactional
-    public WorkspaceResponse restoreSnapshot(AuthenticatedUser actor, Long workspaceId, Long snapshotId) {
+    public WorkspaceResponse restoreSnapshot(AuthenticatedUser actor, UUID workspaceId, UUID snapshotId) {
         WorkspaceConfiguration workspace = findWorkspace(workspaceId);
         WorkspaceSnapshot snapshot = snapshotRepository.findByPlatformIdAndWorkspaceIdAndId(
                         platformId(), workspaceId, snapshotId)
@@ -196,22 +198,22 @@ public class WorkspaceManagementService {
         return WorkspaceResponse.from(workspace, project.getName(), task);
     }
 
-    private ProjectConfiguration findProject(Long id) {
+    private ProjectConfiguration findProject(UUID id) {
         return projectRepository.findByPlatformIdAndId(platformId(), id)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 
-    private WorkspaceConfiguration findWorkspace(Long id) {
+    private WorkspaceConfiguration findWorkspace(UUID id) {
         return workspaceRepository.findByPlatformIdAndId(platformId(), id)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 
-    private WorkspaceTask findTask(Long workspaceId, Long taskId) {
+    private WorkspaceTask findTask(UUID workspaceId, UUID taskId) {
         return taskRepository.findByPlatformIdAndWorkspaceIdAndId(platformId(), workspaceId, taskId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 
-    private void ensureUniqueName(Long projectId, String name) {
+    private void ensureUniqueName(UUID projectId, String name) {
         if (workspaceRepository.existsByPlatformIdAndProjectIdAndNameIgnoreCase(platformId(), projectId, name)) {
             throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("field", "name"));
         }
@@ -228,7 +230,7 @@ public class WorkspaceManagementService {
                 .workspaceDirectory(workspace.getProjectId().toString(), workspace.getId().toString());
     }
 
-    private Path snapshotRoot(Long workspaceId) {
+    private Path snapshotRoot(UUID workspaceId) {
         return platformRoot().ensureUsable().resolve("_platform").resolve("snapshots")
                 .resolve(workspaceId.toString()).normalize();
     }

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.security;
 
+import java.util.UUID;
+
 import java.security.Principal;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +21,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
  * @date 2026-12-02
  */
 public record AuthenticatedUser(
-        Long id,
+        UUID id,
         String platformId,
         String username,
         Set<String> roleCodes,

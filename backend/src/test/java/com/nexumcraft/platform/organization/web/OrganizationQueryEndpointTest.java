@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -85,8 +87,8 @@ class OrganizationQueryEndpointTest {
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
-    private Long rootDepartmentId;
-    private Long foreignDepartmentId;
+    private UUID rootDepartmentId;
+    private UUID foreignDepartmentId;
 
     /**
      * 准备两个平台的部门、用户、角色和权限数据。
@@ -278,7 +280,7 @@ class OrganizationQueryEndpointTest {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private void createUsers(Long departmentId, Long otherDepartmentId) {
+    private void createUsers(UUID departmentId, UUID otherDepartmentId) {
         userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "alice", passwordEncoder.encode(PASSWORD), "Alice", departmentId,
                 UserStatus.ENABLED));

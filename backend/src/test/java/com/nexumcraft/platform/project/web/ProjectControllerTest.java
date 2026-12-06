@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -160,9 +162,9 @@ class ProjectControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.textModel.id").value(textModel.getId()))
+                .andExpect(jsonPath("$.textModel.id").value(textModel.getId().toString()))
                 .andExpect(jsonPath("$.textModel.type").value("text-generation"))
-                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId()))
+                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId().toString()))
                 .andExpect(jsonPath("$.multimodalModel.type").value("multimodal"))
                 .andReturn().getResponse().getContentAsString();
         String projectId = objectMapper.readTree(response).get("id").asText();
@@ -170,12 +172,12 @@ class ProjectControllerTest {
         mockMvc.perform(get("/api/v1/projects")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(Long.parseLong(projectId)))
-                .andExpect(jsonPath("$[0].textModel.id").value(textModel.getId()));
+                .andExpect(jsonPath("$[0].id").value(projectId))
+                .andExpect(jsonPath("$[0].textModel.id").value(textModel.getId().toString()));
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId()));
+                .andExpect(jsonPath("$.multimodalModel.id").value(multimodalModel.getId().toString()));
     }
 
     @Test
@@ -274,8 +276,8 @@ class ProjectControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("READY"))
                 .andExpect(jsonPath("$.sessionId").value("qa-session-retry"))
-                .andExpect(jsonPath("$.projectId").value(failed.get("projectId").asLong()))
-                .andExpect(jsonPath("$.workspaceId").value(failed.get("workspaceId").asLong()));
+                .andExpect(jsonPath("$.projectId").value(failed.get("projectId").asText()))
+                .andExpect(jsonPath("$.workspaceId").value(failed.get("workspaceId").asText()));
 
         org.junit.jupiter.api.Assertions.assertEquals(projectCount, projectRepository.count());
         org.junit.jupiter.api.Assertions.assertEquals(workspaceCount, workspaceRepository.count());
@@ -423,7 +425,7 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.errorCode").value("ROOT_UNAVAILABLE"));
     }
 
-    private String projectBody(Long textModelId, Long multimodalModelId) throws Exception {
+    private String projectBody(UUID textModelId, UUID multimodalModelId) throws Exception {
         return objectMapper.writeValueAsString(Map.of(
                 "name", "绑定校验项目-" + System.nanoTime(),
                 "description", "模型绑定测试",

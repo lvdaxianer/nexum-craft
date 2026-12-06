@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import jakarta.persistence.Column;
@@ -16,7 +18,7 @@ import java.util.List;
 @Table(name = "workspaces")
 public class WorkspaceConfiguration extends BasePlatformEntity {
     @Column(name = "project_id", nullable = false)
-    private Long projectId;
+    private UUID projectId;
 
     @Column(nullable = false, length = 128)
     private String name;
@@ -47,7 +49,7 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
     }
 
     public WorkspaceConfiguration(
-            String platformId, Long projectId, String name, ProjectType type,
+            String platformId, UUID projectId, String name, ProjectType type,
             String branch, String path, List<String> tags) {
         super(platformId);
         this.projectId = projectId;
@@ -68,7 +70,7 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.path = path;
     }
 
-    public Long getProjectId() { return projectId; }
+    public UUID getProjectId() { return projectId; }
     public String getName() { return name; }
     public ProjectType getType() { return type; }
     public String getBranch() { return branch; }

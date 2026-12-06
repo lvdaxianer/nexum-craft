@@ -105,7 +105,7 @@ onMounted(async () => {
     await store.initializeFromApi(workspaceId, String(route.query.material || '需求文档'))
     if (!store.activeRound.nexumSessionId) {
       const bound = await createAndBindDeliverySession(
-        Number(store.activeRound.id),
+        store.activeRound.id,
         workspaceId,
       )
       await store.bindNexumSession(bound.sessionId)

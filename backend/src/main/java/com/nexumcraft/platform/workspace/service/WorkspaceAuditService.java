@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -17,7 +19,7 @@ public class WorkspaceAuditService {
     }
 
     @Transactional
-    public void record(AuthenticatedUser actor, String action, Long targetId, String summary) {
+    public void record(AuthenticatedUser actor, String action, UUID targetId, String summary) {
         auditLogRepository.save(new AuditLog(
                 actor.platformId(), actor.id(), action, "WORKSPACE", String.valueOf(targetId),
                 "SUCCESS", TraceContext.current().orElse(""), summary));

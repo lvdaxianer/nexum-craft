@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.domain.WorkspaceStatus;
@@ -9,9 +11,9 @@ import java.util.List;
 
 /** 工作区公共响应。 */
 public record WorkspaceResponse(
-        Long id,
+        UUID id,
         String name,
-        Long projectId,
+        UUID projectId,
         String projectName,
         ProjectType type,
         String branch,

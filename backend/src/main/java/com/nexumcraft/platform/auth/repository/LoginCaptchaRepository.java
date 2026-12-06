@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.domain.LoginCaptcha;
 import java.time.Instant;
 import java.util.Optional;
@@ -11,7 +13,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface LoginCaptchaRepository extends JpaRepository<LoginCaptcha, Long> {
+public interface LoginCaptchaRepository extends JpaRepository<LoginCaptcha, UUID> {
     /**
      * 按平台和验证码标识查询记录。
      *

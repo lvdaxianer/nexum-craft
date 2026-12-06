@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -37,10 +39,10 @@ public class ProjectConfiguration extends BasePlatformEntity {
     private String source;
 
     @Column(name = "text_model_id", nullable = false)
-    private Long textModelId;
+    private UUID textModelId;
 
     @Column(name = "multimodal_model_id", nullable = false)
-    private Long multimodalModelId;
+    private UUID multimodalModelId;
 
     @Version
     @Column(nullable = false)
@@ -51,14 +53,14 @@ public class ProjectConfiguration extends BasePlatformEntity {
 
     public ProjectConfiguration(
             String platformId, String name, String description, ProjectType type, String source,
-            Long textModelId, Long multimodalModelId) {
+            UUID textModelId, UUID multimodalModelId) {
         this(platformId, name, description, ProjectScenario.DELIVERY, type, source,
                 textModelId, multimodalModelId);
     }
 
     public ProjectConfiguration(
             String platformId, String name, String description, ProjectScenario scenario,
-            ProjectType type, String source, Long textModelId, Long multimodalModelId) {
+            ProjectType type, String source, UUID textModelId, UUID multimodalModelId) {
         super(platformId);
         updateFields(name, description, scenario, type, source, textModelId, multimodalModelId);
         version = 0L;
@@ -66,14 +68,14 @@ public class ProjectConfiguration extends BasePlatformEntity {
 
     public void updateFields(
             String name, String description, ProjectType type, String source,
-            Long textModelId, Long multimodalModelId) {
+            UUID textModelId, UUID multimodalModelId) {
         updateFields(name, description, ProjectScenario.DELIVERY, type, source,
                 textModelId, multimodalModelId);
     }
 
     public void updateFields(
             String name, String description, ProjectScenario scenario, ProjectType type, String source,
-            Long textModelId, Long multimodalModelId) {
+            UUID textModelId, UUID multimodalModelId) {
         this.name = name;
         this.description = description;
         this.scenario = scenario;
@@ -88,6 +90,6 @@ public class ProjectConfiguration extends BasePlatformEntity {
     public ProjectScenario getScenario() { return scenario; }
     public ProjectType getType() { return type; }
     public String getSource() { return source; }
-    public Long getTextModelId() { return textModelId; }
-    public Long getMultimodalModelId() { return multimodalModelId; }
+    public UUID getTextModelId() { return textModelId; }
+    public UUID getMultimodalModelId() { return multimodalModelId; }
 }

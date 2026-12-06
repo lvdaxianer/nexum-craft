@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,7 +14,7 @@ import java.time.Instant;
 @Table(name = "delivery_artifacts")
 public class DeliveryArtifact extends BasePlatformEntity {
     @Column(name = "round_id", nullable = false)
-    private Long roundId;
+    private UUID roundId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -22,7 +24,7 @@ public class DeliveryArtifact extends BasePlatformEntity {
     private Long artifactVersion;
 
     @Column(name = "previous_artifact_id")
-    private Long previousArtifactId;
+    private UUID previousArtifactId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -35,7 +37,7 @@ public class DeliveryArtifact extends BasePlatformEntity {
     private String reviewComment;
 
     @Column(name = "reviewed_by")
-    private Long reviewedBy;
+    private UUID reviewedBy;
 
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
@@ -45,10 +47,10 @@ public class DeliveryArtifact extends BasePlatformEntity {
 
     public DeliveryArtifact(
             String platformId,
-            Long roundId,
+            UUID roundId,
             DeliveryStage stage,
             Long artifactVersion,
-            Long previousArtifactId,
+            UUID previousArtifactId,
             DeliveryArtifactStatus status,
             String content) {
         super(platformId);
@@ -60,20 +62,20 @@ public class DeliveryArtifact extends BasePlatformEntity {
         this.content = content;
     }
 
-    public void review(Long reviewerId, boolean approved, String comment) {
+    public void review(UUID reviewerId, boolean approved, String comment) {
         this.status = approved ? DeliveryArtifactStatus.APPROVED : DeliveryArtifactStatus.REJECTED;
         this.reviewedBy = reviewerId;
         this.reviewComment = comment;
         this.reviewedAt = Instant.now();
     }
 
-    public Long getRoundId() { return roundId; }
+    public UUID getRoundId() { return roundId; }
     public DeliveryStage getStage() { return stage; }
     public Long getArtifactVersion() { return artifactVersion; }
-    public Long getPreviousArtifactId() { return previousArtifactId; }
+    public UUID getPreviousArtifactId() { return previousArtifactId; }
     public DeliveryArtifactStatus getStatus() { return status; }
     public String getContent() { return content; }
     public String getReviewComment() { return reviewComment; }
-    public Long getReviewedBy() { return reviewedBy; }
+    public UUID getReviewedBy() { return reviewedBy; }
     public Instant getReviewedAt() { return reviewedAt; }
 }

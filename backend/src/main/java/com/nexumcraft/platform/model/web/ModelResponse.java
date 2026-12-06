@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelServiceSource;
@@ -32,7 +34,7 @@ import java.util.List;
  * @date 2026-12-03
  */
 public record ModelResponse(
-        Long id,
+        UUID id,
         String name,
         ModelServiceSource provider,
         String model,

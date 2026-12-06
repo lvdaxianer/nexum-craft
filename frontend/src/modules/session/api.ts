@@ -5,12 +5,12 @@ import { createChatProtocolAdapter } from 'nexum-ai/surface-adapter'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 
 export interface SessionBindingRecord {
-  projectId: string | number
-  workspaceId: string | number
+  projectId: string
+  workspaceId: string
   scenario: 'qa' | 'delivery' | string
   sessionId: string
-  textModelId: string | number
-  multimodalModelId: string | number
+  textModelId: string
+  multimodalModelId: string
   modelSnapshot: string
   lastEventSequence: number
   status: 'ACTIVE' | 'BROKEN' | 'ARCHIVED' | string

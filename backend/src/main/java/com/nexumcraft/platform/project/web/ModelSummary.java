@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelType;
 
@@ -14,7 +16,7 @@ import com.nexumcraft.platform.model.domain.ModelType;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
-public record ModelSummary(Long id, String name, String model, ModelType type, boolean enabled) {
+public record ModelSummary(UUID id, String name, String model, ModelType type, boolean enabled) {
     public static ModelSummary from(ModelConfiguration configuration) {
         return new ModelSummary(
                 configuration.getId(), configuration.getName(), configuration.getModel(),

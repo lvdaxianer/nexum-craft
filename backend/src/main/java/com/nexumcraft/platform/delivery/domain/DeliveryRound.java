@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,7 +17,7 @@ public class DeliveryRound extends BasePlatformEntity {
     private String workspaceId;
 
     @Column(name = "material_id", nullable = false)
-    private Long materialId;
+    private UUID materialId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "current_stage", nullable = false, length = 32)
@@ -34,7 +36,7 @@ public class DeliveryRound extends BasePlatformEntity {
     protected DeliveryRound() {
     }
 
-    public DeliveryRound(String platformId, String workspaceId, Long materialId) {
+    public DeliveryRound(String platformId, String workspaceId, UUID materialId) {
         super(platformId);
         this.workspaceId = workspaceId;
         this.materialId = materialId;
@@ -59,7 +61,7 @@ public class DeliveryRound extends BasePlatformEntity {
     }
 
     public String getWorkspaceId() { return workspaceId; }
-    public Long getMaterialId() { return materialId; }
+    public UUID getMaterialId() { return materialId; }
     public DeliveryStage getCurrentStage() { return currentStage; }
     public String getNexumSessionId() { return nexumSessionId; }
     public Long getNexumLastSequence() { return nexumLastSequence; }

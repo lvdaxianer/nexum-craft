@@ -188,7 +188,7 @@ class DashboardControllerTest {
                         .param("pageSize", "3")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value(project.getId()))
+                .andExpect(jsonPath("$.items[0].id").value(project.getId().toString()))
                 .andExpect(jsonPath("$.items[0].name").value("工作台真实项目"))
                 .andExpect(jsonPath("$.items[0].type").value("blank"))
                 .andExpect(jsonPath("$.items[0].workspaceCount").value(1))

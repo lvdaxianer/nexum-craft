@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
@@ -92,8 +94,8 @@ public class OrganizationQueryService {
                 .findByPlatformIdOrderBySortOrderAscIdAsc(platformId, pageable);
         List<Department> allDepartments = departmentRepository
                 .findByPlatformIdOrderBySortOrderAscIdAsc(platformId);
-        Map<Long, List<Long>> children = childrenByParent(allDepartments);
-        Map<Long, Long> memberCounts = memberCounts(result.getContent());
+        Map<UUID, List<UUID>> children = childrenByParent(allDepartments);
+        Map<UUID, Long> memberCounts = memberCounts(result.getContent());
         List<DepartmentResponse> items = result.getContent().stream()
                 .map(department -> toDepartmentResponse(department, children, memberCounts))
                 .toList();
@@ -111,14 +113,14 @@ public class OrganizationQueryService {
      * @date 2026-12-02
      */
     @Transactional(readOnly = true)
-    public PageResponse<UserResponse> findUsers(Long departmentId, int page, int pageSize) {
+    public PageResponse<UserResponse> findUsers(UUID departmentId, int page, int pageSize) {
         String platformId = platformProperties.getPlatformId();
         Pageable pageable = pageRequest(page, pageSize);
-        Set<Long> departmentScope = departmentScope(platformId, departmentId);
+        Set<UUID> departmentScope = departmentScope(platformId, departmentId);
         Page<PlatformUser> result = findUserPage(platformId, departmentScope, pageable);
         List<PlatformUser> users = result.getContent();
-        Map<Long, String> departmentNames = departmentNames(platformId, users);
-        Map<Long, List<String>> roleNames = roleNames(platformId, users);
+        Map<UUID, String> departmentNames = departmentNames(platformId, users);
+        Map<UUID, List<String>> roleNames = roleNames(platformId, users);
         List<UserResponse> items = users.stream()
                 .map(user -> toUserResponse(user, departmentNames, roleNames))
                 .toList();
@@ -191,7 +193,7 @@ public class OrganizationQueryService {
      * @date 2026-12-02
      */
     private Page<PlatformUser> findUserPage(
-            String platformId, Set<Long> departmentScope, Pageable pageable) {
+            String platformId, Set<UUID> departmentScope, Pageable pageable) {
         if (departmentScope.isEmpty()) {
             return userRepository.findByPlatformIdOrderByIdAsc(platformId, pageable);
         }
@@ -208,7 +210,7 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Set<Long> departmentScope(String platformId, Long departmentId) {
+    private Set<UUID> departmentScope(String platformId, UUID departmentId) {
         if (departmentId == null) {
             return Set.of();
         }
@@ -216,7 +218,7 @@ public class OrganizationQueryService {
                 .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
         List<Department> departments = departmentRepository
                 .findByPlatformIdOrderBySortOrderAscIdAsc(platformId);
-        Map<Long, List<Long>> children = childrenByParent(departments);
+        Map<UUID, List<UUID>> children = childrenByParent(departments);
         return collectDescendants(departmentId, children);
     }
 
@@ -228,8 +230,8 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Map<Long, List<Long>> childrenByParent(List<Department> departments) {
-        Map<Long, List<Long>> children = new LinkedHashMap<>();
+    private Map<UUID, List<UUID>> childrenByParent(List<Department> departments) {
+        Map<UUID, List<UUID>> children = new LinkedHashMap<>();
         for (Department department : departments) {
             if (department.getParentId() != null) {
                 children.computeIfAbsent(department.getParentId(), ignored -> new ArrayList<>())
@@ -248,12 +250,12 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Set<Long> collectDescendants(Long rootId, Map<Long, List<Long>> children) {
-        Set<Long> result = new LinkedHashSet<>();
-        Queue<Long> pending = new ArrayDeque<>();
+    private Set<UUID> collectDescendants(UUID rootId, Map<UUID, List<UUID>> children) {
+        Set<UUID> result = new LinkedHashSet<>();
+        Queue<UUID> pending = new ArrayDeque<>();
         pending.add(rootId);
         while (!pending.isEmpty()) {
-            Long current = pending.remove();
+            UUID current = pending.remove();
             if (!result.add(current)) {
                 continue;
             }
@@ -270,8 +272,8 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Map<Long, Long> memberCounts(List<Department> departments) {
-        Set<Long> ids = departments.stream().map(Department::getId).collect(Collectors.toSet());
+    private Map<UUID, Long> memberCounts(List<Department> departments) {
+        Set<UUID> ids = departments.stream().map(Department::getId).collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -294,8 +296,8 @@ public class OrganizationQueryService {
      */
     private DepartmentResponse toDepartmentResponse(
             Department department,
-            Map<Long, List<Long>> children,
-            Map<Long, Long> memberCounts) {
+            Map<UUID, List<UUID>> children,
+            Map<UUID, Long> memberCounts) {
         return new DepartmentResponse(
                 department.getId(), department.getName(), department.getParentId(),
                 department.getSortOrder(), "", memberCounts.getOrDefault(department.getId(), 0L),
@@ -311,8 +313,8 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Map<Long, String> departmentNames(String platformId, List<PlatformUser> users) {
-        Set<Long> ids = users.stream().map(PlatformUser::getDepartmentId)
+    private Map<UUID, String> departmentNames(String platformId, List<PlatformUser> users) {
+        Set<UUID> ids = users.stream().map(PlatformUser::getDepartmentId)
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Map.of();
@@ -330,18 +332,18 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private Map<Long, List<String>> roleNames(String platformId, List<PlatformUser> users) {
-        Set<Long> userIds = users.stream().map(PlatformUser::getId).collect(Collectors.toSet());
+    private Map<UUID, List<String>> roleNames(String platformId, List<PlatformUser> users) {
+        Set<UUID> userIds = users.stream().map(PlatformUser::getId).collect(Collectors.toSet());
         if (userIds.isEmpty()) {
             return Map.of();
         }
         List<UserRole> relations = userRoleRepository
                 .findByPlatformIdAndUserIdIn(platformId, userIds);
-        Set<Long> roleIds = relations.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        Set<UUID> roleIds = relations.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
         if (roleIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, String> names = roleRepository.findByPlatformIdAndIdIn(platformId, roleIds)
+        Map<UUID, String> names = roleRepository.findByPlatformIdAndIdIn(platformId, roleIds)
                 .stream().collect(Collectors.toMap(Role::getId, Role::getName));
         return relations.stream().collect(Collectors.groupingBy(
                 UserRole::getUserId,
@@ -362,8 +364,8 @@ public class OrganizationQueryService {
      */
     private UserResponse toUserResponse(
             PlatformUser user,
-            Map<Long, String> departmentNames,
-            Map<Long, List<String>> roleNames) {
+            Map<UUID, String> departmentNames,
+            Map<UUID, List<String>> roleNames) {
         List<String> names = roleNames.getOrDefault(user.getId(), List.of());
         String status = user.getStatus() == UserStatus.ENABLED ? "active" : "disabled";
         return new UserResponse(

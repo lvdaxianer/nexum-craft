@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -19,6 +21,6 @@ public record CreateUserRequest(
         @NotBlank @Size(max = 128) String username,
         @NotBlank @Size(min = 12, max = 128) String password,
         @NotBlank @Size(max = 128) String displayName,
-        Long departmentId,
-        @Size(max = 50) List<Long> roleIds) {
+        UUID departmentId,
+        @Size(max = 50) List<UUID> roleIds) {
 }

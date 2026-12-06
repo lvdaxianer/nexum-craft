@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.session.service.SessionNexumBridgeService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,7 @@ public class SessionNexumBridgeController {
     @RequestMapping({"", "/", "/{*nexumPath}"})
     public void proxy(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable Long workspaceId,
+            @PathVariable UUID workspaceId,
             @PathVariable(required = false) String nexumPath,
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {

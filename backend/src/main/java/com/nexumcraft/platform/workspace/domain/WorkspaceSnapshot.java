@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,7 +12,7 @@ import jakarta.persistence.Table;
 @Table(name = "workspace_snapshots")
 public class WorkspaceSnapshot extends BasePlatformEntity {
     @Column(name = "workspace_id", nullable = false)
-    private Long workspaceId;
+    private UUID workspaceId;
 
     @Column(nullable = false, length = 128)
     private String name;
@@ -24,7 +26,7 @@ public class WorkspaceSnapshot extends BasePlatformEntity {
     protected WorkspaceSnapshot() {
     }
 
-    public WorkspaceSnapshot(String platformId, Long workspaceId, String name, String path, long sizeBytes) {
+    public WorkspaceSnapshot(String platformId, UUID workspaceId, String name, String path, long sizeBytes) {
         super(platformId);
         this.workspaceId = workspaceId;
         this.name = name;
@@ -36,7 +38,7 @@ public class WorkspaceSnapshot extends BasePlatformEntity {
         this.path = path;
     }
 
-    public Long getWorkspaceId() { return workspaceId; }
+    public UUID getWorkspaceId() { return workspaceId; }
     public String getName() { return name; }
     public String getPath() { return path; }
     public Long getSizeBytes() { return sizeBytes; }

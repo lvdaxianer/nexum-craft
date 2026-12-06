@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.service;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -93,7 +95,7 @@ class DeliveryWorkflowEndToEndTest {
 
         DeliverySnapshot created = workflowService.createRound(
                 actor, "workspace-e2e", "需求文档", "从需求到部署的验收目标");
-        Long roundId = created.round().getId();
+        UUID roundId = created.round().getId();
         workflowService.bindNexumSession(actor, roundId, "session-e2e");
 
         for (DeliveryStage stage : DeliveryStage.values()) {

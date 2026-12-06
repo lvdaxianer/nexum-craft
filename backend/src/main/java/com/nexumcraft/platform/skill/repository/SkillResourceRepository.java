@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.util.Collection;
@@ -17,7 +19,7 @@ import org.springframework.data.jpa.repository.Query;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
-public interface SkillResourceRepository extends JpaRepository<SkillResource, Long> {
+public interface SkillResourceRepository extends JpaRepository<SkillResource, UUID> {
     /**
      * 分页查询平台内未删除的审核状态资源。
      *
@@ -44,7 +46,7 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, Lo
      * @param id 资源主键
      * @return 资源
      */
-    Optional<SkillResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, Long id);
+    Optional<SkillResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
     /**
      * 按平台和规范化名称锁定查询资源。
@@ -77,7 +79,7 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, Lo
               and skill.id = :id
               and skill.deleted = false
             """)
-    Optional<SkillResource> findByPlatformIdAndIdForUpdate(String platformId, Long id);
+    Optional<SkillResource> findByPlatformIdAndIdForUpdate(String platformId, UUID id);
 
     /**
      * 保存并立即刷新资源。

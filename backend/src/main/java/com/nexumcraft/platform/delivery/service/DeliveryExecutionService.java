@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.delivery.domain.DeliveryArtifactStatus;
@@ -48,7 +50,7 @@ public class DeliveryExecutionService {
     }
 
     @Transactional
-    public DeliverySnapshot runTests(AuthenticatedUser actor, Long roundId) {
+    public DeliverySnapshot runTests(AuthenticatedUser actor, UUID roundId) {
         findRoundForUpdate(actor, roundId);
         ensureApproved(actor, roundId, DeliveryStage.TESTING);
         var previousExecutions = executionRepository
@@ -78,7 +80,7 @@ public class DeliveryExecutionService {
     }
 
     @Transactional
-    public DeliverySnapshot deploy(AuthenticatedUser actor, Long roundId) {
+    public DeliverySnapshot deploy(AuthenticatedUser actor, UUID roundId) {
         findRoundForUpdate(actor, roundId);
         ensureApproved(actor, roundId, DeliveryStage.DEPLOYMENT);
         var previousExecutions = executionRepository
@@ -144,24 +146,24 @@ public class DeliveryExecutionService {
         }
     }
 
-    private void ensureApproved(AuthenticatedUser actor, Long roundId, DeliveryStage stage) {
+    private void ensureApproved(AuthenticatedUser actor, UUID roundId, DeliveryStage stage) {
         if (!artifactRepository.existsByPlatformIdAndRoundIdAndStageAndStatus(
                 actor.platformId(), roundId, stage, DeliveryArtifactStatus.APPROVED)) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
         }
     }
 
-    private DeliveryRound findRound(AuthenticatedUser actor, Long roundId) {
+    private DeliveryRound findRound(AuthenticatedUser actor, UUID roundId) {
         return roundRepository.findByPlatformIdAndId(actor.platformId(), roundId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
     }
 
-    private DeliveryRound findRoundForUpdate(AuthenticatedUser actor, Long roundId) {
+    private DeliveryRound findRoundForUpdate(AuthenticatedUser actor, UUID roundId) {
         return roundRepository.findByPlatformIdAndIdForUpdate(actor.platformId(), roundId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
     }
 
-    private DeliverySnapshot snapshot(AuthenticatedUser actor, Long roundId) {
+    private DeliverySnapshot snapshot(AuthenticatedUser actor, UUID roundId) {
         return workflowService.snapshot(actor, roundId);
     }
 

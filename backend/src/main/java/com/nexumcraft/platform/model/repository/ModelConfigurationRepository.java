@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelType;
 import java.util.Optional;
@@ -14,7 +16,7 @@ import org.springframework.data.jpa.repository.Query;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
-public interface ModelConfigurationRepository extends JpaRepository<ModelConfiguration, Long> {
+public interface ModelConfigurationRepository extends JpaRepository<ModelConfiguration, UUID> {
     /**
      * 按平台和筛选条件分页查询模型。
      *
@@ -45,7 +47,7 @@ public interface ModelConfigurationRepository extends JpaRepository<ModelConfigu
      * @param id 模型主键
      * @return 模型
      */
-    Optional<ModelConfiguration> findByPlatformIdAndId(String platformId, Long id);
+    Optional<ModelConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
     /**
      * 按平台和模型标识查询模型。

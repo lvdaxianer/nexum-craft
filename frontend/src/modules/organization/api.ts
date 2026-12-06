@@ -3,20 +3,20 @@ import type { PageResult } from '@/api/pagination'
 import type { Department, OrganizationRole, OrganizationUser } from './stores/organization.store'
 
 interface BackendDepartment {
-  id: number
+  id: string
   name: string
-  parentId: number | null
+  parentId: string | null
   sortOrder: number
   leadName: string
   memberCount: number
-  children: number[]
+  children: string[]
 }
 
 interface BackendOrganizationUser {
-  id: number
+  id: string
   name: string
   username: string
-  departmentId: number
+  departmentId: string
   departmentName: string
   roleName: string
   roleNames: string[]
@@ -25,7 +25,7 @@ interface BackendOrganizationUser {
 }
 
 interface BackendOrganizationRole {
-  id: number
+  id: string
   code: string
   name: string
   description: string

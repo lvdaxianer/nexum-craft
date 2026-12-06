@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import java.util.List;
 
 /**
@@ -16,13 +18,13 @@ import java.util.List;
  * @date 2026-12-02
  */
 public record DepartmentResponse(
-        Long id,
+        UUID id,
         String name,
-        Long parentId,
+        UUID parentId,
         Integer sortOrder,
         String leadName,
         long memberCount,
-        List<Long> children) {
+        List<UUID> children) {
     /**
      * 规范化子部门集合。
      *

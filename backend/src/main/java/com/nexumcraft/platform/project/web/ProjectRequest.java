@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import jakarta.validation.constraints.NotBlank;
@@ -26,8 +28,8 @@ public record ProjectRequest(
         ProjectScenario scenario,
         @NotNull ProjectType type,
         @NotBlank @Size(max = 512) String source,
-        @NotNull @Positive Long textModelId,
-        @NotNull @Positive Long multimodalModelId) {
+        @NotNull UUID textModelId,
+        @NotNull UUID multimodalModelId) {
     public ProjectRequest {
         description = description == null ? "" : description;
         scenario = scenario == null ? ProjectScenario.DELIVERY : scenario;

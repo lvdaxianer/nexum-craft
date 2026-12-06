@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,10 +28,10 @@ public class ProjectProvisioning extends BasePlatformEntity {
     private String checkpoint;
 
     @Column(name = "project_id")
-    private Long projectId;
+    private UUID projectId;
 
     @Column(name = "workspace_id")
-    private Long workspaceId;
+    private UUID workspaceId;
 
     @Column(name = "session_id", length = 128)
     private String sessionId;
@@ -64,7 +66,7 @@ public class ProjectProvisioning extends BasePlatformEntity {
         this.version = 0L;
     }
 
-    public void checkpoint(ProjectProvisioningStatus next, Long projectId, Long workspaceId) {
+    public void checkpoint(ProjectProvisioningStatus next, UUID projectId, UUID workspaceId) {
         this.status = next;
         this.checkpoint = next.name();
         this.projectId = projectId;
@@ -96,8 +98,8 @@ public class ProjectProvisioning extends BasePlatformEntity {
     public String getRequestFingerprint() { return requestFingerprint; }
     public ProjectProvisioningStatus getStatus() { return status; }
     public String getCheckpoint() { return checkpoint; }
-    public Long getProjectId() { return projectId; }
-    public Long getWorkspaceId() { return workspaceId; }
+    public UUID getProjectId() { return projectId; }
+    public UUID getWorkspaceId() { return workspaceId; }
     public String getSessionId() { return sessionId; }
     public String getErrorCode() { return errorCode; }
     public String getErrorMessage() { return errorMessage; }

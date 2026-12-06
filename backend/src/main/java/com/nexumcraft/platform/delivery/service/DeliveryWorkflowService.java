@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.delivery.domain.DeliveryArtifact;
@@ -81,7 +83,7 @@ public class DeliveryWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    public DeliverySnapshot snapshot(AuthenticatedUser actor, Long roundId) {
+    public DeliverySnapshot snapshot(AuthenticatedUser actor, UUID roundId) {
         DeliveryRound round = findRound(actor, roundId);
         DeliveryMaterial material = materialRepository.findById(round.getMaterialId())
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
@@ -94,7 +96,7 @@ public class DeliveryWorkflowService {
 
     @Transactional(readOnly = true)
     public DeliverySnapshot latestRound(AuthenticatedUser actor, String workspaceId) {
-        Long roundId = roundRepository
+        UUID roundId = roundRepository
                 .findTopByPlatformIdAndWorkspaceIdOrderByIdDesc(actor.platformId(), workspaceId)
                 .map(DeliveryRound::getId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
@@ -103,13 +105,13 @@ public class DeliveryWorkflowService {
 
     @Transactional
     public DeliverySnapshot generate(
-            AuthenticatedUser actor, Long roundId, DeliveryStage stage, String content) {
+            AuthenticatedUser actor, UUID roundId, DeliveryStage stage, String content) {
         return generate(actor, roundId, stage, content, null);
     }
 
     @Transactional
     public DeliverySnapshot generate(
-            AuthenticatedUser actor, Long roundId, DeliveryStage stage,
+            AuthenticatedUser actor, UUID roundId, DeliveryStage stage,
             String content, String idempotencyKey) {
         var existing = idempotencyService.findExisting(actor, "GENERATE_ARTIFACT", idempotencyKey,
                 String.valueOf(roundId), stage.value(), content);
@@ -147,14 +149,14 @@ public class DeliveryWorkflowService {
 
     @Transactional
     public DeliverySnapshot review(
-            AuthenticatedUser actor, Long roundId, DeliveryStage stage, Long version,
+            AuthenticatedUser actor, UUID roundId, DeliveryStage stage, Long version,
             boolean approved, String comment) {
         return review(actor, roundId, stage, version, approved, comment, null);
     }
 
     @Transactional
     public DeliverySnapshot review(
-            AuthenticatedUser actor, Long roundId, DeliveryStage stage, Long version,
+            AuthenticatedUser actor, UUID roundId, DeliveryStage stage, Long version,
             boolean approved, String comment, String idempotencyKey) {
         var existing = idempotencyService.findExisting(actor, "REVIEW_ARTIFACT", idempotencyKey,
                 String.valueOf(roundId), stage.value(), String.valueOf(version),
@@ -181,7 +183,7 @@ public class DeliveryWorkflowService {
 
     @Transactional
     public DeliverySnapshot bindNexumSession(
-            AuthenticatedUser actor, Long roundId, String sessionId) {
+            AuthenticatedUser actor, UUID roundId, String sessionId) {
         DeliveryRound round = findRoundForUpdate(actor, roundId);
         if (round.getNexumSessionId() != null && !round.getNexumSessionId().equals(sessionId)) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE,
@@ -194,7 +196,7 @@ public class DeliveryWorkflowService {
     }
 
     @Transactional
-    public void recordNexumSequence(AuthenticatedUser actor, Long roundId, long sequence) {
+    public void recordNexumSequence(AuthenticatedUser actor, UUID roundId, long sequence) {
         DeliveryRound round = findRoundForUpdate(actor, roundId);
         if (round.getNexumSessionId() == null) {
             throw new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE);
@@ -212,12 +214,12 @@ public class DeliveryWorkflowService {
                 .orElse(DeliveryArtifactStatus.NOT_GENERATED);
     }
 
-    private DeliveryRound findRound(AuthenticatedUser actor, Long roundId) {
+    private DeliveryRound findRound(AuthenticatedUser actor, UUID roundId) {
         return roundRepository.findByPlatformIdAndId(actor.platformId(), roundId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
     }
 
-    private DeliveryRound findRoundForUpdate(AuthenticatedUser actor, Long roundId) {
+    private DeliveryRound findRoundForUpdate(AuthenticatedUser actor, UUID roundId) {
         return roundRepository.findByPlatformIdAndIdForUpdate(actor.platformId(), roundId)
                 .orElseThrow(() -> new DeliveryException(ApiErrorCode.DELIVERY_NOT_FOUND));
     }

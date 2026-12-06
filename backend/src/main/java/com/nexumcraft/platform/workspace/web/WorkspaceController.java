@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
@@ -42,7 +44,7 @@ public class WorkspaceController {
     @PostMapping("/{id}/terminal/exec")
     public TerminalExecResponse terminalExec(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody TerminalExecRequest request) {
         return terminalService.exec(actor, id, request);
     }
@@ -50,7 +52,7 @@ public class WorkspaceController {
     @PostMapping(value = "/{id}/terminal/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public TerminalUploadResponse terminalUpload(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
             @RequestParam(value = "cwd", required = false) String cwd) {
         return terminalService.upload(actor, id, cwd, file);
@@ -59,14 +61,14 @@ public class WorkspaceController {
     @GetMapping("/{id}/coding")
     public CodingWorkspaceResponse coding(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return codingService.get(actor, id);
     }
 
     @PutMapping("/{id}/files/{fileId}")
     public CodingFileResponse saveFile(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @PathVariable String fileId,
             @Valid @RequestBody CodingFileRequest request) {
         return codingService.saveFile(actor, id, fileId, request);
@@ -75,7 +77,7 @@ public class WorkspaceController {
     @PostMapping("/{id}/terminal")
     public List<CodingTerminalLineResponse> terminal(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody CodingTerminalRequest request) {
         return codingService.runTerminal(actor, id, request);
     }
@@ -83,14 +85,14 @@ public class WorkspaceController {
     @GetMapping
     public List<WorkspaceResponse> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @RequestParam(required = false) @Positive Long projectId) {
+            @RequestParam(required = false) UUID projectId) {
         return service.list(actor, projectId);
     }
 
     @GetMapping("/{id}")
     public WorkspaceResponse get(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return service.get(actor, id);
     }
 
@@ -104,7 +106,7 @@ public class WorkspaceController {
     @PostMapping("/{id}/clone")
     public ResponseEntity<WorkspaceResponse> clone(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody WorkspaceCloneRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.clone(actor, id, request));
     }
@@ -112,7 +114,7 @@ public class WorkspaceController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         service.delete(actor, id);
         return ResponseEntity.noContent().build();
     }
@@ -120,30 +122,30 @@ public class WorkspaceController {
     @PostMapping("/{workspaceId}/tasks/{taskId}/cancel")
     public WorkspaceResponse cancelTask(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long workspaceId,
-            @PathVariable @Positive Long taskId) {
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID taskId) {
         return service.cancelTask(actor, workspaceId, taskId);
     }
 
     @PostMapping("/{workspaceId}/tasks/{taskId}/retry")
     public WorkspaceResponse retryTask(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long workspaceId,
-            @PathVariable @Positive Long taskId) {
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID taskId) {
         return service.retryTask(actor, workspaceId, taskId);
     }
 
     @GetMapping("/{id}/snapshots")
     public List<WorkspaceSnapshotResponse> listSnapshots(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return service.listSnapshots(actor, id);
     }
 
     @PostMapping("/{id}/snapshots")
     public ResponseEntity<WorkspaceSnapshotResponse> createSnapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody WorkspaceSnapshotRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.createSnapshot(actor, id, request));
@@ -152,8 +154,8 @@ public class WorkspaceController {
     @PostMapping("/{workspaceId}/snapshots/{snapshotId}/restore")
     public WorkspaceResponse restoreSnapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long workspaceId,
-            @PathVariable @Positive Long snapshotId) {
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID snapshotId) {
         return service.restoreSnapshot(actor, workspaceId, snapshotId);
     }
 }

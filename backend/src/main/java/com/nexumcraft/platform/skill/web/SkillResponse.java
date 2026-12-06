@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
@@ -10,7 +12,7 @@ import java.time.Instant;
  * Skill 资源安全摘要，不暴露 Dinghai 对象 Key。
  */
 public record SkillResponse(
-        Long id,
+        UUID id,
         String name,
         String description,
         String tags,

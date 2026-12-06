@@ -1,10 +1,13 @@
 package com.nexumcraft.platform.session.service;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
@@ -41,7 +44,8 @@ class HttpNexumSessionGatewayTest {
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
-                "platform-1", 1L, 2L, ProjectScenario.QA, 3L, 4L, Path.of("/data/1/2")));
+                "platform-1", TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
     }
@@ -50,23 +54,24 @@ class HttpNexumSessionGatewayTest {
     void synchronizesSpringModelsBeforeCreatingSession() {
         runtime.createContext("/api/experimental/nexum/models", this::respond);
         runtime.createContext("/api/experimental/nexum/models/3/default", this::respond);
-        ModelConfiguration text = model(3L, "text-model", "http://text.example/v1");
-        ModelConfiguration multimodal = model(4L, "vision-model", "http://vision.example/v1");
+        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1");
+        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1");
         ModelConfigurationRepository models = mock(ModelConfigurationRepository.class);
-        when(models.findByPlatformIdAndId("platform-1", 3L)).thenReturn(Optional.of(text));
-        when(models.findByPlatformIdAndId("platform-1", 4L)).thenReturn(Optional.of(multimodal));
+        when(models.findByPlatformIdAndId("platform-1", TestIds.id(3L))).thenReturn(Optional.of(text));
+        when(models.findByPlatformIdAndId("platform-1", TestIds.id(4L))).thenReturn(Optional.of(multimodal));
         ModelCredentialCipher cipher = mock(ModelCredentialCipher.class);
         HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
                 new ObjectMapper(), models, cipher,
                 "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
-                "platform-1", 1L, 2L, ProjectScenario.QA, 3L, 4L, Path.of("/data/1/2")));
+                "platform-1", TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
     }
 
-    private ModelConfiguration model(Long id, String name, String accessUrl) {
+    private ModelConfiguration model(UUID id, String name, String accessUrl) {
         ModelConfiguration model = mock(ModelConfiguration.class);
         when(model.getId()).thenReturn(id);
         when(model.getModel()).thenReturn(name);

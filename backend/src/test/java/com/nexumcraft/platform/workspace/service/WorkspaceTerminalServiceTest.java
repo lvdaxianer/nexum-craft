@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
@@ -47,9 +48,9 @@ class WorkspaceTerminalServiceTest {
         properties.setRootDirectory(platformRoot.toString());
 
         WorkspaceConfiguration workspace = new WorkspaceConfiguration(
-                PLATFORM, 1L, "主线开发", ProjectType.GIT, "develop", workspaceDir.toString(), List.of());
+                PLATFORM, TestIds.id(1L), "主线开发", ProjectType.GIT, "develop", workspaceDir.toString(), List.of());
         WorkspaceRepository repository = mock(WorkspaceRepository.class);
-        when(repository.findByPlatformIdAndId(eq(PLATFORM), eq(7L))).thenReturn(Optional.of(workspace));
+        when(repository.findByPlatformIdAndId(eq(PLATFORM), eq(TestIds.id(7L)))).thenReturn(Optional.of(workspace));
 
         auditService = mock(WorkspaceAuditService.class);
         service = new WorkspaceTerminalService(properties, repository, auditService);
@@ -57,7 +58,7 @@ class WorkspaceTerminalServiceTest {
     }
 
     private TerminalExecResponse exec(String command, String cwd) {
-        return service.exec(actor, 7L, new TerminalExecRequest(command, cwd));
+        return service.exec(actor, TestIds.id(7L), new TerminalExecRequest(command, cwd));
     }
 
     @Test
@@ -128,6 +129,6 @@ class WorkspaceTerminalServiceTest {
     @Test
     void recordsAuditForEveryExecution() {
         exec("ls", "/");
-        verify(auditService).record(any(), eq("WORKSPACE_TERMINAL_EXEC"), eq(7L), any());
+        verify(auditService).record(any(), eq("WORKSPACE_TERMINAL_EXEC"), eq(TestIds.id(7L)), any());
     }
 }

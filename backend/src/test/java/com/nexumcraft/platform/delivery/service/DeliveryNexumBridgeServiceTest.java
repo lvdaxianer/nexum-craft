@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
@@ -30,7 +31,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class DeliveryNexumBridgeServiceTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
-            7L, "platform-1", "operator", Set.of(), Set.of());
+            TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
     private HttpServer runtimeServer;
     private Path workspaceRoot;
 
@@ -69,22 +70,22 @@ class DeliveryNexumBridgeServiceTest {
         });
 
         DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
-        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", 11L);
-        when(workflow.snapshot(eq(actor), eq(42L))).thenReturn(snapshot(round));
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
         DeliveryNexumBridgeService bridge = bridge(workflow);
 
         MockHttpServletRequest request = request("POST", "api/nexum/session",
                 "{\"directory\":\"client-controlled\",\"name\":\"需求会话\",\"mode\":\"build\"}");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        bridge.proxy(actor, 42L, "api/nexum/session", request, response);
+        bridge.proxy(actor, TestIds.id(42L), "api/nexum/session", request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("session-1");
         assertThat(authorization.get()).isEqualTo("Bearer runtime-token");
         assertThat(requestBody.get()).contains(workspaceRoot.resolve("workspace-1").toString());
         assertThat(requestBody.get()).doesNotContain("client-controlled");
-        verify(workflow).bindNexumSession(actor, 42L, "session-1");
+        verify(workflow).bindNexumSession(actor, TestIds.id(42L), "session-1");
     }
 
     @Test
@@ -96,34 +97,34 @@ class DeliveryNexumBridgeServiceTest {
                 "event: assistant.text\nid: event-7\ndata: {\"sessionID\":\"session-1\",\"sequence\":7,\"type\":\"assistant.text\",\"data\":{\"content\":\"ok\"}}\n\n"));
 
         DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
-        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", 11L);
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
         round.bindNexumSession("session-1");
-        when(workflow.snapshot(eq(actor), eq(42L))).thenReturn(snapshot(round));
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
         DeliveryNexumBridgeService bridge = bridge(workflow);
 
         MockHttpServletRequest request = request("GET", "api/nexum/session/session-1/events?afterSequence=4", null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        bridge.proxy(actor, 42L, "api/nexum/session/session-1/events", request, response);
+        bridge.proxy(actor, TestIds.id(42L), "api/nexum/session/session-1/events", request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("text/event-stream");
         assertThat(response.getContentAsString()).contains("\"sequence\":7");
-        verify(workflow).recordNexumSequence(actor, 42L, 7L);
+        verify(workflow).recordNexumSequence(actor, TestIds.id(42L), 7L);
     }
 
     @Test
     void rejectsARequestForAnotherSessionBeforeForwarding() {
         DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
-        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", 11L);
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
         round.bindNexumSession("session-1");
-        when(workflow.snapshot(eq(actor), eq(42L))).thenReturn(snapshot(round));
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
         DeliveryNexumBridgeService bridge = bridge(workflow);
 
         MockHttpServletRequest request = request("GET", "api/nexum/session/foreign/state", null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> bridge.proxy(actor, 42L,
+        assertThatThrownBy(() -> bridge.proxy(actor, TestIds.id(42L),
                 "api/nexum/session/foreign/state", request, response))
                 .isInstanceOf(DeliveryException.class);
     }

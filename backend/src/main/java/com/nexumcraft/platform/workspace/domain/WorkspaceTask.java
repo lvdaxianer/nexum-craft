@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,7 +15,7 @@ import jakarta.persistence.Version;
 @Table(name = "workspace_tasks")
 public class WorkspaceTask extends BasePlatformEntity {
     @Column(name = "workspace_id", nullable = false)
-    private Long workspaceId;
+    private UUID workspaceId;
 
     @Column(name = "task_key", nullable = false, length = 128)
     private String taskKey;
@@ -38,7 +40,7 @@ public class WorkspaceTask extends BasePlatformEntity {
     protected WorkspaceTask() {
     }
 
-    public WorkspaceTask(String platformId, Long workspaceId, String taskKey, String title) {
+    public WorkspaceTask(String platformId, UUID workspaceId, String taskKey, String title) {
         super(platformId);
         this.workspaceId = workspaceId;
         this.taskKey = taskKey;
@@ -60,7 +62,7 @@ public class WorkspaceTask extends BasePlatformEntity {
         this.message = "任务已重新排队。";
     }
 
-    public Long getWorkspaceId() { return workspaceId; }
+    public UUID getWorkspaceId() { return workspaceId; }
     public String getTaskKey() { return taskKey; }
     public String getTitle() { return title; }
     public WorkspaceTaskStatus getStatus() { return status; }

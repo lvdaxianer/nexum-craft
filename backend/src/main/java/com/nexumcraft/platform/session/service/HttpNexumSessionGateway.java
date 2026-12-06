@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -126,7 +128,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         setDefaultModel(request.textModelId());
     }
 
-    private ModelConfiguration findModel(String platformId, Long id) {
+    private ModelConfiguration findModel(String platformId, UUID id) {
         return modelRepository.findByPlatformIdAndId(platformId, id)
                 .orElseThrow(() -> unavailable("平台模型不存在"));
     }
@@ -144,7 +146,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         sendJson("PUT", MODEL_UPSERT_PATH, body);
     }
 
-    private void setDefaultModel(Long modelId) throws IOException, InterruptedException {
+    private void setDefaultModel(UUID modelId) throws IOException, InterruptedException {
         sendJson("PUT", MODEL_UPSERT_PATH + "/"
                 + URLEncoder.encode(String.valueOf(modelId), StandardCharsets.UTF_8) + "/default", null);
     }

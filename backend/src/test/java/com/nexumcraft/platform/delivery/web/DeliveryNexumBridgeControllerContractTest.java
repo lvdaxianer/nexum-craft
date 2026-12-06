@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.common.web.GlobalExceptionHandler;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -46,11 +47,11 @@ class DeliveryNexumBridgeControllerContractTest {
     @Test
     void routesRoundScopedChatProtocolPathToBridgeService() throws Exception {
         mockMvc.perform(get(
-                        "/api/v1/deliveries/42/nexum/api/nexum/session/session-1/state"))
+                        "/api/v1/deliveries/" + TestIds.id(42L) + "/nexum/api/nexum/session/session-1/state"))
                 .andExpect(status().isOk());
 
         verify(bridgeService).proxy(
-                isNull(), eq(42L), eq("/api/nexum/session/session-1/state"),
+                isNull(), eq(TestIds.id(42L)), eq("/api/nexum/session/session-1/state"),
                 any(HttpServletRequest.class), any(HttpServletResponse.class));
     }
 }

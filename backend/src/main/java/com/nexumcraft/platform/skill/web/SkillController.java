@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.skill.domain.SkillResource;
@@ -67,7 +69,7 @@ public class SkillController {
     @GetMapping("/{id}/versions")
     public PageResponse<SkillVersionResponse> versions(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @RequestParam(defaultValue = "1") @Positive int page,
             @RequestParam(defaultValue = "20") @Positive int pageSize) {
         return service.listVersions(actor.platformId(), id, page, Math.min(pageSize, 100));
@@ -98,7 +100,7 @@ public class SkillController {
     @GetMapping("/{id}/content")
     public ResponseEntity<StreamingResponseBody> content(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         SkillFileDownload download = service.openContent(actor.platformId(), id);
         StreamingResponseBody body = output -> stream(download, output);
         return ResponseEntity.ok()
@@ -114,7 +116,7 @@ public class SkillController {
     @GetMapping("/{id}/versions/{version}/content")
     public ResponseEntity<StreamingResponseBody> versionContent(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @PathVariable @Positive long version) {
         SkillFileDownload download = service.openVersionContent(actor.platformId(), id, version);
         StreamingResponseBody body = output -> stream(download, output);
@@ -131,7 +133,7 @@ public class SkillController {
     @PostMapping("/{id}/review")
     public SkillResponse review(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillReviewRequest request) {
         SkillResource saved = request.decision() == SkillReviewDecision.APPROVE
                 ? service.approve(actor.platformId(), id, request.version(), actor.username())
@@ -146,7 +148,7 @@ public class SkillController {
     @PostMapping("/{id}/versions/{version}/review")
     public SkillVersionResponse reviewVersion(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @PathVariable @Positive long version,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillReviewRequest request) {
         SkillVersionResponse saved = request.decision() == SkillReviewDecision.APPROVE
@@ -165,7 +167,7 @@ public class SkillController {
     @PostMapping("/{id}/versions/{version}/current")
     public SkillResponse currentVersion(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @PathVariable @Positive long version,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillCurrentVersionRequest request) {
         SkillResource saved = service.setCurrentVersion(
@@ -181,7 +183,7 @@ public class SkillController {
     @PostMapping("/{id}/enabled")
     public SkillResponse enabled(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillEnabledRequest request) {
         SkillResource saved = request.enabled()
                 ? service.enable(actor.platformId(), id, request.version())
@@ -196,7 +198,7 @@ public class SkillController {
     @PostMapping("/{id}/publication")
     public SkillResponse publication(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillPublicationRequest request) {
         SkillResource saved = request.published()
                 ? service.publish(actor.platformId(), id, request.version())
@@ -212,7 +214,7 @@ public class SkillController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @RequestParam @PositiveOrZero long version) {
         service.delete(actor.platformId(), id, version);
         auditService.record(actor, "SKILL_DELETED", id, "version=" + version);

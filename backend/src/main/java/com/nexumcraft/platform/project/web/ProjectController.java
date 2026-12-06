@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.project.service.ProjectManagementService;
 import com.nexumcraft.platform.project.service.ProjectProvisioningService;
@@ -47,7 +49,7 @@ public class ProjectController {
     @GetMapping("/{id}")
     public ProjectResponse get(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return service.get(actor, id);
     }
 
@@ -69,14 +71,14 @@ public class ProjectController {
     @GetMapping("/{id}/provisioning")
     public ProjectProvisionResponse provisioning(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return provisioningService.latest(actor, id);
     }
 
     @PutMapping("/{id}")
     public ProjectResponse update(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody ProjectRequest request) {
         return service.update(actor, id, request);
     }
@@ -84,7 +86,7 @@ public class ProjectController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         service.delete(actor, id);
         return ResponseEntity.noContent().build();
     }

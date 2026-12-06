@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.delivery.domain.DeliveryStage;
 import com.nexumcraft.platform.delivery.service.DeliveryWorkflowService;
@@ -45,7 +47,7 @@ public class DeliveryController {
     @GetMapping("/deliveries/{roundId}")
     public DeliveryResponse snapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId) {
+            @PathVariable UUID roundId) {
         return DeliveryResponse.from(service.snapshot(actor, roundId));
     }
 
@@ -59,7 +61,7 @@ public class DeliveryController {
     @PostMapping("/deliveries/{roundId}/artifacts")
     public DeliveryResponse generate(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId,
+            @PathVariable UUID roundId,
             @Valid @RequestBody GenerateArtifactRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         DeliveryStage targetStage = DeliveryStage.fromValue(request.stage());
@@ -71,7 +73,7 @@ public class DeliveryController {
     @PostMapping("/deliveries/{roundId}/artifacts/{stage}/review")
     public DeliveryResponse review(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId,
+            @PathVariable UUID roundId,
             @PathVariable String stage,
             @Valid @RequestBody ReviewArtifactRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
@@ -90,14 +92,14 @@ public class DeliveryController {
     @PostMapping("/deliveries/{roundId}/testing/run")
     public DeliveryResponse runTests(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId) {
+            @PathVariable UUID roundId) {
         return DeliveryResponse.from(executionService.runTests(actor, roundId));
     }
 
     @PostMapping("/deliveries/{roundId}/nexum-session")
     public DeliveryResponse bindNexumSession(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId,
+            @PathVariable UUID roundId,
             @Valid @RequestBody BindNexumSessionRequest request) {
         return DeliveryResponse.from(service.bindNexumSession(actor, roundId, request.sessionId()));
     }
@@ -105,7 +107,7 @@ public class DeliveryController {
     @PostMapping("/deliveries/{roundId}/deployment/run")
     public DeliveryResponse deploy(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roundId) {
+            @PathVariable UUID roundId) {
         return DeliveryResponse.from(executionService.deploy(actor, roundId));
     }
 }

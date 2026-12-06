@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,10 +17,10 @@ import jakarta.persistence.Table;
 @Table(name = "user_roles")
 public class UserRole extends BasePlatformEntity {
     @Column(name = "user_id", nullable = false)
-    private Long userId;
+    private UUID userId;
 
     @Column(name = "role_id", nullable = false)
-    private Long roleId;
+    private UUID roleId;
 
     /**
      * 提供给 JPA 的无参构造函数。
@@ -38,7 +40,7 @@ public class UserRole extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public UserRole(String platformId, Long userId, Long roleId) {
+    public UserRole(String platformId, UUID userId, UUID roleId) {
         super(platformId);
         this.userId = userId;
         this.roleId = roleId;
@@ -51,7 +53,7 @@ public class UserRole extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getUserId() {
+    public UUID getUserId() {
         return userId;
     }
 
@@ -62,7 +64,7 @@ public class UserRole extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getRoleId() {
+    public UUID getRoleId() {
         return roleId;
     }
 }

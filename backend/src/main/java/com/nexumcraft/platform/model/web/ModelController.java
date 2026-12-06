@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.model.service.ModelManagementService;
@@ -76,7 +78,7 @@ public class ModelController {
     @PutMapping("/{id}")
     public ModelResponse update(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody ModelRequest request) {
         return service.update(actor, id, request);
     }
@@ -91,7 +93,7 @@ public class ModelController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         service.delete(actor, id);
         return ResponseEntity.noContent().build();
     }
@@ -107,7 +109,7 @@ public class ModelController {
     @PostMapping("/{id}/enabled")
     public ModelResponse setEnabled(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody ModelEnabledRequest request) {
         return service.setEnabled(actor, id, request);
     }
@@ -122,7 +124,7 @@ public class ModelController {
     @PostMapping("/{id}/probe")
     public ModelResponse probe(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long id) {
+            @PathVariable UUID id) {
         return service.probe(actor, id);
     }
 }

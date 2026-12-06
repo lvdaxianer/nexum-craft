@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +21,7 @@ public class UserSession extends BasePlatformEntity {
     private static final String DEFAULT_REVOKE_REASON = "USER_LOGOUT";
 
     @Column(name = "user_id", nullable = false)
-    private Long userId;
+    private UUID userId;
 
     @Column(name = "token_hash", nullable = false, length = 128)
     private String tokenHash;
@@ -67,7 +69,7 @@ public class UserSession extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public UserSession(String platformId, Long userId, String tokenHash, Instant expiresAt) {
+    public UserSession(String platformId, UUID userId, String tokenHash, Instant expiresAt) {
         super(platformId);
         this.userId = userId;
         this.tokenHash = tokenHash;
@@ -88,7 +90,7 @@ public class UserSession extends BasePlatformEntity {
      */
     public UserSession(
             String platformId,
-            Long userId,
+            UUID userId,
             String accessTokenHash,
             Instant accessExpiresAt,
             String refreshTokenHash,
@@ -111,7 +113,7 @@ public class UserSession extends BasePlatformEntity {
      */
     public UserSession(
             String platformId,
-            Long userId,
+            UUID userId,
             String accessTokenHash,
             Instant accessExpiresAt,
             String refreshTokenHash,
@@ -206,7 +208,7 @@ public class UserSession extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getUserId() {
+    public UUID getUserId() {
         return userId;
     }
 

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 /**
  * 组织权限目录响应。
  *
@@ -10,5 +12,5 @@ package com.nexumcraft.platform.organization.web;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public record PermissionResponse(Long id, String code, String name, String description) {
+public record PermissionResponse(UUID id, String code, String name, String description) {
 }

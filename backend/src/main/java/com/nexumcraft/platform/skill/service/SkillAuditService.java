@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -31,7 +33,7 @@ public class SkillAuditService {
      * @param details 脱敏摘要
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void record(AuthenticatedUser actor, String action, Long targetId, String details) {
+    public void record(AuthenticatedUser actor, String action, UUID targetId, String details) {
         repository.save(new AuditLog(
                 actor.platformId(), actor.id(), action, "SKILL", String.valueOf(targetId),
                 "SUCCESS", TraceContext.current().orElse(""), details));

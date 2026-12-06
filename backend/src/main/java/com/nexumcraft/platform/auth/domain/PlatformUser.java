@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,7 +29,7 @@ public class PlatformUser extends BasePlatformEntity {
     private String displayName;
 
     @Column(name = "department_id")
-    private Long departmentId;
+    private UUID departmentId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -63,7 +65,7 @@ public class PlatformUser extends BasePlatformEntity {
             String username,
             String passwordHash,
             String displayName,
-            Long departmentId,
+            UUID departmentId,
             UserStatus status) {
         super(platformId);
         this.username = username;
@@ -125,7 +127,7 @@ public class PlatformUser extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getDepartmentId() {
+    public UUID getDepartmentId() {
         return departmentId;
     }
 

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,14 +21,14 @@ public class DeliveryIdempotencyRecord extends BasePlatformEntity {
     private String requestFingerprint;
 
     @Column(name = "round_id", nullable = false)
-    private Long roundId;
+    private UUID roundId;
 
     protected DeliveryIdempotencyRecord() {
     }
 
     public DeliveryIdempotencyRecord(
             String platformId, String operation, String idempotencyKey,
-            String requestFingerprint, Long roundId) {
+            String requestFingerprint, UUID roundId) {
         super(platformId);
         this.operation = operation;
         this.idempotencyKey = idempotencyKey;
@@ -37,5 +39,5 @@ public class DeliveryIdempotencyRecord extends BasePlatformEntity {
     public String getOperation() { return operation; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public String getRequestFingerprint() { return requestFingerprint; }
-    public Long getRoundId() { return roundId; }
+    public UUID getRoundId() { return roundId; }
 }

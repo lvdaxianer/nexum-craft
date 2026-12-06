@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.audit.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,7 +17,7 @@ import jakarta.persistence.Table;
 @Table(name = "audit_logs")
 public class AuditLog extends BasePlatformEntity {
     @Column(name = "actor_user_id")
-    private Long actorUserId;
+    private UUID actorUserId;
 
     @Column(nullable = false, length = 128)
     private String action;
@@ -60,7 +62,7 @@ public class AuditLog extends BasePlatformEntity {
      */
     public AuditLog(
             String platformId,
-            Long actorUserId,
+            UUID actorUserId,
             String action,
             String targetType,
             String targetId,
@@ -84,7 +86,7 @@ public class AuditLog extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getActorUserId() {
+    public UUID getActorUserId() {
         return actorUserId;
     }
 

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.web;
 
+import java.util.UUID;
+
 import java.util.List;
 
 /**
@@ -14,7 +16,7 @@ import java.util.List;
  * @date 2026-12-02
  */
 public record UserSummary(
-        Long id,
+        UUID id,
         String username,
         String displayName,
         String departmentName,

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.service;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -97,7 +99,7 @@ public class DeliveryNexumBridgeService {
 
     public void proxy(
             AuthenticatedUser actor,
-            Long roundId,
+            UUID roundId,
             String nexumPath,
             HttpServletRequest request,
             HttpServletResponse response) {
@@ -129,7 +131,7 @@ public class DeliveryNexumBridgeService {
 
     private void proxyJson(
             AuthenticatedUser actor,
-            Long roundId,
+            UUID roundId,
             DeliveryRound round,
             String path,
             HttpRequest request,
@@ -147,7 +149,7 @@ public class DeliveryNexumBridgeService {
 
     private void proxyEventStream(
             AuthenticatedUser actor,
-            Long roundId,
+            UUID roundId,
             HttpRequest request,
             HttpServletResponse response)
             throws IOException, InterruptedException {
@@ -176,7 +178,7 @@ public class DeliveryNexumBridgeService {
     }
 
     private void collectEventData(
-            AuthenticatedUser actor, Long roundId, StringBuilder eventData, String chunk) {
+            AuthenticatedUser actor, UUID roundId, StringBuilder eventData, String chunk) {
         eventData.append(chunk);
         int newline;
         while ((newline = eventData.indexOf("\n")) >= 0) {
@@ -220,11 +222,11 @@ public class DeliveryNexumBridgeService {
     private Path resolveWorkspaceDirectory(AuthenticatedUser actor, DeliveryRound round) {
         if (workspaceRepository != null) {
             try {
-                Long workspaceId = Long.valueOf(round.getWorkspaceId());
+                UUID workspaceId = UUID.fromString(round.getWorkspaceId());
                 WorkspaceConfiguration workspace = workspaceRepository
                         .findByPlatformIdAndId(actor.platformId(), workspaceId).orElse(null);
                 if (workspace != null) return Path.of(workspace.getPath()).toAbsolutePath().normalize();
-            } catch (NumberFormatException ignored) {
+            } catch (IllegalArgumentException ignored) {
                 // Legacy tests and pre-migration rounds can still use an opaque workspace key.
             }
         }
@@ -232,7 +234,7 @@ public class DeliveryNexumBridgeService {
     }
 
     private void bindCreatedSession(
-            AuthenticatedUser actor, Long roundId, byte[] body) throws IOException {
+            AuthenticatedUser actor, UUID roundId, byte[] body) throws IOException {
         JsonNode root = objectMapper.readTree(body);
         String sessionId = root.path("data").path("id").asText("").trim();
         if (sessionId.isEmpty()) {
@@ -264,7 +266,7 @@ public class DeliveryNexumBridgeService {
 
     private void validatePath(
             AuthenticatedUser actor,
-            Long roundId,
+            UUID roundId,
             DeliveryRound round,
             String path,
             HttpServletRequest request) {

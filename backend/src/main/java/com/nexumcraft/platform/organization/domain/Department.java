@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,7 +17,7 @@ import jakarta.persistence.Table;
 @Table(name = "departments")
 public class Department extends BasePlatformEntity {
     @Column(name = "parent_id")
-    private Long parentId;
+    private UUID parentId;
 
     @Column(nullable = false, length = 128)
     private String name;
@@ -42,7 +44,7 @@ public class Department extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Department(String platformId, Long parentId, String name, Integer sortOrder) {
+    public Department(String platformId, UUID parentId, String name, Integer sortOrder) {
         super(platformId);
         this.parentId = parentId;
         this.name = name;
@@ -56,7 +58,7 @@ public class Department extends BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getParentId() {
+    public UUID getParentId() {
         return parentId;
     }
 

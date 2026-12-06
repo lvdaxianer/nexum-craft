@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.dashboard.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.common.api.PageResponse;
@@ -70,7 +72,7 @@ public class DashboardQueryService {
         String platformId = platformId();
         List<WorkspaceConfiguration> workspaces = workspaceRepository
                 .findByPlatformIdOrderByIdDesc(platformId);
-        Map<Long, Long> workspaceCounts = workspaces.stream()
+        Map<UUID, Long> workspaceCounts = workspaces.stream()
                 .collect(Collectors.groupingBy(WorkspaceConfiguration::getProjectId, Collectors.counting()));
         List<DashboardProjectResponse> items = projectRepository
                 .findByPlatformIdOrderByIdDesc(platformId).stream()
@@ -89,7 +91,7 @@ public class DashboardQueryService {
     }
 
     private DashboardProjectResponse toProjectResponse(
-            ProjectConfiguration project, Map<Long, Long> workspaceCounts) {
+            ProjectConfiguration project, Map<UUID, Long> workspaceCounts) {
         return new DashboardProjectResponse(
                 project.getId(),
                 project.getName(),

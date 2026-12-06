@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -45,31 +47,31 @@ public class SessionBindingService {
     }
 
     @Transactional
-    public SessionBinding getOrCreate(AuthenticatedUser actor, Long workspaceId) {
+    public SessionBinding getOrCreate(AuthenticatedUser actor, UUID workspaceId) {
         return bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .orElseGet(() -> create(actor, workspaceId));
     }
 
     @Transactional
-    public SessionBinding archive(AuthenticatedUser actor, Long workspaceId) {
+    public SessionBinding archive(AuthenticatedUser actor, UUID workspaceId) {
         SessionBinding binding = getRequired(actor, workspaceId);
         binding.archive();
         return bindingRepository.save(binding);
     }
 
     @Transactional
-    public void recordEventSequence(AuthenticatedUser actor, Long workspaceId, long sequence) {
+    public void recordEventSequence(AuthenticatedUser actor, UUID workspaceId, long sequence) {
         SessionBinding binding = getRequired(actor, workspaceId);
         binding.recordEventSequence(sequence);
         bindingRepository.save(binding);
     }
 
-    public SessionBinding getRequired(AuthenticatedUser actor, Long workspaceId) {
+    public SessionBinding getRequired(AuthenticatedUser actor, UUID workspaceId) {
         return bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
-    private SessionBinding create(AuthenticatedUser actor, Long workspaceId) {
+    private SessionBinding create(AuthenticatedUser actor, UUID workspaceId) {
         WorkspaceConfiguration workspace = workspaceRepository
                 .findByPlatformIdAndId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -91,7 +93,7 @@ public class SessionBindingService {
                 session.lastEventSequence()));
     }
 
-    private ModelConfiguration enabledModel(String platformId, Long modelId, ModelType expectedType) {
+    private ModelConfiguration enabledModel(String platformId, UUID modelId, ModelType expectedType) {
         ModelConfiguration model = modelRepository.findByPlatformIdAndId(platformId, modelId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.PROJECT_MODEL_INVALID));
         if (!model.isEnabled() || model.getType() != expectedType) {

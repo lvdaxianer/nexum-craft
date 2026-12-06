@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.service.SessionBindingService;
@@ -25,7 +27,7 @@ public class SessionBindingController {
     @GetMapping("/{workspaceId}/session")
     public SessionBindingResponse get(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long workspaceId) {
+            @PathVariable UUID workspaceId) {
         SessionBinding binding = bindingService.getOrCreate(actor, workspaceId);
         return SessionBindingResponse.from(binding);
     }
@@ -33,7 +35,7 @@ public class SessionBindingController {
     @org.springframework.web.bind.annotation.PostMapping("/{workspaceId}/session/archive")
     public SessionBindingResponse archive(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long workspaceId) {
+            @PathVariable UUID workspaceId) {
         return SessionBindingResponse.from(bindingService.archive(actor, workspaceId));
     }
 }

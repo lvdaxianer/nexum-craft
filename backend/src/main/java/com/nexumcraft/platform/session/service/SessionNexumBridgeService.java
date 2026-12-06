@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -61,7 +63,7 @@ public class SessionNexumBridgeService {
 
     public void proxy(
             AuthenticatedUser actor,
-            Long workspaceId,
+            UUID workspaceId,
             String nexumPath,
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {
@@ -89,7 +91,7 @@ public class SessionNexumBridgeService {
     }
 
     private void proxyEventStream(
-            AuthenticatedUser actor, Long workspaceId, SessionBinding binding,
+            AuthenticatedUser actor, UUID workspaceId, SessionBinding binding,
             HttpRequest request, HttpServletResponse response) throws IOException, InterruptedException {
         HttpResponse<InputStream> result = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         response.setStatus(result.statusCode());
@@ -113,7 +115,7 @@ public class SessionNexumBridgeService {
     }
 
     private void collectSequence(
-            AuthenticatedUser actor, Long workspaceId, SessionBinding binding,
+            AuthenticatedUser actor, UUID workspaceId, SessionBinding binding,
             StringBuilder lines, String chunk) {
         lines.append(chunk);
         int newline;

@@ -1,13 +1,12 @@
 package com.nexumcraft.platform.common.persistence;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * 平台业务实体的公共持久化字段。
@@ -18,8 +17,7 @@ import java.time.Instant;
 @MappedSuperclass
 public abstract class BasePlatformEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private UUID id;
 
     @Column(name = "platform_id", nullable = false, updatable = false, length = 128)
     private String platformId;
@@ -58,6 +56,9 @@ public abstract class BasePlatformEntity {
      */
     @PrePersist
     protected void initializeTimestamps() {
+        if (id == null) {
+            id = UuidV7Generator.nextUuid();
+        }
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;
@@ -81,7 +82,7 @@ public abstract class BasePlatformEntity {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 

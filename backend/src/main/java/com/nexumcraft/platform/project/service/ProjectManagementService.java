@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -53,7 +55,7 @@ public class ProjectManagementService {
     }
 
     @Transactional(readOnly = true)
-    public ProjectResponse get(AuthenticatedUser actor, Long id) {
+    public ProjectResponse get(AuthenticatedUser actor, UUID id) {
         return toResponse(findProject(actor, id));
     }
 
@@ -73,7 +75,7 @@ public class ProjectManagementService {
     }
 
     @Transactional
-    public ProjectResponse update(AuthenticatedUser actor, Long id, ProjectRequest request) {
+    public ProjectResponse update(AuthenticatedUser actor, UUID id, ProjectRequest request) {
         ProjectConfiguration project = findProject(actor, id);
         String name = request.name().trim();
         ensureUniqueName(id, name);
@@ -88,7 +90,7 @@ public class ProjectManagementService {
     }
 
     @Transactional
-    public void delete(AuthenticatedUser actor, Long id) {
+    public void delete(AuthenticatedUser actor, UUID id) {
         ProjectConfiguration project = findProject(actor, id);
         projectRepository.delete(project);
         auditService.record(actor, PROJECT_DELETED, id, "project=" + project.getName());
@@ -105,17 +107,17 @@ public class ProjectManagementService {
                 project, ModelSummary.from(models.text()), ModelSummary.from(models.multimodal()));
     }
 
-    private ProjectConfiguration findProject(AuthenticatedUser actor, Long id) {
+    private ProjectConfiguration findProject(AuthenticatedUser actor, UUID id) {
         return projectRepository.findByPlatformIdAndId(platformId(), id)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
-    private ModelConfiguration findModel(Long id) {
+    private ModelConfiguration findModel(UUID id) {
         return modelRepository.findByPlatformIdAndId(platformId(), id)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
-    private void ensureUniqueName(Long currentId, String name) {
+    private void ensureUniqueName(UUID currentId, String name) {
         projectRepository.findByPlatformIdAndNameIgnoreCase(platformId(), name)
                 .filter(existing -> !existing.getId().equals(currentId))
                 .ifPresent(existing -> {
@@ -123,7 +125,7 @@ public class ProjectManagementService {
                 });
     }
 
-    private ModelPair validateModels(Long textModelId, Long multimodalModelId) {
+    private ModelPair validateModels(UUID textModelId, UUID multimodalModelId) {
         ModelConfiguration text = findModel(textModelId);
         ModelConfiguration multimodal = findModel(multimodalModelId);
         if (text.getType() != ModelType.TEXT_GENERATION
