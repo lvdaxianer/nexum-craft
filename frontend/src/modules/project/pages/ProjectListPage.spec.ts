@@ -60,7 +60,7 @@ describe('ProjectListPage', () => {
     })
     await flushPromises()
 
-    const dropdown = wrapper.findComponent({ name: 'ElDropdown' })
+    const dropdown = wrapper.findAllComponents({ name: 'ElDropdown' })[1]
     dropdown.vm.$emit('command', 'members')
     await flushPromises()
     expect(wrapper.find('[data-testid="project-drawer"]').exists()).toBe(true)
@@ -84,7 +84,7 @@ describe('ProjectListPage', () => {
 
     expect(requestSpy.mock.calls.filter(([request]) => request.path === '/workspaces')).toHaveLength(0)
 
-    const dropdown = wrapper.findComponent({ name: 'ElDropdown' })
+    const dropdown = wrapper.findAllComponents({ name: 'ElDropdown' })[1]
     dropdown.vm.$emit('command', 'workspaces')
     await vi.waitFor(() => expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces' && request.query?.projectId === 'project-nexum')).toBe(true))
   })
@@ -113,5 +113,33 @@ describe('ProjectListPage', () => {
 
     await wrapper.get('[data-testid="project-restore-project-template"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[data-testid="project-filter-archived"]').text()).toContain('0'))
+  })
+
+  /**
+   * 验证设置下拉菜单可以打开归档管理。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-06
+   */
+  it('opens archive management from the settings dropdown', async () => {
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="project-settings-trigger"]').trigger('click')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('归档管理')
+    const archiveItem = Array.from(document.body.querySelectorAll('.el-dropdown-menu__item'))
+      .find((item) => item.textContent?.includes('归档管理'))
+    expect(archiveItem).toBeTruthy()
+    wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'archive-management')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="project-filter-archived"]').attributes('class')).toContain('project-filter__item--on')
   })
 })

@@ -48,6 +48,9 @@ public class ProjectConfiguration extends BasePlatformEntity {
     @Column(nullable = false)
     private Long version;
 
+    @Column(nullable = false)
+    private boolean archived;
+
     protected ProjectConfiguration() {
     }
 
@@ -64,6 +67,7 @@ public class ProjectConfiguration extends BasePlatformEntity {
         super(platformId);
         updateFields(name, description, scenario, type, source, textModelId, multimodalModelId);
         version = 0L;
+        archived = false;
     }
 
     public void updateFields(
@@ -92,4 +96,7 @@ public class ProjectConfiguration extends BasePlatformEntity {
     public String getSource() { return source; }
     public UUID getTextModelId() { return textModelId; }
     public UUID getMultimodalModelId() { return multimodalModelId; }
+    public boolean isArchived() { return archived; }
+    public void archive() { archived = true; }
+    public void restore() { archived = false; }
 }

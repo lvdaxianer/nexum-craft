@@ -38,6 +38,7 @@ const actionError = shallowRef('')
 watch(() => props.initialTab, (tab) => { activeTab.value = tab })
 
 const project = computed(() => projectStore.getProjectById(props.projectId))
+const projectArchived = computed(() => Boolean(project.value?.archived))
 const projectDetailState = computed(() => projectStore.getProjectDetailState(props.projectId))
 const projectWorkspaceState = computed(() => workspaceStore.getProjectWorkspaceState(props.projectId))
 const allProjectWorkspaces = computed(() => workspaceStore.getWorkspacesByProject(props.projectId))
@@ -71,7 +72,7 @@ async function toggleProjectArchive(): Promise<void> {
 }
 
 async function toggleArchive(workspace: WorkspaceRecord, archive: boolean): Promise<void> {
-  if (archivingId.value) return
+  if (archivingId.value || projectArchived.value) return
   archivingId.value = workspace.id
   actionError.value = ''
   try {
@@ -95,6 +96,7 @@ function enterWorkspace(workspace: WorkspaceRecord): void {
 }
 
 function requestDelete(workspace: WorkspaceRecord): void {
+  if (projectArchived.value) return
   actionError.value = ''
   deletingId.value = workspace.id
 }
@@ -153,11 +155,11 @@ function handleCreated(workspace: WorkspaceRecord): void {
           <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'active' }" type="button" data-testid="filter-active" @click="workspaceView = 'active'">在用 {{ activeWorkspaces.length }}</button>
           <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'archived' }" type="button" data-testid="filter-archived" @click="workspaceView = 'archived'">已归档 {{ archivedWorkspaces.length }}</button>
         </span>
-        <ElButton size="small" type="primary" data-testid="drawer-create-workspace" @click="createOpen = true">新建工作区 ＋</ElButton>
+        <ElButton size="small" type="primary" :disabled="projectArchived" data-testid="drawer-create-workspace" @click="createOpen = true">{{ projectArchived ? '项目已归档' : '新建工作区 ＋' }}</ElButton>
       </div>
       <ListSkeleton v-if="isLoadingWorkspaces" variant="row" :count="3" />
       <ListEmpty v-else-if="!visibleWorkspaces.length" :title="workspaceView === 'archived' ? '没有已归档的工作区' : '暂无工作区'" :description="workspaceView === 'archived' ? '归档后的工作区会出现在这里，可随时恢复。' : '工作区是独立的代码、分支与 Agent 执行环境。'">
-        <button v-if="workspaceView === 'active'" type="button" @click="createOpen = true">新建工作区 ＋</button>
+        <button v-if="workspaceView === 'active' && !projectArchived" type="button" @click="createOpen = true">新建工作区 ＋</button>
       </ListEmpty>
       <ul v-else class="workspace-rows">
         <li v-for="workspace in visibleWorkspaces" :key="workspace.id" class="workspace-row" :class="{ 'workspace-row--archived': workspace.archived }">
@@ -173,13 +175,13 @@ function handleCreated(workspace: WorkspaceRecord): void {
             </span>
           </template>
           <template v-else-if="workspace.archived">
-            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">恢复</ElButton>
-            <ElButton size="small" text type="danger" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">删除</ElButton>
+            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">恢复</ElButton>
+            <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">删除</ElButton>
           </template>
           <template v-else>
-            <ElButton size="small" text type="primary" @click="enterWorkspace(workspace)">进入</ElButton>
+            <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">进入</ElButton>
             <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">详情</ElButton>
-            <ElButton size="small" text :loading="archivingId === workspace.id" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">归档</ElButton>
+            <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">归档</ElButton>
           </template>
         </li>
       </ul>
@@ -211,7 +213,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
       <div v-if="project" class="lifecycle-block">
         <div>
           <strong>{{ project.archived ? '恢复项目' : '归档项目' }}</strong>
-          <p>{{ project.archived ? '恢复后项目回到进行中列表，工作区可继续使用。' : '归档后项目从进行中列表隐藏，工作区与数据保留，可随时恢复。' }}</p>
+          <p>{{ project.archived ? '恢复后项目回到进行中列表，已归档工作区仍需单独恢复。' : '归档后项目从进行中列表隐藏，所有工作区同步归档，数据保留可随时恢复。' }}</p>
         </div>
         <ElButton
           :type="project.archived ? 'primary' : 'warning'"

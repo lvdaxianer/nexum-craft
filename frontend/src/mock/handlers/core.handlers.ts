@@ -248,6 +248,21 @@ function getPathMatch(path: string, pattern: RegExp) {
   return path.match(pattern)
 }
 
+function ensureProjectWritable(database: MockDatabase, projectId: string): ProjectRecord {
+  const project = database.projects.find((item) => item.id === projectId)
+  if (!project) throw new ApiError(404, 'PROJECT_NOT_FOUND', '项目不存在')
+  if (project.archived) throw new ApiError(409, 'PROJECT_ARCHIVED', '项目已归档，请先恢复项目')
+  return project
+}
+
+function ensureWorkspaceWritable(database: MockDatabase, workspaceId: string): WorkspaceRecord {
+  const workspace = database.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
+  ensureProjectWritable(database, workspace.projectId)
+  if (workspace.archived) throw new ApiError(409, 'WORKSPACE_ARCHIVED', '工作区已归档，请先恢复工作区')
+  return workspace
+}
+
 /**
  * 创建项目记录并写入 Mock 数据库。
  * @param request 创建请求
@@ -333,8 +348,7 @@ function provisionProject(request: ApiRequest, database: MockDatabase) {
  */
 function getSessionBinding(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, SESSION_PATH)?.[1]
-  const workspace = database.workspaces.find((item) => item.id === workspaceId)
-  if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区会话不存在')
+  const workspace = ensureWorkspaceWritable(database, workspaceId || '')
   const project = database.projects.find((item) => item.id === workspace.projectId)
   return {
     projectId: workspace.projectId,
@@ -385,6 +399,7 @@ function updatePlatformSettings(request: ApiRequest, database: MockDatabase) {
  */
 function createWorkspace(request: ApiRequest, database: MockDatabase) {
   const body = readBody<Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>>(request)
+  ensureProjectWritable(database, body.projectId)
   const workspace: WorkspaceRecord = { ...body, id: createId('workspace'), status: 'ready', updatedAt: '刚刚' }
   database.workspaces.unshift(workspace)
   return clone(workspace)
@@ -425,7 +440,7 @@ function cloneWorkspace(source: WorkspaceRecord, name: string): WorkspaceRecord 
  */
 function handleClone(request: ApiRequest, database: MockDatabase) {
   const sourceId = getPathMatch(request.path, CLONE_PATH)?.[1]
-  const source = database.workspaces.find((workspace) => workspace.id === sourceId)
+  const source = ensureWorkspaceWritable(database, sourceId || '')
   const name = readBody<{ name?: string }>(request).name?.trim()
   if (!source || !name) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
   const workspace = cloneWorkspace(source, name)
@@ -444,7 +459,7 @@ function handleClone(request: ApiRequest, database: MockDatabase) {
  */
 function handleTaskAction(request: ApiRequest, database: MockDatabase) {
   const match = getPathMatch(request.path, TASK_ACTION_PATH)
-  const workspace = database.workspaces.find((item) => item.id === match?.[1])
+  const workspace = ensureWorkspaceWritable(database, match?.[1] || '')
   const task = workspace?.agentTask
   if (!workspace || !task || task.id !== match?.[2]) throw new ApiError(404, 'TASK_NOT_FOUND', '工作区任务不存在')
   const action = match?.[3]
@@ -494,7 +509,12 @@ function handleProjectArchive(request: ApiRequest, database: MockDatabase) {
   const archived = match?.[2] === 'archive'
   const project = database.projects.find((item) => item.id === projectId)
   if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
-  project.archived = archived
+  if (archived) {
+    project.archived = true
+    database.workspaces = database.workspaces.map((workspace) => workspace.projectId === projectId ? { ...workspace, archived: true } : workspace)
+  } else {
+    project.archived = false
+  }
   return clone(project)
 }
 
@@ -504,13 +524,14 @@ function handleArchive(request: ApiRequest, database: MockDatabase) {
   const archived = match?.[2] === 'archive'
   const workspace = database.workspaces.find((item) => item.id === workspaceId)
   if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区不存在')
+  ensureProjectWritable(database, workspace.projectId)
   workspace.archived = archived
   return clone(workspace)
 }
 
 function handleDelete(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
-  if (!database.workspaces.some((workspace) => workspace.id === workspaceId)) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
+  ensureWorkspaceWritable(database, workspaceId || '')
   database.workspaces = database.workspaces.filter((workspace) => workspace.id !== workspaceId)
   database.snapshots = database.snapshots.filter((snapshot) => snapshot.workspaceId !== workspaceId)
   return { deleted: true }
@@ -541,6 +562,7 @@ function handleCreateSnapshot(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, SNAPSHOT_PATH)?.[1]
   const name = readBody<{ name?: string }>(request).name?.trim()
   if (!workspaceId || !name) throw new ApiError(400, 'INVALID_SNAPSHOT', '快照名称不能为空')
+  ensureWorkspaceWritable(database, workspaceId)
   const snapshot: WorkspaceSnapshot = { id: createId('snapshot'), workspaceId, name, createdAt: '刚刚', size: '计算中' }
   database.snapshots.unshift(snapshot)
   return clone(snapshot)
@@ -556,7 +578,7 @@ function handleCreateSnapshot(request: ApiRequest, database: MockDatabase) {
  */
 function handleRestore(request: ApiRequest, database: MockDatabase) {
   const match = getPathMatch(request.path, RESTORE_PATH)
-  const workspace = database.workspaces.find((item) => item.id === match?.[1])
+  const workspace = ensureWorkspaceWritable(database, match?.[1] || '')
   const snapshot = database.snapshots.find((item) => item.id === match?.[2] && item.workspaceId === match?.[1])
   if (!workspace || !snapshot) throw new ApiError(404, 'SNAPSHOT_NOT_FOUND', '快照不存在')
   Object.assign(workspace, { status: 'ready', updatedAt: '刚刚', agentTask: undefined })
@@ -573,6 +595,7 @@ function handleRestore(request: ApiRequest, database: MockDatabase) {
  */
 function handleCoding(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, CODING_PATH)?.[1] || 'workspace-main'
+  ensureWorkspaceWritable(database, workspaceId)
   return { files: clone(database.codingFilesByWorkspace[workspaceId] || codingFilesByWorkspace['workspace-main']), terminalLines: clone(terminalFixtures), diffLines: clone(diffFixtures) }
 }
 
@@ -583,7 +606,9 @@ function handleCoding(request: ApiRequest, database: MockDatabase) {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function handleTerminal(request: ApiRequest) {
+function handleTerminal(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, TERMINAL_PATH)?.[1] || 'workspace-main'
+  ensureWorkspaceWritable(database, workspaceId)
   const command = readBody<{ command?: string }>(request).command?.trim()
   if (!command) throw new ApiError(400, 'INVALID_COMMAND', '命令不能为空')
   return [{ id: createId('terminal'), type: 'output', content: `正在执行 ${command}…` }, { id: createId('terminal'), type: 'success', content: '✓ 命令执行完成，所有检查通过' }] as const
@@ -650,7 +675,9 @@ function terminalTree(virtual: string, node: MockFsNode, prefix = '', depth = 3)
  * @param request 终端执行请求
  * @return 终端执行结果
  */
-function handleTerminalExec(request: ApiRequest) {
+function handleTerminalExec(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, TERMINAL_EXEC_PATH)?.[1] || 'workspace-main'
+  ensureWorkspaceWritable(database, workspaceId)
   const body = readBody<{ command?: string; cwd?: string }>(request)
   const command = body.command?.trim()
   if (!command) throw new ApiError(400, 'VALIDATION_ERROR', '命令不能为空')
@@ -718,7 +745,9 @@ function handleTerminalExec(request: ApiRequest) {
  * @param request 上传请求（multipart）
  * @return 上传结果（虚拟路径与大小）
  */
-function handleTerminalUpload(request: ApiRequest) {
+function handleTerminalUpload(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, TERMINAL_UPLOAD_PATH)?.[1] || 'workspace-main'
+  ensureWorkspaceWritable(database, workspaceId)
   const form = request.body instanceof FormData ? request.body : null
   const file = form?.get('file')
   const cwd = terminalResolve('/', typeof form?.get('cwd') === 'string' ? String(form.get('cwd')) : '/references')
@@ -744,6 +773,7 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
   const body = readBody<CodingFile>(request)
   if (body.content?.includes('SAVE_FAILED')) throw new ApiError(422, 'SAVE_FAILED', '模拟保存失败')
   const workspaceId = match?.[1] || 'workspace-main'
+  ensureWorkspaceWritable(database, workspaceId)
   const files = database.codingFilesByWorkspace[workspaceId] || []
   const savedFile = { ...body, saveStatus: 'saved' as const }
   database.codingFilesByWorkspace[workspaceId] = files.map((file) => file.id === match?.[2] ? savedFile : file)

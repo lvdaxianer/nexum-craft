@@ -114,6 +114,38 @@ public class WorkspaceController {
                 .body(ApiResponse.success(service.clone(actor, id, request)));
     }
 
+    /**
+     * 归档工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 归档后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @PostMapping("/{id}/archive")
+    public ApiResponse<WorkspaceResponse> archive(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.archive(actor, id));
+    }
+
+    /**
+     * 恢复工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 恢复后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @PostMapping("/{id}/restore")
+    public ApiResponse<WorkspaceResponse> restore(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.restore(actor, id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,

@@ -16,6 +16,8 @@
 | `ProjectController` | `GET /api/v1/projects` | 已覆盖 |
 | `ProjectController` | `GET /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects` | 已覆盖 |
+| `ProjectController` | `POST /api/v1/projects/{id}/archive` | 已覆盖 |
+| `ProjectController` | `POST /api/v1/projects/{id}/restore` | 已覆盖 |
 | `ProjectController` | `PUT /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `DELETE /api/v1/projects/{id}` | 已覆盖 |
 
@@ -47,13 +49,13 @@
 
 `GET /api/v1/projects`
 
-成功返回 `200` 和当前平台项目数组。列表与详情都返回两个模型的持久化 ID 及可展示摘要。
+成功返回 `200` 和当前平台项目数组。列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。
 
 ### 3.2 查询项目详情
 
 `GET /api/v1/projects/{id}`
 
-不存在或不属于当前平台返回 `404 NOT_FOUND`。
+不存在或不属于当前平台返回 `404 NOT_FOUND`。归档项目仍可查询。
 
 项目管理页的项目抽屉和项目详情页在打开/进入对应项目后，才调用此详情接口；项目列表页不会为了尚未打开的项目抽屉预取详情。
 
@@ -67,15 +69,54 @@
 
 `PUT /api/v1/projects/{id}`
 
-请求体与创建相同。模型校验失败时保留原项目，不留下半成品绑定。
+请求体与创建相同。模型校验失败时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
 
 ### 3.5 删除项目
 
 `DELETE /api/v1/projects/{id}`
 
-成功返回 `204`。不存在或不属于当前平台返回 `404 NOT_FOUND`。
+成功返回 `204`。不存在或不属于当前平台返回 `404 NOT_FOUND`；归档项目返回 `409 PROJECT_ARCHIVED`。本变更不增加项目永久删除入口，保留此既有 API 契约供兼容调用。
 
-## 4. 成功响应
+### 3.6 归档项目
+
+`POST /api/v1/projects/{id}/archive`
+
+成功返回 `200`，项目 `archived` 为 `true`，并在同一事务内将该项目下全部工作区标记为已归档。归档后的项目和工作区仍可查询，但不能编辑、创建、删除、执行任务或进入会话。
+
+### 3.7 恢复项目
+
+`POST /api/v1/projects/{id}/restore`
+
+成功返回 `200`，仅将项目 `archived` 恢复为 `false`，不会自动恢复工作区。工作区仍保持已归档状态，必须通过工作区恢复接口逐个恢复。
+
+### 3.8 归档/恢复工作区
+
+`POST /api/v1/workspaces/{workspaceId}/archive`
+
+归档单个工作区；父项目必须处于进行中状态。
+
+`POST /api/v1/workspaces/{workspaceId}/restore`
+
+恢复单个工作区；父项目必须已经恢复，否则返回 `409 PROJECT_ARCHIVED`：
+
+```json
+{
+  "errorCode": "PROJECT_ARCHIVED",
+  "message": "项目已归档，请先恢复项目"
+}
+```
+
+两个接口均返回工作区对象，并包含 `archived` 字段。
+
+## 4. 归档状态边界
+
+- `GET /projects`、`GET /projects/{id}`、`GET /workspaces`、`GET /workspaces/{id}` 仍可查询归档资源。
+- 归档项目的更新和删除返回 `PROJECT_ARCHIVED`。
+- 归档工作区的进入、文件保存、终端执行、任务操作、快照创建/恢复、克隆和删除返回 `WORKSPACE_ARCHIVED`。
+- 工作区接口会先校验父项目；父项目归档时返回 `PROJECT_ARCHIVED`。
+- 项目永久删除不属于本次归档管理 UI 范围。
+
+## 5. 成功响应
 
 ```json
 {
@@ -87,6 +128,7 @@
   "workspaceCount": 0,
   "memberCount": 1,
   "updatedAt": "2026-12-05T08:00:00Z",
+  "archived": false,
   "textModel": {
     "id": 12,
     "name": "Nexum Code Pro",
@@ -104,7 +146,7 @@
 }
 ```
 
-## 5. 错误响应
+## 6. 错误响应
 
 ```json
 {
@@ -115,10 +157,14 @@
 }
 ```
 
-通用错误：`400 VALIDATION_ERROR`、`400 PROJECT_MODEL_INVALID`、`401 UNAUTHORIZED`、`404 NOT_FOUND`、`409 CONFLICT`、`500 INTERNAL_ERROR`。错误响应不返回其它平台的模型名称、ID 或状态。
+通用错误：`400 VALIDATION_ERROR`、`400 PROJECT_MODEL_INVALID`、`401 UNAUTHORIZED`、`404 NOT_FOUND`、`409 CONFLICT`、`409 PROJECT_ARCHIVED`、`409 WORKSPACE_ARCHIVED`、`500 INTERNAL_ERROR`。错误响应不返回其它平台的模型名称、ID 或状态。
 
-## 6. curl 示例
+## 7. curl 示例
 
 ```bash
-curl --request POST 'http://localhost:8080/api/v1/projects' +  --header 'Authorization: Bearer <ACCESS_TOKEN>' +  --header 'Content-Type: application/json' +  --header 'Accept: application/json' +  --data '{"name":"订单服务重构","description":"支付订单服务改造","type":"git","source":"https://git.example.com/group/orders.git","textModelId":12,"multimodalModelId":15}'
+curl --request POST 'http://localhost:8080/api/v1/projects' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"name":"订单服务重构","description":"支付订单服务改造","type":"git","source":"https://git.example.com/group/orders.git","textModelId":12,"multimodalModelId":15}'
 ```
