@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.dashboard.web;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.dashboard.service.DashboardQueryService;
 import jakarta.validation.constraints.Max;
@@ -24,23 +25,23 @@ public class DashboardController {
     }
 
     @GetMapping("/stats")
-    public DashboardStatsResponse stats(@AuthenticationPrincipal AuthenticatedUser actor) {
-        return service.stats();
+    public ApiResponse<DashboardStatsResponse> stats(@AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.stats());
     }
 
     @GetMapping("/projects")
-    public PageResponse<DashboardProjectResponse> projects(
+    public ApiResponse<PageResponse<DashboardProjectResponse>> projects(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "3") @Min(1) @Max(100) int pageSize) {
-        return service.projects(page, pageSize);
+        return ApiResponse.success(service.projects(page, pageSize));
     }
 
     @GetMapping("/activities")
-    public PageResponse<DashboardActivityResponse> activities(
+    public ApiResponse<PageResponse<DashboardActivityResponse>> activities(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "3") @Min(1) @Max(100) int pageSize) {
-        return service.activities(page, pageSize);
+        return ApiResponse.success(service.activities(page, pageSize));
     }
 }

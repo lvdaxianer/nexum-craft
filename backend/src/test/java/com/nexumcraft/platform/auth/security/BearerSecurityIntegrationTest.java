@@ -137,7 +137,7 @@ class BearerSecurityIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String captchaId = objectMapper.readTree(captchaBody).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captchaBody).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"member\",\"password\":\""
@@ -148,7 +148,7 @@ class BearerSecurityIntegrationTest {
                 .getResponse()
                 .getContentAsString();
         JsonNode response = objectMapper.readTree(body);
-        return response.get("accessToken").asText();
+        return response.path("data").path("accessToken").asText();
     }
 
     /**

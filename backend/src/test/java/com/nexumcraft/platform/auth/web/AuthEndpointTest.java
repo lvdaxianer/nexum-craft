@@ -97,7 +97,7 @@ class AuthEndpointTest {
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("admin"));
+                .andExpect(jsonPath("$.data.username").value("admin"));
 
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("Authorization", bearer(token)))
@@ -262,9 +262,9 @@ class AuthEndpointTest {
                         containsString("HttpOnly"),
                         containsString("Path=/api/v1/auth"),
                         containsString("SameSite=Lax"))))
-                .andExpect(jsonPath("$.user.username").value("admin"))
-                .andExpect(jsonPath("$.user.passwordHash").doesNotExist())
-                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(jsonPath("$.data.user.username").value("admin"))
+                .andExpect(jsonPath("$.data.user.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
                 .andReturn();
     }
 
@@ -302,7 +302,7 @@ class AuthEndpointTest {
                     .getContentAsString();
             JsonNode captcha = new ObjectMapper().readTree(response);
             return "{\"username\":\"admin\",\"password\":\"" + password
-                    + "\",\"captchaId\":\"" + captcha.get("captchaId").asText()
+                    + "\",\"captchaId\":\"" + captcha.path("data").path("captchaId").asText()
                     + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":" + rememberMe + "}";
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to create test captcha", exception);
@@ -320,10 +320,7 @@ class AuthEndpointTest {
      */
     private String jsonValue(MvcResult result, String field) throws Exception {
         String body = result.getResponse().getContentAsString();
-        int start = body.indexOf('"' + field + '"');
-        int valueStart = body.indexOf('"', start + field.length() + 2) + 1;
-        int valueEnd = body.indexOf('"', valueStart);
-        return body.substring(valueStart, valueEnd);
+        return new ObjectMapper().readTree(body).path("data").path(field).asText();
     }
 
     /**

@@ -86,8 +86,8 @@ class AuthRefreshEndpointTest {
         MvcResult refresh = mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(firstRefreshCookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE,
                         not(containsString("Max-Age="))))
                 .andReturn();
@@ -163,7 +163,7 @@ class AuthRefreshEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\""
                                 + PASSWORD + "\",\"captchaId\":\""
-                                + captcha.get("captchaId").asText()
+                                + captcha.path("data").path("captchaId").asText()
                                 + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":"
                                 + rememberMe + "}"))
                 .andExpect(status().isOk())
@@ -172,7 +172,7 @@ class AuthRefreshEndpointTest {
 
     private String accessToken(MvcResult result) throws Exception {
         return objectMapper.readTree(result.getResponse().getContentAsString())
-                .get("accessToken").asText();
+                .path("data").path("accessToken").asText();
     }
 
     private Cookie refreshCookie(MvcResult result) {

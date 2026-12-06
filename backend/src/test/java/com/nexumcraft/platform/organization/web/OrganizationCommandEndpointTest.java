@@ -178,8 +178,8 @@ class OrganizationCommandEndpointTest {
                                 + "\"displayName\":\"Alice\",\"departmentId\":\"" + departmentId
                                 + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("alice"))
-                .andExpect(jsonPath("$.status").value("active"));
+                .andExpect(jsonPath("$.data.username").value("alice"))
+                .andExpect(jsonPath("$.data.status").value("active"));
 
         PlatformUser user = userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "alice")
                 .orElseThrow();
@@ -296,14 +296,14 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"DISABLED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("disabled"));
+                .andExpect(jsonPath("$.data.status").value("disabled"));
 
         mockMvc.perform(patch("/api/v1/admin/users/{id}/status", memberId)
                         .header("Authorization", bearer(operatorToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"DISABLED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("disabled"));
+                .andExpect(jsonPath("$.data.status").value("disabled"));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/v1/auth/me")
@@ -333,7 +333,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"ENABLED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("active"));
+                .andExpect(jsonPath("$.data.status").value("active"));
 
         login("member");
     }
@@ -376,7 +376,7 @@ class OrganizationCommandEndpointTest {
                             "/api/v1/admin/users/{userId}/roles/{roleId}", memberId, targetRoleId)
                             .header("Authorization", bearer(token)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.username").value("member"));
+                    .andExpect(jsonPath("$.data.username").value("member"));
         }
 
         org.assertj.core.api.Assertions.assertThat(userRoleRepository
@@ -404,7 +404,7 @@ class OrganizationCommandEndpointTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.roleId").value(targetRoleId.toString()));
+                    .andExpect(jsonPath("$.data.roleId").value(targetRoleId.toString()));
         }
 
         org.assertj.core.api.Assertions.assertThat(rolePermissionRepository
@@ -452,7 +452,7 @@ class OrganizationCommandEndpointTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String captchaId = objectMapper.readTree(captchaResponse).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captchaResponse).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username
@@ -464,7 +464,7 @@ class OrganizationCommandEndpointTest {
                 .getResponse()
                 .getContentAsString();
         JsonNode response = objectMapper.readTree(body);
-        return response.get("accessToken").asText();
+        return response.path("data").path("accessToken").asText();
     }
 
     /**

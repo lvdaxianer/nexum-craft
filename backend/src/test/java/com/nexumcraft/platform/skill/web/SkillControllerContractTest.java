@@ -138,8 +138,8 @@ class SkillControllerContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("reader", READ_PERMISSION))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.page").value(1));
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.page").value(1));
     }
 
     /**
@@ -157,8 +157,8 @@ class SkillControllerContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reviewStatus").value("PENDING"))
-                .andExpect(jsonPath("$.enabled").value(false));
+                .andExpect(jsonPath("$.data.reviewStatus").value("PENDING"))
+                .andExpect(jsonPath("$.data.enabled").value(false));
 
         ArgumentCaptor<com.nexumcraft.platform.skill.service.SkillUpload> upload =
                 ArgumentCaptor.forClass(com.nexumcraft.platform.skill.service.SkillUpload.class);
@@ -221,7 +221,7 @@ class SkillControllerContractTest {
         String skillId = TestIds.id(7L).toString();
         mockMvc.perform(get("/api/v1/skills/" + skillId + "/versions").with(reader))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isArray());
+                .andExpect(jsonPath("$.data.items").isArray());
         mockMvc.perform(get("/api/v1/skills/" + skillId + "/versions/2/content").with(reader))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.parseMediaType("application/zip")));
@@ -230,7 +230,7 @@ class SkillControllerContractTest {
                         .content("{\"decision\":\"APPROVE\",\"version\":0}")
                         .with(admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(2));
+                .andExpect(jsonPath("$.data.version").value(2));
         mockMvc.perform(post("/api/v1/skills/" + skillId + "/versions/2/current")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\":0}")

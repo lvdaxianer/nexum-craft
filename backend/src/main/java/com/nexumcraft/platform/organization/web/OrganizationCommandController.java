@@ -3,6 +3,7 @@ package com.nexumcraft.platform.organization.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.organization.service.OrganizationCommandService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -51,11 +52,11 @@ public class OrganizationCommandController {
      * @date 2026-12-02
      */
     @PostMapping("/users")
-    public ResponseEntity<UserResponse> createUser(
+    public ResponseEntity<ApiResponse<UserResponse>> createUser(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody CreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(commandService.createUser(actor, request));
+                .body(ApiResponse.success(commandService.createUser(actor, request)));
     }
 
     /**
@@ -69,11 +70,11 @@ public class OrganizationCommandController {
      * @date 2026-12-02
      */
     @PatchMapping("/users/{userId}/status")
-    public UserResponse changeUserStatus(
+    public ApiResponse<UserResponse> changeUserStatus(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID userId,
             @Valid @RequestBody UserStatusRequest request) {
-        return commandService.changeUserStatus(actor, userId, request);
+        return ApiResponse.success(commandService.changeUserStatus(actor, userId, request));
     }
 
     /**
@@ -87,11 +88,11 @@ public class OrganizationCommandController {
      * @date 2026-12-02
      */
     @PutMapping("/users/{userId}/roles/{roleId}")
-    public UserResponse assignUserRole(
+    public ApiResponse<UserResponse> assignUserRole(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID userId,
             @PathVariable UUID roleId) {
-        return commandService.assignUserRole(actor, userId, roleId);
+        return ApiResponse.success(commandService.assignUserRole(actor, userId, roleId));
     }
 
     /**
@@ -105,10 +106,10 @@ public class OrganizationCommandController {
      * @date 2026-12-02
      */
     @PutMapping("/roles/{roleId}/permissions")
-    public RolePermissionResponse replaceRolePermissions(
+    public ApiResponse<RolePermissionResponse> replaceRolePermissions(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID roleId,
             @Valid @RequestBody RolePermissionUpdateRequest request) {
-        return commandService.replaceRolePermissions(actor, roleId, request);
+        return ApiResponse.success(commandService.replaceRolePermissions(actor, roleId, request));
     }
 }

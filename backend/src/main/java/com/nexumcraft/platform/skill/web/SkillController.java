@@ -3,6 +3,7 @@ package com.nexumcraft.platform.skill.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.service.SkillFileDownload;
@@ -57,29 +58,29 @@ public class SkillController {
      * 查询审核 Tab。
      */
     @GetMapping
-    public PageResponse<SkillResponse> list(
+    public ApiResponse<PageResponse<SkillResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid SkillQuery query) {
-        return service.list(actor.platformId(), query);
+        return ApiResponse.success(service.list(actor.platformId(), query));
     }
 
     /**
      * 查询逻辑 Skill 的版本历史。
      */
     @GetMapping("/{id}/versions")
-    public PageResponse<SkillVersionResponse> versions(
+    public ApiResponse<PageResponse<SkillVersionResponse>> versions(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @RequestParam(defaultValue = "1") @Positive int page,
             @RequestParam(defaultValue = "20") @Positive int pageSize) {
-        return service.listVersions(actor.platformId(), id, page, Math.min(pageSize, 100));
+        return ApiResponse.success(service.listVersions(actor.platformId(), id, page, Math.min(pageSize, 100)));
     }
 
     /**
      * 上传 Skill 包，首次进入待审核状态。
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<SkillResponse> upload(
+    public ResponseEntity<ApiResponse<SkillResponse>> upload(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestPart("file") MultipartFile file) throws IOException {
         Objects.requireNonNull(file, "file");
@@ -91,7 +92,8 @@ public class SkillController {
                 () -> new ByteArrayInputStream(content));
         SkillResource saved = service.upload(actor.platformId(), upload);
         auditService.record(actor, "SKILL_UPLOADED", saved.getId(), "name=" + saved.getName());
-        return ResponseEntity.status(HttpStatus.CREATED).body(SkillResponse.from(saved));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(SkillResponse.from(saved)));
     }
 
     /**
@@ -131,7 +133,7 @@ public class SkillController {
      * 审核通过或驳回资源。
      */
     @PostMapping("/{id}/review")
-    public SkillResponse review(
+    public ApiResponse<SkillResponse> review(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillReviewRequest request) {
@@ -139,14 +141,14 @@ public class SkillController {
                 ? service.approve(actor.platformId(), id, request.version(), actor.username())
                 : service.reject(actor.platformId(), id, request.version(), request.comment());
         auditService.record(actor, "SKILL_REVIEWED", id, "decision=" + request.decision());
-        return SkillResponse.from(saved);
+        return ApiResponse.success(SkillResponse.from(saved));
     }
 
     /**
      * 审核指定 Skill 版本。
      */
     @PostMapping("/{id}/versions/{version}/review")
-    public SkillVersionResponse reviewVersion(
+    public ApiResponse<SkillVersionResponse> reviewVersion(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @PathVariable @Positive long version,
@@ -158,14 +160,14 @@ public class SkillController {
                         request.comment());
         auditService.record(actor, "SKILL_VERSION_REVIEWED", id,
                 "version=" + version + ",decision=" + request.decision());
-        return saved;
+        return ApiResponse.success(saved);
     }
 
     /**
      * 将审核通过的 Skill 版本显式设置为当前版本。
      */
     @PostMapping("/{id}/versions/{version}/current")
-    public SkillResponse currentVersion(
+    public ApiResponse<SkillResponse> currentVersion(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @PathVariable @Positive long version,
@@ -174,14 +176,14 @@ public class SkillController {
                 actor.platformId(), id, version, request.version());
         auditService.record(actor, "SKILL_CURRENT_VERSION_CHANGED", id,
                 "version=" + version);
-        return SkillResponse.from(saved);
+        return ApiResponse.success(SkillResponse.from(saved));
     }
 
     /**
      * 启用或停用资源。
      */
     @PostMapping("/{id}/enabled")
-    public SkillResponse enabled(
+    public ApiResponse<SkillResponse> enabled(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillEnabledRequest request) {
@@ -189,14 +191,14 @@ public class SkillController {
                 ? service.enable(actor.platformId(), id, request.version())
                 : service.disable(actor.platformId(), id, request.version());
         auditService.record(actor, "SKILL_ENABLED_CHANGED", id, "enabled=" + request.enabled());
-        return SkillResponse.from(saved);
+        return ApiResponse.success(SkillResponse.from(saved));
     }
 
     /**
      * 发布或下架资源。
      */
     @PostMapping("/{id}/publication")
-    public SkillResponse publication(
+    public ApiResponse<SkillResponse> publication(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @org.springframework.web.bind.annotation.RequestBody SkillPublicationRequest request) {
@@ -205,7 +207,7 @@ public class SkillController {
                 : service.unpublish(actor.platformId(), id, request.version());
         auditService.record(actor, "SKILL_PUBLICATION_CHANGED", id,
                 "published=" + request.published());
-        return SkillResponse.from(saved);
+        return ApiResponse.success(SkillResponse.from(saved));
     }
 
     /**

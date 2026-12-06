@@ -66,8 +66,8 @@ class DeliveryControllerContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"需求\",\"content\":\"正文\"}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.material.title").value("需求"))
-                .andExpect(jsonPath("$.round.currentStage").value("requirement"));
+                .andExpect(jsonPath("$.data.material.title").value("需求"))
+                .andExpect(jsonPath("$.data.round.currentStage").value("requirement"));
 
         verify(service).createRound(any(), eq("workspace-1"), eq("需求"), eq("正文"));
     }
@@ -96,7 +96,7 @@ class DeliveryControllerContractTest {
 
         mockMvc.perform(get("/api/v1/deliveries/" + TestIds.id(8L)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.round.workspaceId").value("workspace-1"));
+                .andExpect(jsonPath("$.data.round.workspaceId").value("workspace-1"));
         mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/artifacts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"stage\":\"prd\",\"content\":\"# PRD\"}"))

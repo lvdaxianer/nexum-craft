@@ -2,6 +2,7 @@ package com.nexumcraft.platform.organization.web;
 
 import java.util.UUID;
 
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.organization.service.OrganizationQueryService;
 import jakarta.validation.constraints.Max;
@@ -46,10 +47,10 @@ public class OrganizationQueryController {
      * @date 2026-12-02
      */
     @GetMapping("/departments")
-    public PageResponse<DepartmentResponse> departments(
+    public ApiResponse<PageResponse<DepartmentResponse>> departments(
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
-        return queryService.findDepartments(page, pageSize);
+        return ApiResponse.success(queryService.findDepartments(page, pageSize));
     }
 
     /**
@@ -63,11 +64,11 @@ public class OrganizationQueryController {
      * @date 2026-12-02
      */
     @GetMapping("/users")
-    public PageResponse<UserResponse> users(
+    public ApiResponse<PageResponse<UserResponse>> users(
             @RequestParam(required = false) UUID departmentId,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
-        return queryService.findUsers(departmentId, page, pageSize);
+        return ApiResponse.success(queryService.findUsers(departmentId, page, pageSize));
     }
 
     /**
@@ -80,10 +81,10 @@ public class OrganizationQueryController {
      * @date 2026-12-02
      */
     @GetMapping("/roles")
-    public PageResponse<RoleResponse> roles(
+    public ApiResponse<PageResponse<RoleResponse>> roles(
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
-        return queryService.findRoles(page, pageSize);
+        return ApiResponse.success(queryService.findRoles(page, pageSize));
     }
 
     /**
@@ -96,9 +97,9 @@ public class OrganizationQueryController {
      * @date 2026-12-02
      */
     @GetMapping("/permissions")
-    public PageResponse<PermissionResponse> permissions(
+    public ApiResponse<PageResponse<PermissionResponse>> permissions(
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
-        return queryService.findPermissions(page, pageSize);
+        return ApiResponse.success(queryService.findPermissions(page, pageSize));
     }
 }

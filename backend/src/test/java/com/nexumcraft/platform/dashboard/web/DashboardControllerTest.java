@@ -140,26 +140,26 @@ class DashboardControllerTest {
         mockMvc.perform(get("/api/v1/dashboard/stats")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projectCount").value(0))
-                .andExpect(jsonPath("$.workspaceCount").value(0))
-                .andExpect(jsonPath("$.activeTaskCount").value(0));
+                .andExpect(jsonPath("$.data.projectCount").value(0))
+                .andExpect(jsonPath("$.data.workspaceCount").value(0))
+                .andExpect(jsonPath("$.data.activeTaskCount").value(0));
 
         mockMvc.perform(get("/api/v1/dashboard/projects")
                         .param("page", "1")
                         .param("pageSize", "3")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.total").value(0))
-                .andExpect(jsonPath("$.totalPages").value(0));
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.total").value(0))
+                .andExpect(jsonPath("$.data.totalPages").value(0));
 
         mockMvc.perform(get("/api/v1/dashboard/activities")
                         .param("page", "1")
                         .param("pageSize", "3")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.total").value(0));
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Test
@@ -179,29 +179,29 @@ class DashboardControllerTest {
         mockMvc.perform(get("/api/v1/dashboard/stats")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projectCount").value(1))
-                .andExpect(jsonPath("$.workspaceCount").value(1))
-                .andExpect(jsonPath("$.activeTaskCount").value(1));
+                .andExpect(jsonPath("$.data.projectCount").value(1))
+                .andExpect(jsonPath("$.data.workspaceCount").value(1))
+                .andExpect(jsonPath("$.data.activeTaskCount").value(1));
 
         mockMvc.perform(get("/api/v1/dashboard/projects")
                         .param("page", "1")
                         .param("pageSize", "3")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value(project.getId().toString()))
-                .andExpect(jsonPath("$.items[0].name").value("工作台真实项目"))
-                .andExpect(jsonPath("$.items[0].type").value("blank"))
-                .andExpect(jsonPath("$.items[0].workspaceCount").value(1))
-                .andExpect(jsonPath("$.items[0].accent").isNotEmpty());
+                .andExpect(jsonPath("$.data.items[0].id").value(project.getId().toString()))
+                .andExpect(jsonPath("$.data.items[0].name").value("工作台真实项目"))
+                .andExpect(jsonPath("$.data.items[0].type").value("blank"))
+                .andExpect(jsonPath("$.data.items[0].workspaceCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].accent").isNotEmpty());
 
         mockMvc.perform(get("/api/v1/dashboard/activities")
                         .param("page", "1")
                         .param("pageSize", "3")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].title").value("工作区快照已创建"))
-                .andExpect(jsonPath("$.items[0].detail").value(containsString(workspace.getId().toString())))
-                .andExpect(jsonPath("$.items[0].tone").value("accent"));
+                .andExpect(jsonPath("$.data.items[0].title").value("工作区快照已创建"))
+                .andExpect(jsonPath("$.data.items[0].detail").value(containsString(workspace.getId().toString())))
+                .andExpect(jsonPath("$.data.items[0].tone").value("accent"));
 
         WorkspaceTask savedTask = taskRepository.findById(task.getId()).orElseThrow();
         savedTask.cancel();
@@ -209,7 +209,7 @@ class DashboardControllerTest {
         mockMvc.perform(get("/api/v1/dashboard/stats")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activeTaskCount").value(0));
+                .andExpect(jsonPath("$.data.activeTaskCount").value(0));
     }
 
     @Test
@@ -243,14 +243,14 @@ class DashboardControllerTest {
     private String login(String username) throws Exception {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String captchaId = objectMapper.readTree(captcha).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
         String body = "{\"username\":\"" + username + "\",\"password\":\""
                 + PASSWORD + "\",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
     }
 
     private String bearer(String token) {

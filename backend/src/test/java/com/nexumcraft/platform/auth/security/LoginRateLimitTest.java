@@ -117,7 +117,7 @@ class LoginRateLimitTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String captchaId = objectMapper.readTree(captchaBody).get("captchaId").asText();
+        String captchaId = objectMapper.readTree(captchaBody).path("data").path("captchaId").asText();
         String requestBody = body.substring(0, body.length() - 1)
                 + ",\"captchaId\":\"" + captchaId
                 + "\",\"captchaCode\":\"ABCD\"}";

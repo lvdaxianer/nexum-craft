@@ -148,7 +148,7 @@ class PermissionAuthorizationTest {
                 .getResponse()
                 .getContentAsString();
         String captchaId = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree(captchaBody).get("captchaId").asText();
+                .readTree(captchaBody).path("data").path("captchaId").asText();
         String body = mockMvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
                                 "/api/v1/auth/login")
@@ -162,7 +162,7 @@ class PermissionAuthorizationTest {
                 .getResponse()
                 .getContentAsString();
         return new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree(body).get("accessToken").asText();
+                .readTree(body).path("data").path("accessToken").asText();
     }
 
     /**

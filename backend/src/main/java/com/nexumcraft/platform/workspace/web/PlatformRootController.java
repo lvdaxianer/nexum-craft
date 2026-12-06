@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
 import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,17 +19,18 @@ public class PlatformRootController {
     }
 
     @GetMapping("/root-status")
-    public PlatformRootStatusResponse status() {
+    public ApiResponse<PlatformRootStatusResponse> status() {
         String configuredRoot = properties.getRootDirectory();
         if (configuredRoot == null || configuredRoot.isBlank()) {
-            return new PlatformRootStatusResponse(false, false, "ROOT_INVALID", "平台根目录尚未配置");
+            return ApiResponse.success(new PlatformRootStatusResponse(
+                    false, false, "ROOT_INVALID", "平台根目录尚未配置"));
         }
         try {
             new PlatformRootService(configuredRoot).ensureUsable();
-            return new PlatformRootStatusResponse(true, true, "READY", "平台根目录可用");
+            return ApiResponse.success(new PlatformRootStatusResponse(true, true, "READY", "平台根目录可用"));
         } catch (WorkspaceException exception) {
-            return new PlatformRootStatusResponse(true, false,
-                    exception.getErrorCode().code(), exception.getErrorCode().message());
+            return ApiResponse.success(new PlatformRootStatusResponse(true, false,
+                    exception.getErrorCode().code(), exception.getErrorCode().message()));
         }
     }
 }

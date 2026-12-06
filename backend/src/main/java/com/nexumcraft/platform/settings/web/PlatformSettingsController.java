@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.settings.web;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.settings.service.PlatformSettingsService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,14 +22,14 @@ public class PlatformSettingsController {
     }
 
     @GetMapping
-    public PlatformSettingsResponse get(@AuthenticationPrincipal AuthenticatedUser actor) {
-        return service.get(actor);
+    public ApiResponse<PlatformSettingsResponse> get(@AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.get(actor));
     }
 
     @PutMapping
-    public PlatformSettingsResponse update(
+    public ApiResponse<PlatformSettingsResponse> update(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody PlatformSettingsRequest request) {
-        return service.update(actor, request);
+        return ApiResponse.success(service.update(actor, request));
     }
 }

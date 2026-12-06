@@ -3,6 +3,7 @@ package com.nexumcraft.platform.project.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.project.service.ProjectManagementService;
 import com.nexumcraft.platform.project.service.ProjectProvisioningService;
 import jakarta.validation.Valid;
@@ -42,45 +43,46 @@ public class ProjectController {
     }
 
     @GetMapping
-    public List<ProjectResponse> list(@AuthenticationPrincipal AuthenticatedUser actor) {
-        return service.list(actor);
+    public ApiResponse<List<ProjectResponse>> list(@AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.list(actor));
     }
 
     @GetMapping("/{id}")
-    public ProjectResponse get(
+    public ApiResponse<ProjectResponse> get(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return service.get(actor, id);
+        return ApiResponse.success(service.get(actor, id));
     }
 
     @PostMapping
-    public ResponseEntity<ProjectResponse> create(
+    public ResponseEntity<ApiResponse<ProjectResponse>> create(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody ProjectRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(actor, request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.create(actor, request)));
     }
 
     @PostMapping("/provision")
-    public ResponseEntity<ProjectProvisionResponse> provision(
+    public ResponseEntity<ApiResponse<ProjectProvisionResponse>> provision(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody ProjectProvisionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(provisioningService.provision(actor, request));
+                .body(ApiResponse.success(provisioningService.provision(actor, request)));
     }
 
     @GetMapping("/{id}/provisioning")
-    public ProjectProvisionResponse provisioning(
+    public ApiResponse<ProjectProvisionResponse> provisioning(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return provisioningService.latest(actor, id);
+        return ApiResponse.success(provisioningService.latest(actor, id));
     }
 
     @PutMapping("/{id}")
-    public ProjectResponse update(
+    public ApiResponse<ProjectResponse> update(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody ProjectRequest request) {
-        return service.update(actor, id, request);
+        return ApiResponse.success(service.update(actor, id, request));
     }
 
     @DeleteMapping("/{id}")

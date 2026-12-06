@@ -3,6 +3,7 @@ package com.nexumcraft.platform.workspace.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
@@ -42,73 +43,75 @@ public class WorkspaceController {
     }
 
     @PostMapping("/{id}/terminal/exec")
-    public TerminalExecResponse terminalExec(
+    public ApiResponse<TerminalExecResponse> terminalExec(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody TerminalExecRequest request) {
-        return terminalService.exec(actor, id, request);
+        return ApiResponse.success(terminalService.exec(actor, id, request));
     }
 
     @PostMapping(value = "/{id}/terminal/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public TerminalUploadResponse terminalUpload(
+    public ApiResponse<TerminalUploadResponse> terminalUpload(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
             @RequestParam(value = "cwd", required = false) String cwd) {
-        return terminalService.upload(actor, id, cwd, file);
+        return ApiResponse.success(terminalService.upload(actor, id, cwd, file));
     }
 
     @GetMapping("/{id}/coding")
-    public CodingWorkspaceResponse coding(
+    public ApiResponse<CodingWorkspaceResponse> coding(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return codingService.get(actor, id);
+        return ApiResponse.success(codingService.get(actor, id));
     }
 
     @PutMapping("/{id}/files/{fileId}")
-    public CodingFileResponse saveFile(
+    public ApiResponse<CodingFileResponse> saveFile(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @PathVariable String fileId,
             @Valid @RequestBody CodingFileRequest request) {
-        return codingService.saveFile(actor, id, fileId, request);
+        return ApiResponse.success(codingService.saveFile(actor, id, fileId, request));
     }
 
     @PostMapping("/{id}/terminal")
-    public List<CodingTerminalLineResponse> terminal(
+    public ApiResponse<List<CodingTerminalLineResponse>> terminal(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody CodingTerminalRequest request) {
-        return codingService.runTerminal(actor, id, request);
+        return ApiResponse.success(codingService.runTerminal(actor, id, request));
     }
 
     @GetMapping
-    public List<WorkspaceResponse> list(
+    public ApiResponse<List<WorkspaceResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(required = false) UUID projectId) {
-        return service.list(actor, projectId);
+        return ApiResponse.success(service.list(actor, projectId));
     }
 
     @GetMapping("/{id}")
-    public WorkspaceResponse get(
+    public ApiResponse<WorkspaceResponse> get(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return service.get(actor, id);
+        return ApiResponse.success(service.get(actor, id));
     }
 
     @PostMapping
-    public ResponseEntity<WorkspaceResponse> create(
+    public ResponseEntity<ApiResponse<WorkspaceResponse>> create(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody WorkspaceRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(actor, request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.create(actor, request)));
     }
 
     @PostMapping("/{id}/clone")
-    public ResponseEntity<WorkspaceResponse> clone(
+    public ResponseEntity<ApiResponse<WorkspaceResponse>> clone(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody WorkspaceCloneRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.clone(actor, id, request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.clone(actor, id, request)));
     }
 
     @DeleteMapping("/{id}")
@@ -120,42 +123,42 @@ public class WorkspaceController {
     }
 
     @PostMapping("/{workspaceId}/tasks/{taskId}/cancel")
-    public WorkspaceResponse cancelTask(
+    public ApiResponse<WorkspaceResponse> cancelTask(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId,
             @PathVariable UUID taskId) {
-        return service.cancelTask(actor, workspaceId, taskId);
+        return ApiResponse.success(service.cancelTask(actor, workspaceId, taskId));
     }
 
     @PostMapping("/{workspaceId}/tasks/{taskId}/retry")
-    public WorkspaceResponse retryTask(
+    public ApiResponse<WorkspaceResponse> retryTask(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId,
             @PathVariable UUID taskId) {
-        return service.retryTask(actor, workspaceId, taskId);
+        return ApiResponse.success(service.retryTask(actor, workspaceId, taskId));
     }
 
     @GetMapping("/{id}/snapshots")
-    public List<WorkspaceSnapshotResponse> listSnapshots(
+    public ApiResponse<List<WorkspaceSnapshotResponse>> listSnapshots(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return service.listSnapshots(actor, id);
+        return ApiResponse.success(service.listSnapshots(actor, id));
     }
 
     @PostMapping("/{id}/snapshots")
-    public ResponseEntity<WorkspaceSnapshotResponse> createSnapshot(
+    public ResponseEntity<ApiResponse<WorkspaceSnapshotResponse>> createSnapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody WorkspaceSnapshotRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(service.createSnapshot(actor, id, request));
+                .body(ApiResponse.success(service.createSnapshot(actor, id, request)));
     }
 
     @PostMapping("/{workspaceId}/snapshots/{snapshotId}/restore")
-    public WorkspaceResponse restoreSnapshot(
+    public ApiResponse<WorkspaceResponse> restoreSnapshot(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId,
             @PathVariable UUID snapshotId) {
-        return service.restoreSnapshot(actor, workspaceId, snapshotId);
+        return ApiResponse.success(service.restoreSnapshot(actor, workspaceId, snapshotId));
     }
 }

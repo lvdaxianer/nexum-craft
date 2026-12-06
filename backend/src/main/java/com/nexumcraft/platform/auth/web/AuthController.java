@@ -7,6 +7,7 @@ import com.nexumcraft.platform.auth.service.CaptchaService;
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.security.LoginRateLimiter;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,7 +70,7 @@ public class AuthController {
      * @date 2026-12-02
      */
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(
+    public ResponseEntity<ApiResponse<LoginResponse>> login(
             @Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
         String remoteAddress = servletRequest.getRemoteAddr();
         if (!loginRateLimiter.tryAcquire(remoteAddress, request.username())) {
@@ -79,7 +80,7 @@ public class AuthController {
         loginRateLimiter.reset(remoteAddress, request.username());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result))
-                .body(result.response());
+                .body(ApiResponse.success(result.response()));
     }
 
     /**
@@ -91,13 +92,13 @@ public class AuthController {
      * @date 2026-12-02
      */
     @PostMapping("/refresh")
-    public ResponseEntity<LoginResponse> refresh(
+    public ResponseEntity<ApiResponse<LoginResponse>> refresh(
             HttpServletRequest servletRequest) {
         String refreshToken = refreshToken(servletRequest);
         AuthLoginResult result = authService.refresh(refreshToken, platformId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result))
-                .body(result.response());
+                .body(ApiResponse.success(result.response()));
     }
 
     /**
@@ -108,8 +109,8 @@ public class AuthController {
      * @date 2026-12-02
      */
     @GetMapping("/captcha")
-    public CaptchaResponse captcha() {
-        return CaptchaResponse.from(captchaService.create(platformId));
+    public ApiResponse<CaptchaResponse> captcha() {
+        return ApiResponse.success(CaptchaResponse.from(captchaService.create(platformId)));
     }
 
     private String refreshCookie(AuthLoginResult result) {
@@ -133,9 +134,9 @@ public class AuthController {
      * @date 2026-12-02
      */
     @GetMapping("/me")
-    public UserSummary me(
+    public ApiResponse<UserSummary> me(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return authService.currentUser(authorization, platformId);
+        return ApiResponse.success(authService.currentUser(authorization, platformId));
     }
 
     /**
