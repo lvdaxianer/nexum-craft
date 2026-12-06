@@ -27,6 +27,8 @@ HttpApiTransport 或 mockApiTransport
 | `frontend/src/modules/auth/api.ts` | 验证码、登录、刷新、当前身份和退出 API |
 | `frontend/src/modules/auth/stores/auth.store.ts` | 会话状态、启动恢复和本地清理 |
 
+通用 JSON 外层结构、分页/空值约定和非 JSON 例外见 [REST API 统一响应契约](./response-contract.md)。
+
 ## 2. 环境变量
 
 环境变量模板位于仓库根目录 `.env.example`。前端 Vite 只暴露以 `VITE_` 开头
@@ -81,6 +83,8 @@ VITE_API_BASE_URL=https://api.example.internal/api/v1
 - 登录、验证码和刷新请求显式跳过 Access Token 与自动刷新；退出请求跳过自动刷新，
   但会携带当前 Access Token。
 - `204 No Content` 返回 `undefined`，不强行解析空响应体。
+
+成功 JSON 响应由后端返回 `{ code: "OK", message: "操作成功", data }`。`HttpApiTransport` 和 `mockApiTransport` 在同一 transport 边界解包一次，业务 API 只声明并返回 `data` 的 TypeScript 类型；业务模块不得再次访问 `.data`。空集合保持 `[]`，`data: null` 保持 `null`。
 
 业务模块不得重复拼接 `/api/v1`，也不得自行读取 Refresh Cookie。
 

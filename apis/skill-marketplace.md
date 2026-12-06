@@ -13,6 +13,8 @@
 项目引用、项目选择、批量上传和运行时 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
 Skill 被复制到独立会话后使用物理文件快照；后续版本上传或切换不会改变既有会话文件。
 
+除 Skill 内容下载文件流外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文对象和分页示例展示 `data` 内层。
+
 ### 1.1 路由覆盖
 
 | Controller | 对外端点 | 说明 |
