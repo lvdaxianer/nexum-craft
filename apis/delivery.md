@@ -2,6 +2,8 @@
 
 交付 API 由 Spring Boot 提供，基础路径为 `/api/v1`。所有接口要求当前平台登录，平台范围从认证主体中解析，不接受客户端传入 `platformId`。
 
+JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文示例中的 `DeliveryResponse` 等字段均位于 `data` 内层。错误响应保持 `errorCode/message/traceId/details` 根结构。
+
 ## 创建交付轮次
 
 ```http

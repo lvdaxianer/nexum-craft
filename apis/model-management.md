@@ -23,6 +23,8 @@
 
 通用请求头：`Authorization: Bearer <ACCESS_TOKEN>`、`Accept: application/json`；写请求另需 `Content-Type: application/json`。请求 Cookie：不适用。所有写请求要求 `platform:user:manage` 权限。响应 Cookie：不适用。
 
+除删除模型的 `204 No Content` 外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；下文对象和分页示例展示 `data` 内层。
+
 ## 2. 端点
 
 ### 2.1 查询模型

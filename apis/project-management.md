@@ -19,6 +19,8 @@
 | `ProjectController` | `PUT /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `DELETE /api/v1/projects/{id}` | 已覆盖 |
 
+除删除项目的 `204 No Content` 外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文成功响应示例展示 `data` 内层。
+
 ## 2. 双模型契约
 
 创建和更新请求必须同时提供 `textModelId` 与 `multimodalModelId`。服务端逐个校验模型属于当前平台、处于启用状态且类型匹配；不会从平台默认值推导，也不会写入缺少模型绑定的项目。

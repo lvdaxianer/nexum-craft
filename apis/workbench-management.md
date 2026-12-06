@@ -10,6 +10,8 @@
 | 数据来源 | 项目、工作区、工作区任务和审计日志持久化表 |
 | 空数据 | 返回零值统计和空分页，不返回前端 fixture |
 
+所有 JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；下文统计对象和分页示例展示 `data` 内层。
+
 ## 2. 路由覆盖
 
 | 方法 | 路由 | 说明 |

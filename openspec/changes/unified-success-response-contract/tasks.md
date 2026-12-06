@@ -14,7 +14,7 @@
 
 ## 3. Contract documentation and final integration
 
-- [ ] 3.1 更新 `apis/` 业务模块文档的通用成功响应、列表/分页示例和迁移说明，覆盖受影响的外部 Controller/route，并验证文档与实现一致
+- [x] 3.1 更新 `apis/` 业务模块文档的通用成功响应、列表/分页示例和迁移说明，覆盖受影响的外部 Controller/route，并验证文档与实现一致。新增 `apis/response-contract.md`，并在 8 个业务模块及前端 transport 文档中链接；`git diff --check` 通过
 - [ ] 3.2 执行 OpenSpec 严格校验、后端与前端全量验证、计划一致性审计和代码审查；修复发现的问题后再次验证并形成交付证据
 
 ## Workflow follow-up

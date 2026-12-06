@@ -35,6 +35,8 @@
 
 请求 Cookie：不适用。查询接口不接收请求体。
 
+所有 JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；下文分页示例展示 `data` 内层，分页字段仍为 `items/page/pageSize/total/totalPages`。
+
 ### 1.3 通用分页约定
 
 | 参数 | 类型 | 必填 | 默认值 | 范围 | 说明 |

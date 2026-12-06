@@ -13,6 +13,8 @@
 
 服务端只接受项目 ID、名称、分支和标签，项目名称、类型和物理路径从后端项目及工作区配置推导，不信任前端提交的路径。
 
+除明确的 `204 No Content` 删除响应外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文工作区、Coding 和快照示例展示 `data` 内层。
+
 ## 2. 路由覆盖
 
 | 方法 | 路由 | 说明 |

@@ -14,6 +14,8 @@
 
 刷新 Cookie 的名称、路径、Secure、SameSite 和有效期由服务端配置决定。未勾选记住我时 Cookie 是浏览器会话 Cookie，不设置 `Max-Age`，浏览器关闭后不会自动携带；服务端仍会在默认 12 小时后使刷新会话失效。勾选记住我时 Cookie 默认持久化 7 天。客户端不得把 Refresh Token 写入 LocalStorage、SessionStorage 或业务日志。跨域前后端部署时，HTTP 客户端必须携带 Cookie credentials。
 
+除退出会话的 `204 No Content` 外，认证 JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)。本文接口示例展示的是 `data` 内层字段。
+
 ### 1.1 Controller 路由覆盖
 
 | Controller | Method | 路由 | 文档章节 |
