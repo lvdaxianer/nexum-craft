@@ -40,7 +40,7 @@ async function confirmLogout() {
         <span aria-hidden="true">☰</span>
       </ElButton>
       <div>
-        <p class="app-header__eyebrow">NEXUM CRAFT / PRIVATE INSTANCE</p>
+        <p class="app-header__eyebrow">CLOUDDESK / PRIVATE INSTANCE</p>
         <h1>{{ route.meta.title || '工作台' }}</h1>
       </div>
     </div>

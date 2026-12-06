@@ -2,10 +2,10 @@
   <div class="auth-layout">
     <aside class="auth-brand" aria-label="平台介绍">
       <div class="auth-brand__logo">
-        <span class="auth-brand__mark" aria-hidden="true">N</span>
+        <span class="auth-brand__mark" aria-hidden="true">云</span>
         <div>
-          <strong>Nexum Craft</strong>
-          <span>CLOUD WORKING</span>
+          <strong>云工位</strong>
+          <span>CLOUDDESK</span>
         </div>
       </div>
 
@@ -60,7 +60,7 @@
       </div>
 
       <div class="auth-brand__footer">
-        <span>NEXUM CRAFT V0.1</span>
+        <span>CLOUDDESK V0.1</span>
         <span>INTERNAL USE ONLY</span>
       </div>
     </aside>

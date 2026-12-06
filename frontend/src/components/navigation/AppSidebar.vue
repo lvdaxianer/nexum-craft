@@ -100,10 +100,10 @@ function closeOnMobile() {
 <template>
   <aside class="app-sidebar" :class="{ 'app-sidebar--open': open, 'app-sidebar--collapsed': collapsed }" aria-label="平台导航">
     <div class="app-sidebar__brand">
-      <span class="app-sidebar__mark" aria-hidden="true">N</span>
+      <span class="app-sidebar__mark" aria-hidden="true">云</span>
       <div class="app-sidebar__brand-text">
-        <strong>Nexum Craft</strong>
-        <span>Cloud Working</span>
+        <strong>云工位</strong>
+        <span>CloudDesk</span>
       </div>
     </div>
 

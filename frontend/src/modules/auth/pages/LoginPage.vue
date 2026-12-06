@@ -65,7 +65,7 @@ onMounted(() => { void refreshCaptcha() })
     <section class="login-card" aria-labelledby="login-title">
       <div class="login-card__heading">
         <p class="login-card__eyebrow">WELCOME BACK</p>
-        <h1 id="login-title">登录 Nexum Craft</h1>
+        <h1 id="login-title">登录云工位</h1>
         <p>使用平台管理员分配的账号登录</p>
       </div>
 
