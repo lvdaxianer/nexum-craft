@@ -13,7 +13,7 @@
 
 ## 3. 集成验证
 
-- [ ] 3.1 完成 OpenSpec 验证、代码审查和项目卫生检查，并用本地 PostgreSQL 启动 Runtime，通过 health/ready 和真实 bridge 请求验证整体链路。
+- [x] 3.1 完成 OpenSpec 验证、代码审查和项目卫生检查，并用本地 PostgreSQL 启动 Runtime，通过 health/ready 和真实 bridge 请求验证整体链路。
 
 ## Workflow follow-up
 
