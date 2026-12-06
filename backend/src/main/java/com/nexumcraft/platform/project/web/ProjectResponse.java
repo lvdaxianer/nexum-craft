@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
@@ -23,7 +25,7 @@ import java.time.Instant;
  * @date 2026-12-05
  */
 public record ProjectResponse(
-        Long id,
+        UUID id,
         String name,
         String description,
         ProjectScenario scenario,

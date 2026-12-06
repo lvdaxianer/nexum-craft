@@ -1,4 +1,4 @@
-import { apiClient, isHttpApiMode } from '@/api'
+import { apiClient } from '@/api'
 import type { ProjectModelSummary, ProjectRecord, ProjectScenario, ProjectType } from './stores/project.store'
 
 export interface ProjectInput {
@@ -22,9 +22,9 @@ export interface ProjectProvisionInput {
 }
 
 export interface ProjectProvisionResponse {
-  provisioningId: number | string
-  projectId: number | string
-  workspaceId: number | string
+  provisioningId: string
+  projectId: string
+  workspaceId: string
   sessionId: string
   status: 'READY' | 'FAILED' | string
   checkpoint: string
@@ -44,11 +44,11 @@ export interface PlatformRootStatus {
 }
 
 interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
-  id: number | string
-  textModelId?: number | string
-  multimodalModelId?: number | string
-  textModel?: Omit<ProjectModelSummary, 'id'> & { id: number | string }
-  multimodalModel?: Omit<ProjectModelSummary, 'id'> & { id: number | string }
+  id: string
+  textModelId?: string
+  multimodalModelId?: string
+  textModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
+  multimodalModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
 }
 
 function accentForType(type: ProjectRecord['type']): string {
@@ -86,13 +86,7 @@ export function listProjectsRequest(): Promise<ProjectRecord[]> {
  * @date 2026-12-02
  */
 export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord> {
-  type ProjectRequestBody = Omit<ProjectInput, 'textModelId' | 'multimodalModelId'> & { textModelId: string | number; multimodalModelId: string | number }
-  const modelId = (value: string) => isHttpApiMode ? Number(value) : value
-  return apiClient.post<BackendProjectRecord, ProjectRequestBody>('/projects', {
-    ...input,
-    textModelId: modelId(input.textModelId),
-    multimodalModelId: modelId(input.multimodalModelId),
-  }).then(normalizeProject)
+  return apiClient.post<BackendProjectRecord, ProjectInput>('/projects', input).then(normalizeProject)
 }
 
 /**
@@ -101,19 +95,16 @@ export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord
  * @return 初始化结果和会话入口
  */
 export function provisionProjectRequest(input: ProjectProvisionInput): Promise<ProjectProvisionResponse> {
-  type ProvisionBody = Omit<ProjectProvisionInput, 'textModelId' | 'multimodalModelId' | 'idempotencyKey'> & {
-    textModelId: string | number
-    multimodalModelId: string | number
+  type ProvisionBody = Omit<ProjectProvisionInput, 'idempotencyKey'> & {
     idempotencyKey: string
   }
-  const modelId = (value: string) => isHttpApiMode ? Number(value) : value
   const idempotencyKey = input.idempotencyKey || (typeof globalThis.crypto?.randomUUID === 'function'
     ? globalThis.crypto.randomUUID()
     : `project-provision-${Date.now()}`)
   return apiClient.post<ProjectProvisionResponse, ProvisionBody>('/projects/provision', {
     ...input,
-    textModelId: modelId(input.textModelId),
-    multimodalModelId: modelId(input.multimodalModelId),
+    textModelId: input.textModelId,
+    multimodalModelId: input.multimodalModelId,
     idempotencyKey,
   })
 }

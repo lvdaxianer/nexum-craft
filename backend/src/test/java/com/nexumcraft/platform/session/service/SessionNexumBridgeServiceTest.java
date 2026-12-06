@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.session.domain.SessionBinding;
@@ -25,7 +26,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class SessionNexumBridgeServiceTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
-            7L, "platform-1", "operator", Set.of(), Set.of());
+            TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
     private HttpServer runtime;
 
     @BeforeEach
@@ -43,35 +44,35 @@ class SessionNexumBridgeServiceTest {
                 exchange, 200, "text/event-stream; charset=utf-8",
                 "data: {\"sequence\":7,\"type\":\"transport.heartbeat\"}\n\n"));
         SessionBindingService bindings = mock(SessionBindingService.class);
-        when(bindings.getRequired(actor, 9L)).thenReturn(binding());
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
         SessionNexumBridgeService bridge = bridge(bindings);
 
         MockHttpServletRequest request = request("GET", "api/nexum/session/session-1/events");
         request.addHeader("Accept", "text/event-stream");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        bridge.proxy(actor, 9L, "api/nexum/session/session-1/events", request, response);
+        bridge.proxy(actor, TestIds.id(9L), "api/nexum/session/session-1/events", request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"sequence\":7");
-        verify(bindings).recordEventSequence(actor, 9L, 7L);
+        verify(bindings).recordEventSequence(actor, TestIds.id(9L), 7L);
     }
 
     @Test
     void rejectsAnotherSessionBeforeCallingRuntime() {
         SessionBindingService bindings = mock(SessionBindingService.class);
-        when(bindings.getRequired(actor, 9L)).thenReturn(binding());
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
         SessionNexumBridgeService bridge = bridge(bindings);
 
-        assertThatThrownBy(() -> bridge.proxy(actor, 9L,
+        assertThatThrownBy(() -> bridge.proxy(actor, TestIds.id(9L),
                 "api/nexum/session/foreign/state", request("GET", "api/nexum/session/foreign/state"),
                 new MockHttpServletResponse()))
                 .isInstanceOf(com.nexumcraft.platform.project.service.ProjectException.class);
     }
 
     private SessionBinding binding() {
-        return new SessionBinding("platform-1", 7L, 9L, ProjectScenario.QA,
-                "session-1", 11L, 13L, "{}", 0L);
+        return new SessionBinding("platform-1", TestIds.id(7L), TestIds.id(9L), ProjectScenario.QA,
+                "session-1", TestIds.id(11L), TestIds.id(13L), "{}", 0L);
     }
 
     private SessionNexumBridgeService bridge(SessionBindingService bindings) {

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.organization.service.OrganizationCommandService;
 import jakarta.validation.Valid;
@@ -69,7 +71,7 @@ public class OrganizationCommandController {
     @PatchMapping("/users/{userId}/status")
     public UserResponse changeUserStatus(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long userId,
+            @PathVariable UUID userId,
             @Valid @RequestBody UserStatusRequest request) {
         return commandService.changeUserStatus(actor, userId, request);
     }
@@ -87,8 +89,8 @@ public class OrganizationCommandController {
     @PutMapping("/users/{userId}/roles/{roleId}")
     public UserResponse assignUserRole(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long userId,
-            @PathVariable @Positive Long roleId) {
+            @PathVariable UUID userId,
+            @PathVariable UUID roleId) {
         return commandService.assignUserRole(actor, userId, roleId);
     }
 
@@ -105,7 +107,7 @@ public class OrganizationCommandController {
     @PutMapping("/roles/{roleId}/permissions")
     public RolePermissionResponse replaceRolePermissions(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable @Positive Long roleId,
+            @PathVariable UUID roleId,
             @Valid @RequestBody RolePermissionUpdateRequest request) {
         return commandService.replaceRolePermissions(actor, roleId, request);
     }

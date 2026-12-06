@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -22,7 +24,7 @@ public class ProjectAuditService {
     }
 
     @Transactional
-    public void record(AuthenticatedUser actor, String action, Long projectId, String details) {
+    public void record(AuthenticatedUser actor, String action, UUID projectId, String details) {
         auditLogRepository.save(new AuditLog(
                 actor.platformId(), actor.id(), action, "PROJECT",
                 String.valueOf(projectId), "SUCCESS",

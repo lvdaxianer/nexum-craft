@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.service;
 
+import java.util.UUID;
+
 /**
  * 模型操作审计事件。
  *
@@ -10,5 +12,5 @@ package com.nexumcraft.platform.model.service;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
-public record ModelAuditEntry(String action, Long targetId, String result, String details) {
+public record ModelAuditEntry(String action, UUID targetId, String result, String details) {
 }

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
@@ -20,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,34 +78,34 @@ class SkillControllerContractTest {
         when(service.list(anyString(), any(SkillQuery.class)))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
-        when(service.listVersions(anyString(), anyLong(), anyInt(), anyInt()))
+        when(service.listVersions(anyString(), any(UUID.class), anyInt(), anyInt()))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
         when(service.upload(anyString(), any())).thenReturn(resource);
-        when(service.approve(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
-        when(service.reject(anyString(), anyLong(), anyLong(), anyString())).thenReturn(resource);
-        when(service.approveVersion(anyString(), anyLong(), anyLong(), anyLong(), anyString()))
+        when(service.approve(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
+        when(service.reject(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
+        when(service.approveVersion(anyString(), any(UUID.class), anyLong(), anyLong(), anyString()))
                 .thenReturn(com.nexumcraft.platform.skill.web.SkillVersionResponse.from(
                         resource, SkillResourceVersion.create(resource, 2L, new SkillResourceDraft(
                                 "Code Review", "review helper", "[]", "skill.zip",
                                 "skills/test/v2/package.zip", "application/zip", 3L, "sha-v2"))));
-        when(service.rejectVersion(anyString(), anyLong(), anyLong(), anyLong(), anyString()))
+        when(service.rejectVersion(anyString(), any(UUID.class), anyLong(), anyLong(), anyString()))
                 .thenReturn(com.nexumcraft.platform.skill.web.SkillVersionResponse.from(
                         resource, SkillResourceVersion.create(resource, 2L, new SkillResourceDraft(
                                 "Code Review", "review helper", "[]", "skill.zip",
                                 "skills/test/v2/package.zip", "application/zip", 3L, "sha-v2"))));
-        when(service.setCurrentVersion(anyString(), anyLong(), anyLong(), anyLong()))
+        when(service.setCurrentVersion(anyString(), any(UUID.class), anyLong(), anyLong()))
                 .thenReturn(resource);
-        when(service.enable(anyString(), anyLong(), anyLong())).thenReturn(resource);
-        when(service.disable(anyString(), anyLong(), anyLong())).thenReturn(resource);
-        when(service.publish(anyString(), anyLong(), anyLong())).thenReturn(resource);
-        when(service.unpublish(anyString(), anyLong(), anyLong())).thenReturn(resource);
-        when(service.openContent(anyString(), anyLong())).thenReturn(new SkillFileDownload(
+        when(service.enable(anyString(), any(UUID.class), anyLong())).thenReturn(resource);
+        when(service.disable(anyString(), any(UUID.class), anyLong())).thenReturn(resource);
+        when(service.publish(anyString(), any(UUID.class), anyLong())).thenReturn(resource);
+        when(service.unpublish(anyString(), any(UUID.class), anyLong())).thenReturn(resource);
+        when(service.openContent(anyString(), any(UUID.class))).thenReturn(new SkillFileDownload(
                 new ByteArrayInputStream(new byte[] {1, 2, 3}), 3L, "application/zip", () -> { }));
-        when(service.openVersionContent(anyString(), anyLong(), anyLong())).thenReturn(
+        when(service.openVersionContent(anyString(), any(UUID.class), anyLong())).thenReturn(
                 new SkillFileDownload(new ByteArrayInputStream(new byte[] {4, 5, 6}),
                         3L, "application/zip", () -> { }));
-        doNothing().when(service).delete(anyString(), anyLong(), anyLong());
+        doNothing().when(service).delete(anyString(), any(UUID.class), anyLong());
     }
 
     /**
@@ -115,7 +117,8 @@ class SkillControllerContractTest {
     void shouldRequireAuthenticationForSkillApis() throws Exception {
         mockMvc.perform(get("/api/v1/skills"))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/v1/skills/7/review")
+        String skillId = TestIds.id(7L).toString();
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\",\"version\":0}"))
                 .andExpect(status().isUnauthorized());
@@ -172,29 +175,30 @@ class SkillControllerContractTest {
     @Test
     void shouldExposeSkillLifecycleActions() throws Exception {
         String actor = "{\"decision\":\"APPROVE\",\"version\":0}";
-        mockMvc.perform(post("/api/v1/skills/7/review")
+        String skillId = TestIds.id(7L).toString();
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/review")
                         .contentType(MediaType.APPLICATION_JSON).content(actor)
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/skills/7/enabled")
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/enabled")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":true,\"version\":1}")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/skills/7/publication")
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/publication")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"published\":true,\"version\":2}")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/skills/7/content")
+        mockMvc.perform(get("/api/v1/skills/" + skillId + "/content")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("reader", READ_PERMISSION))))
                 .andExpect(status().isOk())
                         .andExpect(content().contentType(MediaType.parseMediaType("application/zip")));
-        mockMvc.perform(delete("/api/v1/skills/7").param("version", "3")
+        mockMvc.perform(delete("/api/v1/skills/" + skillId).param("version", "3")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isNoContent());
@@ -214,19 +218,20 @@ class SkillControllerContractTest {
                 .SecurityMockMvcRequestPostProcessors.authentication(
                         principal("reader", READ_PERMISSION));
 
-        mockMvc.perform(get("/api/v1/skills/7/versions").with(reader))
+        String skillId = TestIds.id(7L).toString();
+        mockMvc.perform(get("/api/v1/skills/" + skillId + "/versions").with(reader))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray());
-        mockMvc.perform(get("/api/v1/skills/7/versions/2/content").with(reader))
+        mockMvc.perform(get("/api/v1/skills/" + skillId + "/versions/2/content").with(reader))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.parseMediaType("application/zip")));
-        mockMvc.perform(post("/api/v1/skills/7/versions/2/review")
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/versions/2/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\",\"version\":0}")
                         .with(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(2));
-        mockMvc.perform(post("/api/v1/skills/7/versions/2/current")
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/versions/2/current")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\":0}")
                         .with(admin))
@@ -240,7 +245,7 @@ class SkillControllerContractTest {
      */
     @Test
     void shouldRejectMutationWithoutSkillManagePermission() throws Exception {
-        mockMvc.perform(post("/api/v1/skills/7/review")
+        mockMvc.perform(post("/api/v1/skills/" + TestIds.id(7L) + "/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\",\"version\":0}")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
@@ -256,7 +261,7 @@ class SkillControllerContractTest {
      */
     @Test
     void shouldAllowPlatformAdministratorToManageSkills() throws Exception {
-        mockMvc.perform(post("/api/v1/skills/7/review")
+        mockMvc.perform(post("/api/v1/skills/" + TestIds.id(7L) + "/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\",\"version\":0}")
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
@@ -267,7 +272,7 @@ class SkillControllerContractTest {
     private static UsernamePasswordAuthenticationToken principal(
             String username, String permission) {
         AuthenticatedUser actor = new AuthenticatedUser(
-                1L, PLATFORM_ID, username, Set.of(), Set.of(permission));
+                TestIds.id(1L), PLATFORM_ID, username, Set.of(), Set.of(permission));
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
     }
 

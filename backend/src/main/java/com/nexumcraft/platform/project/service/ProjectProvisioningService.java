@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -148,7 +150,7 @@ public class ProjectProvisioningService {
     }
 
     @Transactional(readOnly = true)
-    public ProjectProvisionResponse latest(AuthenticatedUser actor, Long projectId) {
+    public ProjectProvisionResponse latest(AuthenticatedUser actor, UUID projectId) {
         ProjectProvisioning provisioning = provisioningRepository
                 .findTopByPlatformIdAndProjectIdOrderByIdDesc(actor.platformId(), projectId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -206,7 +208,7 @@ public class ProjectProvisioningService {
         return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
     }
 
-    private ModelPair validateModels(String platformId, Long textModelId, Long multimodalModelId) {
+    private ModelPair validateModels(String platformId, UUID textModelId, UUID multimodalModelId) {
         ModelConfiguration text = modelRepository.findByPlatformIdAndId(platformId, textModelId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         ModelConfiguration multimodal = modelRepository.findByPlatformIdAndId(platformId, multimodalModelId)

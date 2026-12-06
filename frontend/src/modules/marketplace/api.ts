@@ -4,17 +4,17 @@ import type { ModelFormValues, ModelRecord, ModelType } from './stores/marketpla
 import type { SkillCurrentVersionInput, SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput, SkillVersion, SkillVersionListQuery } from './skill.types'
 
 export interface BackendSkillResource extends Omit<SkillResource, 'id' | 'tags'> {
-  id: number | string
+  id: string
   tags: string
 }
 
 interface BackendSkillVersion extends Omit<SkillVersion, 'id' | 'skillId'> {
-  id: number | string
-  skillId: number | string
+  id: string
+  skillId: string
 }
 
 interface BackendModelRecord extends Omit<ModelRecord, 'id'> {
-  id: number | string
+  id: string
 }
 
 interface ModelListQuery {

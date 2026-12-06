@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.organization.service.OrganizationQueryService;
 import jakarta.validation.constraints.Max;
@@ -62,7 +64,7 @@ public class OrganizationQueryController {
      */
     @GetMapping("/users")
     public PageResponse<UserResponse> users(
-            @RequestParam(required = false) Long departmentId,
+            @RequestParam(required = false) UUID departmentId,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
         return queryService.findUsers(departmentId, page, pageSize);

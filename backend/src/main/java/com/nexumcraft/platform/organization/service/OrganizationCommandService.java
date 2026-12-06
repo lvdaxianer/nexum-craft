@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserSession;
 import com.nexumcraft.platform.auth.domain.UserStatus;
@@ -149,7 +151,7 @@ public class OrganizationCommandService {
      */
     @Transactional
     public UserResponse changeUserStatus(
-            AuthenticatedUser actor, Long userId, UserStatusRequest request) {
+            AuthenticatedUser actor, UUID userId, UserStatusRequest request) {
         String platformId = platformId();
         PlatformUser user = findUser(platformId, userId);
         if (user.getStatus() != request.status()) {
@@ -176,7 +178,7 @@ public class OrganizationCommandService {
      * @date 2026-12-02
      */
     @Transactional
-    public UserResponse assignUserRole(AuthenticatedUser actor, Long userId, Long roleId) {
+    public UserResponse assignUserRole(AuthenticatedUser actor, UUID userId, UUID roleId) {
         String platformId = platformId();
         PlatformUser user = findUser(platformId, userId);
         Role role = findRole(platformId, roleId);
@@ -201,12 +203,12 @@ public class OrganizationCommandService {
      */
     @Transactional
     public RolePermissionResponse replaceRolePermissions(
-            AuthenticatedUser actor, Long roleId, RolePermissionUpdateRequest request) {
+            AuthenticatedUser actor, UUID roleId, RolePermissionUpdateRequest request) {
         String platformId = platformId();
         findRole(platformId, roleId);
-        List<Long> permissionIds = distinctIds(request.permissionIds());
+        List<UUID> permissionIds = distinctIds(request.permissionIds());
         List<Permission> permissions = findPermissions(platformId, permissionIds);
-        Set<Long> current = rolePermissionRepository.findByPlatformIdAndRoleId(platformId, roleId)
+        Set<UUID> current = rolePermissionRepository.findByPlatformIdAndRoleId(platformId, roleId)
                 .stream().map(RolePermission::getPermissionId).collect(Collectors.toSet());
         if (!current.equals(new HashSet<>(permissionIds))) {
             rolePermissionRepository.deleteByPlatformIdAndRoleId(platformId, roleId);
@@ -225,12 +227,12 @@ public class OrganizationCommandService {
         return platformProperties.getPlatformId();
     }
 
-    private PlatformUser findUser(String platformId, Long userId) {
+    private PlatformUser findUser(String platformId, UUID userId) {
         return userRepository.findByPlatformIdAndId(platformId, userId)
                 .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
     }
 
-    private Department findDepartment(String platformId, Long departmentId) {
+    private Department findDepartment(String platformId, UUID departmentId) {
         if (departmentId == null) {
             return null;
         }
@@ -238,14 +240,14 @@ public class OrganizationCommandService {
                 .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
     }
 
-    private Role findRole(String platformId, Long roleId) {
+    private Role findRole(String platformId, UUID roleId) {
         return roleRepository.findByPlatformIdAndIdIn(platformId, Set.of(roleId)).stream()
                 .findFirst()
                 .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
     }
 
-    private List<Role> findRoles(String platformId, List<Long> roleIds) {
-        List<Long> ids = distinctIds(roleIds);
+    private List<Role> findRoles(String platformId, List<UUID> roleIds) {
+        List<UUID> ids = distinctIds(roleIds);
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -256,7 +258,7 @@ public class OrganizationCommandService {
         return roles;
     }
 
-    private List<Permission> findPermissions(String platformId, List<Long> permissionIds) {
+    private List<Permission> findPermissions(String platformId, List<UUID> permissionIds) {
         if (permissionIds.isEmpty()) {
             return List.of();
         }
@@ -268,11 +270,11 @@ public class OrganizationCommandService {
         return permissions;
     }
 
-    private List<Long> distinctIds(List<Long> ids) {
+    private List<UUID> distinctIds(List<UUID> ids) {
         if (ids == null) {
             return List.of();
         }
-        if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
+        if (ids.stream().anyMatch(java.util.Objects::isNull)) {
             throw new OrganizationException(ApiErrorCode.VALIDATION_ERROR);
         }
         return new ArrayList<>(new java.util.LinkedHashSet<>(ids));
@@ -284,15 +286,15 @@ public class OrganizationCommandService {
                 .toList());
     }
 
-    private void revokeSessions(String platformId, Long userId) {
+    private void revokeSessions(String platformId, UUID userId) {
         List<UserSession> sessions = sessionRepository
                 .findByPlatformIdAndUserId(platformId, userId);
         sessions.forEach(session -> session.revoke(clock.instant()));
         sessionRepository.saveAll(sessions);
     }
 
-    private List<Role> findUserRoles(String platformId, Long userId) {
-        Set<Long> roleIds = userRoleRepository.findByPlatformIdAndUserId(platformId, userId)
+    private List<Role> findUserRoles(String platformId, UUID userId) {
+        Set<UUID> roleIds = userRoleRepository.findByPlatformIdAndUserId(platformId, userId)
                 .stream().map(UserRole::getRoleId).collect(Collectors.toSet());
         if (roleIds.isEmpty()) {
             return List.of();
@@ -314,7 +316,7 @@ public class OrganizationCommandService {
             AuthenticatedUser actor,
             String action,
             String targetType,
-            Long targetId,
+            UUID targetId,
             String result,
             String details) {
         auditLogRepository.save(new AuditLog(

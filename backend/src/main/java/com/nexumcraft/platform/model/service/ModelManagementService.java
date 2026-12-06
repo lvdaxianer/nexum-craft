@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.model.service;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -125,7 +127,7 @@ public class ModelManagementService {
      * @param request 编辑请求
      * @return 模型摘要
      */
-    public ModelResponse update(AuthenticatedUser actor, Long id, ModelRequest request) {
+    public ModelResponse update(AuthenticatedUser actor, UUID id, ModelRequest request) {
         ModelConfiguration current = findModel(actor, id, MODEL_UPDATED);
         ModelConfigurationDraft draft = draft(request);
         ensureUniqueModel(actor, draft.model(), id, MODEL_UPDATED);
@@ -154,7 +156,7 @@ public class ModelManagementService {
      * @param id 模型主键
      */
     @Transactional
-    public void delete(AuthenticatedUser actor, Long id) {
+    public void delete(AuthenticatedUser actor, UUID id) {
         ModelConfiguration model = findModel(actor, id, MODEL_DELETED);
         if (projectRepository.existsByPlatformIdAndModelId(platformId(), id)) {
             throw failure(actor, MODEL_DELETED, id, ApiErrorCode.CONFLICT);
@@ -173,7 +175,7 @@ public class ModelManagementService {
      */
     @Transactional
     public ModelResponse setEnabled(
-            AuthenticatedUser actor, Long id, ModelEnabledRequest request) {
+            AuthenticatedUser actor, UUID id, ModelEnabledRequest request) {
         ModelConfiguration model = findModel(actor, id, MODEL_STATUS_CHANGED);
         model.changeEnabled(request.enabled());
         ModelConfiguration saved = repository.saveAndFlush(model);
@@ -189,7 +191,7 @@ public class ModelManagementService {
      * @return 带探测耗时的模型摘要
      */
     @Transactional
-    public ModelResponse probe(AuthenticatedUser actor, Long id) {
+    public ModelResponse probe(AuthenticatedUser actor, UUID id) {
         ModelConfiguration model = findModel(actor, id, MODEL_PROBED);
         ModelProbeResult result = probeService.probe(model);
         model.updateProbe(result.status(), result.latencyMs(), result.checkedAt(),
@@ -234,7 +236,7 @@ public class ModelManagementService {
             return;
         }
         auditService.record(actor, new ModelAuditEntry(
-                action, 0L, FAILURE, "probeStatus=" + result.status().value()
+                action, null, FAILURE, "probeStatus=" + result.status().value()
                         + ",latencyMs=" + result.latencyMs()));
         throw new ModelException(
                 ApiErrorCode.MODEL_PROBE_FAILED,
@@ -256,7 +258,7 @@ public class ModelManagementService {
      * @param action 操作编码
      * @return 模型实体
      */
-    private ModelConfiguration findModel(AuthenticatedUser actor, Long id, String action) {
+    private ModelConfiguration findModel(AuthenticatedUser actor, UUID id, String action) {
         return repository.findByPlatformIdAndId(platformId(), id)
                 .orElseThrow(() -> failure(actor, action, id, ApiErrorCode.NOT_FOUND));
     }
@@ -270,7 +272,7 @@ public class ModelManagementService {
      * @param action 操作编码
      */
     private void ensureUniqueModel(
-            AuthenticatedUser actor, String model, Long currentId, String action) {
+            AuthenticatedUser actor, String model, UUID currentId, String action) {
         repository.findByPlatformIdAndModelIgnoreCase(platformId(), model)
                 .filter(existing -> !existing.getId().equals(currentId))
                 .ifPresent(existing -> { throw failure(actor, action, existing.getId(), ApiErrorCode.CONFLICT); });
@@ -286,7 +288,7 @@ public class ModelManagementService {
      * @return 不会正常返回的业务异常
      */
     private ModelException failure(
-            AuthenticatedUser actor, String action, Long targetId, ApiErrorCode errorCode) {
+            AuthenticatedUser actor, String action, UUID targetId, ApiErrorCode errorCode) {
         auditService.record(actor, new ModelAuditEntry(action, targetId, FAILURE, errorCode.code()));
         return new ModelException(errorCode);
     }
@@ -300,7 +302,7 @@ public class ModelManagementService {
      * @param details 脱敏详情
      */
     private void auditSuccess(
-            AuthenticatedUser actor, String action, Long targetId, String details) {
+            AuthenticatedUser actor, String action, UUID targetId, String details) {
         auditService.record(actor, new ModelAuditEntry(action, targetId, SUCCESS, details));
     }
 

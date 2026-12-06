@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.organization.domain.Department;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +16,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface DepartmentRepository extends JpaRepository<Department, Long> {
+public interface DepartmentRepository extends JpaRepository<Department, UUID> {
     /**
      * 查询平台下的直属部门并按稳定顺序返回。
      *
@@ -25,7 +27,7 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
      * @date 2026-12-02
      */
     List<Department> findByPlatformIdAndParentIdOrderBySortOrderAscIdAsc(
-            String platformId, Long parentId);
+            String platformId, UUID parentId);
 
     /**
      * 按平台和部门主键查询部门。
@@ -36,7 +38,7 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    Optional<Department> findByPlatformIdAndId(String platformId, Long id);
+    Optional<Department> findByPlatformIdAndId(String platformId, UUID id);
 
     /**
      * 查询平台全部部门，供构造层级关系和后代范围使用。
@@ -69,5 +71,5 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<Department> findByPlatformIdAndIdIn(String platformId, Collection<Long> ids);
+    List<Department> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
 }

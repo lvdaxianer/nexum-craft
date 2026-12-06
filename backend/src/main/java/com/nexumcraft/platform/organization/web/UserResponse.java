@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import java.util.List;
 
 /**
@@ -18,10 +20,10 @@ import java.util.List;
  * @date 2026-12-02
  */
 public record UserResponse(
-        Long id,
+        UUID id,
         String name,
         String username,
-        Long departmentId,
+        UUID departmentId,
         String departmentName,
         String roleName,
         List<String> roleNames,

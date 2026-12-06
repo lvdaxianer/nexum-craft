@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import java.util.List;
 
 /**
@@ -10,5 +12,5 @@ import java.util.List;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public record RolePermissionResponse(Long roleId, List<Long> permissionIds) {
+public record RolePermissionResponse(UUID roleId, List<UUID> permissionIds) {
 }

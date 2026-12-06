@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.domain.UserSession;
 import java.util.List;
 import java.util.Optional;
@@ -11,7 +13,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface UserSessionRepository extends JpaRepository<UserSession, Long> {
+public interface UserSessionRepository extends JpaRepository<UserSession, UUID> {
     /**
      * 按平台和令牌哈希查询会话。
      *
@@ -32,7 +34,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    Optional<UserSession> findByPlatformIdAndId(String platformId, Long id);
+    Optional<UserSession> findByPlatformIdAndId(String platformId, UUID id);
 
     /**
      * 查询平台范围内指定用户的全部会话。
@@ -43,5 +45,5 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<UserSession> findByPlatformIdAndUserId(String platformId, Long userId);
+    List<UserSession> findByPlatformIdAndUserId(String platformId, UUID userId);
 }

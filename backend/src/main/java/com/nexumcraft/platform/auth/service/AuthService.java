@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.RefreshTokenRecord;
@@ -387,7 +389,7 @@ public class AuthService {
                 .orElse("");
         List<UserRole> userRoles = userRoleRepository
                 .findByPlatformIdAndUserId(user.getPlatformId(), user.getId());
-        Set<Long> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        Set<UUID> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
         List<String> roleNames = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds)
                 .stream().map(Role::getName).toList();
         return new UserSummary(user.getId(), user.getUsername(), user.getDisplayName(),
@@ -405,9 +407,9 @@ public class AuthService {
     private AuthenticatedUser securityUser(PlatformUser user) {
         List<UserRole> userRoles = userRoleRepository
                 .findByPlatformIdAndUserId(user.getPlatformId(), user.getId());
-        Set<Long> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        Set<UUID> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
         List<Role> roles = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds);
-        Set<Long> permissionIds = rolePermissionRepository
+        Set<UUID> permissionIds = rolePermissionRepository
                 .findByPlatformIdAndRoleIdIn(user.getPlatformId(), roleIds)
                 .stream().map(RolePermission::getPermissionId).collect(Collectors.toSet());
         List<Permission> permissions = permissionRepository

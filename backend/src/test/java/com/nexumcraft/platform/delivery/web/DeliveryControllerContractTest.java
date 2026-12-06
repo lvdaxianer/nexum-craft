@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
 import com.nexumcraft.platform.delivery.domain.DeliveryStage;
 import com.nexumcraft.platform.delivery.service.DeliveryExecutionService;
@@ -85,45 +86,45 @@ class DeliveryControllerContractTest {
         DeliveryMaterial material = new DeliveryMaterial("test-platform", "workspace-1", "需求", "正文");
         DeliveryRound round = new DeliveryRound("test-platform", "workspace-1", null);
         DeliverySnapshot snapshot = new DeliverySnapshot(material, round, List.of(), List.of());
-        when(service.snapshot(any(), eq(8L))).thenReturn(snapshot);
-        when(service.generate(any(), eq(8L), eq(DeliveryStage.PRD), eq("# PRD"))).thenReturn(snapshot);
-        when(service.review(any(), eq(8L), eq(DeliveryStage.PRD), eq(1L), eq(true), eq("通过")))
+        when(service.snapshot(any(), eq(TestIds.id(8L)))).thenReturn(snapshot);
+        when(service.generate(any(), eq(TestIds.id(8L)), eq(DeliveryStage.PRD), eq("# PRD"))).thenReturn(snapshot);
+        when(service.review(any(), eq(TestIds.id(8L)), eq(DeliveryStage.PRD), eq(1L), eq(true), eq("通过")))
                 .thenReturn(snapshot);
-        when(service.bindNexumSession(any(), eq(8L), eq("session-1"))).thenReturn(snapshot);
-        when(executionService.runTests(any(), eq(8L))).thenReturn(snapshot);
-        when(executionService.deploy(any(), eq(8L))).thenReturn(snapshot);
+        when(service.bindNexumSession(any(), eq(TestIds.id(8L)), eq("session-1"))).thenReturn(snapshot);
+        when(executionService.runTests(any(), eq(TestIds.id(8L)))).thenReturn(snapshot);
+        when(executionService.deploy(any(), eq(TestIds.id(8L)))).thenReturn(snapshot);
 
-        mockMvc.perform(get("/api/v1/deliveries/8"))
+        mockMvc.perform(get("/api/v1/deliveries/" + TestIds.id(8L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.round.workspaceId").value("workspace-1"));
-        mockMvc.perform(post("/api/v1/deliveries/8/artifacts")
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/artifacts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"stage\":\"prd\",\"content\":\"# PRD\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/deliveries/8/artifacts/prd/review")
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/artifacts/prd/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\":1,\"approved\":true,\"comment\":\"通过\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/deliveries/8/nexum-session")
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/nexum-session")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sessionId\":\"session-1\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/deliveries/8/testing/run"))
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/testing/run"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/deliveries/8/deployment/run"))
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/deployment/run"))
                 .andExpect(status().isOk());
 
-        verify(service).snapshot(any(), eq(8L));
-        verify(executionService).runTests(any(), eq(8L));
-        verify(executionService).deploy(any(), eq(8L));
+        verify(service).snapshot(any(), eq(TestIds.id(8L)));
+        verify(executionService).runTests(any(), eq(TestIds.id(8L)));
+        verify(executionService).deploy(any(), eq(TestIds.id(8L)));
     }
 
     @Test
     void shouldReturnStableConflictForIllegalTransition() throws Exception {
         doThrow(new DeliveryException(ApiErrorCode.DELIVERY_INVALID_STATE))
-                .when(executionService).deploy(any(), eq(8L));
+                .when(executionService).deploy(any(), eq(TestIds.id(8L)));
 
-        mockMvc.perform(post("/api/v1/deliveries/8/deployment/run"))
+        mockMvc.perform(post("/api/v1/deliveries/" + TestIds.id(8L) + "/deployment/run"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DELIVERY_INVALID_STATE"));
     }

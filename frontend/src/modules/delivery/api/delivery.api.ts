@@ -5,29 +5,29 @@ import { createChatProtocolAdapter } from 'nexum-ai/surface-adapter'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 
 export interface DeliveryApiResponse {
-  material: { id: number; workspaceId: string; title: string; content: string }
+  material: { id: string; workspaceId: string; title: string; content: string }
   round: {
-    id: number
+    id: string
     workspaceId: string
-    materialId: number
+    materialId: string
     currentStage: string
     nexumSessionId: string | null
     nexumLastSequence: number
     version: number
   }
   artifacts: Array<{
-    id: number
+    id: string
     stage: string
     version: number
-    previousArtifactId: number | null
+    previousArtifactId: string | null
     status: string
     content: string
     reviewComment: string | null
-    reviewedBy: number | null
+    reviewedBy: string | null
     reviewedAt: string | null
   }>
   executions: Array<{
-    id: number
+    id: string
     kind: string
     status: string
     command: string
@@ -46,29 +46,29 @@ export function createDeliveryApi(client = apiClient) {
     create(workspaceId: string, title: string, content: string) {
       return client.post<DeliveryApiResponse>(`/workspaces/${workspaceId}/deliveries`, { title, content })
     },
-    snapshot(roundId: number) {
+    snapshot(roundId: string) {
       return client.get<DeliveryApiResponse>(`/deliveries/${roundId}`)
     },
     latest(workspaceId: string) {
       return client.get<DeliveryApiResponse>(`/workspaces/${workspaceId}/deliveries/latest`)
     },
-    generate(roundId: number, stage: string, content: string) {
+    generate(roundId: string, stage: string, content: string) {
       return client.post<DeliveryApiResponse>(`/deliveries/${roundId}/artifacts`, { stage, content })
     },
-    review(roundId: number, stage: string, version: number, approved: boolean, comment?: string) {
+    review(roundId: string, stage: string, version: number, approved: boolean, comment?: string) {
       return client.post<DeliveryApiResponse>(`/deliveries/${roundId}/artifacts/${stage}/review`, {
         version,
         approved,
         comment,
       })
     },
-    runTests(roundId: number) {
+    runTests(roundId: string) {
       return client.post<DeliveryApiResponse>(`/deliveries/${roundId}/testing/run`)
     },
-    deploy(roundId: number) {
+    deploy(roundId: string) {
       return client.post<DeliveryApiResponse>(`/deliveries/${roundId}/deployment/run`)
     },
-    bindNexumSession(roundId: number, sessionId: string) {
+    bindNexumSession(roundId: string, sessionId: string) {
       return client.post<DeliveryApiResponse>(`/deliveries/${roundId}/nexum-session`, { sessionId })
     },
   }
@@ -76,7 +76,7 @@ export function createDeliveryApi(client = apiClient) {
 
 export const deliveryApi = createDeliveryApi()
 
-export function createDeliveryNexumAdapter(roundId: number | string): ChatProtocolAdapter {
+export function createDeliveryNexumAdapter(roundId: string): ChatProtocolAdapter {
   const baseUrl = deliveryNexumBridgeUrl(roundId)
   const authenticatedFetch: typeof fetch = (input, init) => {
     const headers = new Headers(init?.headers)
@@ -100,7 +100,7 @@ export function createDeliveryNexumAdapter(roundId: number | string): ChatProtoc
 }
 
 export async function createAndBindDeliverySession(
-  roundId: number,
+  roundId: string,
   workspaceId: string,
 ): Promise<{ sessionId: string; adapter: ChatProtocolAdapter }> {
   if (!isHttpApiMode) throw new Error('DELIVERY_API_MODE_REQUIRED')
@@ -125,6 +125,6 @@ export async function createAndBindDeliverySession(
   }
 }
 
-export function deliveryNexumBridgeUrl(roundId: number | string): string {
+export function deliveryNexumBridgeUrl(roundId: string): string {
   return resolveNexumBaseUrl(`/api/v1/deliveries/${encodeURIComponent(String(roundId))}/nexum`)
 }

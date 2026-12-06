@@ -15,7 +15,7 @@ import type { SkillResource } from './skill.types'
 import { useMarketplaceStore } from './stores/marketplace.store'
 
 const backendSkill: BackendSkillResource = {
-  id: 42,
+  id: '42',
   name: '代码审查助手',
   description: '检查代码质量。',
   tags: '["审查","质量"]',

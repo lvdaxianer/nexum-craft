@@ -145,7 +145,7 @@ public class SkillResourceService {
      * @return 版本历史
      */
     @Transactional(readOnly = true)
-    public PageResponse<SkillVersionResponse> listVersions(String platformId, Long id,
+    public PageResponse<SkillVersionResponse> listVersions(String platformId, UUID id,
                                                             int page, int pageSize) {
         SkillResource resource = findResource(platformId, id);
         Page<SkillResourceVersion> versions = versionRepository.findBySkillResourceId(
@@ -164,7 +164,7 @@ public class SkillResourceService {
      * @return 下载流
      */
     @Transactional(readOnly = true)
-    public SkillFileDownload openContent(String platformId, Long id) {
+    public SkillFileDownload openContent(String platformId, UUID id) {
         SkillResource resource = repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
         return storage.open(resource.getObjectKey());
@@ -179,7 +179,7 @@ public class SkillResourceService {
      * @return 下载流
      */
     @Transactional(readOnly = true)
-    public SkillFileDownload openVersionContent(String platformId, Long id, long version) {
+    public SkillFileDownload openVersionContent(String platformId, UUID id, long version) {
         SkillResourceVersion resourceVersion = findVersion(platformId, id, version);
         return storage.open(resourceVersion.getObjectKey());
     }
@@ -194,7 +194,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource approve(String platformId, Long id, long expectedVersion, String reviewer) {
+    public SkillResource approve(String platformId, UUID id, long expectedVersion, String reviewer) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         if (versionRepository != null) {
@@ -216,7 +216,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource reject(String platformId, Long id, long expectedVersion, String comment) {
+    public SkillResource reject(String platformId, UUID id, long expectedVersion, String comment) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         if (versionRepository != null) {
@@ -239,7 +239,7 @@ public class SkillResourceService {
      * @return 版本响应
      */
     @Transactional
-    public SkillVersionResponse approveVersion(String platformId, Long id, long version,
+    public SkillVersionResponse approveVersion(String platformId, UUID id, long version,
                                                long expectedVersion, String reviewer) {
         SkillResource resource = findResourceForUpdate(platformId, id);
         SkillResourceVersion resourceVersion = findVersionForUpdate(resource.getId(), version);
@@ -260,7 +260,7 @@ public class SkillResourceService {
      * @return 版本响应
      */
     @Transactional
-    public SkillVersionResponse rejectVersion(String platformId, Long id, long version,
+    public SkillVersionResponse rejectVersion(String platformId, UUID id, long version,
                                               long expectedVersion, String comment) {
         SkillResource resource = findResourceForUpdate(platformId, id);
         SkillResourceVersion resourceVersion = findVersionForUpdate(resource.getId(), version);
@@ -280,7 +280,7 @@ public class SkillResourceService {
      * @return 当前资源
      */
     @Transactional
-    public SkillResource setCurrentVersion(String platformId, Long id, long version,
+    public SkillResource setCurrentVersion(String platformId, UUID id, long version,
                                            long expectedVersion) {
         SkillResource resource = findResourceForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
@@ -299,7 +299,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource enable(String platformId, Long id, long expectedVersion) {
+    public SkillResource enable(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.enable();
@@ -315,7 +315,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource publish(String platformId, Long id, long expectedVersion) {
+    public SkillResource publish(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.publish();
@@ -331,7 +331,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource unpublish(String platformId, Long id, long expectedVersion) {
+    public SkillResource unpublish(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.unpublish();
@@ -347,7 +347,7 @@ public class SkillResourceService {
      * @return 保存后的资源
      */
     @Transactional
-    public SkillResource disable(String platformId, Long id, long expectedVersion) {
+    public SkillResource disable(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.disable();
@@ -362,7 +362,7 @@ public class SkillResourceService {
      * @param expectedVersion 预期并发版本
      */
     @Transactional
-    public void delete(String platformId, Long id, long expectedVersion) {
+    public void delete(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
         resource.ensureDeletable();
@@ -422,33 +422,33 @@ public class SkillResourceService {
         }
     }
 
-    private SkillResource findForUpdate(String platformId, Long id) {
+    private SkillResource findForUpdate(String platformId, UUID id) {
         return repository.findByPlatformIdAndIdForUpdate(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
 
-    private SkillResource findResource(String platformId, Long id) {
+    private SkillResource findResource(String platformId, UUID id) {
         return repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
 
-    private SkillResource findResourceForUpdate(String platformId, Long id) {
+    private SkillResource findResourceForUpdate(String platformId, UUID id) {
         return repository.findByPlatformIdAndIdForUpdate(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
 
-    private SkillResourceVersion findVersion(String platformId, Long id, long version) {
+    private SkillResourceVersion findVersion(String platformId, UUID id, long version) {
         SkillResource resource = findResource(platformId, id);
         return versionRepository.findBySkillResourceIdAndVersion(resource.getId(), version)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
 
-    private SkillResourceVersion findVersionForUpdate(Long resourceId, long version) {
+    private SkillResourceVersion findVersionForUpdate(UUID resourceId, long version) {
         return versionRepository.findBySkillResourceIdAndVersionForUpdate(resourceId, version)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
     }
 
-    private long nextVersion(Long resourceId) {
+    private long nextVersion(UUID resourceId) {
         return versionRepository.findMaxVersionBySkillResourceId(resourceId) + 1L;
     }
 

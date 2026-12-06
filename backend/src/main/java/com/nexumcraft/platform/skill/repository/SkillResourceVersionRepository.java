@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +16,7 @@ import org.springframework.data.jpa.repository.Query;
 /**
  * Skill 不可变版本持久化端口。
  */
-public interface SkillResourceVersionRepository extends JpaRepository<SkillResourceVersion, Long> {
+public interface SkillResourceVersionRepository extends JpaRepository<SkillResourceVersion, UUID> {
     /**
      * 按逻辑资源和版本查询。
      *
@@ -22,7 +24,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @param version 版本号
      * @return 版本
      */
-    Optional<SkillResourceVersion> findBySkillResourceIdAndVersion(Long resourceId, long version);
+    Optional<SkillResourceVersion> findBySkillResourceIdAndVersion(UUID resourceId, long version);
 
     /**
      * 锁定指定版本，供审核或切换使用。
@@ -38,7 +40,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
               and version.version = :version
             """)
     Optional<SkillResourceVersion> findBySkillResourceIdAndVersionForUpdate(
-            Long resourceId, long version);
+            UUID resourceId, long version);
 
     /**
      * 获取逻辑资源的最大版本号。
@@ -48,7 +50,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      */
     @Query("select coalesce(max(version.version), 0) from SkillResourceVersion version "
             + "where version.skillResource.id = :resourceId")
-    long findMaxVersionBySkillResourceId(Long resourceId);
+    long findMaxVersionBySkillResourceId(UUID resourceId);
 
     /**
      * 按版本号倒序读取版本历史。
@@ -56,7 +58,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @param resourceId 逻辑资源 ID
      * @return 版本历史
      */
-    List<SkillResourceVersion> findBySkillResourceIdOrderByVersionDesc(Long resourceId);
+    List<SkillResourceVersion> findBySkillResourceIdOrderByVersionDesc(UUID resourceId);
 
     /**
      * 按平台查询已审核逻辑 Skill 的当前版本。
@@ -113,7 +115,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @param pageable 分页参数
      * @return 版本分页
      */
-    Page<SkillResourceVersion> findBySkillResourceId(Long resourceId, Pageable pageable);
+    Page<SkillResourceVersion> findBySkillResourceId(UUID resourceId, Pageable pageable);
 
     /**
      * 检查同一逻辑资源是否已有相同摘要。
@@ -122,5 +124,5 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @param sha256 文件摘要
      * @return 是否重复
      */
-    boolean existsBySkillResourceIdAndSha256(Long resourceId, String sha256);
+    boolean existsBySkillResourceIdAndSha256(UUID resourceId, String sha256);
 }

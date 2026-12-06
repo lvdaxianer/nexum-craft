@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.session.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import jakarta.persistence.Column;
@@ -14,10 +16,10 @@ import jakarta.persistence.Version;
 @Table(name = "nexum_session_bindings")
 public class SessionBinding extends BasePlatformEntity {
     @Column(name = "project_id", nullable = false)
-    private Long projectId;
+    private UUID projectId;
 
     @Column(name = "workspace_id", nullable = false)
-    private Long workspaceId;
+    private UUID workspaceId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "scenario_key", nullable = false, length = 32)
@@ -27,10 +29,10 @@ public class SessionBinding extends BasePlatformEntity {
     private String sessionId;
 
     @Column(name = "text_model_id", nullable = false)
-    private Long textModelId;
+    private UUID textModelId;
 
     @Column(name = "multimodal_model_id", nullable = false)
-    private Long multimodalModelId;
+    private UUID multimodalModelId;
 
     @Column(name = "model_snapshot", nullable = false, columnDefinition = "TEXT")
     private String modelSnapshot;
@@ -50,8 +52,8 @@ public class SessionBinding extends BasePlatformEntity {
     }
 
     public SessionBinding(
-            String platformId, Long projectId, Long workspaceId, ProjectScenario scenario,
-            String sessionId, Long textModelId, Long multimodalModelId,
+            String platformId, UUID projectId, UUID workspaceId, ProjectScenario scenario,
+            String sessionId, UUID textModelId, UUID multimodalModelId,
             String modelSnapshot, long lastEventSequence) {
         super(platformId);
         this.projectId = projectId;
@@ -73,12 +75,12 @@ public class SessionBinding extends BasePlatformEntity {
         if (sequence > lastEventSequence) this.lastEventSequence = sequence;
     }
 
-    public Long getProjectId() { return projectId; }
-    public Long getWorkspaceId() { return workspaceId; }
+    public UUID getProjectId() { return projectId; }
+    public UUID getWorkspaceId() { return workspaceId; }
     public ProjectScenario getScenario() { return scenario; }
     public String getSessionId() { return sessionId; }
-    public Long getTextModelId() { return textModelId; }
-    public Long getMultimodalModelId() { return multimodalModelId; }
+    public UUID getTextModelId() { return textModelId; }
+    public UUID getMultimodalModelId() { return multimodalModelId; }
     public String getModelSnapshot() { return modelSnapshot; }
     public Long getLastEventSequence() { return lastEventSequence; }
     public SessionBindingStatus getStatus() { return status; }

@@ -10,13 +10,13 @@ describe('delivery api contract', () => {
     const api = createDeliveryApi(client)
 
     await api.create('workspace-1', '需求', '正文')
-    await api.snapshot(8)
+    await api.snapshot('8')
     await api.latest('workspace-1')
-    await api.generate(8, 'prd', '# PRD')
-    await api.review(8, 'prd', 1, true, '通过')
-    await api.runTests(8)
-    await api.deploy(8)
-    await api.bindNexumSession(8, 'session-1')
+    await api.generate('8', 'prd', '# PRD')
+    await api.review('8', 'prd', 1, true, '通过')
+    await api.runTests('8')
+    await api.deploy('8')
+    await api.bindNexumSession('8', 'session-1')
 
     expect(client.post).toHaveBeenNthCalledWith(
       1,
@@ -37,7 +37,7 @@ describe('delivery api contract', () => {
     vi.stubGlobal('fetch', fetchMock)
     const controller = new AbortController()
     controller.abort()
-    const adapter = createDeliveryNexumAdapter(8)
+    const adapter = createDeliveryNexumAdapter('8')
 
     const events = adapter.subscribeEvents({
       sessionID: 'session-1',

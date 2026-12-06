@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -91,13 +93,13 @@ class OrganizationCommandEndpointTest {
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
-    private Long departmentId;
-    private Long foreignDepartmentId;
-    private Long foreignRoleId;
-    private Long memberId;
-    private Long targetRoleId;
-    private Long manageUsersPermissionId;
-    private Long readProjectsPermissionId;
+    private UUID departmentId;
+    private UUID foreignDepartmentId;
+    private UUID foreignRoleId;
+    private UUID memberId;
+    private UUID targetRoleId;
+    private UUID manageUsersPermissionId;
+    private UUID readProjectsPermissionId;
 
     /**
      * 准备管理员、普通成员和两个平台的组织授权数据。
@@ -173,8 +175,8 @@ class OrganizationCommandEndpointTest {
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
-                                + "\"displayName\":\"Alice\",\"departmentId\":" + departmentId
-                                + ",\"roleIds\":[" + targetRoleId + "]}"))
+                                + "\"displayName\":\"Alice\",\"departmentId\":\"" + departmentId
+                                + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.status").value("active"));
@@ -254,7 +256,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
                                 + "\"displayName\":\"Alice\",\"departmentId\":"
-                                + foreignDepartmentId + "}"))
+                                + "\"" + foreignDepartmentId + "\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
     }
@@ -393,8 +395,8 @@ class OrganizationCommandEndpointTest {
     @Test
     void shouldReplaceRolePermissionsWithinPlatform() throws Exception {
         String token = login("operator");
-        String body = "{\"permissionIds\":[" + manageUsersPermissionId + ","
-                + readProjectsPermissionId + "]}";
+        String body = "{\"permissionIds\":[\"" + manageUsersPermissionId + "\",\""
+                + readProjectsPermissionId + "\"]}";
 
         for (int attempt = 0; attempt < 2; attempt++) {
             mockMvc.perform(put("/api/v1/admin/roles/{roleId}/permissions", targetRoleId)
@@ -402,7 +404,7 @@ class OrganizationCommandEndpointTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.roleId").value(targetRoleId));
+                    .andExpect(jsonPath("$.roleId").value(targetRoleId.toString()));
         }
 
         org.assertj.core.api.Assertions.assertThat(rolePermissionRepository

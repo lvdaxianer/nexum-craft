@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.delivery.domain.DeliveryArtifact;
 import com.nexumcraft.platform.delivery.domain.DeliveryExecution;
 import com.nexumcraft.platform.delivery.domain.DeliveryMaterial;
@@ -20,14 +22,14 @@ public record DeliveryResponse(
                 snapshot.executions().stream().map(Execution::from).toList());
     }
 
-    public record Material(Long id, String workspaceId, String title, String content) {
+    public record Material(UUID id, String workspaceId, String title, String content) {
         static Material from(DeliveryMaterial material) {
             return new Material(material.getId(), material.getWorkspaceId(),
                     material.getTitle(), material.getContent());
         }
     }
 
-    public record Round(Long id, String workspaceId, Long materialId, String currentStage,
+    public record Round(UUID id, String workspaceId, UUID materialId, String currentStage,
                         String nexumSessionId, Long nexumLastSequence, Long version) {
         static Round from(DeliveryRound round) {
             return new Round(round.getId(), round.getWorkspaceId(), round.getMaterialId(),
@@ -36,9 +38,9 @@ public record DeliveryResponse(
         }
     }
 
-    public record Artifact(Long id, String stage, Long version, Long previousArtifactId,
+    public record Artifact(UUID id, String stage, Long version, UUID previousArtifactId,
                            String status, String content, String reviewComment,
-                           Long reviewedBy, Instant reviewedAt) {
+                           UUID reviewedBy, Instant reviewedAt) {
         static Artifact from(DeliveryArtifact artifact) {
             return new Artifact(artifact.getId(), artifact.getStage().value(),
                     artifact.getArtifactVersion(), artifact.getPreviousArtifactId(),
@@ -47,7 +49,7 @@ public record DeliveryResponse(
         }
     }
 
-    public record Execution(Long id, String kind, String status, String command,
+    public record Execution(UUID id, String kind, String status, String command,
                             Integer exitCode, String summary, String log, String deploymentPath,
                             boolean healthCheckPassed, Instant startedAt, Instant finishedAt) {
         static Execution from(DeliveryExecution execution) {

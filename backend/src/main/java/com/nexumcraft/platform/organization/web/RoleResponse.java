@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 /**
  * 组织角色目录响应。
  *
@@ -16,7 +18,7 @@ package com.nexumcraft.platform.organization.web;
  * @date 2026-12-02
  */
 public record RoleResponse(
-        Long id,
+        UUID id,
         String code,
         String name,
         String description,

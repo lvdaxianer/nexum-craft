@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -74,7 +76,7 @@ public class WorkspaceTerminalService {
     }
 
     @Transactional
-    public TerminalExecResponse exec(AuthenticatedUser actor, Long workspaceId, TerminalExecRequest request) {
+    public TerminalExecResponse exec(AuthenticatedUser actor, UUID workspaceId, TerminalExecRequest request) {
         Path root = workspaceRoot(findWorkspace(workspaceId));
         String cwd = normalizeVirtual(request.cwd());
         List<String> tokens = tokenize(request.command());
@@ -109,7 +111,7 @@ public class WorkspaceTerminalService {
     }
 
     @Transactional
-    public TerminalUploadResponse upload(AuthenticatedUser actor, Long workspaceId, String cwd, MultipartFile file) {
+    public TerminalUploadResponse upload(AuthenticatedUser actor, UUID workspaceId, String cwd, MultipartFile file) {
         Path root = workspaceRoot(findWorkspace(workspaceId));
         String base = normalizeVirtual(cwd == null || cwd.isBlank() ? "/references" : cwd);
         Path directory = resolvePhysical(root, base, null);
@@ -438,7 +440,7 @@ public class WorkspaceTerminalService {
         return root;
     }
 
-    private WorkspaceConfiguration findWorkspace(Long id) {
+    private WorkspaceConfiguration findWorkspace(UUID id) {
         return workspaceRepository.findByPlatformIdAndId(platformProperties.getPlatformId(), id)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }

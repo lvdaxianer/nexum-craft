@@ -219,7 +219,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
           version,
           sourceContent: apiMaterialContent.value,
         })
-        const response = await deliveryApi.generate(Number(round.id), stage.key, content)
+        const response = await deliveryApi.generate(round.id, stage.key, content)
         syncFromApi(response)
         notice.value = `${stage.artifactLabel} v${artifactVersion.value} 已生成，等待人工审核`
         notifyAgent(`我已生成 ${stage.artifactLabel} v${artifactVersion.value}，等待你审核。`)
@@ -258,7 +258,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
     const artifact = round.artifacts[stage.key]
     if (!artifact || artifact.status !== '待人工审核') return
     if (deliveryApiMode) {
-      const response = await deliveryApi.review(Number(round.id), stage.key, artifact.version, true, '人工审核通过')
+      const response = await deliveryApi.review(round.id, stage.key, artifact.version, true, '人工审核通过')
       syncFromApi(response)
       notice.value = stage.key === 'deployment' ? `轮次 ${round.index} 已完成验收并归档` : `${stage.artifactLabel} 审核通过`
       return
@@ -281,7 +281,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
     const artifact = round.artifacts[currentStage.value.key]
     if (!artifact || artifact.status !== '待人工审核') return
     if (deliveryApiMode) {
-      const response = await deliveryApi.review(Number(round.id), currentStage.value.key, artifact.version, false, '请补充修改意见')
+      const response = await deliveryApi.review(round.id, currentStage.value.key, artifact.version, false, '请补充修改意见')
       syncFromApi(response)
       notice.value = '已驳回，继续对话说明修改意见后可重新生成'
       return
@@ -359,7 +359,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
 
   async function bindNexumSession(sessionId: string): Promise<void> {
     if (!deliveryApiMode) return
-    syncFromApi(await deliveryApi.bindNexumSession(Number(activeRound.value.id), sessionId))
+    syncFromApi(await deliveryApi.bindNexumSession(activeRound.value.id, sessionId))
   }
 
   return {

@@ -23,6 +23,14 @@ class IdentityOrganizationMigrationTest {
             "DEPARTMENTS", "PLATFORM_USERS", "ROLES", "PERMISSIONS",
             "USER_ROLES", "ROLE_PERMISSIONS", "USER_SESSIONS", "LOGIN_CAPTCHAS",
             "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS");
+    private static final Set<String> UUID_PRIMARY_KEY_TABLES = Set.of(
+            "DEPARTMENTS", "PLATFORM_USERS", "ROLES", "PERMISSIONS", "USER_ROLES",
+            "ROLE_PERMISSIONS", "USER_SESSIONS", "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS",
+            "LOGIN_CAPTCHAS", "MODEL_CONFIGURATIONS", "DELIVERY_MATERIALS", "DELIVERY_ROUNDS",
+            "DELIVERY_ARTIFACTS", "DELIVERY_EXECUTIONS", "PROJECTS", "WORKSPACES",
+            "WORKSPACE_TASKS", "WORKSPACE_SNAPSHOTS", "SKILL_RESOURCES", "SKILL_RESOURCE_VERSIONS",
+            "PROJECT_PROVISIONINGS", "NEXUM_SESSION_BINDINGS", "PLATFORM_SETTINGS",
+            "DELIVERY_IDEMPOTENCY_RECORDS");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -57,7 +65,21 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(20);
+        assertThat(appliedMigrations).isEqualTo(21);
+    }
+
+    /** 验证所有平台实体表都使用 UUID 主键，避免新表回退到自增 BIGINT。 */
+    @Test
+    void shouldUseUuidPrimaryKeysAcrossPlatformTables() {
+        for (String table : UUID_PRIMARY_KEY_TABLES) {
+            String dataType = jdbcTemplate.queryForObject(
+                    "select data_type from information_schema.columns "
+                            + "where upper(table_schema) = 'PUBLIC' "
+                            + "and upper(table_name) = ? and upper(column_name) = 'ID'",
+                    String.class, table);
+
+            assertThat(dataType).as("%s.id", table).isEqualToIgnoringCase("UUID");
+        }
     }
 
     /**

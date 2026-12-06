@@ -1,12 +1,14 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectProvisioning;
 
 /** 项目初始化与会话入口响应。 */
 public record ProjectProvisionResponse(
-        Long provisioningId,
-        Long projectId,
-        Long workspaceId,
+        UUID provisioningId,
+        UUID projectId,
+        UUID workspaceId,
         String sessionId,
         String status,
         String checkpoint,

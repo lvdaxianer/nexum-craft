@@ -1,15 +1,17 @@
 package com.nexumcraft.platform.session.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.session.domain.SessionBinding;
 
 /** 返回平台侧保存的 Nexum 会话恢复信息。 */
 public record SessionBindingResponse(
-        Long projectId,
-        Long workspaceId,
+        UUID projectId,
+        UUID workspaceId,
         String scenario,
         String sessionId,
-        Long textModelId,
-        Long multimodalModelId,
+        UUID textModelId,
+        UUID multimodalModelId,
         String modelSnapshot,
         Long lastEventSequence,
         String status,

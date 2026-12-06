@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.domain.RefreshTokenRecord;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -12,7 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface RefreshTokenRecordRepository extends JpaRepository<RefreshTokenRecord, Long> {
+public interface RefreshTokenRecordRepository extends JpaRepository<RefreshTokenRecord, UUID> {
     /**
      * 按平台和摘要加锁读取刷新凭证，保证并发刷新只能消费一次。
      *

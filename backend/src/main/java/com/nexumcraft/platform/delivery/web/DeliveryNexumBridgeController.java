@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.delivery.service.DeliveryNexumBridgeService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,7 @@ public class DeliveryNexumBridgeController {
     @RequestMapping({"", "/", "/{*nexumPath}"})
     public void proxy(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable Long roundId,
+            @PathVariable UUID roundId,
             @PathVariable(required = false) String nexumPath,
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {

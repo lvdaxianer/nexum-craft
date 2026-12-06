@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,7 +19,7 @@ import java.time.Instant;
 @Table(name = "user_session_refresh_tokens")
 public class RefreshTokenRecord extends BasePlatformEntity {
     @Column(name = "session_id", nullable = false)
-    private Long sessionId;
+    private UUID sessionId;
 
     @Column(name = "token_hash", nullable = false, length = 128)
     private String tokenHash;
@@ -51,7 +53,7 @@ public class RefreshTokenRecord extends BasePlatformEntity {
      */
     public RefreshTokenRecord(
             String platformId,
-            Long sessionId,
+            UUID sessionId,
             String tokenHash,
             long tokenVersion,
             Instant expiresAt) {
@@ -74,7 +76,7 @@ public class RefreshTokenRecord extends BasePlatformEntity {
         this.consumedAt = consumedAt;
     }
 
-    public Long getSessionId() {
+    public UUID getSessionId() {
         return sessionId;
     }
 

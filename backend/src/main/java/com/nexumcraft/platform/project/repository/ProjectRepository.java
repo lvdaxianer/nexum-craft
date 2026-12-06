@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import java.util.List;
 import java.util.Optional;
@@ -12,10 +14,10 @@ import org.springframework.data.jpa.repository.Query;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
-public interface ProjectRepository extends JpaRepository<ProjectConfiguration, Long> {
+public interface ProjectRepository extends JpaRepository<ProjectConfiguration, UUID> {
     List<ProjectConfiguration> findByPlatformIdOrderByIdDesc(String platformId);
 
-    Optional<ProjectConfiguration> findByPlatformIdAndId(String platformId, Long id);
+    Optional<ProjectConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
     Optional<ProjectConfiguration> findByPlatformIdAndNameIgnoreCase(String platformId, String name);
 
@@ -25,5 +27,5 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, L
             where project.platformId = :platformId
               and (project.textModelId = :modelId or project.multimodalModelId = :modelId)
             """)
-    boolean existsByPlatformIdAndModelId(String platformId, Long modelId);
+    boolean existsByPlatformIdAndModelId(String platformId, UUID modelId);
 }

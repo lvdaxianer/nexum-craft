@@ -1,17 +1,19 @@
 package com.nexumcraft.platform.workspace.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.workspace.domain.WorkspaceSnapshot;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /** 工作区快照持久化接口。 */
-public interface WorkspaceSnapshotRepository extends JpaRepository<WorkspaceSnapshot, Long> {
+public interface WorkspaceSnapshotRepository extends JpaRepository<WorkspaceSnapshot, UUID> {
     List<WorkspaceSnapshot> findByPlatformIdAndWorkspaceIdOrderByIdDesc(
-            String platformId, Long workspaceId);
+            String platformId, UUID workspaceId);
 
     Optional<WorkspaceSnapshot> findByPlatformIdAndWorkspaceIdAndId(
-            String platformId, Long workspaceId, Long id);
+            String platformId, UUID workspaceId, UUID id);
 
-    List<WorkspaceSnapshot> findByPlatformIdAndWorkspaceId(String platformId, Long workspaceId);
+    List<WorkspaceSnapshot> findByPlatformIdAndWorkspaceId(String platformId, UUID workspaceId);
 }

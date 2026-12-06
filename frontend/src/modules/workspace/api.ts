@@ -4,7 +4,7 @@ import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTaskStatus } from './
 export type WorkspaceInput = Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>
 
 interface BackendWorkspaceTask {
-  id: number | string
+  id: string
   title: string
   status: WorkspaceTaskStatus
   progress: number
@@ -13,14 +13,14 @@ interface BackendWorkspaceTask {
 }
 
 interface BackendWorkspaceRecord extends Omit<WorkspaceRecord, 'id' | 'projectId' | 'agentTask'> {
-  id: number | string
-  projectId: number | string
+  id: string
+  projectId: string
   agentTask?: BackendWorkspaceTask | null
 }
 
 interface BackendSnapshot extends Omit<WorkspaceSnapshot, 'id' | 'workspaceId'> {
-  id: number | string
-  workspaceId: number | string
+  id: string
+  workspaceId: string
 }
 
 function normalizeWorkspace(workspace: BackendWorkspaceRecord): WorkspaceRecord {
@@ -55,8 +55,8 @@ export function listWorkspacesRequest(): Promise<WorkspaceRecord[]> {
  */
 export function createWorkspaceRequest(input: WorkspaceInput): Promise<WorkspaceRecord> {
   if (!isHttpApiMode) return apiClient.post<WorkspaceRecord, WorkspaceInput>('/workspaces', input)
-  return apiClient.post<BackendWorkspaceRecord, Omit<WorkspaceInput, 'projectId' | 'projectName' | 'type' | 'path'> & { projectId: number }>('/workspaces', {
-    projectId: Number(input.projectId),
+  return apiClient.post<BackendWorkspaceRecord, Omit<WorkspaceInput, 'projectId' | 'projectName' | 'type' | 'path'> & { projectId: string }>('/workspaces', {
+    projectId: input.projectId,
     name: input.name,
     branch: input.branch,
     tags: input.tags,

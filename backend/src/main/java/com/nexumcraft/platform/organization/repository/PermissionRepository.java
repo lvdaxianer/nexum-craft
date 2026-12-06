@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.organization.domain.Permission;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +16,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface PermissionRepository extends JpaRepository<Permission, Long> {
+public interface PermissionRepository extends JpaRepository<Permission, UUID> {
     /**
      * 按平台和编码查询权限。
      *
@@ -45,7 +47,7 @@ public interface PermissionRepository extends JpaRepository<Permission, Long> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<Permission> findByPlatformIdAndIdIn(String platformId, Collection<Long> ids);
+    List<Permission> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
 
     /**
      * 分页查询平台权限。

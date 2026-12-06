@@ -96,7 +96,7 @@ class PlatformSettingsServiceTest {
     }
 
     private AuthenticatedUser actor() {
-        return new AuthenticatedUser(7L, "platform", "admin", java.util.Set.of("platform-admin"),
+        return new AuthenticatedUser(com.nexumcraft.platform.TestIds.id(7L), "platform", "admin", java.util.Set.of("platform-admin"),
                 java.util.Set.of("platform:user:manage"));
     }
 }

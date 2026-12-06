@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,6 +15,7 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.model.domain.ModelCapability;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelConfigurationDraft;
@@ -149,7 +152,7 @@ class WorkspaceControllerTest {
     @Test
     void shouldCreateListCloneAndDeleteWorkspaceWithinProject() throws Exception {
         String token = login("admin");
-        Long projectId = projectRepository.findAll().getFirst().getId();
+        UUID projectId = projectRepository.findAll().getFirst().getId();
         String body = objectMapper.writeValueAsString(Map.of(
                 "projectId", projectId,
                 "name", "主线开发",
@@ -161,7 +164,7 @@ class WorkspaceControllerTest {
                         .content(body)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.projectId").value(projectId))
+                .andExpect(jsonPath("$.projectId").value(projectId.toString()))
                 .andExpect(jsonPath("$.status").value("ready"))
                 .andExpect(jsonPath("$.agentTask.status").value("queued"))
                 .andReturn().getResponse().getContentAsString();
@@ -173,7 +176,7 @@ class WorkspaceControllerTest {
         mockMvc.perform(get("/api/v1/workspaces").param("projectId", projectId.toString())
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(Long.parseLong(workspaceId)));
+                .andExpect(jsonPath("$[0].id").value(workspaceId));
 
         mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspaceId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -193,7 +196,7 @@ class WorkspaceControllerTest {
     @Test
     void shouldPersistTaskTransitionsAndRestoreSnapshot() throws Exception {
         String token = login("admin");
-        Long projectId = projectRepository.findAll().getFirst().getId();
+        UUID projectId = projectRepository.findAll().getFirst().getId();
         JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "快照实验"));
         String workspaceId = workspace.get("id").asText();
         String taskId = workspace.get("agentTask").get("id").asText();
@@ -229,13 +232,14 @@ class WorkspaceControllerTest {
         String token = login("admin");
         mockMvc.perform(post("/api/v1/workspaces")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"projectId\":999999,\"name\":\"越界工作区\",\"branch\":\"main\",\"tags\":[]}")
+                        .content("{\"projectId\":\"" + TestIds.id(999999L)
+                                + "\",\"name\":\"越界工作区\",\"branch\":\"main\",\"tags\":[]}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
     }
 
-    private String createWorkspace(String token, Long projectId, String name) throws Exception {
+    private String createWorkspace(String token, UUID projectId, String name) throws Exception {
         return mockMvc.perform(post("/api/v1/workspaces")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(

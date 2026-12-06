@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
@@ -83,10 +84,10 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldCleanupNewObjectWhenVersionPersistenceFails() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(existing, "id", 7L);
+        ReflectionTestUtils.setField(existing, "id", TestIds.id(7L));
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
-        when(versionRepository.findMaxVersionBySkillResourceId(7L)).thenReturn(1L);
+        when(versionRepository.findMaxVersionBySkillResourceId(TestIds.id(7L))).thenReturn(1L);
         StoredSkillFile stored = new StoredSkillFile(
                 "skills/platform-a/resource/v2/package.zip", 32L, "sha256");
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
@@ -108,10 +109,10 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldKeepOldObjectAfterSuccessfulNewVersion() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(existing, "id", 7L);
+        ReflectionTestUtils.setField(existing, "id", TestIds.id(7L));
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
-        when(versionRepository.findMaxVersionBySkillResourceId(7L)).thenReturn(1L);
+        when(versionRepository.findMaxVersionBySkillResourceId(TestIds.id(7L))).thenReturn(1L);
         StoredSkillFile stored = new StoredSkillFile(
                 "skills/platform-a/resource/v2/package.zip", 32L, "sha256");
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
@@ -151,7 +152,7 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldCreateNewVersionWithoutChangingActiveResource() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(existing, "id", 7L);
+        ReflectionTestUtils.setField(existing, "id", TestIds.id(7L));
         existing.approve("reviewer");
         existing.enable();
         existing.publish();
@@ -183,7 +184,7 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldRejectDuplicateVersionContent() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(existing, "id", 7L);
+        ReflectionTestUtils.setField(existing, "id", TestIds.id(7L));
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
         when(versionRepository.existsBySkillResourceIdAndSha256(existing.getId(), "sha256"))
@@ -205,18 +206,18 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldOpenExactVersionContent() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(existing, "id", 7L);
+        ReflectionTestUtils.setField(existing, "id", TestIds.id(7L));
         SkillResourceVersion version = SkillResourceVersion.create(
                 existing, 2L, draftWithPackage("Skill", "skills/platform-a/resource/v2/package.zip", "sha-v2"));
-        when(repository.findByPlatformIdAndIdAndDeletedFalse("platform-a", 7L))
+        when(repository.findByPlatformIdAndIdAndDeletedFalse("platform-a", TestIds.id(7L)))
                 .thenReturn(Optional.of(existing));
-        when(versionRepository.findBySkillResourceIdAndVersion(7L, 2L))
+        when(versionRepository.findBySkillResourceIdAndVersion(TestIds.id(7L), 2L))
                 .thenReturn(Optional.of(version));
         SkillFileDownload download = new SkillFileDownload(
                 new ByteArrayInputStream(new byte[] {1}), 1L, "application/zip", () -> { });
         when(storage.open(version.getObjectKey())).thenReturn(download);
 
-        assertThat(service.openVersionContent("platform-a", 7L, 2L)).isSameAs(download);
+        assertThat(service.openVersionContent("platform-a", TestIds.id(7L), 2L)).isSameAs(download);
         verify(storage).open("skills/platform-a/resource/v2/package.zip");
     }
 

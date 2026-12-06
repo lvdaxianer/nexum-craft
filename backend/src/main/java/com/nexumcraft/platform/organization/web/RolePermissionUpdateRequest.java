@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.web;
 
+import java.util.UUID;
+
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -10,5 +12,5 @@ import java.util.List;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public record RolePermissionUpdateRequest(@Size(max = 100) List<Long> permissionIds) {
+public record RolePermissionUpdateRequest(@Size(max = 100) List<UUID> permissionIds) {
 }

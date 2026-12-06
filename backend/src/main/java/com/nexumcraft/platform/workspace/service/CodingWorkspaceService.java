@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.workspace.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
@@ -47,14 +49,14 @@ public class CodingWorkspaceService {
     }
 
     @Transactional(readOnly = true)
-    public CodingWorkspaceResponse get(AuthenticatedUser actor, Long workspaceId) {
+    public CodingWorkspaceResponse get(AuthenticatedUser actor, UUID workspaceId) {
         Path root = root(findWorkspace(workspaceId));
         return new CodingWorkspaceResponse(listFiles(root), List.of(), List.of());
     }
 
     @Transactional
     public CodingFileResponse saveFile(
-            AuthenticatedUser actor, Long workspaceId, String ignoredFileId, CodingFileRequest request) {
+            AuthenticatedUser actor, UUID workspaceId, String ignoredFileId, CodingFileRequest request) {
         Path root = root(findWorkspace(workspaceId));
         Path target = resolve(root, request.path());
         if (Files.isDirectory(target)) {
@@ -74,7 +76,7 @@ public class CodingWorkspaceService {
 
     @Transactional
     public List<CodingTerminalLineResponse> runTerminal(
-            AuthenticatedUser actor, Long workspaceId, CodingTerminalRequest request) {
+            AuthenticatedUser actor, UUID workspaceId, CodingTerminalRequest request) {
         WorkspaceConfiguration workspace = findWorkspace(workspaceId);
         Path root = root(workspace);
         List<String> tokens = tokenize(request.command());
@@ -188,7 +190,7 @@ public class CodingWorkspaceService {
         return target;
     }
 
-    private WorkspaceConfiguration findWorkspace(Long id) {
+    private WorkspaceConfiguration findWorkspace(UUID id) {
         return workspaceRepository.findByPlatformIdAndId(platformProperties.getPlatformId(), id)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }

@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
@@ -25,8 +27,8 @@ import java.time.Instant;
  * @param current 是否为当前版本
  */
 public record SkillVersionResponse(
-        Long id,
-        Long skillId,
+        UUID id,
+        UUID skillId,
         String name,
         String description,
         String originalFilename,

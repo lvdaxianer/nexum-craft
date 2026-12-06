@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.organization.repository;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.organization.domain.RolePermission;
 import java.util.Collection;
 import java.util.List;
@@ -11,7 +13,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-public interface RolePermissionRepository extends JpaRepository<RolePermission, Long> {
+public interface RolePermissionRepository extends JpaRepository<RolePermission, UUID> {
     /**
      * 查询平台范围内角色的全部权限关联。
      *
@@ -21,7 +23,7 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<RolePermission> findByPlatformIdAndRoleId(String platformId, Long roleId);
+    List<RolePermission> findByPlatformIdAndRoleId(String platformId, UUID roleId);
 
     /**
      * 按平台范围批量查询角色权限关系。
@@ -32,7 +34,7 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<RolePermission> findByPlatformIdAndRoleIdIn(String platformId, Collection<Long> roleIds);
+    List<RolePermission> findByPlatformIdAndRoleIdIn(String platformId, Collection<UUID> roleIds);
 
     /**
      * 删除平台范围内角色的全部权限关系。
@@ -42,5 +44,5 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    void deleteByPlatformIdAndRoleId(String platformId, Long roleId);
+    void deleteByPlatformIdAndRoleId(String platformId, UUID roleId);
 }

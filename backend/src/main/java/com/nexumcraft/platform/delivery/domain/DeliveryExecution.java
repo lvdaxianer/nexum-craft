@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.domain;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,7 +14,7 @@ import java.time.Instant;
 @Table(name = "delivery_executions")
 public class DeliveryExecution extends BasePlatformEntity {
     @Column(name = "round_id", nullable = false)
-    private Long roundId;
+    private UUID roundId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -49,7 +51,7 @@ public class DeliveryExecution extends BasePlatformEntity {
     protected DeliveryExecution() {
     }
 
-    public DeliveryExecution(String platformId, Long roundId, DeliveryExecutionKind kind, String command) {
+    public DeliveryExecution(String platformId, UUID roundId, DeliveryExecutionKind kind, String command) {
         super(platformId);
         this.roundId = roundId;
         this.kind = kind;
@@ -78,7 +80,7 @@ public class DeliveryExecution extends BasePlatformEntity {
         this.finishedAt = Instant.now();
     }
 
-    public Long getRoundId() { return roundId; }
+    public UUID getRoundId() { return roundId; }
     public DeliveryExecutionKind getKind() { return kind; }
     public DeliveryExecutionStatus getStatus() { return status; }
     public String getCommand() { return command; }

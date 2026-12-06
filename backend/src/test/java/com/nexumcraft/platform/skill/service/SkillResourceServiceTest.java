@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.skill.service;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
+import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
@@ -56,10 +59,10 @@ class SkillResourceServiceTest {
     @Test
     void shouldRejectStaleVersionBeforeApproval() {
         SkillResource existing = SkillResource.create("platform-a", draft("Skill"));
-        when(repository.findByPlatformIdAndIdForUpdate("platform-a", 7L))
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(7L)))
                 .thenReturn(Optional.of(existing));
 
-        assertThatThrownBy(() -> service.approve("platform-a", 7L, 99L, "reviewer"))
+        assertThatThrownBy(() -> service.approve("platform-a", TestIds.id(7L), 99L, "reviewer"))
                 .isInstanceOf(SkillDomainException.class)
                 .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
                         .isEqualTo(SkillErrorCode.VERSION_CONFLICT));
@@ -72,15 +75,15 @@ class SkillResourceServiceTest {
     @Test
     void shouldRejectPendingVersionAsCurrent() {
         SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(resource, "id", 7L);
+        ReflectionTestUtils.setField(resource, "id", TestIds.id(7L));
         SkillResourceVersion pending = SkillResourceVersion.create(
                 resource, 2L, draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2"));
-        when(repository.findByPlatformIdAndIdForUpdate("platform-a", 7L))
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(7L)))
                 .thenReturn(Optional.of(resource));
-        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(7L, 2L))
+        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(TestIds.id(7L), 2L))
                 .thenReturn(Optional.of(pending));
 
-        assertThatThrownBy(() -> service.setCurrentVersion("platform-a", 7L, 2L, 0L))
+        assertThatThrownBy(() -> service.setCurrentVersion("platform-a", TestIds.id(7L), 2L, 0L))
                 .isInstanceOf(SkillDomainException.class)
                 .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
                         .isEqualTo(SkillErrorCode.REVIEW_REQUIRED));
@@ -93,20 +96,20 @@ class SkillResourceServiceTest {
     @Test
     void shouldApproveAndSwitchVersionWithoutMutatingVersionMetadata() {
         SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
-        ReflectionTestUtils.setField(resource, "id", 7L);
+        ReflectionTestUtils.setField(resource, "id", TestIds.id(7L));
         resource.approve("reviewer");
         resource.enable();
         SkillResourceVersion second = SkillResourceVersion.create(
                 resource, 2L, draftWithPackage("Skill", "skills/skill/v2/package.zip", "sha-v2"));
-        when(repository.findByPlatformIdAndIdForUpdate("platform-a", 7L))
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(7L)))
                 .thenReturn(Optional.of(resource));
-        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(7L, 2L))
+        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(TestIds.id(7L), 2L))
                 .thenReturn(Optional.of(second));
         when(versionRepository.saveAndFlush(second)).thenReturn(second);
         when(repository.saveAndFlush(resource)).thenReturn(resource);
 
-        service.approveVersion("platform-a", 7L, 2L, 0L, "reviewer");
-        service.setCurrentVersion("platform-a", 7L, 2L, 0L);
+        service.approveVersion("platform-a", TestIds.id(7L), 2L, 0L, "reviewer");
+        service.setCurrentVersion("platform-a", TestIds.id(7L), 2L, 0L);
 
         assertThat(second.getVersion()).isEqualTo(2L);
         assertThat(second.getObjectKey()).isEqualTo("skills/skill/v2/package.zip");
@@ -121,7 +124,7 @@ class SkillResourceServiceTest {
      */
     @Test
     void shouldListOneReviewedRecordPerLogicalSkill() {
-        SkillResource resource = reviewedResource(7L, 2L);
+        SkillResource resource = reviewedResource(TestIds.id(7L), 2L);
         SkillResourceVersion first = version(resource, 1L, SkillReviewStatus.APPROVED);
         SkillResourceVersion current = version(resource, 2L, SkillReviewStatus.APPROVED);
         when(versionRepository.searchCurrent("platform-a", List.of(SkillReviewStatus.APPROVED, SkillReviewStatus.REJECTED), "", PageRequest.of(0, 20)))
@@ -140,7 +143,7 @@ class SkillResourceServiceTest {
      */
     @Test
     void shouldListLatestPendingRecordPerLogicalSkill() {
-        SkillResource resource = reviewedResource(7L, 1L);
+        SkillResource resource = reviewedResource(TestIds.id(7L), 1L);
         SkillResourceVersion pendingV2 = version(resource, 2L, SkillReviewStatus.PENDING);
         SkillResourceVersion pendingV3 = version(resource, 3L, SkillReviewStatus.PENDING);
         when(versionRepository.searchLatestPending("platform-a", SkillReviewStatus.PENDING, "", PageRequest.of(0, 20)))
@@ -154,7 +157,7 @@ class SkillResourceServiceTest {
         assertThat(result.total()).isEqualTo(1L);
     }
 
-    private SkillResource reviewedResource(Long id, long version) {
+    private SkillResource reviewedResource(UUID id, long version) {
         SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
         ReflectionTestUtils.setField(resource, "id", id);
         resource.approve("reviewer");

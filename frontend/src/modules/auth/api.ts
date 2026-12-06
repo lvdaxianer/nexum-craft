@@ -23,7 +23,7 @@ export interface AuthUser {
 }
 
 export interface BackendUserSummary {
-  id: number
+  id: string
   username: string
   displayName: string
   departmentName: string

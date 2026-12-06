@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.delivery.service;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.delivery.domain.DeliveryIdempotencyRecord;
@@ -27,7 +29,7 @@ public class DeliveryIdempotencyService {
         this.auditService = auditService;
     }
 
-    public Optional<Long> findExisting(
+    public Optional<UUID> findExisting(
             AuthenticatedUser actor, String operation, String key, String... values) {
         if (key == null || key.isBlank()) {
             return Optional.empty();
@@ -41,7 +43,7 @@ public class DeliveryIdempotencyService {
     }
 
     public void remember(
-            AuthenticatedUser actor, String operation, String key, Long roundId, String... values) {
+            AuthenticatedUser actor, String operation, String key, UUID roundId, String... values) {
         if (key == null || key.isBlank()) {
             return;
         }
@@ -51,7 +53,7 @@ public class DeliveryIdempotencyService {
                 actor.platformId(), operation, normalizedKey, fingerprint(operation, values), roundId));
     }
 
-    private Long replay(
+    private UUID replay(
             AuthenticatedUser actor, DeliveryIdempotencyRecord record, String fingerprint) {
         if (!record.getRequestFingerprint().equals(fingerprint)) {
             throw new DeliveryException(ApiErrorCode.IDEMPOTENCY_CONFLICT,

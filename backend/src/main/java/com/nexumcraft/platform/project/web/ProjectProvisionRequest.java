@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import jakarta.validation.constraints.NotBlank;
@@ -14,8 +16,8 @@ public record ProjectProvisionRequest(
         @NotNull ProjectScenario scenario,
         @NotNull ProjectType type,
         @Size(max = 512) String source,
-        @NotNull @Positive Long textModelId,
-        @NotNull @Positive Long multimodalModelId,
+        @NotNull UUID textModelId,
+        @NotNull UUID multimodalModelId,
         @NotBlank @Size(max = 128) String idempotencyKey) {
     public ProjectProvisionRequest {
         description = description == null ? "" : description;

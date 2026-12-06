@@ -3,13 +3,13 @@ import type { PageResult } from '@/api/pagination'
 import type { DashboardActivity, DashboardProject, DashboardStats } from './stores/dashboard.store'
 
 interface BackendDashboardProject extends Omit<DashboardProject, 'id' | 'updatedAt' | 'accent'> {
-  id: number | string
+  id: string
   updatedAt: string
   accent?: string
 }
 
 interface BackendDashboardActivity extends Omit<DashboardActivity, 'id'> {
-  id: number | string
+  id: string
 }
 
 function accentForType(type: DashboardProject['type']) {
