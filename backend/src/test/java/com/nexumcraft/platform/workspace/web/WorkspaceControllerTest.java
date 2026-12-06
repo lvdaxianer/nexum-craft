@@ -391,6 +391,81 @@ class WorkspaceControllerTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void shouldCompareVersionsAndLiveWorkspaceWithPagedDiff() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "版本差异工作区"));
+        UUID workspaceId = UUID.fromString(workspace.path("data").path("id").asText());
+        Path workspacePath = Path.of(workspace.path("data").path("path").asText());
+        Path references = workspacePath.resolve("references");
+        Files.writeString(references.resolve("需求.md"), "第一版\n");
+        mockMvc.perform(post("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scopeDir\":\"references\",\"label\":\"初始化\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("NO_CHANGES"));
+        Files.writeString(references.resolve("需求.md"), "第一版\n第二版\n");
+        Files.writeString(references.resolve("新增.txt"), "新增\n");
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scopeDir\":\"references\",\"label\":\"差异版本\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.versionNo").value(2));
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/diff", workspaceId)
+                        .param("scopeDir", "references")
+                        .param("from", "v1")
+                        .param("to", "v2")
+                        .param("size", "1")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.items[0].path").value("新增.txt"))
+                .andExpect(jsonPath("$.data.items[0].changeType").value("added"));
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/diff/file", workspaceId)
+                        .param("scopeDir", "references")
+                        .param("from", "v1")
+                        .param("to", "v2")
+                        .param("path", "需求.md")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fromContent").value("第一版\n"))
+                .andExpect(jsonPath("$.data.toContent").value("第一版\n第二版\n"))
+                .andExpect(jsonPath("$.data.binary").value(false));
+
+        Files.writeString(references.resolve("需求.md"), "第三版\n");
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/diff", workspaceId)
+                        .param("scopeDir", "references")
+                        .param("from", "v2")
+                        .param("to", "current")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].changeType").value("modified"));
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/diff/file", workspaceId)
+                        .param("scopeDir", "references")
+                        .param("from", "v1")
+                        .param("to", "v2")
+                        .param("path", "../secret.txt")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/diff", TestIds.id(999997L))
+                        .param("scopeDir", "references")
+                        .param("from", "v1")
+                        .param("to", "v2")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
     private String createWorkspace(String token, UUID projectId, String name) throws Exception {
         return mockMvc.perform(post("/api/v1/workspaces")
                         .contentType(MediaType.APPLICATION_JSON)

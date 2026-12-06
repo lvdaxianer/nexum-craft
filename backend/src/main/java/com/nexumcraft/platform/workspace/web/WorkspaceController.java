@@ -10,6 +10,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
 import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionLifecycleService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionRestoreService;
+import com.nexumcraft.platform.workspace.service.WorkspaceDiffService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -38,6 +39,7 @@ public class WorkspaceController {
     private final WorkspaceSyncStatusService syncStatusService;
     private final WorkspaceVersionLifecycleService versionService;
     private final WorkspaceVersionRestoreService restoreService;
+    private final WorkspaceDiffService diffService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
@@ -45,13 +47,15 @@ public class WorkspaceController {
             WorkspaceTerminalService terminalService,
             WorkspaceSyncStatusService syncStatusService,
             WorkspaceVersionLifecycleService versionService,
-            WorkspaceVersionRestoreService restoreService) {
+            WorkspaceVersionRestoreService restoreService,
+            WorkspaceDiffService diffService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
         this.syncStatusService = syncStatusService;
         this.versionService = versionService;
         this.restoreService = restoreService;
+        this.diffService = diffService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -275,5 +279,31 @@ public class WorkspaceController {
             @PathVariable UUID versionId) {
         versionService.delete(workspaceId, versionId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** 查询任意版本或当前工作副本之间的文件级差异。 */
+    @GetMapping("/{workspaceId}/diff")
+    public ApiResponse<WorkspaceDiffListResponse> diff(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId,
+            @RequestParam String scopeDir,
+            @RequestParam String from,
+            @RequestParam String to,
+            @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
+            @RequestParam(defaultValue = "50") @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(200) int size) {
+        return ApiResponse.success(diffService.list(workspaceId, scopeDir, from, to, page, size));
+    }
+
+    /** 查询单文件的文本内容差异；二进制或超大文件只返回标记和大小。 */
+    @GetMapping("/{workspaceId}/diff/file")
+    public ApiResponse<WorkspaceDiffContentResponse> diffFile(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId,
+            @RequestParam String scopeDir,
+            @RequestParam String from,
+            @RequestParam String to,
+            @RequestParam String path) {
+        return ApiResponse.success(diffService.file(workspaceId, scopeDir, from, to, path));
     }
 }
