@@ -20,6 +20,107 @@ export interface WorkspaceSyncRetryResponse {
   status: WorkspaceSyncStatusRecord
 }
 
+export type WorkspaceVersionKind = 'baseline' | 'manual'
+export type WorkspaceVersionRef = `v${number}` | 'current'
+
+export interface WorkspaceVersionSummary {
+  id: string
+  scopeDir: WorkspaceSyncScope
+  kind: WorkspaceVersionKind
+  versionNo: number
+  label: string | null
+  fileCount: number
+  totalBytes: number
+  manifestHash: string
+  createdBy: string
+  createdAt: string
+}
+
+export interface WorkspaceVersionFile {
+  path: string
+  blobHash: string
+  sizeBytes: number
+}
+
+export interface WorkspaceVersionListResponse {
+  items: WorkspaceVersionSummary[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface WorkspaceVersionDetailResponse {
+  version: WorkspaceVersionSummary
+  files: WorkspaceVersionFile[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface WorkspaceVersionCreateInput {
+  scopeDir: WorkspaceSyncScope
+  label?: string
+}
+
+export interface WorkspaceVersionRestoreInput {
+  snapshotCurrent: boolean
+}
+
+export interface WorkspaceVersionRestoreResponse {
+  restoredVersionId: string
+  scopeDir: WorkspaceSyncScope
+  snapshotVersionId: string | null
+  overwrittenFileCount: number
+  overwrittenBytes: number
+  queuedChangeCount: number
+  checkpointScheduled: boolean
+  restoredAt: string
+}
+
+export type WorkspaceDiffChangeType = 'added' | 'modified' | 'deleted'
+
+export interface WorkspaceDiffFile {
+  path: string
+  changeType: WorkspaceDiffChangeType
+  addLines: number
+  delLines: number
+  sizeFrom: number
+  sizeTo: number
+  binary: boolean
+  truncated: boolean
+}
+
+export interface WorkspaceDiffListResponse {
+  items: WorkspaceDiffFile[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface WorkspaceDiffContentResponse {
+  path: string
+  fromContent: string | null
+  toContent: string | null
+  truncated: boolean
+  binary: boolean
+  sizeFrom: number
+  sizeTo: number
+  addLines: number
+  delLines: number
+}
+
+export interface WorkspaceDiffQuery {
+  scopeDir: WorkspaceSyncScope
+  from: WorkspaceVersionRef
+  to: WorkspaceVersionRef
+  page?: number
+  size?: number
+  signal?: AbortSignal
+}
+
 interface BackendWorkspaceTask {
   id: string
   title: string
@@ -204,5 +305,86 @@ export function retryWorkspaceSyncRequest(workspaceId: string, scopeDir: Workspa
   return apiClient.post<WorkspaceSyncRetryResponse, { scopeDir: WorkspaceSyncScope }>(
     `/workspaces/${encodeURIComponent(workspaceId)}/sync-retry`,
     { scopeDir },
+  )
+}
+
+/** 查询工作区受管目录的版本时间线。 */
+export function listWorkspaceVersionsRequest(
+  workspaceId: string,
+  scopeDir: WorkspaceSyncScope,
+  page = 0,
+  size = 20,
+): Promise<WorkspaceVersionListResponse> {
+  return apiClient.get<WorkspaceVersionListResponse>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/versions`,
+    { query: { scopeDir, page, size } },
+  )
+}
+
+/** 查询版本 manifest 文件清单。 */
+export function getWorkspaceVersionDetailRequest(
+  workspaceId: string,
+  versionId: string,
+  page = 0,
+  size = 50,
+): Promise<WorkspaceVersionDetailResponse> {
+  return apiClient.get<WorkspaceVersionDetailResponse>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/versions/${encodeURIComponent(versionId)}`,
+    { query: { page, size } },
+  )
+}
+
+/** 生成一个手动工作区版本。 */
+export function createWorkspaceVersionRequest(
+  workspaceId: string,
+  input: WorkspaceVersionCreateInput,
+): Promise<WorkspaceVersionSummary> {
+  const body = input.label?.trim() ? { ...input, label: input.label.trim() } : { scopeDir: input.scopeDir }
+  return apiClient.post<WorkspaceVersionSummary, WorkspaceVersionCreateInput>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/versions`,
+    body,
+  )
+}
+
+/** 删除一个 manual 版本。 */
+export function deleteWorkspaceVersionRequest(workspaceId: string, versionId: string): Promise<{ deleted: boolean }> {
+  return apiClient.delete<null>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/versions/${encodeURIComponent(versionId)}`,
+  ).then(() => ({ deleted: true }))
+}
+
+/** 恢复一个版本，可选地先保存当前工作副本。 */
+export function restoreWorkspaceVersionRequest(
+  workspaceId: string,
+  versionId: string,
+  input: WorkspaceVersionRestoreInput,
+): Promise<WorkspaceVersionRestoreResponse> {
+  return apiClient.post<WorkspaceVersionRestoreResponse, WorkspaceVersionRestoreInput>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    input,
+  )
+}
+
+/** 查询两个版本引用之间的文件级差异。 */
+export function getWorkspaceDiffRequest(
+  workspaceId: string,
+  query: WorkspaceDiffQuery,
+): Promise<WorkspaceDiffListResponse> {
+  const { signal, ...params } = query
+  return apiClient.get<WorkspaceDiffListResponse>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/diff`,
+    { query: params, signal },
+  )
+}
+
+/** 查询一个文件的文本/二进制内容差异。 */
+export function getWorkspaceDiffFileRequest(
+  workspaceId: string,
+  query: Omit<WorkspaceDiffQuery, 'page' | 'size'> & { path: string },
+): Promise<WorkspaceDiffContentResponse> {
+  const { signal, ...params } = query
+  return apiClient.get<WorkspaceDiffContentResponse>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/diff/file`,
+    { query: params, signal },
   )
 }

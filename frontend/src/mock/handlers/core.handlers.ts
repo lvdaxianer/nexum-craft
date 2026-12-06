@@ -2,7 +2,7 @@ import { ApiError, type ApiRequest } from '@/api/client'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
-import type { WorkspaceSyncScope, WorkspaceSyncStatusRecord } from '@/modules/workspace/api'
+import type { WorkspaceDiffContentResponse, WorkspaceDiffFile, WorkspaceSyncScope, WorkspaceSyncStatusRecord, WorkspaceVersionDetailResponse, WorkspaceVersionFile, WorkspaceVersionListResponse, WorkspaceVersionRestoreResponse, WorkspaceVersionSummary } from '@/modules/workspace/api'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
@@ -32,6 +32,11 @@ const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
 const SYNC_STATUS_PATH = /^\/workspaces\/([^/]+)\/sync-status$/
 const SYNC_RETRY_PATH = /^\/workspaces\/([^/]+)\/sync-retry$/
+const VERSION_PATH = /^\/workspaces\/([^/]+)\/versions$/
+const VERSION_DETAIL_PATH = /^\/workspaces\/([^/]+)\/versions\/([^/]+)$/
+const VERSION_RESTORE_PATH = /^\/workspaces\/([^/]+)\/versions\/([^/]+)\/restore$/
+const DIFF_PATH = /^\/workspaces\/([^/]+)\/diff$/
+const DIFF_FILE_PATH = /^\/workspaces\/([^/]+)\/diff\/file$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const TERMINAL_EXEC_PATH = /^\/workspaces\/([^/]+)\/terminal\/exec$/
@@ -58,6 +63,7 @@ export interface MockDatabase {
   platformSettings: PlatformSettingsRecord
   sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
   syncStatuses: Record<string, WorkspaceSyncStatusRecord[]>
+  versions: Record<string, WorkspaceVersionSummary[]>
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -237,6 +243,18 @@ export function createMockDatabase(): MockDatabase {
       },
     ],
   ]))
+  const versions: Record<string, WorkspaceVersionSummary[]> = {
+    'workspace-main': [
+      {
+        id: 'version-main-v2', scopeDir: 'references', kind: 'manual', versionNo: 2,
+        label: '导航原型交付', fileCount: 2, totalBytes: 220, manifestHash: 'mock-hash-v2', createdBy: 'admin', createdAt: '2026-12-06T08:40:00Z',
+      },
+      {
+        id: 'version-main-v1', scopeDir: 'references', kind: 'baseline', versionNo: 1,
+        label: '创建时基线', fileCount: 2, totalBytes: 180, manifestHash: 'mock-hash-v1', createdBy: 'system', createdAt: '2026-12-05T09:40:00Z',
+      },
+    ],
+  }
   return {
     dashboardProjects: clone(dashboardProjectFixtures),
     dashboardActivities: clone(dashboardActivityFixtures),
@@ -258,6 +276,7 @@ export function createMockDatabase(): MockDatabase {
     },
     sessionStatuses: {},
     syncStatuses,
+    versions,
   }
 }
 
@@ -603,6 +622,102 @@ function handleSyncRetry(request: ApiRequest, database: MockDatabase) {
   return { scopeDir, retriedCount, status: clone(next) }
 }
 
+function versionsFor(database: MockDatabase, workspaceId: string, scopeDir: WorkspaceSyncScope) {
+  ensureWorkspaceWritable(database, workspaceId)
+  return (database.versions[workspaceId] || []).filter((version) => version.scopeDir === scopeDir).sort((left, right) => right.versionNo - left.versionNo)
+}
+
+function handleListVersions(request: ApiRequest, database: MockDatabase): WorkspaceVersionListResponse {
+  const workspaceId = getPathMatch(request.path, VERSION_PATH)?.[1] || ''
+  const scopeDir = readBody<{ scopeDir?: WorkspaceSyncScope }>(request).scopeDir || request.query?.scopeDir as WorkspaceSyncScope
+  if (scopeDir !== 'references' && scopeDir !== 'artifacts') throw new ApiError(400, 'VALIDATION_ERROR', 'scopeDir 只能是 references 或 artifacts')
+  const page = Number(request.query?.page ?? 0)
+  const size = Number(request.query?.size ?? 20)
+  const items = versionsFor(database, workspaceId, scopeDir)
+  const start = page * size
+  return { items: clone(items.slice(start, start + size)), page, size, totalElements: items.length, totalPages: items.length ? Math.ceil(items.length / size) : 0 }
+}
+
+function handleCreateVersion(request: ApiRequest, database: MockDatabase): WorkspaceVersionSummary {
+  const workspaceId = getPathMatch(request.path, VERSION_PATH)?.[1] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  const input = readBody<{ scopeDir?: WorkspaceSyncScope; label?: string }>(request)
+  if (input.scopeDir !== 'references' && input.scopeDir !== 'artifacts') throw new ApiError(400, 'VALIDATION_ERROR', 'scopeDir 只能是 references 或 artifacts')
+  const current = versionsFor(database, workspaceId, input.scopeDir)
+  if (current.length >= 5) throw new ApiError(409, 'VERSION_LIMIT_REACHED', '版本数量已达到上限，请先淘汰旧版本。')
+  const nextNo = current.reduce((max, version) => Math.max(max, version.versionNo), 0) + 1
+  const created: WorkspaceVersionSummary = {
+    id: createId('version'), scopeDir: input.scopeDir, kind: 'manual', versionNo: nextNo,
+    label: input.label?.trim() || null, fileCount: 2, totalBytes: 220, manifestHash: `mock-hash-v${nextNo}`,
+    createdBy: 'admin', createdAt: new Date().toISOString(),
+  }
+  database.versions[workspaceId] = [...(database.versions[workspaceId] || []), created]
+  return clone(created)
+}
+
+function handleVersionDetail(request: ApiRequest, database: MockDatabase): WorkspaceVersionDetailResponse {
+  const match = getPathMatch(request.path, VERSION_DETAIL_PATH)
+  const workspaceId = match?.[1] || ''
+  const version = database.versions[workspaceId]?.find((item) => item.id === match?.[2])
+  if (!version) throw new ApiError(404, 'NOT_FOUND', '版本不存在')
+  const files: WorkspaceVersionFile[] = [
+    { path: '需求说明.md', blobHash: `${version.manifestHash}-a`, sizeBytes: 140 },
+    { path: '流程图.json', blobHash: `${version.manifestHash}-b`, sizeBytes: 80 },
+  ]
+  const page = Number(request.query?.page ?? 0)
+  const size = Number(request.query?.size ?? 50)
+  return { version: clone(version), files: files.slice(page * size, page * size + size), page, size, totalElements: files.length, totalPages: files.length ? Math.ceil(files.length / size) : 0 }
+}
+
+function handleDeleteVersion(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, VERSION_DETAIL_PATH)
+  const workspaceId = match?.[1] || ''
+  const version = database.versions[workspaceId]?.find((item) => item.id === match?.[2])
+  if (!version) throw new ApiError(404, 'NOT_FOUND', '版本不存在')
+  if (version.kind === 'baseline') throw new ApiError(400, 'BASELINE_IMMUTABLE', '基线版本不可删除')
+  database.versions[workspaceId] = (database.versions[workspaceId] || []).filter((item) => item.id !== version.id)
+  return null
+}
+
+function handleRestoreVersion(request: ApiRequest, database: MockDatabase): WorkspaceVersionRestoreResponse {
+  const match = getPathMatch(request.path, VERSION_RESTORE_PATH)
+  const workspaceId = match?.[1] || ''
+  const version = database.versions[workspaceId]?.find((item) => item.id === match?.[2])
+  if (!version) throw new ApiError(404, 'NOT_FOUND', '版本不存在')
+  return {
+    restoredVersionId: version.id, scopeDir: version.scopeDir, snapshotVersionId: readBody<{ snapshotCurrent?: boolean }>(request).snapshotCurrent === false ? null : 'mock-snapshot-current',
+    overwrittenFileCount: version.fileCount, overwrittenBytes: version.totalBytes, queuedChangeCount: version.fileCount,
+    checkpointScheduled: true, restoredAt: new Date().toISOString(),
+  }
+}
+
+function diffFilesFor(request: ApiRequest): WorkspaceDiffFile[] {
+  const from = String(request.query?.from || '')
+  const to = String(request.query?.to || '')
+  if (from === to) return []
+  return [
+    { path: '需求说明.md', changeType: 'modified', addLines: 2, delLines: 1, sizeFrom: 140, sizeTo: 178, binary: false, truncated: false },
+    { path: '流程图.json', changeType: 'added', addLines: 4, delLines: 0, sizeFrom: 0, sizeTo: 80, binary: false, truncated: false },
+  ]
+}
+
+function handleDiff(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, DIFF_PATH)?.[1] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  const items = diffFilesFor(request)
+  const page = Number(request.query?.page ?? 0)
+  const size = Number(request.query?.size ?? 50)
+  return { items: items.slice(page * size, page * size + size), page, size, totalElements: items.length, totalPages: items.length ? Math.ceil(items.length / size) : 0 }
+}
+
+function handleDiffFile(request: ApiRequest, database: MockDatabase): WorkspaceDiffContentResponse {
+  const workspaceId = getPathMatch(request.path, DIFF_FILE_PATH)?.[1] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  const path = String(request.query?.path || '')
+  if (path === '流程图.json') return { path, fromContent: null, toContent: '{"nodes":2}\n', truncated: false, binary: false, sizeFrom: 0, sizeTo: 14, addLines: 1, delLines: 0 }
+  return { path, fromContent: '# 原需求\n保留旧流程。\n', toContent: '# 新需求\n增加校验流程。\n', truncated: false, binary: false, sizeFrom: 25, sizeTo: 30, addLines: 1, delLines: 1 }
+}
+
 /**
  * 创建工作区快照。
  * @param request 创建请求
@@ -873,6 +988,13 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: RESTORE_PATH, handler: handleRestore },
     { method: 'GET', pattern: SYNC_STATUS_PATH, handler: handleSyncStatus },
     { method: 'POST', pattern: SYNC_RETRY_PATH, handler: handleSyncRetry },
+    { method: 'GET', pattern: VERSION_PATH, handler: handleListVersions },
+    { method: 'POST', pattern: VERSION_PATH, handler: handleCreateVersion },
+    { method: 'GET', pattern: VERSION_DETAIL_PATH, handler: handleVersionDetail },
+    { method: 'DELETE', pattern: VERSION_DETAIL_PATH, handler: handleDeleteVersion },
+    { method: 'POST', pattern: VERSION_RESTORE_PATH, handler: handleRestoreVersion },
+    { method: 'GET', pattern: DIFF_FILE_PATH, handler: handleDiffFile },
+    { method: 'GET', pattern: DIFF_PATH, handler: handleDiff },
     { method: 'GET', pattern: CODING_PATH, handler: handleCoding },
     { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
     { method: 'POST', pattern: TERMINAL_EXEC_PATH, handler: handleTerminalExec },
