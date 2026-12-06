@@ -16,9 +16,15 @@ import com.nexumcraft.platform.workspace.web.WorkspaceVersionDetailResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceVersionFileResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceVersionListResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceVersionSummaryResponse;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.UUID;
+import java.util.HexFormat;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -40,6 +46,7 @@ public class WorkspaceVersionLifecycleService {
     private final WorkspaceVersionFileRepository fileRepository;
     private final WorkspaceManifestBuilder manifestBuilder;
     private final WorkspaceVersionManifestStore manifestStore;
+    private final WorkspaceBlobStore blobStore;
     private final WorkspaceVersionProperties properties;
 
     /** 创建版本生命周期服务。 */
@@ -51,6 +58,7 @@ public class WorkspaceVersionLifecycleService {
             WorkspaceVersionFileRepository fileRepository,
             WorkspaceManifestBuilder manifestBuilder,
             WorkspaceVersionManifestStore manifestStore,
+            WorkspaceBlobStore blobStore,
             WorkspaceVersionProperties properties) {
         this.platformProperties = platformProperties;
         this.accessPolicy = accessPolicy;
@@ -59,6 +67,7 @@ public class WorkspaceVersionLifecycleService {
         this.fileRepository = fileRepository;
         this.manifestBuilder = manifestBuilder;
         this.manifestStore = manifestStore;
+        this.blobStore = blobStore;
         this.properties = properties;
     }
 
@@ -68,7 +77,8 @@ public class WorkspaceVersionLifecycleService {
             AuthenticatedUser actor, UUID workspaceId, WorkspaceVersionCreateRequest request) {
         WorkspaceConfiguration workspace = requireWorkspace(workspaceId);
         String scope = validateScope(request.scopeDir());
-        WorkspaceManifestSnapshot snapshot = manifestBuilder.build(scopeRoot(workspace, scope));
+        Path scopeRoot = scopeRoot(workspace, scope);
+        WorkspaceManifestSnapshot snapshot = manifestBuilder.build(scopeRoot);
         lockWorkspace(workspaceId);
         ensureBaseline(workspace, scope, snapshot);
         List<WorkspaceVersion> versions = visibleVersions(workspaceId, scope);
@@ -84,6 +94,7 @@ public class WorkspaceVersionLifecycleService {
                 workspaceId, scope, WorkspaceVersionKind.MANUAL, nextVersion,
                 normalizeLabel(request.label()), snapshot.manifestHash(), snapshot.files().size(),
                 snapshot.totalBytes(), createdBy);
+        uploadBlobs(scopeRoot, snapshot);
         return WorkspaceVersionSummaryResponse.from(manifestStore.save(platformId(), draft, snapshot));
     }
 
@@ -109,7 +120,7 @@ public class WorkspaceVersionLifecycleService {
     @Transactional(readOnly = true)
     public WorkspaceVersionDetailResponse detail(UUID workspaceId, UUID versionId, int page, int size) {
         requireWorkspace(workspaceId);
-        WorkspaceVersion version = findVersion(workspaceId, versionId);
+        WorkspaceVersion version = findVisibleVersion(workspaceId, versionId);
         Page<WorkspaceVersionFile> files = fileRepository.findByVersionId(versionId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "path")));
         return new WorkspaceVersionDetailResponse(
@@ -122,7 +133,7 @@ public class WorkspaceVersionLifecycleService {
     @Transactional
     public void delete(UUID workspaceId, UUID versionId) {
         requireWorkspace(workspaceId);
-        WorkspaceVersion version = findVersion(workspaceId, versionId);
+        WorkspaceVersion version = findVisibleVersion(workspaceId, versionId);
         if (version.getKind() != WorkspaceVersionKind.MANUAL) {
             throw new WorkspaceException(ApiErrorCode.BASELINE_IMMUTABLE);
         }
@@ -148,6 +159,7 @@ public class WorkspaceVersionLifecycleService {
             WorkspaceVersionDraft draft = new WorkspaceVersionDraft(
                     workspace.getId(), scope, WorkspaceVersionKind.BASELINE, 1, "基线",
                     snapshot.manifestHash(), snapshot.files().size(), snapshot.totalBytes(), SYSTEM_ACTOR);
+            uploadBlobs(scopeRoot(workspace, scope), snapshot);
             manifestStore.save(platformId(), draft, snapshot);
         }
     }
@@ -202,11 +214,69 @@ public class WorkspaceVersionLifecycleService {
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 
+    private WorkspaceVersion findVisibleVersion(UUID workspaceId, UUID versionId) {
+        WorkspaceVersion version = findVersion(workspaceId, versionId);
+        if (!USER_VISIBLE_KINDS.contains(version.getKind())) {
+            throw new WorkspaceException(ApiErrorCode.NOT_FOUND);
+        }
+        return version;
+    }
+
     private String normalizeLabel(String label) {
         return label == null || label.isBlank() ? null : label.trim();
     }
 
     private String platformId() {
         return platformProperties.getPlatformId();
+    }
+
+    private void uploadBlobs(Path scopeRoot, WorkspaceManifestSnapshot snapshot) {
+        for (WorkspaceManifestFile file : snapshot.files()) {
+            Path path = scopeRoot.resolve(file.path()).normalize();
+            if (!path.startsWith(scopeRoot) || !Files.isRegularFile(path)) {
+                throw new WorkspaceBlobStorageException();
+            }
+            if (!file.hash().equals(hash(path)) || size(path) != file.sizeBytes()) {
+                throw new WorkspaceBlobStorageException();
+            }
+            try (InputStream input = Files.newInputStream(path)) {
+                blobStore.store(platformId(), file.hash(), input, file.sizeBytes(), contentType(path));
+            } catch (IOException exception) {
+                throw new WorkspaceBlobStorageException(exception);
+            }
+        }
+    }
+
+    private String hash(Path path) {
+        try (InputStream input = Files.newInputStream(path)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (IOException exception) {
+            throw new WorkspaceBlobStorageException(exception);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    private String contentType(Path path) {
+        try {
+            String detected = Files.probeContentType(path);
+            return detected == null ? "application/octet-stream" : detected;
+        } catch (IOException exception) {
+            return "application/octet-stream";
+        }
+    }
+
+    private long size(Path path) {
+        try {
+            return Files.size(path);
+        } catch (IOException exception) {
+            throw new WorkspaceBlobStorageException(exception);
+        }
     }
 }

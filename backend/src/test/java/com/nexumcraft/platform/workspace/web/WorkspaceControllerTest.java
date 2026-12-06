@@ -363,12 +363,29 @@ class WorkspaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(2))
                 .andExpect(jsonPath("$.data.items[0].kind").value("manual"));
+        String versions = mockMvc.perform(get("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .param("scopeDir", "references")
+                        .header("Authorization", bearer(token)))
+                .andReturn().getResponse().getContentAsString();
+        String baselineId = objectMapper.readTree(versions).path("data").path("items")
+                .get(1).path("id").asText();
         mockMvc.perform(get("/api/v1/workspaces/{workspaceId}/versions/{versionId}", workspaceId, manualId)
                         .param("size", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.id").value(manualId))
                 .andExpect(jsonPath("$.data.files[0].path").value("需求.md"));
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/versions/{versionId}/restore",
+                        workspaceId, baselineId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"snapshotCurrent\":false}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.restoredVersionId").value(baselineId))
+                .andExpect(jsonPath("$.data.overwrittenFileCount").value(1))
+                .andExpect(jsonPath("$.data.checkpointScheduled").value(true));
+        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(
+                workspacePath.resolve("references").resolve("需求.md")));
         mockMvc.perform(delete("/api/v1/workspaces/{workspaceId}/versions/{versionId}",
                         workspaceId, manualId).header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());

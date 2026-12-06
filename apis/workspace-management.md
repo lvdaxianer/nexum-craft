@@ -34,6 +34,7 @@
 | POST | `/api/v1/workspaces/{id}/versions` | 为 references/artifacts 生成 manual 版本 |
 | GET | `/api/v1/workspaces/{id}/versions?scopeDir={scope}&page=0&size=20` | 查询 baseline/manual 版本列表 |
 | GET | `/api/v1/workspaces/{workspaceId}/versions/{versionId}?page=0&size=50` | 查询版本元数据及分页 manifest |
+| POST | `/api/v1/workspaces/{workspaceId}/versions/{versionId}/restore` | 原子恢复 baseline/manual 版本 |
 | DELETE | `/api/v1/workspaces/{workspaceId}/versions/{versionId}` | 删除 manual 版本并释放其 manifest 引用 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
@@ -145,6 +146,14 @@ curl --request DELETE \
 ```
 
 删除会减少 manifest 对 blob 的引用，后续由 blob GC 回收不再引用且超过宽限期的对象。删除 baseline 或 checkpoint 返回 `400 BASELINE_IMMUTABLE`，跨平台/不存在的版本统一返回 `404 NOT_FOUND`。
+
+恢复版本请求体可省略，默认先为当前相对最近版本存在变化的工作副本生成 manual 安全版本：
+
+```json
+{"snapshotCurrent":true}
+```
+
+恢复只替换目标版本所属的 `references` 或 `artifacts` scope，不触碰 `git`。服务端先从 blob 校验并写入临时目录，全部文件成功后再切换目录；任一 blob 不可用时原目录保持不变。成功响应包含 `overwrittenFileCount`、`overwrittenBytes`、可选的 `snapshotVersionId`、已入队变更数和 `checkpointScheduled`。恢复后的 checkpoint 由同步 worker 异步生成，期间可通过 sync-status 观察。
 
 ## 7. 错误契约
 
