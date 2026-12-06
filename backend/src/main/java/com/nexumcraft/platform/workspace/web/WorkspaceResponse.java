@@ -21,13 +21,14 @@ public record WorkspaceResponse(
         WorkspaceStatus status,
         List<String> tags,
         Instant updatedAt,
-        WorkspaceTaskResponse agentTask) {
+        WorkspaceTaskResponse agentTask,
+        boolean archived) {
     public static WorkspaceResponse from(
             WorkspaceConfiguration workspace, String projectName, WorkspaceTask task) {
         return new WorkspaceResponse(
                 workspace.getId(), workspace.getName(), workspace.getProjectId(), projectName,
                 workspace.getType(), workspace.getBranch(), workspace.getPath(), workspace.getStatus(),
                 workspace.getTags(), workspace.getUpdatedAt(),
-                task == null ? null : WorkspaceTaskResponse.from(task));
+                task == null ? null : WorkspaceTaskResponse.from(task), workspace.isArchived());
     }
 }

@@ -26,6 +26,7 @@ interface BackendSnapshot extends Omit<WorkspaceSnapshot, 'id' | 'workspaceId'> 
 function normalizeWorkspace(workspace: BackendWorkspaceRecord): WorkspaceRecord {
   return {
     ...workspace,
+    archived: Boolean(workspace.archived),
     id: String(workspace.id),
     projectId: String(workspace.projectId),
     agentTask: workspace.agentTask ? { ...workspace.agentTask, id: String(workspace.agentTask.id) } : undefined,

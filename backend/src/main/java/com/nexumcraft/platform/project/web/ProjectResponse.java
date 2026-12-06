@@ -21,6 +21,7 @@ import java.time.Instant;
  * @param updatedAt 最后更新时间
  * @param textModel 文本生成模型摘要
  * @param multimodalModel 多模态模型摘要
+ * @param archived 是否已归档
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
@@ -35,12 +36,13 @@ public record ProjectResponse(
         int memberCount,
         Instant updatedAt,
         ModelSummary textModel,
-        ModelSummary multimodalModel) {
+        ModelSummary multimodalModel,
+        boolean archived) {
     public static ProjectResponse from(
             ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel) {
         return new ProjectResponse(
                 project.getId(), project.getName(), project.getDescription(), project.getScenario(),
                 project.getType(), project.getSource(), 0, 1,
-                project.getUpdatedAt(), textModel, multimodalModel);
+                project.getUpdatedAt(), textModel, multimodalModel, project.isArchived());
     }
 }

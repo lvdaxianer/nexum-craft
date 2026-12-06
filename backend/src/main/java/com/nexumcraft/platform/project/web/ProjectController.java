@@ -70,6 +70,38 @@ public class ProjectController {
                 .body(ApiResponse.success(provisioningService.provision(actor, request)));
     }
 
+    /**
+     * 归档项目并级联归档工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @return 归档后的项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @PostMapping("/{id}/archive")
+    public ApiResponse<ProjectResponse> archive(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.archive(actor, id));
+    }
+
+    /**
+     * 恢复项目但保留工作区归档状态。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @return 恢复后的项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @PostMapping("/{id}/restore")
+    public ApiResponse<ProjectResponse> restore(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.restore(actor, id));
+    }
+
     @GetMapping("/{id}/provisioning")
     public ApiResponse<ProjectProvisionResponse> provisioning(
             @AuthenticationPrincipal AuthenticatedUser actor,

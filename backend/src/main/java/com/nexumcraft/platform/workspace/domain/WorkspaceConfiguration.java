@@ -45,6 +45,9 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
     @Column(nullable = false)
     private Long version;
 
+    @Column(nullable = false)
+    private boolean archived;
+
     protected WorkspaceConfiguration() {
     }
 
@@ -60,6 +63,7 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.tags = List.copyOf(tags);
         this.status = WorkspaceStatus.READY;
         this.version = 0L;
+        this.archived = false;
     }
 
     public void updateStatus(WorkspaceStatus nextStatus) {
@@ -78,4 +82,7 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
     public List<String> getTags() { return tags; }
     public WorkspaceStatus getStatus() { return status; }
     public Long getVersion() { return version; }
+    public boolean isArchived() { return archived; }
+    public void archive() { archived = true; }
+    public void restore() { archived = false; }
 }

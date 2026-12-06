@@ -14,6 +14,8 @@ import com.nexumcraft.platform.project.web.ModelSummary;
 import com.nexumcraft.platform.project.web.ProjectRequest;
 import com.nexumcraft.platform.project.web.ProjectResponse;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -30,20 +32,25 @@ public class ProjectManagementService {
     private static final String PROJECT_CREATED = "PROJECT_CREATED";
     private static final String PROJECT_UPDATED = "PROJECT_UPDATED";
     private static final String PROJECT_DELETED = "PROJECT_DELETED";
+    private static final String PROJECT_ARCHIVED = "PROJECT_ARCHIVED";
+    private static final String PROJECT_RESTORED = "PROJECT_RESTORED";
 
     private final PlatformProperties platformProperties;
     private final ProjectRepository projectRepository;
     private final ModelConfigurationRepository modelRepository;
+    private final WorkspaceRepository workspaceRepository;
     private final ProjectAuditService auditService;
 
     public ProjectManagementService(
             PlatformProperties platformProperties,
             ProjectRepository projectRepository,
             ModelConfigurationRepository modelRepository,
+            WorkspaceRepository workspaceRepository,
             ProjectAuditService auditService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.modelRepository = modelRepository;
+        this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
     }
 
@@ -77,6 +84,7 @@ public class ProjectManagementService {
     @Transactional
     public ProjectResponse update(AuthenticatedUser actor, UUID id, ProjectRequest request) {
         ProjectConfiguration project = findProject(actor, id);
+        ensureWritable(project);
         String name = request.name().trim();
         ensureUniqueName(id, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
@@ -92,8 +100,54 @@ public class ProjectManagementService {
     @Transactional
     public void delete(AuthenticatedUser actor, UUID id) {
         ProjectConfiguration project = findProject(actor, id);
+        ensureWritable(project);
         projectRepository.delete(project);
         auditService.record(actor, PROJECT_DELETED, id, "project=" + project.getName());
+    }
+
+    /**
+     * 归档项目并级联归档其全部工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @return 已归档项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Transactional
+    public ProjectResponse archive(AuthenticatedUser actor, UUID id) {
+        ProjectConfiguration project = findProject(actor, id);
+        List<WorkspaceConfiguration> workspaces = workspaceRepository
+                .findByPlatformIdAndProjectId(platformId(), id);
+        if (!project.isArchived()) {
+            project.archive();
+            workspaces.forEach(WorkspaceConfiguration::archive);
+            workspaceRepository.saveAll(workspaces);
+            projectRepository.saveAndFlush(project);
+        }
+        auditService.record(actor, PROJECT_ARCHIVED, id, "workspaceCount="
+                + workspaces.size());
+        return toResponse(project);
+    }
+
+    /**
+     * 恢复项目但保留工作区归档状态。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @return 已恢复项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Transactional
+    public ProjectResponse restore(AuthenticatedUser actor, UUID id) {
+        ProjectConfiguration project = findProject(actor, id);
+        if (project.isArchived()) {
+            project.restore();
+            projectRepository.saveAndFlush(project);
+        }
+        auditService.record(actor, PROJECT_RESTORED, id, "workspacesRemainArchived=true");
+        return toResponse(project);
     }
 
     private ProjectResponse toResponse(ProjectConfiguration project) {
@@ -138,6 +192,19 @@ public class ProjectManagementService {
 
     private String platformId() {
         return platformProperties.getPlatformId();
+    }
+
+    /**
+     * 拒绝已归档项目的写操作。
+     *
+     * @param project 项目实体
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    private void ensureWritable(ProjectConfiguration project) {
+        if (project.isArchived()) {
+            throw new ProjectException(ApiErrorCode.PROJECT_ARCHIVED);
+        }
     }
 
     private record ModelPair(ModelConfiguration text, ModelConfiguration multimodal) {

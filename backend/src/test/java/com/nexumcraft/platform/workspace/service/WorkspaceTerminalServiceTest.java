@@ -53,7 +53,9 @@ class WorkspaceTerminalServiceTest {
         when(repository.findByPlatformIdAndId(eq(PLATFORM), eq(TestIds.id(7L)))).thenReturn(Optional.of(workspace));
 
         auditService = mock(WorkspaceAuditService.class);
-        service = new WorkspaceTerminalService(properties, repository, auditService);
+        WorkspaceAccessPolicy accessPolicy = mock(WorkspaceAccessPolicy.class);
+        when(accessPolicy.requireActiveWorkspace(TestIds.id(7L))).thenReturn(workspace);
+        service = new WorkspaceTerminalService(properties, auditService, accessPolicy);
         actor = mock(AuthenticatedUser.class);
     }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
@@ -16,14 +16,29 @@ const router = useRouter()
 const store = useProjectStore()
 const workspaceStore = useWorkspaceStore()
 const project = computed(() => store.getProjectById(props.projectId))
+const lifecycleSubmitting = shallowRef(false)
+const actionError = shallowRef('')
 const projectWorkspaces = computed(() =>
   workspaceStore.workspaceState.filter((workspace) => workspace.projectId === props.projectId && !workspace.archived))
 
 /** 主点击：有工作区进入最近更新的一个；没有则打开抽屉的工作区页签。 */
+async function handleLifecycleAction(): Promise<void> {
+  if (lifecycleSubmitting.value || !project.value) return
+  lifecycleSubmitting.value = true
+  actionError.value = ''
+  try {
+    if (project.value.archived) await store.restoreProject(project.value.id)
+    else await store.archiveProject(project.value.id)
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+  } finally {
+    lifecycleSubmitting.value = false
+  }
+}
+
 function handleMenuCommand(command: string): void {
   if (command === 'archive') {
-    if (project.value?.archived) void store.restoreProject(props.projectId)
-    else void store.archiveProject(props.projectId)
+    void handleLifecycleAction()
     return
   }
   emit('openDrawer', props.projectId, command as 'workspaces' | 'members' | 'settings')
@@ -74,8 +89,9 @@ function openProject(): void {
         <span>{{ project.updatedAt }}</span>
       </div>
     </button>
+    <p v-if="actionError" class="project-card__error" role="alert">{{ actionError }}</p>
     <div class="project-card__footer">
-      <button v-if="project.archived" class="project-card__link" type="button" :data-testid="`project-restore-${project.id}`" @click="store.restoreProject(project.id)">恢复项目</button>
+      <button v-if="project.archived" class="project-card__link" type="button" :disabled="lifecycleSubmitting" :data-testid="`project-restore-${project.id}`" @click="handleLifecycleAction">{{ lifecycleSubmitting ? '恢复中…' : '恢复项目' }}</button>
       <button v-else class="project-card__link" type="button" @click="openProject">
         {{ projectWorkspaces.length ? '进入工作区' : '新建工作区' }} <span aria-hidden="true">↗</span>
       </button>
@@ -196,6 +212,12 @@ function openProject(): void {
   margin-top: 1.25rem;
   padding-top: 0.85rem;
   border-top: 1px solid var(--color-border);
+}
+
+.project-card__error {
+  margin: 0.7rem 0 0;
+  color: var(--color-danger);
+  font-size: 0.7rem;
 }
 
 .project-card__link,

@@ -14,6 +14,8 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
     List<WorkspaceConfiguration> findByPlatformIdAndProjectIdOrderByIdDesc(
             String platformId, UUID projectId);
 
+    List<WorkspaceConfiguration> findByPlatformIdAndProjectId(String platformId, UUID projectId);
+
     Optional<WorkspaceConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
     boolean existsByPlatformIdAndProjectIdAndNameIgnoreCase(String platformId, UUID projectId, String name);

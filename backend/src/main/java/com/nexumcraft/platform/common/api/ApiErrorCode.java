@@ -48,6 +48,10 @@ public enum ApiErrorCode {
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 项目绑定的模型不满足存在、启用或类型约束。 */
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
+    /** 项目已归档，不允许执行写操作。 */
+    PROJECT_ARCHIVED(HttpStatus.CONFLICT, "PROJECT_ARCHIVED", "项目已归档，请先恢复项目"),
+    /** 工作区已归档，不允许进入或执行写操作。 */
+    WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
     /** 平台根目录为空或格式不合法。 */
     ROOT_INVALID(HttpStatus.BAD_REQUEST, "ROOT_INVALID", "平台根目录无效"),
     /** 平台根目录不可用或不可写。 */

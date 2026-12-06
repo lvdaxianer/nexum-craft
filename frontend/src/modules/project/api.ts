@@ -59,6 +59,7 @@ function normalizeProject(project: BackendProjectRecord): ProjectRecord {
   return {
     ...project,
     scenario: project.scenario ?? 'delivery',
+    archived: Boolean(project.archived),
     id: String(project.id),
     textModelId: String(project.textModelId ?? project.textModel?.id ?? ''),
     multimodalModelId: String(project.multimodalModelId ?? project.multimodalModel?.id ?? ''),

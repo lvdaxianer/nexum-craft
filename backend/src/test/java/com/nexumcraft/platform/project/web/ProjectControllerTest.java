@@ -24,6 +24,8 @@ import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.settings.repository.PlatformSettingRepository;
 import com.nexumcraft.platform.session.service.NexumSessionGateway;
@@ -31,6 +33,7 @@ import com.nexumcraft.platform.session.service.NexumSessionResult;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
 import com.nexumcraft.platform.organization.domain.RolePermission;
@@ -236,6 +239,58 @@ class ProjectControllerTest {
                 "/projects/" + provision.path("data").path("projectId").asText()
                         + "/workspaces/" + provision.path("data").path("workspaceId").asText() + "/session",
                 provision.path("data").path("sessionRoute").asText());
+    }
+
+    /**
+     * 验证项目归档会级联工作区，恢复项目不会恢复工作区。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Test
+    void shouldCascadeProjectArchiveAndKeepWorkspacesArchivedAfterProjectRestore() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-archive", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-archive", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "归档级联项目", "归档测试", ProjectType.BLANK, "空白目录",
+                textModel.getId(), multimodalModel.getId()));
+        workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                PLATFORM_ID, project.getId(), "归档工作区一", ProjectType.BLANK,
+                "无 Git 分支", "/tmp/archive-one", List.of("归档")));
+        workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                PLATFORM_ID, project.getId(), "归档工作区二", ProjectType.BLANK,
+                "无 Git 分支", "/tmp/archive-two", List.of("归档")));
+
+        mockMvc.perform(post("/api/v1/projects/{id}/archive", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.archived").value(true));
+        mockMvc.perform(put("/api/v1/projects/{id}", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "归档级联项目更新",
+                                "description", "不应更新",
+                                "type", "blank",
+                                "source", "空白目录",
+                                "textModelId", textModel.getId(),
+                                "multimodalModelId", multimodalModel.getId())))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_ARCHIVED"));
+        org.junit.jupiter.api.Assertions.assertTrue(projectRepository.findById(project.getId()).orElseThrow().isArchived());
+        org.junit.jupiter.api.Assertions.assertTrue(workspaceRepository
+                .findByPlatformIdAndProjectIdOrderByIdDesc(PLATFORM_ID, project.getId())
+                .stream().allMatch(WorkspaceConfiguration::isArchived));
+
+        mockMvc.perform(post("/api/v1/projects/{id}/restore", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.archived").value(false));
+        org.junit.jupiter.api.Assertions.assertFalse(projectRepository.findById(project.getId()).orElseThrow().isArchived());
+        org.junit.jupiter.api.Assertions.assertTrue(workspaceRepository
+                .findByPlatformIdAndProjectIdOrderByIdDesc(PLATFORM_ID, project.getId())
+                .stream().allMatch(WorkspaceConfiguration::isArchived));
     }
 
     @Test

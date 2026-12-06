@@ -7,7 +7,7 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
-import { ElButton } from 'element-plus'
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -35,6 +35,10 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
   drawerProjectId.value = projectId
   drawerTab.value = tab
 }
+
+function handleSettingsCommand(command: string): void {
+  if (command === 'archive-management') projectFilter.value = 'archived'
+}
 </script>
 
 <template>
@@ -45,7 +49,17 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
         <h1>项目</h1>
         <p>项目是工作区的归属单位；点击卡片直接进入工作区，更多管理收在抽屉里。</p>
       </div>
-      <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+      <div class="page-heading__actions">
+        <ElDropdown trigger="click" data-testid="project-settings" @command="handleSettingsCommand">
+          <ElButton data-testid="project-settings-trigger">设置 <span aria-hidden="true">⌄</span></ElButton>
+          <template #dropdown>
+            <ElDropdownMenu>
+              <ElDropdownItem command="archive-management">归档管理</ElDropdownItem>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+        <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+      </div>
     </section>
 
     <section class="project-toolbar" aria-label="项目筛选">
@@ -120,6 +134,13 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
   font-size: 0.78rem;
   font-weight: 800;
   text-decoration: none;
+}
+
+.page-heading__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
 }
 
 .page-heading__action:hover {
@@ -216,6 +237,14 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 
   .project-grid {
     grid-template-columns: 1fr;
+  }
+
+  .page-heading__actions {
+    justify-content: stretch;
+  }
+
+  .page-heading__actions > * {
+    flex: 1;
   }
 }
 </style>

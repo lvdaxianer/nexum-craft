@@ -44,6 +44,7 @@ public class WorkspaceManagementService {
     private final WorkspaceTaskRepository taskRepository;
     private final WorkspaceSnapshotRepository snapshotRepository;
     private final WorkspaceAuditService auditService;
+    private final WorkspaceAccessPolicy accessPolicy;
 
     public WorkspaceManagementService(
             PlatformProperties platformProperties,
@@ -51,13 +52,15 @@ public class WorkspaceManagementService {
             WorkspaceRepository workspaceRepository,
             WorkspaceTaskRepository taskRepository,
             WorkspaceSnapshotRepository snapshotRepository,
-            WorkspaceAuditService auditService) {
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
         this.taskRepository = taskRepository;
         this.snapshotRepository = snapshotRepository;
         this.auditService = auditService;
+        this.accessPolicy = accessPolicy;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +79,7 @@ public class WorkspaceManagementService {
     @Transactional
     public WorkspaceResponse create(AuthenticatedUser actor, WorkspaceRequest request) {
         platformRoot().ensureUsable();
-        ProjectConfiguration project = findProject(request.projectId());
+        ProjectConfiguration project = accessPolicy.requireActiveProject(request.projectId());
         String name = request.name().trim();
         ensureUniqueName(request.projectId(), name);
         WorkspaceConfiguration workspace = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
@@ -95,8 +98,8 @@ public class WorkspaceManagementService {
     @Transactional
     public WorkspaceResponse clone(AuthenticatedUser actor, UUID id, WorkspaceCloneRequest request) {
         platformRoot().ensureUsable();
-        WorkspaceConfiguration source = findWorkspace(id);
-        ProjectConfiguration project = findProject(source.getProjectId());
+        WorkspaceConfiguration source = accessPolicy.requireActiveWorkspace(id);
+        ProjectConfiguration project = accessPolicy.requireActiveProject(source.getProjectId());
         String name = request.name().trim();
         ensureUniqueName(project.getId(), name);
         WorkspaceConfiguration copy = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
@@ -115,7 +118,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public void delete(AuthenticatedUser actor, UUID id) {
-        WorkspaceConfiguration workspace = findWorkspace(id);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(id);
         snapshotRepository.deleteAll(snapshotRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
         taskRepository.deleteAll(taskRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
         deleteDirectory(Path.of(workspace.getPath()));
@@ -126,7 +129,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceResponse cancelTask(AuthenticatedUser actor, UUID workspaceId, UUID taskId) {
-        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
         WorkspaceTask task = findTask(workspaceId, taskId);
         if (task.getStatus() != WorkspaceTaskStatus.QUEUED
                 && task.getStatus() != WorkspaceTaskStatus.PROCESSING) {
@@ -138,7 +141,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceResponse retryTask(AuthenticatedUser actor, UUID workspaceId, UUID taskId) {
-        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
         WorkspaceTask task = findTask(workspaceId, taskId);
         if (task.getStatus() != WorkspaceTaskStatus.FAILED
                 && task.getStatus() != WorkspaceTaskStatus.CANCELLED) {
@@ -155,10 +158,48 @@ public class WorkspaceManagementService {
                 .stream().map(WorkspaceSnapshotResponse::from).toList();
     }
 
+    /**
+     * 归档工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 归档后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Transactional
+    public WorkspaceResponse archive(AuthenticatedUser actor, UUID id) {
+        WorkspaceConfiguration workspace = findWorkspace(id);
+        accessPolicy.requireActiveProject(workspace.getProjectId());
+        workspace.archive();
+        WorkspaceConfiguration saved = workspaceRepository.saveAndFlush(workspace);
+        auditService.record(actor, "WORKSPACE_ARCHIVED", id, "projectId=" + workspace.getProjectId());
+        return toResponse(saved);
+    }
+
+    /**
+     * 恢复工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 恢复后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Transactional
+    public WorkspaceResponse restore(AuthenticatedUser actor, UUID id) {
+        WorkspaceConfiguration workspace = findWorkspace(id);
+        accessPolicy.requireActiveProject(workspace.getProjectId());
+        workspace.restore();
+        WorkspaceConfiguration saved = workspaceRepository.saveAndFlush(workspace);
+        auditService.record(actor, "WORKSPACE_RESTORED", id, "projectId=" + workspace.getProjectId());
+        return toResponse(saved);
+    }
+
     @Transactional
     public WorkspaceSnapshotResponse createSnapshot(
             AuthenticatedUser actor, UUID workspaceId, WorkspaceSnapshotRequest request) {
-        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
         Path source = Path.of(workspace.getPath()).toAbsolutePath().normalize();
         Path snapshotPath = snapshotRoot(workspaceId).resolve("pending").normalize();
         createDirectory(snapshotPath);
@@ -175,7 +216,7 @@ public class WorkspaceManagementService {
 
     @Transactional
     public WorkspaceResponse restoreSnapshot(AuthenticatedUser actor, UUID workspaceId, UUID snapshotId) {
-        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
         WorkspaceSnapshot snapshot = snapshotRepository.findByPlatformIdAndWorkspaceIdAndId(
                         platformId(), workspaceId, snapshotId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));

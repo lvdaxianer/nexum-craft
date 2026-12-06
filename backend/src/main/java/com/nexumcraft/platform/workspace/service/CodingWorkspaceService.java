@@ -38,14 +38,17 @@ public class CodingWorkspaceService {
     private final PlatformProperties platformProperties;
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceAuditService auditService;
+    private final WorkspaceAccessPolicy accessPolicy;
 
     public CodingWorkspaceService(
             PlatformProperties platformProperties,
             WorkspaceRepository workspaceRepository,
-            WorkspaceAuditService auditService) {
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
+        this.accessPolicy = accessPolicy;
     }
 
     @Transactional(readOnly = true)
@@ -57,7 +60,7 @@ public class CodingWorkspaceService {
     @Transactional
     public CodingFileResponse saveFile(
             AuthenticatedUser actor, UUID workspaceId, String ignoredFileId, CodingFileRequest request) {
-        Path root = root(findWorkspace(workspaceId));
+        Path root = root(accessPolicy.requireActiveWorkspace(workspaceId));
         Path target = resolve(root, request.path());
         if (Files.isDirectory(target)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
@@ -77,7 +80,7 @@ public class CodingWorkspaceService {
     @Transactional
     public List<CodingTerminalLineResponse> runTerminal(
             AuthenticatedUser actor, UUID workspaceId, CodingTerminalRequest request) {
-        WorkspaceConfiguration workspace = findWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
         Path root = root(workspace);
         List<String> tokens = tokenize(request.command());
         if (tokens.isEmpty() || !ALLOWED_COMMANDS.contains(tokens.getFirst())

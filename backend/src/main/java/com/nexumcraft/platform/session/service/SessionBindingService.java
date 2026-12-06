@@ -17,6 +17,7 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
+import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
 import java.nio.file.Path;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class SessionBindingService {
     private final ModelConfigurationRepository modelRepository;
     private final SessionBindingRepository bindingRepository;
     private final NexumSessionGateway sessionGateway;
+    private final WorkspaceAccessPolicy accessPolicy;
 
     public SessionBindingService(
             PlatformProperties platformProperties,
@@ -37,23 +39,27 @@ public class SessionBindingService {
             WorkspaceRepository workspaceRepository,
             ModelConfigurationRepository modelRepository,
             SessionBindingRepository bindingRepository,
-            NexumSessionGateway sessionGateway) {
+            NexumSessionGateway sessionGateway,
+            WorkspaceAccessPolicy accessPolicy) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
         this.modelRepository = modelRepository;
         this.bindingRepository = bindingRepository;
         this.sessionGateway = sessionGateway;
+        this.accessPolicy = accessPolicy;
     }
 
     @Transactional
     public SessionBinding getOrCreate(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(workspaceId);
         return bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .orElseGet(() -> create(actor, workspaceId));
     }
 
     @Transactional
     public SessionBinding archive(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(workspaceId);
         SessionBinding binding = getRequired(actor, workspaceId);
         binding.archive();
         return bindingRepository.save(binding);
@@ -61,6 +67,7 @@ public class SessionBindingService {
 
     @Transactional
     public void recordEventSequence(AuthenticatedUser actor, UUID workspaceId, long sequence) {
+        accessPolicy.requireActiveWorkspace(workspaceId);
         SessionBinding binding = getRequired(actor, workspaceId);
         binding.recordEventSequence(sequence);
         bindingRepository.save(binding);

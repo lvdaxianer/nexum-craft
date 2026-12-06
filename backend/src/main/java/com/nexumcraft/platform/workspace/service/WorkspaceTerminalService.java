@@ -6,7 +6,6 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
-import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.web.TerminalExecRequest;
 import com.nexumcraft.platform.workspace.web.TerminalExecResponse;
 import com.nexumcraft.platform.workspace.web.TerminalUploadResponse;
@@ -63,21 +62,21 @@ public class WorkspaceTerminalService {
             """;
 
     private final PlatformProperties platformProperties;
-    private final WorkspaceRepository workspaceRepository;
     private final WorkspaceAuditService auditService;
+    private final WorkspaceAccessPolicy accessPolicy;
 
     public WorkspaceTerminalService(
             PlatformProperties platformProperties,
-            WorkspaceRepository workspaceRepository,
-            WorkspaceAuditService auditService) {
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy) {
         this.platformProperties = platformProperties;
-        this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
+        this.accessPolicy = accessPolicy;
     }
 
     @Transactional
     public TerminalExecResponse exec(AuthenticatedUser actor, UUID workspaceId, TerminalExecRequest request) {
-        Path root = workspaceRoot(findWorkspace(workspaceId));
+        Path root = workspaceRoot(accessPolicy.requireActiveWorkspace(workspaceId));
         String cwd = normalizeVirtual(request.cwd());
         List<String> tokens = tokenize(request.command());
         if (tokens.isEmpty()) {
@@ -112,7 +111,7 @@ public class WorkspaceTerminalService {
 
     @Transactional
     public TerminalUploadResponse upload(AuthenticatedUser actor, UUID workspaceId, String cwd, MultipartFile file) {
-        Path root = workspaceRoot(findWorkspace(workspaceId));
+        Path root = workspaceRoot(accessPolicy.requireActiveWorkspace(workspaceId));
         String base = normalizeVirtual(cwd == null || cwd.isBlank() ? "/references" : cwd);
         Path directory = resolvePhysical(root, base, null);
         if (!Files.isDirectory(directory)) {
@@ -438,11 +437,6 @@ public class WorkspaceTerminalService {
             throw new WorkspaceException(ApiErrorCode.NOT_FOUND);
         }
         return root;
-    }
-
-    private WorkspaceConfiguration findWorkspace(UUID id) {
-        return workspaceRepository.findByPlatformIdAndId(platformProperties.getPlatformId(), id)
-                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 
     private List<String> tokenize(String command) {

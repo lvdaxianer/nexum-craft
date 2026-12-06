@@ -227,6 +227,42 @@ class WorkspaceControllerTest {
                 .andExpect(status().isOk());
     }
 
+    /**
+     * 验证工作区归档后不可进入，恢复后重新可用。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Test
+    void shouldArchiveAndRestoreWorkspaceOnlyWhenProjectIsActive() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "可恢复归档工作区"));
+        String workspaceId = workspace.path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/archive", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.archived").value(true));
+        mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.archived").value(true));
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/restore", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.archived").value(false));
+
+        ProjectConfiguration project = projectRepository.findById(projectId).orElseThrow();
+        project.archive();
+        projectRepository.saveAndFlush(project);
+        mockMvc.perform(post("/api/v1/workspaces/{id}/restore", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_ARCHIVED"));
+    }
+
     @Test
     void shouldRejectWorkspaceOutsideCurrentPlatform() throws Exception {
         String token = login("admin");
