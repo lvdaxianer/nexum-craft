@@ -5,34 +5,55 @@
         <span class="auth-brand__mark" aria-hidden="true">N</span>
         <div>
           <strong>Nexum Craft</strong>
-          <span>PRIVATE WORKBENCH</span>
+          <span>CLOUD WORKING</span>
         </div>
       </div>
 
       <div class="auth-brand__hero">
-        <p class="auth-brand__eyebrow">PRIVATE AI CODING PLATFORM</p>
-        <h1>把想法变成<br />可以运行的代码</h1>
-        <p>公司级私有化 AI Coding 工作台：从项目、工作区到 Agent 任务，全链路在内网闭环。</p>
+        <p class="auth-brand__eyebrow">CLOUD WORKING PLATFORM</p>
+        <h1>云端工作<br />从需求到交付</h1>
+        <p>云端一体化 AI 工作平台：会话、文件与产物全部在服务端持久化，刷新、断线、换一台设备，工作原地继续。</p>
         <div class="auth-brand__features">
           <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">⌂</span>
+            <span class="auth-feature__icon" aria-hidden="true">☁</span>
             <div>
-              <strong>私有化部署</strong>
-              <span>代码与数据不出内网，路径级物理隔离</span>
+              <strong>云端持久化</strong>
+              <span>会话、资料、产物全在服务端，浏览器只是客户端</span>
             </div>
           </div>
           <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">⚙</span>
+            <span class="auth-feature__icon" aria-hidden="true">⚡</span>
             <div>
-              <strong>Agent 工作台</strong>
-              <span>任务排队、快照恢复、长任务状态可追踪</span>
+              <strong>多场景工作</strong>
+              <span>代码交付、AI 问答，从需求分析到部署验收</span>
+            </div>
+          </div>
+          <div class="auth-feature">
+            <span class="auth-feature__icon" aria-hidden="true">⌨</span>
+            <div>
+              <strong>受控执行</strong>
+              <span>工作区隔离、白名单终端，每步操作留痕可审计</span>
+            </div>
+          </div>
+          <div class="auth-feature">
+            <span class="auth-feature__icon" aria-hidden="true">📊</span>
+            <div>
+              <strong>Token 用量洞察</strong>
+              <span>项目与个人双维度统计，成本去向一目了然</span>
+            </div>
+          </div>
+          <div class="auth-feature">
+            <span class="auth-feature__icon" aria-hidden="true">🧠</span>
+            <div>
+              <strong>知识飞轮 RSI</strong>
+              <span>审核与执行沉淀为组织知识，平台越用越聪明</span>
             </div>
           </div>
           <div class="auth-feature">
             <span class="auth-feature__icon" aria-hidden="true">⛨</span>
             <div>
-              <strong>组织与权限治理</strong>
-              <span>部门、角色、审计一体化管控</span>
+              <strong>私有化治理</strong>
+              <span>内网部署数据不出域，组织、角色、审计一体化</span>
             </div>
           </div>
         </div>
@@ -146,40 +167,45 @@
 
 .auth-brand__features {
   display: grid;
-  gap: 1rem;
-  margin-top: 2.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 2.2rem;
 }
 
 .auth-feature {
   display: flex;
   align-items: flex-start;
-  gap: 0.9rem;
+  gap: 0.7rem;
+  padding: 0.8rem 0.85rem;
+  border: 1px solid rgba(234, 255, 242, 0.14);
+  border-radius: 0.7rem;
+  background: rgba(234, 255, 242, 0.05);
 }
 
 .auth-feature__icon {
   display: grid;
-  width: 2.3rem;
-  height: 2.3rem;
+  width: 2rem;
+  height: 2rem;
   flex: 0 0 auto;
   place-items: center;
   border: 1px solid rgba(234, 255, 242, 0.25);
   border-radius: 0.55rem;
   background: rgba(234, 255, 242, 0.08);
   color: #7ef0ac;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 .auth-feature strong {
   display: block;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
 }
 
 .auth-feature span:not(.auth-feature__icon) {
   display: block;
   margin-top: 0.25rem;
-  color: rgba(234, 255, 242, 0.65);
-  font-size: 0.74rem;
-  line-height: 1.6;
+  color: rgba(234, 255, 242, 0.62);
+  font-size: 0.66rem;
+  line-height: 1.55;
 }
 
 .auth-brand__footer {

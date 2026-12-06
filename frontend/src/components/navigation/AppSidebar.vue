@@ -110,7 +110,7 @@ function closeOnMobile() {
       <span class="app-sidebar__mark" aria-hidden="true">N</span>
       <div class="app-sidebar__brand-text">
         <strong>Nexum Craft</strong>
-        <span>Private Workbench</span>
+        <span>Cloud Working</span>
       </div>
     </div>
 
