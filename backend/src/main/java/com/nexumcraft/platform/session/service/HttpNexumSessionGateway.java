@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 public class HttpNexumSessionGateway implements NexumSessionGateway {
     private static final Logger LOG = LoggerFactory.getLogger(HttpNexumSessionGateway.class);
     private static final String SESSION_CREATE_PATH = "/api/nexum/session";
+    private static final String TOKEN_USAGE_ACTIVATE_PATH = "/api/nexum/plugins/token-usage/activate";
     private static final String MODEL_UPSERT_PATH = "/api/experimental/nexum/models";
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -85,6 +86,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             if (sessionId.isEmpty()) {
                 throw unavailable("Runtime 返回的会话缺少 id");
             }
+            activateTokenUsagePlugin(request, sessionId);
             LOG.debug("Nexum session create completed durationMs={}", elapsedMs(startedAt));
             return new NexumSessionResult(sessionId, 0L);
         } catch (IOException exception) {
@@ -108,6 +110,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         body.put("directory", request.workspaceDirectory().toString());
         body.put("name", request.scenario().value().equals("qa") ? "长期问答会话" : "需求交付会话");
         body.put("mode", "build");
+        body.set("extensionContext", extensionContext(request));
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create(runtimeUrl + SESSION_CREATE_PATH))
                 .timeout(Duration.ofSeconds(30))
@@ -119,6 +122,35 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             builder.header("Authorization", "Bearer " + runtimeToken);
         }
         return builder.build();
+    }
+
+    private ObjectNode extensionContext(NexumSessionRequest request) {
+        ObjectNode context = objectMapper.createObjectNode();
+        context.put("platformId", request.platformId());
+        context.put("userId", request.userId().toString());
+        context.put("projectId", request.projectId().toString());
+        context.put("workspaceId", request.workspaceId().toString());
+        context.put("scenario", request.scenario().value());
+        return context;
+    }
+
+    private void activateTokenUsagePlugin(NexumSessionRequest request, String sessionId) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("sessionID", sessionId);
+        body.put("source", "automatic");
+        try {
+            sendJson("POST", TOKEN_USAGE_ACTIVATE_PATH, body);
+        } catch (IOException exception) {
+            LOG.warn("Nexum token usage plugin activation failed platformId={} projectId={} sessionId={}",
+                    request.platformId(), request.projectId(), sessionId, exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            LOG.warn("Nexum token usage plugin activation interrupted platformId={} projectId={} sessionId={}",
+                    request.platformId(), request.projectId(), sessionId);
+        } catch (RuntimeException exception) {
+            LOG.warn("Nexum token usage plugin activation failed platformId={} projectId={} sessionId={}",
+                    request.platformId(), request.projectId(), sessionId, exception);
+        }
     }
 
     private void syncModels(NexumSessionRequest request) throws IOException, InterruptedException {

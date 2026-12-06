@@ -68,6 +68,8 @@ class DeliveryNexumBridgeServiceTest {
             respond(exchange, 200, "application/json",
                     "{\"data\":{\"id\":\"session-1\"},\"meta\":{\"protocolVersion\":\"nexum.runtime.v1\",\"traceId\":\"trace-1\"}}");
         });
+        runtimeServer.createContext("/api/nexum/plugins/token-usage/activate", exchange -> respond(
+                exchange, 200, "application/json", "{\"data\":{\"sessionID\":\"session-1\"}}"));
 
         DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
         DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
@@ -85,6 +87,7 @@ class DeliveryNexumBridgeServiceTest {
         assertThat(authorization.get()).isEqualTo("Bearer runtime-token");
         assertThat(requestBody.get()).contains(workspaceRoot.resolve("workspace-1").toString());
         assertThat(requestBody.get()).doesNotContain("client-controlled");
+        assertThat(requestBody.get()).contains("\"userId\":\"" + TestIds.id(7L) + "\"");
         verify(workflow).bindNexumSession(actor, TestIds.id(42L), "session-1");
     }
 

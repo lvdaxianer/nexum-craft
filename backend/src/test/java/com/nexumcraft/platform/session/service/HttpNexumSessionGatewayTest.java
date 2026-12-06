@@ -19,17 +19,23 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class HttpNexumSessionGatewayTest {
     private HttpServer runtime;
+    private final AtomicReference<String> sessionRequestBody = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws IOException {
         runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        runtime.createContext("/api/nexum/session", this::respond);
+        runtime.createContext("/api/nexum/session", exchange -> {
+            sessionRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        runtime.createContext("/api/nexum/plugins/token-usage/activate", this::respond);
         runtime.start();
     }
 
@@ -44,10 +50,12 @@ class HttpNexumSessionGatewayTest {
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
-                "platform-1", TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
+        assertThat(sessionRequestBody.get()).contains("\"userId\":\"" + TestIds.id(7L) + "\"");
+        assertThat(sessionRequestBody.get()).contains("\"projectId\":\"" + TestIds.id(1L) + "\"");
     }
 
     @Test
@@ -65,7 +73,7 @@ class HttpNexumSessionGatewayTest {
                 "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         NexumSessionResult result = gateway.getOrCreate(new NexumSessionRequest(
-                "platform-1", TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");

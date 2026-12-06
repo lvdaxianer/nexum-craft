@@ -192,7 +192,7 @@ public class ProjectProvisioningService {
         NexumSessionResult session = existingBinding
                 .map(binding -> new NexumSessionResult(binding.getSessionId(), binding.getLastEventSequence()))
                 .orElseGet(() -> sessionGateway.getOrCreate(new NexumSessionRequest(
-                        actor.platformId(), project.getId(), workspace.getId(), request.scenario(),
+                        actor.platformId(), actor.id(), project.getId(), workspace.getId(), request.scenario(),
                         models.text().getId(), models.multimodal().getId(), workspaceDirectory)));
         if (existingBinding.isEmpty()) {
             sessionBindingRepository.saveAndFlush(new SessionBinding(

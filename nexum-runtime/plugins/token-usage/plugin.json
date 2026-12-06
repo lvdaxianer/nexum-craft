@@ -1,0 +1,22 @@
+{
+  "id": "token-usage",
+  "version": "0.1.0",
+  "entry": "index.ts",
+  "description": "将 Nexum run.usage 事件发送到平台内部 Token 用量接收端点",
+  "routing": {
+    "intents": [],
+    "examples": [],
+    "keywords": []
+  },
+  "exports": [
+    {
+      "id": "usage",
+      "kind": "hook",
+      "description": "接收当前 Session 的 run.usage 事件",
+      "protocol": "nexum.plugin-hook.v1",
+      "scope": "session",
+      "events": ["run.usage"]
+    }
+  ],
+  "permissions": []
+}
