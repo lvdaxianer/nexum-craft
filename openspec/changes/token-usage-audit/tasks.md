@@ -18,7 +18,7 @@
 
 ## 5. 集成验证与收口
 
-- [ ] 5.1 在 task worktree 完成 OpenSpec 验证、前后端相关测试、Runtime 测试、前端构建、工作区卫生和全量 diff 审计；验证所有任务与验收标准完成且 `develop` 合并后保持干净
+- [x] 5.1 在 task worktree 完成 OpenSpec 验证、前后端相关测试、Runtime 测试、前端构建、工作区卫生和全量 diff 审计；验证所有任务与验收标准完成且 `develop` 合并后保持干净
 
 ## Workflow follow-up
 
