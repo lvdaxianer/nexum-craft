@@ -52,6 +52,9 @@ public enum ApiErrorCode {
     PROJECT_ARCHIVED(HttpStatus.CONFLICT, "PROJECT_ARCHIVED", "项目已归档，请先恢复项目"),
     /** 工作区已归档，不允许进入或执行写操作。 */
     WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
+    /** 工作区恢复失败，保留可重试的恢复中状态。 */
+    WORKSPACE_RECOVERY_FAILED(HttpStatus.SERVICE_UNAVAILABLE,
+            "WORKSPACE_RECOVERY_FAILED", "工作区恢复失败，请稍后重试"),
     /** 平台根目录为空或格式不合法。 */
     ROOT_INVALID(HttpStatus.BAD_REQUEST, "ROOT_INVALID", "平台根目录无效"),
     /** 平台根目录不可用或不可写。 */

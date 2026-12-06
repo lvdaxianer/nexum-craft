@@ -7,7 +7,8 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum WorkspaceStatus {
     READY("ready"),
     RUNNING("running"),
-    PAUSED("paused");
+    PAUSED("paused"),
+    RECOVERING("recovering");
 
     private final String value;
 

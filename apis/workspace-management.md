@@ -38,6 +38,7 @@
 | DELETE | `/api/v1/workspaces/{workspaceId}/versions/{versionId}` | 删除 manual 版本并释放其 manifest 引用 |
 | GET | `/api/v1/workspaces/{workspaceId}/diff?scopeDir=references&from=v1&to=current&page=0&size=50` | 查询版本或当前工作副本的文件级差异 |
 | GET | `/api/v1/workspaces/{workspaceId}/diff/file?scopeDir=references&from=v1&to=v2&path=需求.md` | 查询单文件内容差异 |
+| POST | `/api/v1/workspaces/{workspaceId}/recover` | 从最近 checkpoint 原子恢复缺失或空工作区 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
@@ -179,7 +180,28 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 成功响应包含 `fromContent`、`toContent`、`binary`、`truncated`、大小和行数统计。二进制、超大文件或不存在于两侧的路径不会泄露物理目录；跨平台工作区、无效版本引用、绝对路径和 `..` 路径统一返回安全错误。
 
-## 8. 错误契约
+## 8. 灾备恢复
+
+`POST /api/v1/workspaces/{workspaceId}/recover` 只在工作区物理目录缺失或为空时执行恢复；已有内容时返回 `status=not_required`，不会覆盖工作副本。服务端按 `references`、`artifacts` 各自最新的内部 checkpoint 读取 manifest，先在临时目录下载并校验全部 blob 的大小与 SHA-256，再原子切换整个工作区目录。
+
+成功响应：
+
+```json
+{
+  "workspaceId": "<WORKSPACE_ID>",
+  "status": "recovered",
+  "workspaceStatus": "ready",
+  "restoredScopeCount": 2,
+  "restoredFileCount": 18,
+  "restoredBytes": 1048576,
+  "retryable": false,
+  "recoveredAt": "2026-12-06T08:00:00Z"
+}
+```
+
+恢复期间工作区状态为 `recovering`。任一 blob 不可读、摘要不匹配或原子切换失败时，原目录保持不变，接口返回 `503 WORKSPACE_RECOVERY_FAILED`，错误详情标明 `retryable=true`；再次调用同一接口即可重试。恢复成功后状态回到 `ready`，该流程不改变现有 WorkspaceSnapshot 的创建与恢复语义。
+
+## 9. 错误契约
 
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
@@ -191,12 +213,13 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | 409 | `VERSION_LIMIT_REACHED` | baseline+manual 达到版本数量上限 |
 | 400 | `BASELINE_IMMUTABLE` | baseline 或内部 checkpoint 不允许删除 |
 | 400 | `VALIDATION_ERROR` | `sync-retry` 的 `scopeDir` 不是 `references` 或 `artifacts` |
+| 503 | `WORKSPACE_RECOVERY_FAILED` | checkpoint 内容不可用或恢复切换失败，可重试 |
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 9. Coding 工作台
+## 10. Coding 工作台
 
-### 9.1 查询文件和输出
+### 10.1 查询文件和输出
 
 `GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
 
@@ -218,7 +241,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 }
 ```
 
-### 9.2 保存文件
+### 10.2 保存文件
 
 `PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
 
@@ -231,7 +254,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
 
-### 9.3 受控终端
+### 10.3 受控终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 
@@ -243,7 +266,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-## 10. curl 示例
+## 11. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \
