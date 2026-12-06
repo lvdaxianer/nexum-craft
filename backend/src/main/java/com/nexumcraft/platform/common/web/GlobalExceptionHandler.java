@@ -11,6 +11,7 @@ import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
+import com.nexumcraft.platform.audit.service.TokenUsageException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,6 +69,19 @@ public class GlobalExceptionHandler {
         LOG.warn("[认证拒绝] authentication request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), Map.of());
+    }
+
+    /**
+     * 处理 Runtime Token 用量内部接收异常。
+     *
+     * @param exception Token 用量业务异常
+     * @return 统一错误响应
+     */
+    @ExceptionHandler(TokenUsageException.class)
+    public ResponseEntity<ApiErrorResponse> handleTokenUsageException(TokenUsageException exception) {
+        LOG.warn("[Token用量拒绝] token usage request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
     }
 
     /**
