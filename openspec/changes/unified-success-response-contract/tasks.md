@@ -4,7 +4,7 @@
 
 - [x] 1.1 为 JSON 成功响应新增泛型 `ApiResponse<T>`，并先编写后端契约测试验证对象、列表、分页、创建响应的 `code/message/data` 顶层结构，以及 204/流响应不被包装；测试在 Controller 尚未改造前按预期失败
 - [x] 1.2 修改所有对外 JSON Controller 的成功返回类型并使用统一包装，保留原 HTTP 状态码、错误响应、204、文件流、SSE 和透明代理流；运行后端聚焦 Controller 契约测试确认通过
-- [ ] 1.3 完成后端全量测试与 Controller 返回值扫描，确认不存在遗漏的裸 JSON 成功响应；记录 `./mvnw test` 或等价 Maven 命令结果
+- [x] 1.3 完成后端全量测试与 Controller 返回值扫描，确认不存在遗漏的裸 JSON 成功响应；记录 `mvn -q -f backend/pom.xml test` 结果为 197 tests、0 failures、0 errors、exit 0
 
 ## 2. Frontend transport and business APIs
 
