@@ -18,6 +18,7 @@
 | [04 MVP 与待决事项](04-mvp-and-decisions.md) | MVP 拆分、一致性三件套、场景扩展顺序、待拍板决策清单 | — |
 | [05 场景步骤链路与可观测性](05-scenario-pipelines.md) | 8 个场景从选择到结束的完整步骤定义、统一事件模型、指标与终态 | 可观测性事件管道图 |
 | [06 工作区终端](06-workspace-terminal.md) | xterm.js + 白名单解释器、虚拟根路径沙箱、命令协议与上传通道 | 终端执行时序图 |
+| [08 Token 计量与知识飞轮](08-token-metering-and-knowledge-flywheel.md) | 项目/个人维度 Token 统计、配额、知识沉淀与 RSI 复盘闭环 | — |
 
 ## 三条核心设计主张
 
