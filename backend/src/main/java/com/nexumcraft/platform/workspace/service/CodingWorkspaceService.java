@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 受平台范围和 workspace root 约束的 Coding 文件与终端服务。 */
@@ -39,16 +40,38 @@ public class CodingWorkspaceService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
+    private final WorkspaceSyncService syncService;
 
+    /** 保留无 outbox 依赖的测试构造方式。 */
     public CodingWorkspaceService(
             PlatformProperties platformProperties,
             WorkspaceRepository workspaceRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy) {
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, null);
+    }
+
+    /**
+     * 创建接入同步 outbox 的 Coding 工作区服务。
+     *
+     * @param platformProperties 平台配置
+     * @param workspaceRepository 工作区仓储
+     * @param auditService 审计服务
+     * @param accessPolicy 工作区访问策略
+     * @param syncService 同步 outbox 服务
+     */
+    @Autowired
+    public CodingWorkspaceService(
+            PlatformProperties platformProperties,
+            WorkspaceRepository workspaceRepository,
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy,
+            WorkspaceSyncService syncService) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
+        this.syncService = syncService;
     }
 
     @Transactional(readOnly = true)
@@ -69,11 +92,19 @@ public class CodingWorkspaceService {
             Files.createDirectories(target.getParent());
             Files.writeString(target, request.content(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            enqueueFileChange(workspaceId, root, request.path());
             CodingFileResponse saved = toFileResponse(root, target, "saved");
             auditService.record(actor, "CODING_FILE_SAVED", workspaceId, "path=" + request.path());
             return saved;
         } catch (IOException exception) {
             throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void enqueueFileChange(UUID workspaceId, Path root, String relativePath) {
+        if (syncService != null) {
+            syncService.enqueueFileChange(platformProperties.getPlatformId(), workspaceId, root,
+                    relativePath, com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation.UPSERT);
         }
     }
 

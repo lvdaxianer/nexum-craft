@@ -46,6 +46,11 @@ nexum:
     version:
       gc-grace-period: ${NEXUM_WORKSPACE_VERSION_GC_GRACE_PERIOD:7d}
       gc-batch-size: ${NEXUM_WORKSPACE_VERSION_GC_BATCH_SIZE:100}
+      max-blob-size: ${NEXUM_WORKSPACE_VERSION_MAX_BLOB_SIZE:209715200}
+      max-manifest-files: ${NEXUM_WORKSPACE_VERSION_MAX_MANIFEST_FILES:20000}
+      sync-claim-timeout: ${NEXUM_WORKSPACE_VERSION_SYNC_CLAIM_TIMEOUT:5m}
+      sync-initial-delay: ${NEXUM_WORKSPACE_VERSION_SYNC_INITIAL_DELAY:60s}
+      sync-interval: ${NEXUM_WORKSPACE_VERSION_SYNC_INTERVAL:60s}
   bridge:
     url: ${NEXUM_BRIDGE_URL:http://127.0.0.1:4317}
     token: ${NEXUM_BRIDGE_TOKEN:}

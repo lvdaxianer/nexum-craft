@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -64,14 +65,34 @@ public class WorkspaceTerminalService {
     private final PlatformProperties platformProperties;
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
+    private final WorkspaceSyncService syncService;
 
+    /** 保留无 outbox 依赖的测试构造方式。 */
     public WorkspaceTerminalService(
             PlatformProperties platformProperties,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy) {
+        this(platformProperties, auditService, accessPolicy, null);
+    }
+
+    /**
+     * 创建接入同步 outbox 的终端服务。
+     *
+     * @param platformProperties 平台配置
+     * @param auditService 审计服务
+     * @param accessPolicy 工作区访问策略
+     * @param syncService 同步 outbox 服务
+     */
+    @Autowired
+    public WorkspaceTerminalService(
+            PlatformProperties platformProperties,
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy,
+            WorkspaceSyncService syncService) {
         this.platformProperties = platformProperties;
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
+        this.syncService = syncService;
     }
 
     @Transactional
@@ -127,11 +148,19 @@ public class WorkspaceTerminalService {
             file.transferTo(temp);
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             String virtualPath = toVirtual(root, target);
+            enqueueFileChange(workspaceId, root, virtualPath);
             auditService.record(actor, "WORKSPACE_TERMINAL_UPLOAD", workspaceId,
                     "path=" + virtualPath + ",size=" + file.getSize());
             return new TerminalUploadResponse(virtualPath, file.getSize());
         } catch (IOException exception) {
             throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void enqueueFileChange(UUID workspaceId, Path root, String virtualPath) {
+        if (syncService != null) {
+            syncService.enqueueFileChange(platformProperties.getPlatformId(), workspaceId, root,
+                    virtualPath, com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation.UPSERT);
         }
     }
 

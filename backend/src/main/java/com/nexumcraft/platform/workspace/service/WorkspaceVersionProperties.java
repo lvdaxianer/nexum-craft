@@ -13,6 +13,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class WorkspaceVersionProperties {
     private Duration gcGracePeriod = Duration.ofDays(7);
     private int gcBatchSize = 100;
+    private long maxBlobSize = 200L * 1024 * 1024;
+    private int maxManifestFiles = 20_000;
+    private Duration syncClaimTimeout = Duration.ofMinutes(5);
+    private Duration syncInterval = Duration.ofSeconds(30);
 
     /** @return blob GC 宽限期 */
     public Duration getGcGracePeriod() {
@@ -46,5 +50,74 @@ public class WorkspaceVersionProperties {
             throw new IllegalArgumentException("gc batch size must be positive");
         }
         this.gcBatchSize = gcBatchSize;
+    }
+
+    /** @return 单个 blob 最大字节数 */
+    public long getMaxBlobSize() {
+        return maxBlobSize;
+    }
+
+    /**
+     * 设置单个 blob 最大字节数。
+     *
+     * @param maxBlobSize 最大字节数
+     */
+    public void setMaxBlobSize(long maxBlobSize) {
+        if (maxBlobSize < 1) {
+            throw new IllegalArgumentException("max blob size must be positive");
+        }
+        this.maxBlobSize = maxBlobSize;
+    }
+
+    /** @return manifest 最大文件数量 */
+    public int getMaxManifestFiles() {
+        return maxManifestFiles;
+    }
+
+    /**
+     * 设置 manifest 最大文件数量。
+     *
+     * @param maxManifestFiles 最大文件数量
+     */
+    public void setMaxManifestFiles(int maxManifestFiles) {
+        if (maxManifestFiles < 1) {
+            throw new IllegalArgumentException("max manifest files must be positive");
+        }
+        this.maxManifestFiles = maxManifestFiles;
+    }
+
+    /** @return 同步条目 claim 超时时间 */
+    public Duration getSyncClaimTimeout() {
+        return syncClaimTimeout;
+    }
+
+    /**
+     * 设置同步条目 claim 超时时间。
+     *
+     * @param syncClaimTimeout 超时时间
+     */
+    public void setSyncClaimTimeout(Duration syncClaimTimeout) {
+        if (syncClaimTimeout == null || syncClaimTimeout.isNegative()
+                || syncClaimTimeout.isZero()) {
+            throw new IllegalArgumentException("sync claim timeout must be positive");
+        }
+        this.syncClaimTimeout = syncClaimTimeout;
+    }
+
+    /** @return 定时同步间隔 */
+    public Duration getSyncInterval() {
+        return syncInterval;
+    }
+
+    /**
+     * 设置定时同步间隔。
+     *
+     * @param syncInterval 同步间隔
+     */
+    public void setSyncInterval(Duration syncInterval) {
+        if (syncInterval == null || syncInterval.isNegative() || syncInterval.isZero()) {
+            throw new IllegalArgumentException("sync interval must be positive");
+        }
+        this.syncInterval = syncInterval;
     }
 }

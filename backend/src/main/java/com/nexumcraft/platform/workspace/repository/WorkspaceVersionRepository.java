@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.workspace.repository;
 
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersion;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersionKind;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +23,7 @@ public interface WorkspaceVersionRepository extends JpaRepository<WorkspaceVersi
      */
     List<WorkspaceVersion> findByPlatformIdAndWorkspaceIdAndScopeDirOrderByVersionNoDesc(
             String platformId, UUID workspaceId, String scopeDir);
+
+    List<WorkspaceVersion> findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
+            String platformId, UUID workspaceId, String scopeDir, WorkspaceVersionKind kind);
 }

@@ -134,6 +134,44 @@ public class WorkspaceSyncEntry {
         return retryCount;
     }
 
+    /** 将 pending 或过期 uploading 条目声明为当前 worker 正在处理。 */
+    public void markUploading() {
+        requireStatus(WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING);
+        status = WorkspaceSyncStatus.UPLOADING;
+        updatedAt = Instant.now();
+    }
+
+    /** 将已完成 blob 上传的条目标记为完成。 */
+    public void markDone() {
+        requireStatus(WorkspaceSyncStatus.UPLOADING);
+        status = WorkspaceSyncStatus.DONE;
+        updatedAt = Instant.now();
+    }
+
+    /** 将处理失败的条目标记为可观测失败，并累计重试次数。 */
+    public void markFailed() {
+        requireStatus(WorkspaceSyncStatus.UPLOADING);
+        status = WorkspaceSyncStatus.FAILED;
+        retryCount++;
+        updatedAt = Instant.now();
+    }
+
+    /** 将失败或过期条目重新放回待处理队列。 */
+    public void retry() {
+        requireStatus(WorkspaceSyncStatus.FAILED, WorkspaceSyncStatus.UPLOADING);
+        status = WorkspaceSyncStatus.PENDING;
+        updatedAt = Instant.now();
+    }
+
+    private void requireStatus(WorkspaceSyncStatus... allowed) {
+        for (WorkspaceSyncStatus value : allowed) {
+            if (status == value) {
+                return;
+            }
+        }
+        throw new IllegalStateException("invalid workspace sync entry transition");
+    }
+
     private static void validate(String platformId, UUID workspaceId, String scopeDir,
             WorkspaceSyncOperation operation, String path, String blobHash) {
         boolean validPath = path != null && !path.isBlank();
