@@ -21,7 +21,9 @@ nexum:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:local-dev-model-key}
   auth:
     admin:
+      username: ${NEXUM_AUTH_ADMIN_USERNAME:admin}
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}
+      sync-password: ${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:true}
 
 dinghai:
   file-storage:

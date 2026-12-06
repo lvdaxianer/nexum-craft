@@ -1,5 +1,7 @@
 package com.nexumcraft.platform.auth.service;
 
+import java.util.Optional;
+
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
@@ -85,7 +87,7 @@ public class AdminProvisioningService implements ApplicationRunner {
     }
 
     /**
-     * 配置完整时创建管理员，已存在账号保持不变。
+     * 配置完整时创建管理员，按开关决定是否同步既有账号密码。
      *
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
@@ -97,10 +99,12 @@ public class AdminProvisioningService implements ApplicationRunner {
             return;
         }
         validateConfiguredPassword(admin);
-        if (adminExists(admin)) {
+        Optional<PlatformUser> existingAdmin = findAdmin(admin);
+        if (existingAdmin.isEmpty()) {
+            provisionAdmin(admin);
             return;
         }
-        provisionAdmin(admin);
+        synchronizePasswordIfEnabled(existingAdmin.orElseThrow(), admin);
     }
 
     /**
@@ -132,16 +136,33 @@ public class AdminProvisioningService implements ApplicationRunner {
     }
 
     /**
-     * 判断平台内是否已经存在同名管理员。
+     * 查找平台内同名管理员。
      *
      * @param admin 管理员配置
-     * @return 是否已存在
+     * @return 已存在的管理员
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private boolean adminExists(AuthProperties.AdminProperties admin) {
+    private Optional<PlatformUser> findAdmin(AuthProperties.AdminProperties admin) {
         return userRepository.findByPlatformIdAndUsername(
-                platformProperties.getPlatformId(), admin.getUsername()).isPresent();
+                platformProperties.getPlatformId(), admin.getUsername());
+    }
+
+    /**
+     * 在显式启用时同步既有管理员密码，其他属性保持不变。
+     *
+     * @param existingAdmin 既有管理员
+     * @param admin 当前管理员配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    private void synchronizePasswordIfEnabled(
+            PlatformUser existingAdmin, AuthProperties.AdminProperties admin) {
+        if (!admin.isSyncPassword()) {
+            return;
+        }
+        existingAdmin.changePasswordHash(passwordEncoder.encode(admin.getPassword()));
+        userRepository.saveAndFlush(existingAdmin);
     }
 
     /**

@@ -12,7 +12,7 @@ async function readCaptchaCode(page: Page) {
 async function login(page: Page) {
   await page.goto('/login')
   await page.getByLabel('用户名').fill('admin')
-  await page.getByLabel('密码').fill('NexumDemo#2026!')
+  await page.getByLabel('密码').fill('Thing@123456')
   await expect(page.getByTestId('captcha-image')).toBeVisible()
   await page.getByLabel('验证码').fill(await readCaptchaCode(page))
   await page.getByRole('button', { name: '进入工作台' }).click()

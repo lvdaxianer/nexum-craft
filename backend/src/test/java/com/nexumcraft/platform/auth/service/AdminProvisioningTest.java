@@ -9,6 +9,8 @@ import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
@@ -23,7 +25,8 @@ import org.springframework.test.context.TestPropertySource;
 @TestPropertySource(properties = {
     "nexum.auth.admin.username=bootstrap-admin",
     "nexum.auth.admin.password=Bootstrap-Init-123",
-    "nexum.auth.admin.display-name=初始管理员"
+    "nexum.auth.admin.display-name=初始管理员",
+    "nexum.auth.admin.sync-password=true"
 })
 class AdminProvisioningTest {
     @Autowired
@@ -37,6 +40,15 @@ class AdminProvisioningTest {
 
     @Autowired
     private RolePermissionRepository rolePermissionRepository;
+
+    @Autowired
+    private AdminProvisioningService provisioningService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     /**
      * 验证管理员账号以密码摘要形式预置且可按平台范围查询。
@@ -62,5 +74,25 @@ class AdminProvisioningTest {
                                         .isEqualTo("platform:user:manage");
                             });
                 });
+    }
+
+    /**
+     * 开发环境启用同步时，已有管理员应更新为当前配置密码。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    @Test
+    void shouldSynchronizeExistingAdminPasswordWhenEnabled() {
+        jdbcTemplate.update(
+                "update platform_users set password_hash = ? where platform_id = ? and username = ?",
+                passwordEncoder.encode("Legacy-Init-123"), "test-platform", "bootstrap-admin");
+
+        provisioningService.provisionIfConfigured();
+
+        assertThat(userRepository.findByPlatformIdAndUsername("test-platform", "bootstrap-admin"))
+                .get()
+                .satisfies(user -> assertThat(passwordEncoder.matches(
+                        "Bootstrap-Init-123", user.getPasswordHash())).isTrue());
     }
 }
