@@ -36,6 +36,8 @@
 | GET | `/api/v1/workspaces/{workspaceId}/versions/{versionId}?page=0&size=50` | 查询版本元数据及分页 manifest |
 | POST | `/api/v1/workspaces/{workspaceId}/versions/{versionId}/restore` | 原子恢复 baseline/manual 版本 |
 | DELETE | `/api/v1/workspaces/{workspaceId}/versions/{versionId}` | 删除 manual 版本并释放其 manifest 引用 |
+| GET | `/api/v1/workspaces/{workspaceId}/diff?scopeDir=references&from=v1&to=current&page=0&size=50` | 查询版本或当前工作副本的文件级差异 |
+| GET | `/api/v1/workspaces/{workspaceId}/diff/file?scopeDir=references&from=v1&to=v2&path=需求.md` | 查询单文件内容差异 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
@@ -155,7 +157,29 @@ curl --request DELETE \
 
 恢复只替换目标版本所属的 `references` 或 `artifacts` scope，不触碰 `git`。服务端先从 blob 校验并写入临时目录，全部文件成功后再切换目录；任一 blob 不可用时原目录保持不变。成功响应包含 `overwrittenFileCount`、`overwrittenBytes`、可选的 `snapshotVersionId`、已入队变更数和 `checkpointScheduled`。恢复后的 checkpoint 由同步 worker 异步生成，期间可通过 sync-status 观察。
 
-## 7. 错误契约
+## 7. 版本差异
+
+差异接口只接受同一工作区、同一受管目录内的 `current` 或 `vN` 引用；版本按用户可见的 baseline/manual 版本号解析，内部 checkpoint 不可作为比较端点。工作副本侧实时构建临时 manifest，不创建版本记录，也不读取 `git` 目录。
+
+文件级清单接口：
+
+```text
+GET /api/v1/workspaces/{workspaceId}/diff
+    ?scopeDir=references&from=v1&to=current&page=0&size=50
+```
+
+返回 `added`、`modified`、`deleted` 文件及 `sizeFrom`、`sizeTo`。文本文件返回 `addLines`、`delLines`；二进制文件返回 `binary=true`，超过 2 MiB 的文本文件返回 `truncated=true`，两者都不返回内容级 diff。结果按虚拟路径排序并分页，`size` 范围为 1–200。
+
+单文件接口：
+
+```text
+GET /api/v1/workspaces/{workspaceId}/diff/file
+    ?scopeDir=references&from=v1&to=v2&path=需求.md
+```
+
+成功响应包含 `fromContent`、`toContent`、`binary`、`truncated`、大小和行数统计。二进制、超大文件或不存在于两侧的路径不会泄露物理目录；跨平台工作区、无效版本引用、绝对路径和 `..` 路径统一返回安全错误。
+
+## 8. 错误契约
 
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
@@ -170,9 +194,9 @@ curl --request DELETE \
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 8. Coding 工作台
+## 9. Coding 工作台
 
-### 7.1 查询文件和输出
+### 9.1 查询文件和输出
 
 `GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
 
@@ -194,7 +218,7 @@ curl --request DELETE \
 }
 ```
 
-### 7.2 保存文件
+### 9.2 保存文件
 
 `PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
 
@@ -207,7 +231,7 @@ curl --request DELETE \
 
 服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
 
-### 7.3 受控终端
+### 9.3 受控终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 
@@ -219,7 +243,7 @@ curl --request DELETE \
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-## 9. curl 示例
+## 10. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \

@@ -72,7 +72,7 @@ public class WorkspaceVersionLifecycleService {
     }
 
     /** 生成手动版本；内容无变化或达到上限时返回稳定业务错误。 */
-    @Transactional
+    @Transactional(noRollbackFor = WorkspaceNoChangesException.class)
     public WorkspaceVersionSummaryResponse create(
             AuthenticatedUser actor, UUID workspaceId, WorkspaceVersionCreateRequest request) {
         WorkspaceConfiguration workspace = requireWorkspace(workspaceId);
@@ -83,7 +83,7 @@ public class WorkspaceVersionLifecycleService {
         ensureBaseline(workspace, scope, snapshot);
         List<WorkspaceVersion> versions = visibleVersions(workspaceId, scope);
         if (sameAsLatest(versions, snapshot)) {
-            throw new WorkspaceException(ApiErrorCode.NO_CHANGES,
+            throw new WorkspaceNoChangesException(
                     java.util.Map.of("scopeDir", scope));
         }
         versions = ensureCapacity(scope, versions);
