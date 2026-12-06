@@ -7,7 +7,7 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { ElButton } from 'element-plus'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -36,9 +36,6 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
   drawerTab.value = tab
 }
 
-function handleSettingsCommand(command: string): void {
-  if (command === 'archive-management') projectFilter.value = 'archived'
-}
 </script>
 
 <template>
@@ -49,17 +46,7 @@ function handleSettingsCommand(command: string): void {
         <h1>项目</h1>
         <p>项目是工作区的归属单位；点击卡片直接进入工作区，更多管理收在抽屉里。</p>
       </div>
-      <div class="page-heading__actions">
-        <ElDropdown trigger="click" data-testid="project-settings" @command="handleSettingsCommand">
-          <ElButton data-testid="project-settings-trigger">设置 <span aria-hidden="true">⌄</span></ElButton>
-          <template #dropdown>
-            <ElDropdownMenu>
-              <ElDropdownItem command="archive-management">归档管理</ElDropdownItem>
-            </ElDropdownMenu>
-          </template>
-        </ElDropdown>
-        <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
-      </div>
+      <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
     <section class="project-toolbar" aria-label="项目筛选">
@@ -68,7 +55,7 @@ function handleSettingsCommand(command: string): void {
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
       </span>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <ElButton data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+      <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
@@ -179,10 +166,18 @@ function handleSettingsCommand(command: string): void {
 
 .project-filter__item strong { font-weight: 800; }
 
-.project-filter__item--on {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+.project-filter__item:hover:not(.project-filter__item--on) {
+  color: var(--color-text-primary);
 }
+
+.project-filter__item--on {
+  background: var(--color-accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  color: var(--color-on-accent);
+  font-weight: 800;
+}
+
+.project-filter__item--on strong { color: var(--color-on-accent); }
 
 .project-toolbar strong {
   color: var(--color-accent);
@@ -193,7 +188,7 @@ function handleSettingsCommand(command: string): void {
   font-size: 0.7rem;
 }
 
-.project-toolbar button,
+.project-toolbar__refresh,
 .inline-error button {
   border: 0;
   background: transparent;
@@ -203,7 +198,7 @@ function handleSettingsCommand(command: string): void {
   font-weight: 800;
 }
 
-.project-toolbar button:disabled { cursor: wait; opacity: 0.55; }
+.project-toolbar__refresh:disabled { cursor: wait; opacity: 0.55; }
 
 .inline-error {
   margin: 0;

@@ -394,9 +394,15 @@ function handleCreated(workspace: WorkspaceRecord): void {
   font-weight: 700;
 }
 
+.workspace-filter__item:hover:not(.workspace-filter__item--on) {
+  color: var(--color-text-primary);
+}
+
 .workspace-filter__item--on {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  background: var(--color-accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  color: var(--color-on-accent);
+  font-weight: 800;
 }
 
 .member-rows {
