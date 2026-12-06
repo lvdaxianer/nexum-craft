@@ -31,8 +31,8 @@
 
 ## 7. 集成验收
 
-- [ ] 7.1 [端到端验收模块] 覆盖文档第 12 节的非 Git 版本、上限淘汰、本地目录删除恢复、dinghai 故障重试和跨平台安全 404 验收路径；运行后端全量 `mvn test`、前端 `npm run test:unit`、`npm run typecheck`、`npm run build`，并记录结果。
-- [ ] 7.2 [计划一致性与审计模块] 对完整 diff 执行 OpenSpec validate/verify、plan-implementation consistency audit、code-review-spec、backend/frontend/API/logging 适用规则审查和最终 per-task/final audit；修复所有发现后再标记任务完成并归档 change。
+- [x] 7.1 [端到端验收模块] 覆盖文档第 12 节的非 Git 版本、上限淘汰、本地目录删除恢复、dinghai 故障重试和跨平台安全 404 验收路径；运行后端全量 `mvn test`、前端 `npm run test:unit`、`npm run typecheck`、`npm run build`，并记录结果。
+- [x] 7.2 [计划一致性与审计模块] 对完整 diff 执行 OpenSpec validate/verify、plan-implementation consistency audit、code-review-spec、backend/frontend/API/logging 适用规则审查和最终 per-task/final audit；修复所有发现后再标记任务完成并归档 change。
 
 ## Workflow follow-up
 
