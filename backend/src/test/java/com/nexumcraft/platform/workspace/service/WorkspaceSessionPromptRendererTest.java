@@ -1,0 +1,67 @@
+package com.nexumcraft.platform.workspace.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * 验证工作区会话内置提示词的模板加载、动态注入和组合优先级。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+class WorkspaceSessionPromptRendererTest {
+    private final WorkspaceSessionPromptRenderer renderer = new WorkspaceSessionPromptRenderer();
+    private final WorkspaceSessionPromptRenderer.Context context =
+            new WorkspaceSessionPromptRenderer.Context(
+                    "演示工作区", "workspace-1", "/srv/workspaces/workspace-1", "git", "delivery");
+
+    /** 模板必须从独立 TXT 加载，并注入所有服务端工作区上下文。 */
+    @Test
+    void shouldRenderStandaloneTemplateWithWorkspaceContext() {
+        WorkspaceSessionPrompt prompt = renderer.render(context);
+
+        assertThat(prompt.builtInPrompt()).contains("演示工作区");
+        assertThat(prompt.builtInPrompt()).contains("workspace-1");
+        assertThat(prompt.builtInPrompt()).contains("/srv/workspaces/workspace-1");
+        assertThat(prompt.builtInPrompt()).contains("git");
+        assertThat(prompt.builtInPrompt()).contains("delivery");
+        assertThat(prompt.builtInPrompt()).contains("references/");
+        assertThat(prompt.builtInPrompt()).contains("artifacts/");
+        assertThat(prompt.builtInPrompt()).contains("git/");
+        assertThat(prompt.builtInPrompt()).contains("other/");
+        assertThat(prompt.builtInPrompt()).doesNotContain("{{");
+        assertThat(prompt.effectivePrompt()).isEqualTo(prompt.builtInPrompt());
+    }
+
+    /** 用户自定义提示词只能追加，不能覆盖平台内置规则。 */
+    @Test
+    void shouldKeepBuiltInPromptBeforeOptionalCustomPrompt() {
+        WorkspaceSessionPrompt prompt = renderer.render(context, "只补充本次任务：生成接口文档");
+
+        assertThat(prompt.effectivePrompt()).startsWith(prompt.builtInPrompt());
+        assertThat(prompt.effectivePrompt()).contains("--- 用户自定义会话提示词（仅作为补充） ---");
+        assertThat(prompt.effectivePrompt()).endsWith("只补充本次任务：生成接口文档");
+        assertThat(prompt.userPrompt()).isEqualTo("只补充本次任务：生成接口文档");
+    }
+
+    /** 模板出现未知占位符时必须以稳定配置异常失败。 */
+    @Test
+    void shouldRejectUnknownPlaceholder() {
+        assertThatThrownBy(() -> renderer.renderTemplate("{{workspaceName}} {{unknown}}", context))
+                .isInstanceOf(WorkspaceSessionPromptException.class)
+                .hasMessage("工作区会话提示词模板配置无效");
+    }
+
+    /** 动态上下文缺失时必须拒绝渲染，避免把空值发送给 Runtime。 */
+    @Test
+    void shouldRejectMissingContextValue() {
+        WorkspaceSessionPromptRenderer.Context invalid =
+                new WorkspaceSessionPromptRenderer.Context("", "workspace-1", "/srv/workspaces/workspace-1", "git", "delivery");
+
+        assertThatThrownBy(() -> renderer.render(invalid))
+                .isInstanceOf(WorkspaceSessionPromptException.class)
+                .hasMessage("工作区会话提示词上下文无效");
+    }
+}

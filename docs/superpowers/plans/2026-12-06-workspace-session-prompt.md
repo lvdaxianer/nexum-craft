@@ -66,7 +66,7 @@
   Run `mvn -q -Dtest=WorkspaceSessionPromptRendererTest test`.
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit with `✨ feat(session): 渲染工作区会话内置提示词` and footer `Refs: OpenSpec workspace-session-prompt task 1.2`.
 
