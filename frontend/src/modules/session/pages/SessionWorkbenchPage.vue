@@ -19,14 +19,46 @@ const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mo
 
 const LEFT_PANEL_KEY = 'nexum.session.leftPanel'
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
+const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
+const TERMINAL_DEFAULT_WIDTH = 704
+const TERMINAL_MIN_WIDTH = 352
 const leftOpen = shallowRef(window.localStorage.getItem(LEFT_PANEL_KEY) === 'expanded')
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
 const terminalMounted = shallowRef(rightOpen.value)
+const terminalWidth = shallowRef(clampTerminalWidth(Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY)) || TERMINAL_DEFAULT_WIDTH))
+const isResizingTerminal = shallowRef(false)
 watch(leftOpen, (open) => window.localStorage.setItem(LEFT_PANEL_KEY, open ? 'expanded' : 'collapsed'))
 watch(rightOpen, (open) => {
   window.localStorage.setItem(RIGHT_PANEL_KEY, open ? 'expanded' : 'collapsed')
   if (open) terminalMounted.value = true
 })
+
+function clampTerminalWidth(width: number): number {
+  if (!Number.isFinite(width)) return TERMINAL_DEFAULT_WIDTH
+  return Math.round(Math.min(Math.max(width, TERMINAL_MIN_WIDTH), window.innerWidth * 0.94))
+}
+
+function startTerminalResize(event: PointerEvent): void {
+  event.preventDefault()
+  isResizingTerminal.value = true
+  document.body.style.userSelect = 'none'
+  const onMove = (move: PointerEvent) => {
+    terminalWidth.value = clampTerminalWidth(window.innerWidth - move.clientX)
+  }
+  const onUp = () => {
+    isResizingTerminal.value = false
+    document.body.style.userSelect = ''
+    window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(terminalWidth.value))
+    window.removeEventListener('pointermove', onMove)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp, { once: true })
+}
+
+function resetTerminalWidth(): void {
+  terminalWidth.value = clampTerminalWidth(TERMINAL_DEFAULT_WIDTH)
+  window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(terminalWidth.value))
+}
 
 const resourceSlots = [
   { key: 'references', icon: '📁', label: 'references/', detail: '需求与资料' },
@@ -145,18 +177,30 @@ async function archiveSession(): Promise<void> {
         <AgentPanel v-else :workspace-id="workspaceId" />
       </div>
 
-      <aside v-show="rightOpen" class="terminal-panel" aria-label="工作区终端面板">
-        <div class="panel-heading">
-          <h2>终端</h2>
-          <button class="panel-heading__collapse" type="button" aria-label="收起终端面板" @click="rightOpen = false">收起 »</button>
-        </div>
-        <WorkspaceTerminal v-if="terminalMounted" :workspace-id="workspaceId" />
-      </aside>
-
-      <aside v-show="!rightOpen" class="session-rail session-rail--right" aria-label="终端窄栏">
-        <button class="session-rail__icon" type="button" title="工作区终端" @click="rightOpen = true">⌨</button>
-        <button class="session-rail__expand" type="button" aria-label="展开终端面板" @click="rightOpen = true">«</button>
-      </aside>
+      <Transition name="terminal-drawer">
+        <aside
+          v-show="rightOpen"
+          class="terminal-panel"
+          :class="{ 'terminal-panel--resizing': isResizingTerminal }"
+          :style="{ width: `${terminalWidth}px` }"
+          aria-label="工作区终端抽屉"
+        >
+          <div
+            class="terminal-panel__resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖拽调整终端宽度，双击恢复默认"
+            data-testid="terminal-resize-handle"
+            @pointerdown="startTerminalResize"
+            @dblclick="resetTerminalWidth"
+          />
+          <div class="panel-heading">
+            <h2>工作区终端</h2>
+            <button class="panel-heading__collapse" type="button" aria-label="关闭终端抽屉" @click="rightOpen = false">✕ 关闭</button>
+          </div>
+          <WorkspaceTerminal v-if="terminalMounted" :workspace-id="workspaceId" />
+        </aside>
+      </Transition>
     </section>
   </div>
   <section v-else class="session-empty" role="alert">
@@ -169,8 +213,9 @@ async function archiveSession(): Promise<void> {
 <style lang="scss" scoped>
 .session-workbench {
   display: flex;
+  height: calc(100vh - 8rem);
+  min-height: 34rem;
   min-width: 0;
-  min-height: calc(100vh - 6rem);
   flex-direction: column;
   gap: 0.75rem;
 }
@@ -344,7 +389,61 @@ async function archiveSession(): Promise<void> {
 }
 
 .resource-panel { width: 15.5rem; flex: 0 0 15.5rem; }
-.terminal-panel { width: 27.5rem; flex: 0 0 27.5rem; }
+
+/* 终端为右侧抽屉：不占据布局，点击顶部「⌨ 终端」滑出，左缘可拖拽调宽 */
+.terminal-panel {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(44rem, 94vw);
+  border-radius: 0;
+  border-right: 0;
+  box-shadow: var(--shadow-xl);
+}
+
+.terminal-panel--resizing {
+  transition: none;
+}
+
+.terminal-panel__resize {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.terminal-panel__resize::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+  content: '';
+  transition: background 160ms ease;
+}
+
+.terminal-panel__resize:hover::after,
+.terminal-panel--resizing .terminal-panel__resize::after {
+  background: var(--color-accent);
+}
+
+.terminal-drawer-enter-active,
+.terminal-drawer-leave-active {
+  transition: transform 220ms ease, opacity 220ms ease;
+}
+
+.terminal-drawer-enter-from,
+.terminal-drawer-leave-to {
+  opacity: 0.4;
+  transform: translateX(100%);
+}
 
 .panel-heading {
   display: flex;
@@ -447,20 +546,10 @@ async function archiveSession(): Promise<void> {
   background: var(--color-surface);
 }
 
-/* 消息流与输入区限宽居中：超宽屏不拉伸 */
-.chat-column :deep(.nexum-chat-header-inner),
-.chat-column :deep(.nexum-chat-session-skills),
-.chat-column :deep(.nexum-chat-stream),
-.chat-column :deep(.nexum-chat-composer-inner) {
-  max-width: 46rem;
-  margin-right: auto;
-  margin-left: auto;
-}
-
-.chat-column :deep(.nexum-chat-stream) {
-  width: 100%;
-  padding-right: 1.25rem;
-  padding-left: 1.25rem;
+.chat-column :deep(.agent-panel),
+.chat-column :deep(.agent-chat-surface) {
+  height: 100%;
+  min-height: 0;
 }
 
 .session-empty {
@@ -480,27 +569,20 @@ async function archiveSession(): Promise<void> {
 .session-empty p { color: var(--color-text-secondary); font-size: 0.78rem; }
 .session-empty a { color: var(--color-accent); font-size: 0.75rem; }
 
-@media (max-width: 72rem) {
-  .terminal-panel { width: 22rem; flex-basis: 22rem; }
-}
-
 @media (max-width: 58rem) {
   .session-rail { display: none; }
 
-  .resource-panel,
-  .terminal-panel {
+  .resource-panel {
     position: fixed;
     z-index: 30;
     top: 0;
     bottom: 0;
+    left: 0;
     width: min(20rem, 85vw);
     flex-basis: auto;
     border-radius: 0;
     box-shadow: var(--shadow-xl);
   }
-
-  .resource-panel { left: 0; }
-  .terminal-panel { right: 0; width: min(26rem, 92vw); }
 
   .session-topbar { flex-wrap: wrap; }
   .session-topbar__meta { display: none; }
