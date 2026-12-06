@@ -35,6 +35,16 @@ dinghai:
     security:
       signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY:local-dev-signing-key}
       stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY:local-dev-stable-id-key-0123456789abcdef}
+    buckets:
+      versions:
+        provider: local
+        bucket: workspace-versions
+        storage-alias: nexum-craft-workspace-versions
+        local:
+          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:./runtime/workspace-version-blobs}
+        security:
+          signing-key: ${DINGHAI_WORKSPACE_VERSION_SIGNING_KEY:local-dev-workspace-signing-key}
+          stable-id-key: ${DINGHAI_WORKSPACE_VERSION_STABLE_ID_KEY:local-dev-workspace-stable-id-key-0123456789abcdef}
 
 logging:
   level:

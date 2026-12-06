@@ -27,6 +27,16 @@ dinghai:
     security:
       signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY}
       stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY}
+    buckets:
+      versions:
+        provider: ${NEXUM_WORKSPACE_VERSION_STORAGE_PROVIDER:local}
+        bucket: ${NEXUM_WORKSPACE_VERSION_STORAGE_BUCKET:workspace-versions}
+        storage-alias: ${NEXUM_WORKSPACE_VERSION_STORAGE_ALIAS:nexum-craft-workspace-versions}
+        local:
+          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT}
+        security:
+          signing-key: ${DINGHAI_WORKSPACE_VERSION_SIGNING_KEY}
+          stable-id-key: ${DINGHAI_WORKSPACE_VERSION_STABLE_ID_KEY}
 
 management:
   server:

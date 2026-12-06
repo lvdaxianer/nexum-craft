@@ -42,6 +42,10 @@ logging:
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
   root-directory: ${NEXUM_ROOT_DIRECTORY:}
+  workspace:
+    version:
+      gc-grace-period: ${NEXUM_WORKSPACE_VERSION_GC_GRACE_PERIOD:7d}
+      gc-batch-size: ${NEXUM_WORKSPACE_VERSION_GC_BATCH_SIZE:100}
   bridge:
     url: ${NEXUM_BRIDGE_URL:http://127.0.0.1:4317}
     token: ${NEXUM_BRIDGE_TOKEN:}
