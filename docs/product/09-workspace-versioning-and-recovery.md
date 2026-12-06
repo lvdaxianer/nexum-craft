@@ -1,6 +1,6 @@
 # 09 工作区版本管理与可恢复存储
 
-> 平台级版本能力：**不依赖项目是否为 Git 仓库**，`references/`、`artifacts/` 等受管目录的任何修改都可对比、可回退；工作区内容异步持久化到独立存储（dinghai file-storage），本地磁盘故障后可从最近同步点恢复。
+> 平台级版本能力：**不依赖项目是否为 Git 仓库**，`references/`、`artifacts/` 和 Git 类型工作区的 `git/` 受管目录的任何修改都可对比、可回退；工作区内容异步持久化到独立存储（dinghai file-storage），本地磁盘故障后可从最近同步点恢复。
 >
 > 状态：设计定稿（2026-12-06）· 本文档是开发交接稿，可直接作为 OpenSpec change 的输入。
 >
@@ -14,6 +14,8 @@
 |---|---|---|
 | `references/` | 需求与资料（用户上传） | 纳入平台版本体系 |
 | `artifacts/` | 阶段产物（Agent 生成 / 用户上传） | 纳入平台版本体系 |
+| `git/` | Git 项目代码工作树 | Git 类型工作区纳入平台版本体系；`.git`、构建产物、依赖和 `.gitignore` 命中路径排除 |
+| `other/` | 临时、辅助或无法归类的文件 | 可写，但不监控、不 diff、不进入版本、同步和恢复 |
 | `git/` | 代码工作树 | **不纳入**，由 Git 自己管理 |
 
 目标：
@@ -74,7 +76,7 @@ CREATE TABLE workspace_version (
   id            UUID PRIMARY KEY,
   platform_id   VARCHAR(64)  NOT NULL,
   workspace_id  UUID         NOT NULL,
-  scope_dir     VARCHAR(64)  NOT NULL,          -- 'references' | 'artifacts'（按受管目录分别版本化）
+    scope_dir     VARCHAR(64)  NOT NULL,          -- 'references' | 'artifacts' | 'git'（按受管目录分别版本化）
   kind          VARCHAR(16)  NOT NULL,          -- 'baseline' | 'manual' | 'checkpoint'
   version_no    INT,                            -- 仅 baseline/manual 有值：1,2,3…；checkpoint 为 NULL
   label         VARCHAR(128),                   -- 用户填写的版本说明

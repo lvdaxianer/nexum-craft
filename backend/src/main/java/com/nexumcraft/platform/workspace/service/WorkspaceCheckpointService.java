@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WorkspaceCheckpointService {
     private static final String SYSTEM_ACTOR = "system-sync";
-    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceVersionRepository versionRepository;
@@ -102,7 +102,7 @@ public class WorkspaceCheckpointService {
     }
 
     private void requireManagedScope(String scopeDir) {
-        if (!MANAGED_SCOPES.contains(scopeDir)) {
+        if (!directoryCatalog.isManagedScope(scopeDir)) {
             throw new IllegalArgumentException("workspace scope is not managed");
         }
     }

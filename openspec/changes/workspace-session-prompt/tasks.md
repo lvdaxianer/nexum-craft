@@ -7,8 +7,8 @@
 
 ## 2. Workspace scope integration
 
-- [ ] 2.1 Create `other/` for every workspace and route manifest/sync/diff/recovery scope discovery through the catalog; include Git files while filtering `.git`, generated directories, and `.gitignore` entries.
-- [ ] 2.2 Update workspace version/recovery tests and API documentation for three managed scopes and one unmanaged scope; verify cross-scope boundaries.
+- [x] 2.1 Create `other/` for every workspace and route manifest/sync/diff/recovery scope discovery through the catalog; include Git files while filtering `.git`, generated directories, and `.gitignore` entries.
+- [x] 2.2 Update workspace version/recovery tests and API documentation for three managed scopes and one unmanaged scope; verify cross-scope boundaries.
 
 ## 3. Runtime injection
 

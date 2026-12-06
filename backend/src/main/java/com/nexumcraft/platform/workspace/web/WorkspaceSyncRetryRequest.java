@@ -12,6 +12,6 @@ import jakarta.validation.constraints.Pattern;
  */
 public record WorkspaceSyncRetryRequest(
         @NotBlank
-        @Pattern(regexp = "references|artifacts")
+        @Pattern(regexp = "references|artifacts|git")
         String scopeDir) {
 }

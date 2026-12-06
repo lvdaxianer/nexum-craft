@@ -58,6 +58,25 @@ public final class WorkspaceDirectoryCatalog {
     }
 
     /**
+     * 返回所有受管目录名，供版本、同步和恢复流程共享。
+     *
+     * @return 受管目录名
+     */
+    public List<String> managedScopeNames() {
+        return managedScopes().stream().map(WorkspaceDirectoryDefinition::relativePath).toList();
+    }
+
+    /**
+     * 判断顶层目录是否是平台受管 scope。
+     *
+     * @param scopeDir 顶层目录名
+     * @return 是否受管
+     */
+    public boolean isManagedScope(String scopeDir) {
+        return find(scopeDir).map(WorkspaceDirectoryDefinition::managed).orElse(false);
+    }
+
+    /**
      * 按顶层相对路径查找目录定义。
      *
      * @param relativePath 顶层相对路径

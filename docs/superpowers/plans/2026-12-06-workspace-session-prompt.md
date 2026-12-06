@@ -99,7 +99,7 @@
   Run `mvn -q -Dtest='Workspace*Test' test`, then `mvn -q test` in `backend`.
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit with `✨ feat(workspace): 扩展受管目录并排除生成文件` and footer `Refs: OpenSpec workspace-session-prompt tasks 2.1-2.2`.
 

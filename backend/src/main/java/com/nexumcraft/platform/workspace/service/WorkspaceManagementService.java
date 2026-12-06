@@ -45,6 +45,7 @@ public class WorkspaceManagementService {
     private final WorkspaceSnapshotRepository snapshotRepository;
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     public WorkspaceManagementService(
             PlatformProperties platformProperties,
@@ -284,8 +285,10 @@ public class WorkspaceManagementService {
             createDirectory(references.resolve(referenceSlot));
         }
         createDirectory(workspacePath.resolve("artifacts"));
+        directoryCatalog.find(WorkspaceDirectoryCatalog.OTHER)
+                .ifPresent(definition -> createDirectory(workspacePath.resolve(definition.relativePath())));
         if (type == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
-            createDirectory(workspacePath.resolve("git"));
+            createDirectory(workspacePath.resolve(WorkspaceDirectoryCatalog.GIT));
         }
     }
 

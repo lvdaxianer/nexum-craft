@@ -25,10 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class WorkspaceSyncService {
-    private static final String REFERENCES = "references";
-    private static final String ARTIFACTS = "artifacts";
-
     private final WorkspaceSyncEntryRepository repository;
+    private final WorkspaceDirectoryCatalog directoryCatalog;
+    private final WorkspaceIgnoreRules ignoreRules;
 
     /**
      * 创建同步 outbox 服务。
@@ -37,6 +36,8 @@ public class WorkspaceSyncService {
      */
     public WorkspaceSyncService(WorkspaceSyncEntryRepository repository) {
         this.repository = repository;
+        this.directoryCatalog = new WorkspaceDirectoryCatalog();
+        this.ignoreRules = new WorkspaceIgnoreRules(directoryCatalog);
     }
 
     /**
@@ -108,9 +109,17 @@ public class WorkspaceSyncService {
         if (relative.getNameCount() == 0) {
             return Optional.empty();
         }
+        String relativePath = relative.toString()
+                .replace(target.getFileSystem().getSeparator(), "/");
+        if (!directoryCatalog.isManaged(relativePath)) {
+            return Optional.empty();
+        }
         String first = relative.getName(0).toString();
-        return REFERENCES.equals(first) || ARTIFACTS.equals(first)
-                ? Optional.of(first) : Optional.empty();
+        if (WorkspaceDirectoryCatalog.GIT.equals(first)
+                && ignoreRules.isExcluded(root.resolve(WorkspaceDirectoryCatalog.GIT), target)) {
+            return Optional.empty();
+        }
+        return Optional.of(first);
     }
 
     private String relativePath(Path root, Path target) {

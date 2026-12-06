@@ -52,6 +52,7 @@ public class WorkspaceDiffService {
     private final WorkspaceVersionFileRepository fileRepository;
     private final WorkspaceManifestBuilder manifestBuilder;
     private final WorkspaceBlobStore blobStore;
+    private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     /** 创建差异服务。 */
     public WorkspaceDiffService(
@@ -337,7 +338,7 @@ public class WorkspaceDiffService {
     }
 
     private String validateScope(String scopeDir) {
-        if (!"references".equals(scopeDir) && !"artifacts".equals(scopeDir)) {
+        if (!directoryCatalog.isManagedScope(scopeDir)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR,
                     Map.of("field", "scopeDir"));
         }

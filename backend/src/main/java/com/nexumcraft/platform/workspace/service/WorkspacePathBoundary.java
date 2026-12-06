@@ -41,6 +41,17 @@ public final class WorkspacePathBoundary {
         return workspaceDirectory(projectId, workspaceId).resolve("artifacts").normalize();
     }
 
+    /**
+     * 返回非受管辅助目录。
+     *
+     * @param projectId 项目标识
+     * @param workspaceId 工作区标识
+     * @return other 目录
+     */
+    public Path otherDirectory(String projectId, String workspaceId) {
+        return workspaceDirectory(projectId, workspaceId).resolve("other").normalize();
+    }
+
     private Path resolveIdentifier(String identifier) {
         return platformRoot.resolve(safeIdentifier(identifier)).normalize();
     }

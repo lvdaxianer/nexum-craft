@@ -128,8 +128,9 @@ public class ProjectProvisioningService {
             createDirectory(references.resolve(referenceSlot));
         }
         createDirectory(boundary.artifactsDirectory(project.getId().toString(), workspace.getId().toString()));
-        if (request.scenario() == com.nexumcraft.platform.project.domain.ProjectScenario.DELIVERY
-                && request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+        createDirectory(boundary.otherDirectory(
+                project.getId().toString(), workspace.getId().toString()));
+        if (request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
             createDirectory(boundary.gitDirectory(project.getId().toString(), workspace.getId().toString()));
         }
         taskRepository.saveAndFlush(new WorkspaceTask(
@@ -193,7 +194,8 @@ public class ProjectProvisioningService {
                 .map(binding -> new NexumSessionResult(binding.getSessionId(), binding.getLastEventSequence()))
                 .orElseGet(() -> sessionGateway.getOrCreate(new NexumSessionRequest(
                         actor.platformId(), actor.id(), project.getId(), workspace.getId(), request.scenario(),
-                        models.text().getId(), models.multimodal().getId(), workspaceDirectory)));
+                        models.text().getId(), models.multimodal().getId(), workspaceDirectory,
+                        workspace.getName(), workspace.getType(), null)));
         if (existingBinding.isEmpty()) {
             sessionBindingRepository.saveAndFlush(new SessionBinding(
                     actor.platformId(), project.getId(), workspace.getId(), request.scenario(), session.sessionId(),
