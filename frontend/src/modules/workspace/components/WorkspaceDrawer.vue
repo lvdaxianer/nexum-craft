@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElMessage } from 'element-plus'
+import { ElButton, ElMessage, ElUpload } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -34,7 +34,6 @@ interface SourceMaterial {
 }
 
 const materialStorageKey = computed(() => `nexum-craft.workspace-material.${props.workspaceId}`)
-const materialInput = shallowRef<HTMLInputElement | null>(null)
 const sourceMaterial = shallowRef<SourceMaterial | null>(readStoredMaterial())
 
 watch(() => props.workspaceId, () => {
@@ -59,26 +58,17 @@ function readStoredMaterial(): SourceMaterial | null {
   }
 }
 
-function openMaterialPicker(): void {
-  materialInput.value?.click()
-}
-
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function handleMaterialUpload(event: Event): void {
+function handleMaterialUpload(uploadFile: { name: string; size?: number }): void {
   if (sourceMaterial.value) return
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  const material = { name: file.name, sizeLabel: formatFileSize(file.size) }
+  const material = { name: uploadFile.name, sizeLabel: formatFileSize(uploadFile.size ?? 0) }
   sourceMaterial.value = material
   window.localStorage.setItem(materialStorageKey.value, JSON.stringify(material))
-  input.value = ''
   ElMessage.success('原始需求材料已上传并锁定')
 }
 
@@ -155,19 +145,20 @@ async function deleteCurrentWorkspace(): Promise<void> {
             <h3 id="drawer-material-title">原始需求材料</h3>
             <span class="drawer-section__note">每个工作区只能上传一次</span>
           </div>
-          <label v-if="!sourceMaterial" class="material-dropzone">
-            <input
-              ref="materialInput"
-              data-testid="material-upload"
-              type="file"
-              accept=".md,.txt,.pdf,.doc,.docx"
-              @change="handleMaterialUpload"
-            />
+          <ElUpload
+            v-if="!sourceMaterial"
+            class="material-dropzone"
+            drag
+            :auto-upload="false"
+            :show-file-list="false"
+            accept=".md,.txt,.pdf,.doc,.docx"
+            :on-change="handleMaterialUpload"
+            data-testid="material-upload"
+          >
             <span class="material-dropzone__icon" aria-hidden="true">＋</span>
             <strong>上传原始需求文档</strong>
-            <small>支持 Markdown、TXT、PDF、Word。上传后会锁定为本空间的初始依据。</small>
-            <ElButton type="primary" plain @click.prevent="openMaterialPicker">选择文件</ElButton>
-          </label>
+            <small>支持 Markdown、TXT、PDF、Word。上传后会锁定为本空间的初始依据，可点击或拖拽文件。</small>
+          </ElUpload>
           <div v-else class="material-locked">
             <div class="material-locked__file">
               <span class="material-file-icon" aria-hidden="true">DOC</span>
@@ -324,18 +315,20 @@ async function deleteCurrentWorkspace(): Promise<void> {
 
 .drawer-section__note { color: var(--color-text-muted); font-size: 0.62rem; }
 
-.material-dropzone {
+.material-dropzone { display: block; width: 100%; }
+.material-dropzone :deep(.el-upload) { width: 100%; }
+.material-dropzone :deep(.el-upload-dragger) {
   display: grid;
   justify-items: center;
   gap: 0.35rem;
+  width: 100%;
   padding: 1rem;
   border: 1.5px dashed var(--color-border-strong);
   border-radius: var(--radius-md);
-  cursor: pointer;
-  text-align: center;
+  background: transparent;
+  transition: border-color 160ms ease, background 160ms ease;
 }
-
-.material-dropzone input { display: none; }
+.material-dropzone :deep(.el-upload-dragger:hover) { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .material-dropzone__icon { color: var(--color-accent); font-size: 1.1rem; }
 .material-dropzone strong { color: var(--color-text-primary); font-size: 0.76rem; }
 .material-dropzone small { color: var(--color-text-muted); font-size: 0.64rem; line-height: 1.5; }

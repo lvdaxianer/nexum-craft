@@ -44,7 +44,7 @@ describe('WorkspaceDrawer', () => {
 
   it('locks the first uploaded material and keeps the convert action available', async () => {
     const wrapper = mountDrawer()
-    const input = wrapper.get('[data-testid="material-upload"]')
+    const input = wrapper.get('[data-testid="material-upload"] input[type="file"]')
     const file = new File(['需求正文'], '原始需求.md', { type: 'text/markdown' })
     Object.defineProperty(input.element, 'files', { value: [file] })
 

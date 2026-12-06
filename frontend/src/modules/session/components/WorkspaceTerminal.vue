@@ -225,6 +225,7 @@ onBeforeUnmount(() => {
       <span class="workspace-terminal__title">工作区终端</span>
       <div class="workspace-terminal__actions">
         <button class="workspace-terminal__upload" type="button" data-testid="terminal-upload-button" @click="openUploadPicker">⬆ 上传文件</button>
+        <!-- 拖拽目标为整个终端面板，ElUpload 无隐形拖放区能力，保留原生 input -->
         <input ref="uploadInputRef" type="file" multiple hidden data-testid="terminal-upload-input" @change="handleUploadChange" />
       </div>
     </div>

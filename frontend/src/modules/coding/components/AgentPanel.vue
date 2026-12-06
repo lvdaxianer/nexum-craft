@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import { ElButton, ElTag } from 'element-plus'
+import { ElButton, ElInput, ElTag } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useAgentSession, type AgentTaskStatus } from '../composables/useAgentSession'
 
@@ -68,7 +68,7 @@ function confirmDisconnect(): void {
     <div class="agent-status" role="status" aria-live="polite"><ElTag :type="statusType" effect="plain">{{ statusLabels[taskStatus] }}</ElTag><span>{{ statusMessage }}</span></div>
     <div class="message-list" aria-live="polite"><article v-for="message in messages" :key="message.id" class="message" :class="`is-${message.role}`"><span class="message__role">{{ message.role === 'assistant' ? 'Agent' : message.role === 'tool' ? 'Tool' : '你' }}</span><p>{{ message.content }}</p><time>{{ message.timestamp }}</time></article></div>
     <div v-if="taskStatus === 'failed'" class="agent-error" role="alert"><span>任务没有完成。</span><ElButton link type="danger" @click="session.retryTask">重试上一次任务</ElButton></div>
-    <div class="agent-composer"><form @submit.prevent="submitPrompt"><textarea v-model="prompt" :disabled="connectionStatus !== 'connected' || session.isBusy()" rows="3" aria-label="发送给 Agent 的问题或指令" placeholder="描述你想推进的任务或问题…"></textarea><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="requestCancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
+    <div class="agent-composer"><form @submit.prevent="submitPrompt"><ElInput v-model="prompt" type="textarea" :rows="3" :disabled="connectionStatus !== 'connected' || session.isBusy()" aria-label="发送给 Agent 的问题或指令" placeholder="描述你想推进的任务或问题…" /><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="requestCancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
     <ActionConfirmPopover :open="cancelConfirmOpen" :reference="cancelReference" title="确认取消任务？" description="取消后任务将停止处理，已产生的工作结果可能不完整。" :submitting="false" danger @close="closeCancelConfirm" @confirm="confirmCancelTask" />
     <ActionConfirmPopover :open="disconnectConfirmOpen" :reference="disconnectReference" title="确认断开 Agent？" description="断开连接会终止当前运行中的任务，需要重连后才能继续使用。" :submitting="false" danger @close="closeDisconnectConfirm" @confirm="confirmDisconnect" />
   </section>
@@ -100,7 +100,7 @@ function confirmDisconnect(): void {
 .agent-error { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 1rem; background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.68rem; }
 .agent-error :deep(.el-button) { font-size: 0.68rem; }
 .agent-composer { padding: 0.7rem; border-top: 1px solid var(--color-border); }
-.agent-composer textarea { display: block; width: 100%; min-height: 4rem; padding: 0.65rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface-inset); color: var(--color-text-primary); font: inherit; font-size: 0.74rem; resize: vertical; }
+.agent-composer :deep(.el-textarea__inner) { min-height: 4rem; padding: 0.65rem; border-radius: var(--radius-md); background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border-strong) inset; color: var(--color-text-primary); font-size: 0.74rem; resize: vertical; }
 .agent-composer textarea:focus { border-color: var(--color-accent); outline: none; }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; color: var(--color-text-muted); font-size: 0.6rem; }
 .composer-footer > div { display: flex; gap: 0.35rem; }

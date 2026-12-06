@@ -52,6 +52,7 @@ function retrySave() {
     </div>
     <div v-if="activeFile" class="editor-body">
       <div class="line-numbers" aria-hidden="true"><span v-for="line in (draft.split('\n').length || 1)" :key="line">{{ line }}</span></div>
+      <!-- 组件库无代码编辑器能力，保留原生 textarea 作为编辑载体 -->
       <textarea :value="draft" :aria-label="`编辑 ${activeFile.name}`" spellcheck="false" @input="updateContent"></textarea>
     </div>
     <div v-else class="editor-empty"><strong>选择一个文件开始编码</strong><span>从左侧文件树选择文件。</span></div>
