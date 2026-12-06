@@ -36,7 +36,9 @@ watchEffect(() => {
 
 <template>
   <nexum-chat
+    v-if="props.adapter"
     ref="elementRef"
+    :adapter.prop="props.adapter"
     class="agent-chat-surface"
     :session-id="props.sessionId"
     :api-base-url="props.apiBaseUrl"
@@ -45,6 +47,7 @@ watchEffect(() => {
     :show-header="props.showHeader ? 'true' : 'false'"
     :locale="props.locale"
   ></nexum-chat>
+  <div v-else class="agent-chat-surface__pending" role="status">正在连接云端会话…</div>
 </template>
 
 <style lang="scss" scoped>
@@ -53,5 +56,15 @@ watchEffect(() => {
   width: 100%;
   height: 100%;
   min-height: 0;
+}
+
+.agent-chat-surface__pending {
+  display: grid;
+  min-height: 12rem;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
 }
 </style>

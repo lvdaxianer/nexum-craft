@@ -1,7 +1,7 @@
 import { apiClient, isHttpApiMode } from '@/api'
+import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from '@/api/nexum-adapter'
 import { resolveNexumBaseUrl } from '@/api/nexum-url'
 import { Nexum } from 'nexum-ai/client'
-import { createChatProtocolAdapter } from 'nexum-ai/surface-adapter'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 
 export interface DeliveryApiResponse {
@@ -78,14 +78,9 @@ export const deliveryApi = createDeliveryApi()
 
 export function createDeliveryNexumAdapter(roundId: string): ChatProtocolAdapter {
   const baseUrl = deliveryNexumBridgeUrl(roundId)
-  const authenticatedFetch: typeof fetch = (input, init) => {
-    const headers = new Headers(init?.headers)
-    const token = apiClient.getAccessToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(input, { ...init, headers })
-  }
+  const authenticatedFetch = createAuthenticatedFetch()
   const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
-  const adapter = createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch })
+  const adapter = createAuthenticatedChatAdapter(baseUrl)
   return {
     ...adapter,
     sendMessage: async (input) => {
@@ -105,12 +100,7 @@ export async function createAndBindDeliverySession(
 ): Promise<{ sessionId: string; adapter: ChatProtocolAdapter }> {
   if (!isHttpApiMode) throw new Error('DELIVERY_API_MODE_REQUIRED')
   const baseUrl = deliveryNexumBridgeUrl(roundId)
-  const token = apiClient.getAccessToken()
-  const authenticatedFetch: typeof fetch = (input, init) => {
-    const headers = new Headers(init?.headers)
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(input, { ...init, headers })
-  }
+  const authenticatedFetch = createAuthenticatedFetch()
   const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
   const response = await client.experimental.nexum.session.create({
     // Spring bridge replaces this client value with its server-owned workspace path.
@@ -121,7 +111,7 @@ export async function createAndBindDeliverySession(
   await deliveryApi.bindNexumSession(roundId, response.data.id)
   return {
     sessionId: response.data.id,
-    adapter: createChatProtocolAdapter({ baseUrl, fetch: authenticatedFetch }),
+    adapter: createAuthenticatedChatAdapter(baseUrl),
   }
 }
 

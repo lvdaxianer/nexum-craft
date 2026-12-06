@@ -1,9 +1,10 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from './AgentChatSurface.vue'
 
 describe('AgentChatSurface', () => {
-  it('registers the nexum-chat element and forwards host attributes', () => {
+  it('does not mount the nexum-chat element before an adapter is ready', () => {
     const wrapper = mount(AgentChatSurface, {
       props: {
         sessionId: 'session-1',
@@ -12,7 +13,37 @@ describe('AgentChatSurface', () => {
       },
     })
 
+    expect(wrapper.find('nexum-chat').exists()).toBe(false)
+    expect(wrapper.text()).toContain('正在连接云端会话')
+  })
+
+  it('registers the nexum-chat element and forwards host attributes once an adapter is ready', () => {
+    const adapter = {
+      loadHistory: async () => ({ messages: [], total: 0, hasMore: false }),
+      loadState: async () => ({ session: { id: 'session-1' }, canContinue: false, canCancel: false, pendingPermissions: [], pendingQuestions: [], lastSequence: 0 }),
+      subscribeEvents: async function* () {},
+      listSkills: async () => [],
+      sendMessage: async () => {},
+      replyPermission: async () => {},
+      replyQuestion: async () => {},
+      cancelQuestion: async () => {},
+      cancelRun: async () => {},
+      continueRun: async () => {},
+      loadPermissionMode: async () => ({ mode: 'ask', extraGrants: 0 }),
+      applyPermissionMode: async () => {},
+      loadModel: async () => undefined,
+    } as unknown as ChatProtocolAdapter
+    const wrapper = mount(AgentChatSurface, {
+      props: {
+        sessionId: 'session-1',
+        apiBaseUrl: 'http://localhost:4096',
+        title: '需求会话',
+        adapter,
+      },
+    })
+
     const element = wrapper.get('nexum-chat')
+    expect((element.element as unknown as { adapter?: ChatProtocolAdapter }).adapter).toBe(adapter)
     expect(element.attributes('session-id')).toBe('session-1')
     expect(element.attributes('api-base-url')).toBe('http://localhost:4096')
     expect(element.attributes('title')).toBe('需求会话')
