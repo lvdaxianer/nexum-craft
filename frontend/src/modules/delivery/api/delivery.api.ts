@@ -1,4 +1,5 @@
 import { apiClient, isHttpApiMode } from '@/api'
+import { resolveNexumBaseUrl } from '@/api/nexum-url'
 import { Nexum } from 'nexum-ai/client'
 import { createChatProtocolAdapter } from 'nexum-ai/surface-adapter'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
@@ -125,5 +126,5 @@ export async function createAndBindDeliverySession(
 }
 
 export function deliveryNexumBridgeUrl(roundId: number | string): string {
-  return `/api/v1/deliveries/${encodeURIComponent(String(roundId))}/nexum`
+  return resolveNexumBaseUrl(`/api/v1/deliveries/${encodeURIComponent(String(roundId))}/nexum`)
 }
