@@ -27,6 +27,8 @@ const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
+const TERMINAL_EXEC_PATH = /^\/workspaces\/([^/]+)\/terminal\/exec$/
+const TERMINAL_UPLOAD_PATH = /^\/workspaces\/([^/]+)\/terminal\/upload$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
 const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
@@ -539,6 +541,148 @@ function handleTerminal(request: ApiRequest) {
   return [{ id: createId('terminal'), type: 'output', content: `正在执行 ${command}…` }, { id: createId('terminal'), type: 'success', content: '✓ 命令执行完成，所有检查通过' }] as const
 }
 
+// ---------------------------------------------------------------- 工作区终端（虚拟根沙箱 mock）
+
+type MockFsNode = { [name: string]: MockFsNode | string }
+
+const TERMINAL_MOCK_FS: MockFsNode = {
+  references: {
+    '原始需求-订单重构.md': '# 订单服务重构需求\n## 背景\n单体订单模块耦合严重，拆单与库存回滚边界不清。\n## 目标\n完成订单服务拆分并通过部署验收。\n',
+    '现状流程图.png': 'BINARY',
+  },
+  artifacts: { 'prd-v1.md': '# PRD v1（已驳回）\n' },
+  git: { src: { 'App.vue': '<template><div>order</div></template>\n' }, 'README.md': '# order-service\n' },
+}
+
+const TERMINAL_HELP = '可用命令（仅在当前工作区内执行）：\n  ls [-l] [路径]  cd [路径]  pwd  cat <文件>\n  head/tail [-n N] <文件>  tree [路径]  find [路径] -name <模式>\n  upload  clear  help\n'
+
+function terminalResolve(cwd: string, arg?: string | null): string {
+  const segments: string[] = []
+  const push = (path: string) => {
+    for (const segment of path.split('/')) {
+      if (!segment || segment === '.') continue
+      if (segment === '..') segments.pop()
+      else segments.push(segment)
+    }
+  }
+  if (!arg || !arg.startsWith('/')) push(cwd)
+  if (arg) push(arg)
+  return segments.length ? `/${segments.join('/')}` : '/'
+}
+
+function terminalNode(virtual: string): MockFsNode | string | null {
+  if (virtual === '/') return TERMINAL_MOCK_FS
+  let node: MockFsNode | string = TERMINAL_MOCK_FS
+  for (const segment of virtual.slice(1).split('/')) {
+    if (typeof node === 'string') return null
+    const next: MockFsNode | string | undefined = node[segment]
+    if (next === undefined) return null
+    node = next
+  }
+  return node
+}
+
+function terminalList(virtual: string, node: MockFsNode): string {
+  const names = Object.entries(node).map(([name, value]) => (typeof value === 'string' ? name : `${name}/`))
+  return names.length ? `${names.join('  ')}\n` : '（空目录）\n'
+}
+
+function terminalTree(virtual: string, node: MockFsNode, prefix = '', depth = 3): string {
+  if (depth <= 0) return ''
+  const entries = Object.entries(node)
+  return entries.map(([name, value], index) => {
+    const last = index === entries.length - 1
+    const line = `${prefix}${last ? '└── ' : '├── '}${typeof value === 'string' ? name : `${name}/`}\n`
+    return typeof value === 'string' ? line : line + terminalTree(virtual, value, `${prefix}${last ? '    ' : '│   '}`, depth - 1)
+  }).join('')
+}
+
+/**
+ * 执行工作区终端命令（白名单 + 虚拟根沙箱）。
+ * @param request 终端执行请求
+ * @return 终端执行结果
+ */
+function handleTerminalExec(request: ApiRequest) {
+  const body = readBody<{ command?: string; cwd?: string }>(request)
+  const command = body.command?.trim()
+  if (!command) throw new ApiError(400, 'VALIDATION_ERROR', '命令不能为空')
+  const cwd = terminalResolve('/', body.cwd || '/')
+  const tokens = command.split(/\s+/)
+  const [name, ...args] = tokens
+  const pathArg = args.find((arg) => !arg.startsWith('-'))
+  const target = terminalResolve(cwd, pathArg)
+  const node = terminalNode(target)
+  const fail = (message: string, exitCode = 1) => ({ output: `✗ ${message}\n`, cwd, exitCode, truncated: false })
+
+  switch (name) {
+    case 'help': return { output: TERMINAL_HELP, cwd, exitCode: 0, truncated: false }
+    case 'pwd': return { output: `${cwd}\n`, cwd, exitCode: 0, truncated: false }
+    case 'clear': return { output: '', cwd, exitCode: 0, truncated: false }
+    case 'upload': return { output: '请使用面板「⬆ 上传文件」按钮或拖拽文件到终端区域。\n', cwd, exitCode: 0, truncated: false }
+    case 'cd': {
+      const next = terminalResolve(cwd, args[0] || '/')
+      const nextNode = terminalNode(next)
+      if (nextNode === null || typeof nextNode === 'string') return fail(`目录不存在：${next}`)
+      return { output: '', cwd: next, exitCode: 0, truncated: false }
+    }
+    case 'ls': {
+      if (node === null) return fail(`路径不存在：${target}`)
+      if (typeof node === 'string') return { output: `${target.split('/').pop()}\n`, cwd, exitCode: 0, truncated: false }
+      return { output: terminalList(target, node), cwd, exitCode: 0, truncated: false }
+    }
+    case 'cat':
+    case 'head':
+    case 'tail': {
+      if (typeof node !== 'string') return fail(`文件不存在：${target}`)
+      if (node === 'BINARY') return fail('二进制文件不支持在终端查看，可用 download 下载。')
+      const lines = node.split('\n')
+      const nFlag = args.findIndex((arg) => arg === '-n')
+      const count = nFlag >= 0 ? Math.min(Number(args[nFlag + 1]) || 10, 500) : name === 'cat' ? lines.length : 10
+      const selected = name === 'tail' ? lines.slice(-count) : lines.slice(0, count)
+      return { output: `${selected.join('\n')}\n`, cwd, exitCode: 0, truncated: false }
+    }
+    case 'tree': {
+      if (node === null || typeof node === 'string') return fail(`目录不存在：${target}`)
+      return { output: `${target}\n${terminalTree(target, node)}`, cwd, exitCode: 0, truncated: false }
+    }
+    case 'find': {
+      const pattern = args[args.indexOf('-name') + 1] || '*'
+      const regex = new RegExp(`^${pattern.replace(/\./g, '\\.').replace(/\*/g, '.*')}$`)
+      const hits: string[] = []
+      const walk = (base: string, dir: MockFsNode) => {
+        for (const [childName, value] of Object.entries(dir)) {
+          const childPath = `${base === '/' ? '' : base}/${childName}`
+          if (regex.test(childName)) hits.push(childPath)
+          if (typeof value !== 'string') walk(childPath, value)
+        }
+      }
+      if (node === null || typeof node === 'string') return fail(`路径不存在：${target}`)
+      walk(target, node)
+      return { output: hits.length ? `${hits.join('\n')}\n` : '（无匹配结果）\n', cwd, exitCode: 0, truncated: false }
+    }
+    default:
+      return { output: `✗ 命令不在白名单内：${name}\n输入 help 查看可用命令。\n`, cwd, exitCode: 127, truncated: false }
+  }
+}
+
+/**
+ * 上传文件到工作区终端当前目录。
+ * @param request 上传请求（multipart）
+ * @return 上传结果（虚拟路径与大小）
+ */
+function handleTerminalUpload(request: ApiRequest) {
+  const form = request.body instanceof FormData ? request.body : null
+  const file = form?.get('file')
+  const cwd = terminalResolve('/', typeof form?.get('cwd') === 'string' ? String(form.get('cwd')) : '/references')
+  const name = file instanceof File ? file.name : 'upload.bin'
+  const size = file instanceof File ? file.size : 0
+  const target = terminalNode(cwd)
+  if (target === null || typeof target === 'string') throw new ApiError(400, 'VALIDATION_ERROR', `目录不存在：${cwd}`)
+  target[name] = 'BINARY'
+  return { path: `${cwd === '/' ? '' : cwd}/${name}`, size }
+}
+
+
 /**
  * 保存工作区文件。
  * @param request 保存请求
@@ -593,6 +737,8 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: RESTORE_PATH, handler: handleRestore },
     { method: 'GET', pattern: CODING_PATH, handler: handleCoding },
     { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
+    { method: 'POST', pattern: TERMINAL_EXEC_PATH, handler: handleTerminalExec },
+    { method: 'POST', pattern: TERMINAL_UPLOAD_PATH, handler: handleTerminalUpload },
     { method: 'PUT', pattern: FILE_PATH, handler: handleSaveFile },
   ]
 }

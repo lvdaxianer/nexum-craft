@@ -21,6 +21,37 @@ export function getSessionBindingRequest(workspaceId: string): Promise<SessionBi
   return apiClient.get<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session`)
 }
 
+export interface TerminalExecResult {
+  output: string
+  cwd: string
+  exitCode: number
+  truncated: boolean
+}
+
+export interface TerminalUploadResult {
+  path: string
+  size: number
+}
+
+/** 在工作区虚拟根沙箱内执行白名单终端命令。 */
+export function execWorkspaceTerminalRequest(workspaceId: string, command: string, cwd: string): Promise<TerminalExecResult> {
+  return apiClient.post<TerminalExecResult, { command: string; cwd: string }>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/terminal/exec`,
+    { command, cwd },
+  )
+}
+
+/** 上传文件到工作区终端当前目录。 */
+export function uploadWorkspaceTerminalRequest(workspaceId: string, file: File, cwd: string): Promise<TerminalUploadResult> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('cwd', cwd)
+  return apiClient.post<TerminalUploadResult, FormData>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/terminal/upload`,
+    form,
+  )
+}
+
 /** 归档工作区会话，归档后平台代理拒绝新的 Runtime 操作。 */
 export function archiveSessionRequest(workspaceId: string): Promise<SessionBindingRecord> {
   return apiClient.post<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session/archive`)

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
+import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, type SessionBindingRecord } from '../api'
 
 const route = useRoute()
@@ -16,10 +17,21 @@ const archiveLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
 const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
 
+const LEFT_PANEL_KEY = 'nexum.session.leftPanel'
+const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
+const leftOpen = shallowRef(window.localStorage.getItem(LEFT_PANEL_KEY) === 'expanded')
+const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
+const terminalMounted = shallowRef(rightOpen.value)
+watch(leftOpen, (open) => window.localStorage.setItem(LEFT_PANEL_KEY, open ? 'expanded' : 'collapsed'))
+watch(rightOpen, (open) => {
+  window.localStorage.setItem(RIGHT_PANEL_KEY, open ? 'expanded' : 'collapsed')
+  if (open) terminalMounted.value = true
+})
+
 const resourceSlots = [
-  { key: 'references', label: 'references', detail: '需求原文、资料和上下文', state: '已就绪' },
-  { key: 'artifacts', label: 'artifacts', detail: '阶段产物和交付结果', state: '按阶段生成' },
-  { key: 'git', label: 'git', detail: '可选的代码工作树', state: '由项目来源决定' },
+  { key: 'references', icon: '📁', label: 'references/', detail: '需求与资料' },
+  { key: 'artifacts', icon: '🗂️', label: 'artifacts/', detail: '阶段产物' },
+  { key: 'git', icon: '⎇', label: 'git/', detail: '代码工作树（可选）' },
 ]
 
 async function loadSession(): Promise<void> {
@@ -54,70 +66,97 @@ async function archiveSession(): Promise<void> {
 
 <template>
   <div v-if="workspaceId" class="session-workbench">
-    <section class="session-heading">
-      <div>
-        <p class="session-heading__eyebrow">CLOUD WORKING / NEXUM SESSION</p>
-        <h1>云端会话</h1>
-        <p>需求、PRD、OpenSpec、开发、测试和交付都在同一个可恢复会话里推进。</p>
-      </div>
-      <div class="session-heading__meta" aria-label="会话状态">
+    <header class="session-topbar" aria-label="会话信息">
+      <RouterLink class="session-topbar__back" :to="`/workspaces/${workspaceId}`">← 工作区</RouterLink>
+      <h1>云端会话</h1>
+      <span class="session-topbar__badge">工作区 {{ workspaceId }}</span>
+      <span class="session-topbar__spacer" />
+      <span class="session-topbar__meta">
         <span class="status-mark" aria-hidden="true"></span>
-        <span>服务端持久化</span>
-        <span class="session-heading__separator">·</span>
-        <span>工作区 {{ workspaceId }}</span>
-        <span v-if="sessionBinding">· {{ sessionBinding.sessionId }}</span>
-        <button
-          v-if="sessionBinding"
-          class="session-heading__archive"
-          type="button"
-          :disabled="archiveLoading || sessionBinding.status === 'ARCHIVED'"
-          @click="archiveSession"
-        >
-          {{ sessionBinding.status === 'ARCHIVED' ? '已归档' : (archiveLoading ? '归档中…' : '归档会话') }}
-        </button>
-      </div>
-    </section>
+        服务端持久化
+        <template v-if="sessionBinding">· {{ sessionBinding.sessionId.slice(0, 8) }}…</template>
+      </span>
+      <button
+        class="session-topbar__toggle"
+        :class="{ 'session-topbar__toggle--on': leftOpen }"
+        type="button"
+        data-testid="toggle-resources"
+        :aria-pressed="leftOpen"
+        @click="leftOpen = !leftOpen"
+      >📁 资源</button>
+      <button
+        class="session-topbar__toggle"
+        :class="{ 'session-topbar__toggle--on': rightOpen }"
+        type="button"
+        data-testid="toggle-terminal"
+        :aria-pressed="rightOpen"
+        @click="rightOpen = !rightOpen"
+      >⌨ 终端</button>
+      <button
+        v-if="sessionBinding"
+        class="session-topbar__archive"
+        type="button"
+        :disabled="archiveLoading || sessionBinding.status === 'ARCHIVED'"
+        @click="archiveSession"
+      >
+        {{ sessionBinding.status === 'ARCHIVED' ? '已归档' : (archiveLoading ? '归档中…' : '归档会话') }}
+      </button>
+    </header>
 
     <p v-if="sessionLoading" class="session-feedback" role="status">正在从服务端恢复会话…</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
 
     <section class="session-layout" aria-label="云端工作台">
-      <aside class="resource-panel" aria-labelledby="resource-title">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">WORKSPACE RESOURCES</p>
-            <h2 id="resource-title">工作区资源</h2>
-          </div>
-          <RouterLink class="resource-link" :to="`/workspaces/${workspaceId}`">查看详情</RouterLink>
-        </div>
-        <p class="resource-summary">资源由平台服务端统一管理，Agent 只能在当前工作区边界内操作。</p>
-        <ul class="resource-list">
-          <li v-for="resource in resourceSlots" :key="resource.key" class="resource-item">
-            <div>
-              <strong>{{ resource.label }}/</strong>
-              <span>{{ resource.detail }}</span>
-            </div>
-            <span class="resource-state">{{ resource.state }}</span>
-          </li>
-        </ul>
-        <div class="recovery-note" role="status">
-          <span class="recovery-note__dot" aria-hidden="true"></span>
-          <div>
-            <strong>会话可恢复</strong>
-            <p>刷新、断线或 Runtime 重启后，从服务端继续读取消息和事件。</p>
-          </div>
-        </div>
+      <aside v-show="!leftOpen" class="session-rail session-rail--left" aria-label="资源窄栏">
+        <button class="session-rail__icon" type="button" title="references/ 需求与资料" @click="leftOpen = true">📁</button>
+        <button class="session-rail__icon" type="button" title="artifacts/ 阶段产物" @click="leftOpen = true">🗂️</button>
+        <button class="session-rail__icon" type="button" title="git/ 代码工作树" @click="leftOpen = true">⎇</button>
+        <button class="session-rail__expand" type="button" aria-label="展开资源面板" @click="leftOpen = true">»</button>
       </aside>
 
-      <AgentChatSurface
-        v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
-        :key="sessionBinding.sessionId"
-        :session-id="sessionBinding.sessionId"
-        :adapter="sessionAdapter || undefined"
-        title="云端主会话"
-      />
-      <AgentPanel v-else :workspace-id="workspaceId" />
+      <aside v-show="leftOpen" class="resource-panel" aria-labelledby="resource-title">
+        <div class="panel-heading">
+          <h2 id="resource-title">工作区资源</h2>
+          <button class="panel-heading__collapse" type="button" aria-label="收起资源面板" @click="leftOpen = false">« 收起</button>
+        </div>
+        <ul class="resource-list">
+          <li v-for="resource in resourceSlots" :key="resource.key" class="resource-item">
+            <span class="resource-item__icon" aria-hidden="true">{{ resource.icon }}</span>
+            <span class="resource-item__body">
+              <strong>{{ resource.label }}</strong>
+              <small>{{ resource.detail }}</small>
+            </span>
+            <span class="resource-item__state" aria-hidden="true"></span>
+          </li>
+        </ul>
+        <RouterLink class="resource-link" :to="`/workspaces/${workspaceId}`">查看工作区详情 →</RouterLink>
+        <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
+      </aside>
+
+      <div class="chat-column">
+        <AgentChatSurface
+          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
+          :key="sessionBinding.sessionId"
+          :session-id="sessionBinding.sessionId"
+          :adapter="sessionAdapter || undefined"
+          title="云端主会话"
+        />
+        <AgentPanel v-else :workspace-id="workspaceId" />
+      </div>
+
+      <aside v-show="rightOpen" class="terminal-panel" aria-label="工作区终端面板">
+        <div class="panel-heading">
+          <h2>终端</h2>
+          <button class="panel-heading__collapse" type="button" aria-label="收起终端面板" @click="rightOpen = false">收起 »</button>
+        </div>
+        <WorkspaceTerminal v-if="terminalMounted" :workspace-id="workspaceId" />
+      </aside>
+
+      <aside v-show="!rightOpen" class="session-rail session-rail--right" aria-label="终端窄栏">
+        <button class="session-rail__icon" type="button" title="工作区终端" @click="rightOpen = true">⌨</button>
+        <button class="session-rail__expand" type="button" aria-label="展开终端面板" @click="rightOpen = true">«</button>
+      </aside>
     </section>
   </div>
   <section v-else class="session-empty" role="alert">
@@ -128,42 +167,342 @@ async function archiveSession(): Promise<void> {
 </template>
 
 <style lang="scss" scoped>
-.session-workbench { display: grid; min-width: 0; min-height: calc(100vh - 7.5rem); gap: 1rem; }
-.session-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
-.session-heading__eyebrow, .panel-kicker { margin: 0 0 0.55rem; color: var(--color-accent); font-size: 0.64rem; font-weight: 800; letter-spacing: 0.12em; }
-.session-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(1.8rem, 4vw, 2.7rem); letter-spacing: -0.07em; }
-.session-heading p:last-child { margin: 0.55rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
-.session-heading__meta { display: flex; align-items: center; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.68rem; white-space: nowrap; }
-.session-heading__separator { color: var(--color-border-strong); }
-.session-heading__archive { padding: 0.35rem 0.55rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; }
-.session-heading__archive:disabled { cursor: default; opacity: 0.6; }
-.status-mark, .recovery-note__dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--color-accent); box-shadow: 0 0 0 0.22rem var(--color-accent-soft); }
-.session-feedback { margin: 0; padding: 0.6rem 0.8rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.72rem; }
-.session-feedback--error { border-color: var(--color-danger-line); background: var(--color-danger-soft); color: var(--color-danger); }
-.session-feedback button { margin-left: 0.45rem; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; font-weight: 800; text-decoration: underline; }
-.session-layout { display: grid; min-height: 0; grid-template-columns: minmax(15rem, 0.7fr) minmax(24rem, 1.6fr); gap: 0.75rem; }
-.resource-panel, .session-layout :deep(.agent-panel) { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.resource-panel { display: flex; min-height: 32rem; flex-direction: column; padding: 1rem; }
-.panel-heading { display: flex; align-items: start; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--color-border); }
-.panel-heading h2 { margin: 0; color: var(--color-text-primary); font-size: 0.95rem; }
-.resource-link { color: var(--color-text-muted); font-size: 0.67rem; text-decoration: none; }
-.resource-link:hover { color: var(--color-accent); text-decoration: underline; }
-.resource-summary { margin: 0.9rem 0; color: var(--color-text-secondary); font-size: 0.72rem; line-height: 1.55; }
-.resource-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.resource-item { display: grid; gap: 0.45rem; padding: 0.7rem; border: 1px solid var(--color-fill); border-radius: var(--radius-md); background: var(--color-surface-inset); }
-.resource-item div { display: grid; gap: 0.25rem; }
-.resource-item strong { color: var(--color-text-primary); font: 700 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace; }
-.resource-item span { color: var(--color-text-muted); font-size: 0.67rem; line-height: 1.4; }
-.resource-state { justify-self: start; color: var(--color-accent); font-size: 0.62rem; font-weight: 700; }
-.recovery-note { display: flex; align-items: flex-start; gap: 0.65rem; margin-top: auto; padding: 0.75rem; border: 1px solid var(--color-accent-soft-strong); border-radius: var(--radius-md); background: var(--color-accent-soft); }
-.recovery-note__dot { flex: 0 0 auto; margin-top: 0.25rem; }
-.recovery-note strong { color: var(--color-text-primary); font-size: 0.72rem; }
-.recovery-note p { margin: 0.3rem 0 0; color: var(--color-text-secondary); font-size: 0.65rem; line-height: 1.5; }
-.session-empty { display: grid; gap: 0.75rem; align-content: center; min-height: 50vh; padding: 2rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.session-empty h1, .session-empty p { margin: 0; }
+.session-workbench {
+  display: flex;
+  min-width: 0;
+  min-height: calc(100vh - 6rem);
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.session-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.session-topbar h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+}
+
+.session-topbar__back {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.session-topbar__back:hover { color: var(--color-accent); }
+
+.session-topbar__badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.session-topbar__spacer { flex: 1; }
+
+.session-topbar__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.session-topbar__toggle {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.session-topbar__toggle--on {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.session-topbar__archive {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.session-topbar__archive:disabled { cursor: default; opacity: 0.6; }
+
+.status-mark {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0.22rem var(--color-accent-soft);
+}
+
+.session-feedback {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-accent-soft-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+}
+
+.session-feedback--error {
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.session-feedback button {
+  margin-left: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.session-layout {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 0.75rem;
+}
+
+.session-rail {
+  display: flex;
+  width: 3rem;
+  flex: 0 0 3rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.session-rail__icon,
+.session-rail__expand {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.session-rail__icon:hover,
+.session-rail__expand:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.session-rail__expand { margin-top: auto; }
+
+.resource-panel,
+.terminal-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.resource-panel { width: 15.5rem; flex: 0 0 15.5rem; }
+.terminal-panel { width: 27.5rem; flex: 0 0 27.5rem; }
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.panel-heading__collapse {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.68rem;
+}
+
+.panel-heading__collapse:hover { color: var(--color-accent); }
+
+.resource-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resource-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.resource-item__icon { font-size: 0.9rem; }
+
+.resource-item__body {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.resource-item__body strong {
+  color: var(--color-text-primary);
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.resource-item__body small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-item__state {
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.resource-link {
+  color: var(--color-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.resource-link:hover { text-decoration: underline; }
+
+.resource-hint {
+  margin: auto 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.64rem;
+  line-height: 1.5;
+}
+
+.chat-column {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+/* 消息流与输入区限宽居中：超宽屏不拉伸 */
+.chat-column :deep(.nexum-chat-header-inner),
+.chat-column :deep(.nexum-chat-session-skills),
+.chat-column :deep(.nexum-chat-stream),
+.chat-column :deep(.nexum-chat-composer-inner) {
+  max-width: 46rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.chat-column :deep(.nexum-chat-stream) {
+  width: 100%;
+  padding-right: 1.25rem;
+  padding-left: 1.25rem;
+}
+
+.session-empty {
+  display: grid;
+  gap: 0.75rem;
+  align-content: center;
+  min-height: 50vh;
+  padding: 2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.session-empty h1,
+.session-empty p { margin: 0; }
 .session-empty h1 { color: var(--color-text-primary); font-size: 1.35rem; }
 .session-empty p { color: var(--color-text-secondary); font-size: 0.78rem; }
 .session-empty a { color: var(--color-accent); font-size: 0.75rem; }
-@media (max-width: 58rem) { .session-layout { grid-template-columns: minmax(0, 1fr); } .resource-panel { min-height: auto; } .recovery-note { margin-top: 1rem; } }
-@media (max-width: 40rem) { .session-heading { align-items: stretch; flex-direction: column; } .session-heading__meta { white-space: normal; } .session-layout { display: block; } .session-layout :deep(.agent-panel) { min-height: 30rem; margin-top: 0.75rem; } }
+
+@media (max-width: 72rem) {
+  .terminal-panel { width: 22rem; flex-basis: 22rem; }
+}
+
+@media (max-width: 58rem) {
+  .session-rail { display: none; }
+
+  .resource-panel,
+  .terminal-panel {
+    position: fixed;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    width: min(20rem, 85vw);
+    flex-basis: auto;
+    border-radius: 0;
+    box-shadow: var(--shadow-xl);
+  }
+
+  .resource-panel { left: 0; }
+  .terminal-panel { right: 0; width: min(26rem, 92vw); }
+
+  .session-topbar { flex-wrap: wrap; }
+  .session-topbar__meta { display: none; }
+}
 </style>
