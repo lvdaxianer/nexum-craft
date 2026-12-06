@@ -19,6 +19,8 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, U
 
     Optional<ProjectConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
+    List<ProjectConfiguration> findByPlatformIdAndIdIn(String platformId, List<UUID> ids);
+
     Optional<ProjectConfiguration> findByPlatformIdAndNameIgnoreCase(String platformId, String name);
 
     @Query("""
