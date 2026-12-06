@@ -10,7 +10,7 @@
 
 - [x] 2.1 先为 HTTP transport、业务 API 和 Mock transport 编写 RED 测试，覆盖成功解包、空集合、`data: null`、204 和错误响应保持原错误字段；确认测试因未实现统一解包而失败。RED 证据：`npm run test:unit -- --run src/api/http-transport.spec.ts src/api/mock-response-contract.spec.ts`，新增解包断言 4 项按预期失败，既有错误映射与 204 断言通过
 - [x] 2.2 修改 `HttpApiTransport`、Mock transport 及受影响业务 API 类型，使页面/store 获得 `data` 内的业务对象而不重复读取包装；运行前端聚焦测试确认通过。证据：API/业务模块聚焦测试 28 files、127 tests 通过；HTTP/Mock 契约测试 8/8 通过；`vue-tsc --noEmit` 通过
-- [ ] 2.3 运行前端完整单元测试、类型检查和生产构建，确认真实 HTTP 与 Mock 模式共享同一业务响应类型
+- [x] 2.3 运行前端完整单元测试、类型检查和生产构建，确认真实 HTTP 与 Mock 模式共享同一业务响应类型。证据：45 files、168 tests 通过；`vue-tsc --noEmit` 通过；`npm run build` 成功，2070 modules transformed
 
 ## 3. Contract documentation and final integration
 
