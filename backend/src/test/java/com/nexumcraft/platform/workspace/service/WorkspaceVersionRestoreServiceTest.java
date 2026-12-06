@@ -117,6 +117,30 @@ class WorkspaceVersionRestoreServiceTest {
                 eq(PLATFORM_ID), eq(WORKSPACE_ID), eq(workspaceRoot), any(), any());
     }
 
+    /** 目标版本中未变化的文件不应被计入覆盖影响摘要。 */
+    @Test
+    void shouldExcludeUnchangedFilesFromRestoreImpact() throws Exception {
+        Files.writeString(workspaceRoot.resolve("references/same.txt"), "old");
+        when(manifestBuilder.build(workspaceRoot.resolve("references"))).thenReturn(
+                new WorkspaceManifestSnapshot(
+                        List.of(
+                                new WorkspaceManifestFile("old.txt", OLD_HASH, 3L),
+                                new WorkspaceManifestFile("same.txt", OLD_HASH, 3L)),
+                        "current-manifest", 6L));
+        when(fileRepository.findByVersionIdOrderByPath(VERSION_ID)).thenReturn(List.of(
+                WorkspaceVersionFile.create(VERSION_ID, "new.txt", NEW_HASH, 3L),
+                WorkspaceVersionFile.create(VERSION_ID, "same.txt", OLD_HASH, 3L)));
+        when(blobStore.open(PLATFORM_ID, OLD_HASH)).thenReturn(new WorkspaceBlobDownload(
+                new ByteArrayInputStream("old".getBytes()), 3L, "text/plain", () -> {
+                }));
+
+        var result = service.restore(actor, WORKSPACE_ID, VERSION_ID,
+                new WorkspaceVersionRestoreRequest(false));
+
+        assertThat(result.overwrittenFileCount()).isEqualTo(2);
+        assertThat(result.overwrittenBytes()).isEqualTo(3L);
+    }
+
     /** blob 校验失败时原工作副本不变，也不创建同步条目。 */
     @Test
     void shouldPreserveLiveWorkspaceWhenBlobIsInvalid() throws Exception {

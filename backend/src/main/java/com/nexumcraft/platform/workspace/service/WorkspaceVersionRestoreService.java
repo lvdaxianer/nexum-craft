@@ -282,7 +282,8 @@ public class WorkspaceVersionRestoreService {
         long bytes = 0L;
         for (String path : paths) {
             FileState currentFile = current.get(path);
-            if (target == null || !target.equals(currentFile)) {
+            FileState targetFile = target.get(path);
+            if (!targetFileEqualsCurrent(targetFile, currentFile)) {
                 count++;
                 if (currentFile != null) {
                     bytes += currentFile.sizeBytes();
@@ -290,6 +291,10 @@ public class WorkspaceVersionRestoreService {
             }
         }
         return new RestoreImpact(count, bytes);
+    }
+
+    private boolean targetFileEqualsCurrent(FileState targetFile, FileState currentFile) {
+        return targetFile != null && targetFile.equals(currentFile);
     }
 
     private void rollback(Swap swap) {
