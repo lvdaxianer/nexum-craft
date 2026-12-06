@@ -19,6 +19,9 @@ mvn spring-boot:run
 `127.0.0.1:8081`；如需远程调试，必须通过受控运维代理暴露，并在完成诊断后恢复日志级别。
 生产日志默认写入 `LOG_DIRECTORY`，由归档任务按 `LOGGING_TIME_ZONE` 生成固定结构的日归档包。
 
+工作区版本、独立 blob 存储、启动恢复检查和 RPO 运维要求见
+[`docs/operations/workspace-versioning-recovery.md`](../docs/operations/workspace-versioning-recovery.md)。
+
 ## 测试与构建
 
 ```bash
