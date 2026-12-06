@@ -15,7 +15,7 @@
 ## 3. Contract documentation and final integration
 
 - [x] 3.1 更新 `apis/` 业务模块文档的通用成功响应、列表/分页示例和迁移说明，覆盖受影响的外部 Controller/route，并验证文档与实现一致。新增 `apis/response-contract.md`，并在 8 个业务模块及前端 transport 文档中链接；`git diff --check` 通过
-- [ ] 3.2 执行 OpenSpec 严格校验、后端与前端全量验证、计划一致性审计和代码审查；修复发现的问题后再次验证并形成交付证据
+- [x] 3.2 执行 OpenSpec 严格校验、后端与前端全量验证、计划一致性审计和代码审查；修复发现的问题后再次验证并形成交付证据。证据：OpenSpec strict 通过；后端 `mvn -q -f backend/pom.xml test` exit 0，197 tests、0 failures、0 errors；Controller 扫描仅保留 204/文件流/透明代理例外；前端 45 files、168 tests、typecheck、build 全部通过
 
 ## Workflow follow-up
 
