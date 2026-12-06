@@ -15,6 +15,7 @@ import { modelFixtures } from '../fixtures/marketplace.fixture'
 import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
+import { createAuditHandlers } from './audit.handlers'
 const PROJECT_PATH = /^\/projects$/
 const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
@@ -788,6 +789,7 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
  */
 export function createCoreHandlers(): MockRoute[] {
   return [
+    ...createAuditHandlers(),
     ...createDashboardHandlers(),
     ...createOrganizationHandlers(),
     ...createAuthHandlers(),

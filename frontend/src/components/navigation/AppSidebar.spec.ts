@@ -32,4 +32,16 @@ describe('AppSidebar', () => {
     expect(projectLink?.props('to')).toBe('/projects')
     expect(wrapper.text()).not.toContain('项目列表')
   })
+
+  it('exposes token ranking under the audit records submenu', () => {
+    const wrapper = mount(AppSidebar, {
+      props: { open: true },
+      global: {
+        stubs: { RouterLink: RouterLinkStub },
+      },
+    })
+
+    const tokenLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('Token 排行榜'))
+    expect(tokenLink?.props('to')).toBe('/audit/token-usage')
+  })
 })

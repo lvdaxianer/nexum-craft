@@ -61,14 +61,21 @@ const navSections: NavSection[] = [
           { label: '模型广场', path: '/marketplace/model' },
         ],
       },
-      { label: '审计记录', path: '/audit', symbol: '05' },
+      {
+        label: '审计记录',
+        symbol: '05',
+        children: [
+          { label: '操作记录', path: '/audit' },
+          { label: 'Token 排行榜', path: '/audit/token-usage' },
+        ],
+      },
     ],
   },
 ]
 
 const collapsed = shallowRef(false)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
-const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true })
+const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true, 审计记录: true })
 
 function isPathActive(path: string) {
   const current = route?.path ?? ''
