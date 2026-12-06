@@ -466,6 +466,52 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
     }
 
+    @Test
+    void shouldRecoverMissingWorkspaceFromCheckpointAndRemainIdempotent() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "灾备恢复工作区"));
+        UUID workspaceId = UUID.fromString(workspace.path("data").path("id").asText());
+        Path workspacePath = Path.of(workspace.path("data").path("path").asText());
+        Path references = workspacePath.resolve("references");
+        Files.writeString(references.resolve("恢复.md"), "来自 checkpoint\n");
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/versions", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scopeDir\":\"references\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("NO_CHANGES"));
+        checkpointService.checkpoint(PLATFORM_ID, workspaceId, "references", references);
+        try (var paths = Files.walk(workspacePath)) {
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (java.io.IOException exception) {
+                    throw new RuntimeException(exception);
+                }
+            });
+        }
+
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/recover", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("recovered"))
+                .andExpect(jsonPath("$.data.workspaceStatus").value("ready"))
+                .andExpect(jsonPath("$.data.restoredFileCount").value(1));
+        org.junit.jupiter.api.Assertions.assertEquals("来自 checkpoint\n",
+                Files.readString(workspacePath.resolve("references/恢复.md")));
+
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/recover", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("not_required"));
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/recover", TestIds.id(999996L))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
     private String createWorkspace(String token, UUID projectId, String name) throws Exception {
         return mockMvc.perform(post("/api/v1/workspaces")
                         .contentType(MediaType.APPLICATION_JSON)

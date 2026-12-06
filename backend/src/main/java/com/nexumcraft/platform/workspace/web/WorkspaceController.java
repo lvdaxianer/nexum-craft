@@ -11,6 +11,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionLifecycleService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionRestoreService;
 import com.nexumcraft.platform.workspace.service.WorkspaceDiffService;
+import com.nexumcraft.platform.workspace.service.WorkspaceRecoveryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -40,6 +41,7 @@ public class WorkspaceController {
     private final WorkspaceVersionLifecycleService versionService;
     private final WorkspaceVersionRestoreService restoreService;
     private final WorkspaceDiffService diffService;
+    private final WorkspaceRecoveryService recoveryService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
@@ -48,7 +50,8 @@ public class WorkspaceController {
             WorkspaceSyncStatusService syncStatusService,
             WorkspaceVersionLifecycleService versionService,
             WorkspaceVersionRestoreService restoreService,
-            WorkspaceDiffService diffService) {
+            WorkspaceDiffService diffService,
+            WorkspaceRecoveryService recoveryService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
@@ -56,6 +59,7 @@ public class WorkspaceController {
         this.versionService = versionService;
         this.restoreService = restoreService;
         this.diffService = diffService;
+        this.recoveryService = recoveryService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -305,5 +309,13 @@ public class WorkspaceController {
             @RequestParam String to,
             @RequestParam String path) {
         return ApiResponse.success(diffService.file(workspaceId, scopeDir, from, to, path));
+    }
+
+    /** 从最近 checkpoint 原子恢复缺失或空的工作区目录。 */
+    @PostMapping("/{workspaceId}/recover")
+    public ApiResponse<WorkspaceRecoveryResponse> recover(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId) {
+        return ApiResponse.success(recoveryService.recover(actor, workspaceId));
     }
 }
