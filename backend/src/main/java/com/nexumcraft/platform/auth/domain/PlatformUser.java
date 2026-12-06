@@ -97,6 +97,17 @@ public class PlatformUser extends BasePlatformEntity {
     }
 
     /**
+     * 更新密码哈希。
+     *
+     * @param passwordHash 新的密码哈希
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-06
+     */
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    /**
      * 返回展示名称。
      *
      * @return 展示名称

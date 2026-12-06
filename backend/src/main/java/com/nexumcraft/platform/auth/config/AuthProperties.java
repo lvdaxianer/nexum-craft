@@ -344,6 +344,7 @@ public class AuthProperties {
         private String username = "";
         private String password = "";
         private String displayName = "平台管理员";
+        private boolean syncPassword;
 
         /**
          * 返回管理员用户名。
@@ -409,6 +410,28 @@ public class AuthProperties {
          */
         public void setDisplayName(String displayName) {
             this.displayName = displayName;
+        }
+
+        /**
+         * 返回是否在启动时同步既有管理员密码。
+         *
+         * @return 是否同步既有管理员密码
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-06
+         */
+        public boolean isSyncPassword() {
+            return syncPassword;
+        }
+
+        /**
+         * 设置是否在启动时同步既有管理员密码。
+         *
+         * @param syncPassword 是否同步既有管理员密码
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-06
+         */
+        public void setSyncPassword(boolean syncPassword) {
+            this.syncPassword = syncPassword;
         }
     }
 }

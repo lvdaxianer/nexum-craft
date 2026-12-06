@@ -32,4 +32,27 @@ class DevAuthConfigurationTest {
 
         assertThat(passwordProperty).contains("${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}");
     }
+
+    /**
+     * 开发环境应默认使用 admin 用户并允许启动时同步既有密码。
+     *
+     * @throws IOException 读取开发配置失败
+     */
+    @Test
+    void shouldEnableDevelopmentAdminPasswordSynchronization() throws IOException {
+        var resource = new ClassPathResource("application-dev.yml");
+        var propertySources = new YamlPropertySourceLoader().load("application-dev", resource);
+
+        var usernameProperty = propertySources.stream()
+                .map(propertySource -> propertySource.getProperty("nexum.auth.admin.username"))
+                .filter(Objects::nonNull)
+                .findFirst();
+        var syncPasswordProperty = propertySources.stream()
+                .map(propertySource -> propertySource.getProperty("nexum.auth.admin.sync-password"))
+                .filter(Objects::nonNull)
+                .findFirst();
+
+        assertThat(usernameProperty).contains("${NEXUM_AUTH_ADMIN_USERNAME:admin}");
+        assertThat(syncPasswordProperty).contains("${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:true}");
+    }
 }
