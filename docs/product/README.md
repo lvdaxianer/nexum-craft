@@ -19,6 +19,7 @@
 | [05 场景步骤链路与可观测性](05-scenario-pipelines.md) | 8 个场景从选择到结束的完整步骤定义、统一事件模型、指标与终态 | 可观测性事件管道图 |
 | [06 工作区终端](06-workspace-terminal.md) | xterm.js + 白名单解释器、虚拟根路径沙箱、命令协议与上传通道 | 终端执行时序图 |
 | [08 Token 计量与知识飞轮](08-token-metering-and-knowledge-flywheel.md) | 项目/个人维度 Token 统计、配额、知识沉淀与 RSI 复盘闭环 | — |
+| [09 工作区版本管理与可恢复存储](09-workspace-versioning-and-recovery.md) | 非 Git 依赖的版本快照（v1 基线 + 可配上限）、manifest/blob 内容寻址存储、dinghai 异步同步与磁盘恢复、diff 交互 | 资源面板、版本时间线、差异对比原型图 |
 
 ## 三条核心设计主张
 
@@ -41,3 +42,5 @@
 - `pipeline-proto.png` / `pipeline-data.png` / `pipeline-cron.png` / `pipeline-skill.png` — 后置场景的步骤链路图
 - `session-3col-*.png` — 三栏会话工作台原型（默认/左栏展开/终端展开）
 - `terminal-exec-sequence.png` — 终端命令执行与路径沙箱时序
+- `workspace-versioning/mockup.html` — 工作区版本管理交互原型（浏览器直接打开）
+- `workspace-versioning/shot-1.png` / `shot-2.png` / `shot-3.png` — 资源面板（同步状态+版本入口）、版本时间线、差异对比原型图
