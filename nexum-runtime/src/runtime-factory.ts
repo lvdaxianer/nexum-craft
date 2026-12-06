@@ -1,6 +1,10 @@
 import { createLocalRuntime, type NexumDefaultRuntime } from "nexum-ai/application"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
 import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
 
 export type RuntimeModel = {
   id: string
@@ -61,12 +65,14 @@ export async function createDeliveryRuntime(
         persistence,
         model: modelPort,
         modelConfig: persistence.modelConfig,
+        pluginRoots: [pluginRoot],
       })
       return { runtime, persistence, modelId: resolved.id }
     }
     const runtime = createLocalRuntime({
       persistence,
       modelConfig: persistence.modelConfig,
+      pluginRoots: [pluginRoot],
     })
     return { runtime, persistence }
   } catch (error) {

@@ -30,13 +30,17 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 将同源 Chat Protocol 请求转发到受保护的独立 Nexum Runtime。 */
 @Service
 public class DeliveryNexumBridgeService {
+    private static final Logger LOG = LoggerFactory.getLogger(DeliveryNexumBridgeService.class);
     private static final Pattern SESSION_PATH = Pattern.compile(
             "^/(?:api/nexum|api/experimental/nexum)/session/([^/]+)(?:/.*)?$");
     private static final String JSON_CONTENT_TYPE = "application/json";
+    private static final String TOKEN_USAGE_ACTIVATE_PATH = "/api/nexum/plugins/token-usage/activate";
 
     private final ObjectMapper objectMapper;
     private final DeliveryWorkflowService workflowService;
@@ -141,7 +145,8 @@ public class DeliveryNexumBridgeService {
                 request, HttpResponse.BodyHandlers.ofByteArray());
         if (downstream.statusCode() >= 200 && downstream.statusCode() < 300
                 && isSessionCreate(path, request.method())) {
-            bindCreatedSession(actor, roundId, downstream.body());
+            String sessionId = bindCreatedSession(actor, roundId, downstream.body());
+            activateTokenUsagePlugin(actor, round, sessionId);
         }
         copyResponse(downstream.statusCode(), downstream.headers().firstValue("content-type").orElse(null),
                 downstream.body(), response);
@@ -216,7 +221,29 @@ public class DeliveryNexumBridgeService {
         Files.createDirectories(workspaceDirectory);
         ObjectNode payload = (ObjectNode) parsed;
         payload.put("directory", workspaceDirectory.toString());
+        payload.set("extensionContext", extensionContext(actor, round));
         return objectMapper.writeValueAsBytes(payload);
+    }
+
+    private ObjectNode extensionContext(AuthenticatedUser actor, DeliveryRound round) {
+        ObjectNode context = objectMapper.createObjectNode();
+        context.put("platformId", actor.platformId());
+        context.put("userId", actor.id().toString());
+        context.put("workspaceId", round.getWorkspaceId());
+        putProjectContext(context, actor, round);
+        return context;
+    }
+
+    private void putProjectContext(ObjectNode context, AuthenticatedUser actor, DeliveryRound round) {
+        if (workspaceRepository == null) return;
+        try {
+            UUID workspaceId = UUID.fromString(round.getWorkspaceId());
+            workspaceRepository.findByPlatformIdAndId(actor.platformId(), workspaceId)
+                    .map(WorkspaceConfiguration::getProjectId)
+                    .ifPresent(projectId -> context.put("projectId", projectId.toString()));
+        } catch (IllegalArgumentException ignored) {
+            // 兼容历史交付轮次使用的非 UUID workspace key。
+        }
     }
 
     private Path resolveWorkspaceDirectory(AuthenticatedUser actor, DeliveryRound round) {
@@ -233,7 +260,7 @@ public class DeliveryNexumBridgeService {
         return workspaceRoot.resolve(round.getWorkspaceId()).normalize();
     }
 
-    private void bindCreatedSession(
+    private String bindCreatedSession(
             AuthenticatedUser actor, UUID roundId, byte[] body) throws IOException {
         JsonNode root = objectMapper.readTree(body);
         String sessionId = root.path("data").path("id").asText("").trim();
@@ -242,6 +269,50 @@ public class DeliveryNexumBridgeService {
                     Map.of("reason", "Nexum Runtime 返回的 session 缺少 id"));
         }
         workflowService.bindNexumSession(actor, roundId, sessionId);
+        return sessionId;
+    }
+
+    private void activateTokenUsagePlugin(AuthenticatedUser actor, DeliveryRound round, String sessionId) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("sessionID", sessionId);
+        body.put("source", "automatic");
+        try {
+            sendRuntimeJson("POST", TOKEN_USAGE_ACTIVATE_PATH, body);
+        } catch (IOException exception) {
+            logActivationFailure(actor, round, sessionId, exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            logActivationInterrupted(actor, round, sessionId);
+        } catch (RuntimeException exception) {
+            logActivationFailure(actor, round, sessionId, exception);
+        }
+    }
+
+    private void sendRuntimeJson(String method, String path, ObjectNode body)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(runtimeUrl + path))
+                .timeout(Duration.ofSeconds(30))
+                .header("Accept", JSON_CONTENT_TYPE)
+                .header("Content-Type", JSON_CONTENT_TYPE);
+        if (!runtimeToken.isEmpty()) builder.header("Authorization", "Bearer " + runtimeToken);
+        HttpResponse<byte[]> response = httpClient.send(
+                builder.method(method, HttpRequest.BodyPublishers.ofByteArray(
+                        objectMapper.writeValueAsBytes(body))).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IOException("Runtime plugin activation returned HTTP " + response.statusCode());
+        }
+    }
+
+    private void logActivationFailure(
+            AuthenticatedUser actor, DeliveryRound round, String sessionId, Exception exception) {
+        LOG.warn("Nexum token usage plugin activation failed platformId={} workspaceId={} sessionId={}",
+                actor.platformId(), round.getWorkspaceId(), sessionId, exception);
+    }
+
+    private void logActivationInterrupted(AuthenticatedUser actor, DeliveryRound round, String sessionId) {
+        LOG.warn("Nexum token usage plugin activation interrupted platformId={} workspaceId={} sessionId={}",
+                actor.platformId(), round.getWorkspaceId(), sessionId);
     }
 
     private HttpRequest buildRequest(String path, HttpServletRequest request, byte[] body) {

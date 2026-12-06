@@ -85,7 +85,7 @@ public class SessionBindingService {
         Path workspaceDirectory = new WorkspacePathBoundary(root.toString())
                 .workspaceDirectory(project.getId().toString(), workspace.getId().toString());
         NexumSessionResult session = sessionGateway.getOrCreate(new NexumSessionRequest(
-                actor.platformId(), project.getId(), workspace.getId(), project.getScenario(),
+                actor.platformId(), actor.id(), project.getId(), workspace.getId(), project.getScenario(),
                 text.getId(), multimodal.getId(), workspaceDirectory));
         return bindingRepository.saveAndFlush(new SessionBinding(
                 actor.platformId(), project.getId(), workspace.getId(), project.getScenario(),
