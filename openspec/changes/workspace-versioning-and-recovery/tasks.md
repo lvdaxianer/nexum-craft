@@ -8,7 +8,7 @@
 ## 2. 异步同步与 checkpoint
 
 - [x] 2.1 [同步流水线模块] 为上传、保存、Agent 任务完成和定时对账接入 outbox，增加 worker、重试/过期 claim、scope 串行 checkpoint manifest 生成，并覆盖删除传播、无变化跳过和大文件排除；不得实现 manual 版本 API；依赖第 1 组；验证同步服务测试覆盖成功、失败、重试、幂等和并发场景，并通过 workspace 相关后端测试。
-- [ ] 2.2 [同步 API 模块] 提供 `GET /api/v1/workspaces/{workspaceId}/sync-status` 与 `POST .../sync-retry`，完成统一响应契约、platform/workspace 权限边界和 `apis/workspace-management.md` 文档；验证跨平台安全 404、失败状态常驻和重试恢复，并运行 API contract、focused test 和模块文档检查。
+- [x] 2.2 [同步 API 模块] 提供 `GET /api/v1/workspaces/{workspaceId}/sync-status` 与 `POST .../sync-retry`，完成统一响应契约、platform/workspace 权限边界和 `apis/workspace-management.md` 文档；验证跨平台安全 404、失败状态常驻和重试恢复，并运行 API contract、focused test 和模块文档检查。
 
 ## 3. 版本生命周期 API
 

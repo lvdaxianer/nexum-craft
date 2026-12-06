@@ -104,6 +104,23 @@ public class WorkspaceSyncWorker {
         return failed.size();
     }
 
+    /**
+     * 重试指定 scope 的失败条目。
+     *
+     * @param platformId 平台标识
+     * @param workspaceId 工作区标识
+     * @param scopeDir 受管目录
+     * @return 重试条目数
+     */
+    public int retryFailed(String platformId, UUID workspaceId, String scopeDir) {
+        List<WorkspaceSyncEntry> failed = entryRepository
+                .findByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByCreatedAtAsc(
+                        platformId, workspaceId, scopeDir, WorkspaceSyncStatus.FAILED);
+        failed.forEach(WorkspaceSyncEntry::retry);
+        entryRepository.saveAll(failed);
+        return failed.size();
+    }
+
     private List<WorkspaceSyncEntry> claimableEntries(String platformId, UUID workspaceId) {
         PageRequest page = PageRequest.of(0, BATCH_SIZE);
         Instant cutoff = Instant.now().minus(properties.getSyncClaimTimeout());

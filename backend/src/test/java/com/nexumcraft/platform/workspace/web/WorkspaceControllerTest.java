@@ -34,8 +34,11 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceSyncEntryRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.domain.WorkspaceSyncEntry;
+import com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -105,6 +108,9 @@ class WorkspaceControllerTest {
 
     @Autowired
     private WorkspaceSnapshotRepository snapshotRepository;
+
+    @Autowired
+    private WorkspaceSyncEntryRepository syncEntryRepository;
 
     @Autowired
     private RoleRepository roleRepository;
@@ -270,6 +276,47 @@ class WorkspaceControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"projectId\":\"" + TestIds.id(999999L)
                                 + "\",\"name\":\"越界工作区\",\"branch\":\"main\",\"tags\":[]}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    @Test
+    void shouldExposeSyncStatusAndRetryOnlyFailedScope() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, projectId, "同步状态工作区"));
+        UUID workspaceId = UUID.fromString(workspace.path("data").path("id").asText());
+        WorkspaceSyncEntry failed = WorkspaceSyncEntry.create(
+                PLATFORM_ID, workspaceId, "references", WorkspaceSyncOperation.DELETE,
+                "old.md", null);
+        failed.markUploading();
+        failed.markFailed();
+        syncEntryRepository.saveAndFlush(failed);
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/sync-status", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].scopeDir").value("references"))
+                .andExpect(jsonPath("$.data[0].state").value("failed"))
+                .andExpect(jsonPath("$.data[0].failedCount").value(1))
+                .andExpect(jsonPath("$.data[1].state").value("synced"));
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/sync-retry", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scopeDir\":\"references\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scopeDir").value("references"))
+                .andExpect(jsonPath("$.data.retriedCount").value(1))
+                .andExpect(jsonPath("$.data.status.state").value("syncing"));
+    }
+
+    @Test
+    void shouldReturnNotFoundForSyncStatusOutsideCurrentPlatform() throws Exception {
+        String token = login("admin");
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/sync-status", TestIds.id(999998L))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));

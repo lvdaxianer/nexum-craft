@@ -28,4 +28,10 @@ public interface WorkspaceSyncEntryRepository extends JpaRepository<WorkspaceSyn
 
     List<WorkspaceSyncEntry> findByPlatformIdAndWorkspaceIdAndStatusOrderByCreatedAtAsc(
             String platformId, UUID workspaceId, WorkspaceSyncStatus status);
+
+    List<WorkspaceSyncEntry> findByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByCreatedAtAsc(
+            String platformId, UUID workspaceId, String scopeDir, WorkspaceSyncStatus status);
+
+    List<WorkspaceSyncEntry> findByPlatformIdAndWorkspaceIdAndScopeDirOrderByUpdatedAtDesc(
+            String platformId, UUID workspaceId, String scopeDir);
 }

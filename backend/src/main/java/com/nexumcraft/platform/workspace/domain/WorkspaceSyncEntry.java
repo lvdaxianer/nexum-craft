@@ -134,6 +134,16 @@ public class WorkspaceSyncEntry {
         return retryCount;
     }
 
+    /** @return 创建时间 */
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    /** @return 最后更新时间 */
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
     /** 将 pending 或过期 uploading 条目声明为当前 worker 正在处理。 */
     public void markUploading() {
         requireStatus(WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING);
