@@ -7,7 +7,7 @@ describe('HttpApiTransport', () => {
 
   it('builds JSON requests with credentials and query parameters', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 'user-1' }), {
+      new Response(JSON.stringify({ code: 'OK', message: '操作成功', data: { id: 'user-1' } }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -16,7 +16,9 @@ describe('HttpApiTransport', () => {
     const client = new ApiClient(new HttpApiTransport('https://backend.example/api/v1'))
     client.setAccessToken('access-token')
 
-    await client.post('/auth/me', { enabled: true }, { query: { page: 1 } })
+    const response = await client.post<{ id: string }>('/auth/me', { enabled: true }, { query: { page: 1 } })
+
+    expect(response).toEqual({ id: 'user-1' })
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://backend.example/api/v1/auth/me?page=1',
@@ -43,6 +45,30 @@ describe('HttpApiTransport', () => {
 
     const options = fetchMock.mock.calls[0][1]
     expect(options.headers.get('Authorization')).toBeNull()
+  })
+
+  it('unwraps an empty collection from the success envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'OK', message: '操作成功', data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(new HttpApiTransport().request<string[]>({ method: 'GET', path: '/projects' }))
+      .resolves.toEqual([])
+  })
+
+  it('preserves a null business value from the success envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'OK', message: '操作成功', data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(new HttpApiTransport().request<null>({ method: 'DELETE', path: '/projects/project-1' }))
+      .resolves.toBeNull()
   })
 
   it('sends FormData without overriding the multipart boundary', async () => {
