@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -7,7 +7,7 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput } from 'element-plus'
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -17,10 +17,55 @@ const router = useRouter()
 const drawerProjectId = shallowRef<string | null>(null)
 const drawerTab = shallowRef<'workspaces' | 'members' | 'settings'>('workspaces')
 const projectFilter = shallowRef<'active' | 'archived'>('active')
+const keyword = shallowRef(readKeyword(route.query.like))
 
 const activeProjects = computed(() => projectState.value.filter((project) => !project.archived))
 const archivedProjects = computed(() => projectState.value.filter((project) => project.archived))
-const visibleProjects = computed(() => (projectFilter.value === 'archived' ? archivedProjects.value : activeProjects.value))
+const hasKeyword = computed(() => Boolean(keyword.value))
+const visibleProjects = computed(() => {
+  const projects = projectFilter.value === 'archived' ? archivedProjects.value : activeProjects.value
+  const normalizedKeyword = keyword.value.toLowerCase()
+  return normalizedKeyword ? projects.filter((project) => project.name.toLowerCase().includes(normalizedKeyword)) : projects
+})
+
+/**
+ * 从路由查询参数读取项目名称关键字。
+ * @param value 路由查询参数值
+ * @return 规范化后的关键字
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+function readKeyword(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * 将项目名称关键字同步到路由查询参数。
+ * @param value 输入框关键字
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+function syncKeywordQuery(value: string | number | undefined): void {
+  const nextKeyword = typeof value === 'string' ? value.trim() : ''
+  keyword.value = nextKeyword
+  void router.replace({ query: { ...route.query, like: nextKeyword || undefined } })
+}
+
+/**
+ * 清除项目名称关键字筛选。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-06
+ */
+function clearKeyword(): void {
+  syncKeywordQuery('')
+}
+
+watch(() => route.query.like, (value) => {
+  const nextKeyword = readKeyword(value)
+  if (nextKeyword !== keyword.value) keyword.value = nextKeyword
+})
 
 onMounted(() => {
   void store.loadProjects()
@@ -67,6 +112,17 @@ function handleSettingsCommand(command: string): void {
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">进行中 <strong>{{ activeProjects.length }}</strong></button>
         <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
       </span>
+      <label class="project-search">
+        <span class="project-search__label">搜索项目</span>
+        <ElInput
+          data-testid="project-keyword-input"
+          :model-value="keyword"
+          aria-label="按项目名称搜索"
+          clearable
+          placeholder="按项目名称搜索"
+          @update:model-value="syncKeywordQuery"
+        />
+      </label>
       <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
       <ElButton data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
@@ -77,8 +133,9 @@ function handleSettingsCommand(command: string): void {
     <section v-else-if="visibleProjects.length" class="project-grid" aria-label="项目列表">
       <ProjectCard v-for="project in visibleProjects" :key="project.id" :project-id="project.id" @open-drawer="openDrawer" />
     </section>
-    <ListEmpty v-else-if="!store.errorMessage" :title="projectFilter === 'archived' ? '没有已归档的项目' : '暂无项目'" :description="projectFilter === 'archived' ? '归档后的项目会出现在这里，可随时恢复。' : '项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。'">
-      <RouterLink v-if="projectFilter === 'active'" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    <ListEmpty v-else-if="!store.errorMessage" :title="hasKeyword ? '没有匹配的项目' : (projectFilter === 'archived' ? '没有已归档的项目' : '暂无项目')" :description="hasKeyword ? '没有找到名称匹配的项目，请调整关键字或清除筛选。' : (projectFilter === 'archived' ? '归档后的项目会出现在这里，可随时恢复。' : '项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。')">
+      <ElButton v-if="hasKeyword" link data-testid="project-keyword-clear" @click="clearKeyword">清除筛选</ElButton>
+      <RouterLink v-else-if="projectFilter === 'active'" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
 
     <ProjectDrawer
@@ -184,6 +241,25 @@ function handleSettingsCommand(command: string): void {
   color: var(--color-accent);
 }
 
+.project-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: min(18rem, 32vw);
+}
+
+.project-search__label {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.project-search :deep(.el-input__wrapper) {
+  min-height: 2.2rem;
+  background: var(--color-surface-inset);
+  box-shadow: 0 0 0 1px var(--color-border) inset;
+}
+
 .project-toolbar strong {
   color: var(--color-accent);
 }
@@ -232,6 +308,22 @@ function handleSettingsCommand(command: string): void {
   }
 
   .project-toolbar__note {
+    display: none;
+  }
+
+  .project-toolbar {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .project-search {
+    order: 3;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .project-search__label {
     display: none;
   }
 

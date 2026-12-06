@@ -5,15 +5,83 @@ import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import { useProjectStore } from '../stores/project.store'
 import ProjectListPage from './ProjectListPage.vue'
 
+const { routeState, routerReplace } = vi.hoisted(() => ({
+  routeState: { params: {}, query: {} as Record<string, string | undefined> },
+  routerReplace: vi.fn(),
+}))
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: {}, query: {} }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRoute: () => routeState,
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace }),
 }))
 
 describe('ProjectListPage', () => {
   beforeEach(() => {
     resetMockApi()
     mockApiControl.setDelay(0)
+    routeState.query = {}
+    routerReplace.mockReset()
+  })
+
+  it('restores the name keyword from the URL and filters project cards', async () => {
+    routeState.query = { like: 'nexum', source: 'keep' }
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+
+    const keywordInput = wrapper.get('input[data-testid="project-keyword-input"]').element as HTMLInputElement
+    expect(keywordInput.value).toBe('nexum')
+    expect(wrapper.findAll('.project-card')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Nexum Craft 平台')
+    expect(wrapper.text()).not.toContain('支付流程探索')
+  })
+
+  it('updates the URL, matches names only, and clears the keyword filter', async () => {
+    routeState.query = { source: 'keep' }
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.get('input[data-testid="project-keyword-input"]').setValue('payment')
+    await flushPromises()
+
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: 'payment' } })
+    expect(wrapper.get('.list-empty').text()).toContain('没有匹配的项目')
+    expect(wrapper.text()).not.toContain('支付流程探索')
+
+    await wrapper.get('[data-testid="project-keyword-clear"]').trigger('click')
+    await flushPromises()
+
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: undefined } })
+    expect(wrapper.findAll('.project-card')).toHaveLength(3)
+  })
+
+  it('combines the keyword filter with the archived project tab', async () => {
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+    const store = useProjectStore()
+
+    await store.archiveProject('project-template')
+    await wrapper.get('[data-testid="project-filter-archived"]').trigger('click')
+    await wrapper.get('input[data-testid="project-keyword-input"]').setValue('研发')
+    await flushPromises()
+
+    expect(wrapper.findAll('.project-card')).toHaveLength(1)
+    expect(wrapper.text()).toContain('研发模板实验室')
   })
 
   it('keeps the existing project card mounted during a list refresh', async () => {
