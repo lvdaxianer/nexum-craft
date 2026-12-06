@@ -31,6 +31,10 @@
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
 | GET | `/api/v1/workspaces/{id}/sync-status` | 查询 references/artifacts 同步状态 |
 | POST | `/api/v1/workspaces/{id}/sync-retry` | 重试指定 scope 的失败同步条目 |
+| POST | `/api/v1/workspaces/{id}/versions` | 为 references/artifacts 生成 manual 版本 |
+| GET | `/api/v1/workspaces/{id}/versions?scopeDir={scope}&page=0&size=20` | 查询 baseline/manual 版本列表 |
+| GET | `/api/v1/workspaces/{workspaceId}/versions/{versionId}?page=0&size=50` | 查询版本元数据及分页 manifest |
+| DELETE | `/api/v1/workspaces/{workspaceId}/versions/{versionId}` | 删除 manual 版本并释放其 manifest 引用 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
@@ -118,7 +122,31 @@
 
 接口只重试该 scope 的 `failed` entries，返回 `retriedCount` 和重试后的状态。`scopeDir` 只能是 `references` 或 `artifacts`；`git` 不进入版本同步体系。工作区 ID 按当前 `nexum.platform-id` 查询，跨平台或不存在的工作区统一返回 `404 NOT_FOUND`，响应不会暴露物理路径。
 
-## 6. 错误契约
+## 6. 版本生命周期
+
+版本能力只覆盖 `references` 与 `artifacts`，`git` 目录不会进入 manifest、版本计数或 blob 存储。每个 scope 首次纳入版本体系时自动创建永久保留的 `baseline` v1；用户生成的版本为 `manual`，按版本号倒序返回，checkpoint 只作为异步恢复点，不出现在这里。
+
+生成版本请求：
+
+```json
+{"scopeDir":"references","label":"支付流程初版"}
+```
+
+成功返回 `201` 及版本摘要；当前内容与最近版本一致时返回 `409 NO_CHANGES`。摘要包含 `versionNo`、`kind`、`fileCount`、`totalBytes`、`manifestHash`、`createdBy` 和 `createdAt`。版本详情的 `files` 使用 `page`/`size` 分页，条目只暴露相对路径、blob hash 和文件大小，不返回物理目录。
+
+版本数量由 `nexum.workspace.version.max-count` 控制，默认值为 5，统计范围为 baseline+manual。默认 `nexum.workspace.version.on-limit=manual`：达到上限时返回 `409 VERSION_LIMIT_REACHED`，错误详情包含现有版本号，客户端选择一个 manual 调用删除接口后再生成。配置为 `auto-rotate` 时，服务端自动淘汰最旧的 manual；baseline 永远不能淘汰。
+
+删除只接受当前平台和工作区内的 manual 版本，成功返回 `204`：
+
+```bash
+curl --request DELETE \
+  'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/versions/<VERSION_ID>' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
+
+删除会减少 manifest 对 blob 的引用，后续由 blob GC 回收不再引用且超过宽限期的对象。删除 baseline 或 checkpoint 返回 `400 BASELINE_IMMUTABLE`，跨平台/不存在的版本统一返回 `404 NOT_FOUND`。
+
+## 7. 错误契约
 
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
@@ -126,11 +154,14 @@
 | 404 | `NOT_FOUND` | 工作区、项目、任务或快照不存在/不属于当前平台 |
 | 409 | `CONFLICT` | 同项目工作区名称冲突、路径边界或乐观锁冲突 |
 | 409 | `WORKSPACE_TASK_INVALID` | 任务当前状态不允许取消/重试 |
+| 409 | `NO_CHANGES` | 当前工作副本与最近版本内容一致 |
+| 409 | `VERSION_LIMIT_REACHED` | baseline+manual 达到版本数量上限 |
+| 400 | `BASELINE_IMMUTABLE` | baseline 或内部 checkpoint 不允许删除 |
 | 400 | `VALIDATION_ERROR` | `sync-retry` 的 `scopeDir` 不是 `references` 或 `artifacts` |
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 7. Coding 工作台
+## 8. Coding 工作台
 
 ### 7.1 查询文件和输出
 
@@ -179,7 +210,7 @@
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-## 8. curl 示例
+## 9. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \

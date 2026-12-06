@@ -64,6 +64,9 @@ class WorkspaceCheckpointServiceTest {
         when(versionRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
                 PLATFORM_ID, WORKSPACE_ID, "references", WorkspaceVersionKind.CHECKPOINT))
                 .thenReturn(List.of(existing));
+        when(versionRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
+                PLATFORM_ID, WORKSPACE_ID, "references", WorkspaceVersionKind.BASELINE))
+                .thenReturn(List.of(existing));
         when(manifestBuilder.build(any(Path.class))).thenReturn(snapshot);
 
         assertThat(service.checkpoint(PLATFORM_ID, WORKSPACE_ID, "references", Path.of("references")))
@@ -98,8 +101,9 @@ class WorkspaceCheckpointServiceTest {
                 .contains(saved);
 
         verify(versionRepository).delete(existing);
-        verify(versionRepository).saveAndFlush(any(WorkspaceVersion.class));
-        verify(fileRepository).saveAll(any());
-        verify(blobRepository).save(any());
+        verify(versionRepository, org.mockito.Mockito.times(2))
+                .saveAndFlush(any(WorkspaceVersion.class));
+        verify(fileRepository, org.mockito.Mockito.times(2)).saveAll(any());
+        verify(blobRepository, org.mockito.Mockito.times(2)).save(any());
     }
 }

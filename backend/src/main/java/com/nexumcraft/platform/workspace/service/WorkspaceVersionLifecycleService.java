@@ -1,0 +1,212 @@
+package com.nexumcraft.platform.workspace.service;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersion;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersionDraft;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersionFile;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersionKind;
+import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
+import com.nexumcraft.platform.workspace.web.WorkspaceVersionCreateRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceVersionDetailResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceVersionFileResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceVersionListResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceVersionSummaryResponse;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 工作区 baseline/manual 版本生命周期服务。 */
+@Service
+public class WorkspaceVersionLifecycleService {
+    private static final String SYSTEM_ACTOR = "system-versioning";
+    private static final List<String> MANAGED_SCOPES = List.of("references", "artifacts");
+    private static final List<WorkspaceVersionKind> USER_VISIBLE_KINDS = List.of(
+            WorkspaceVersionKind.BASELINE, WorkspaceVersionKind.MANUAL);
+
+    private final PlatformProperties platformProperties;
+    private final WorkspaceAccessPolicy accessPolicy;
+    private final WorkspaceRepository workspaceRepository;
+    private final WorkspaceVersionRepository versionRepository;
+    private final WorkspaceVersionFileRepository fileRepository;
+    private final WorkspaceManifestBuilder manifestBuilder;
+    private final WorkspaceVersionManifestStore manifestStore;
+    private final WorkspaceVersionProperties properties;
+
+    /** 创建版本生命周期服务。 */
+    public WorkspaceVersionLifecycleService(
+            PlatformProperties platformProperties,
+            WorkspaceAccessPolicy accessPolicy,
+            WorkspaceRepository workspaceRepository,
+            WorkspaceVersionRepository versionRepository,
+            WorkspaceVersionFileRepository fileRepository,
+            WorkspaceManifestBuilder manifestBuilder,
+            WorkspaceVersionManifestStore manifestStore,
+            WorkspaceVersionProperties properties) {
+        this.platformProperties = platformProperties;
+        this.accessPolicy = accessPolicy;
+        this.workspaceRepository = workspaceRepository;
+        this.versionRepository = versionRepository;
+        this.fileRepository = fileRepository;
+        this.manifestBuilder = manifestBuilder;
+        this.manifestStore = manifestStore;
+        this.properties = properties;
+    }
+
+    /** 生成手动版本；内容无变化或达到上限时返回稳定业务错误。 */
+    @Transactional
+    public WorkspaceVersionSummaryResponse create(
+            AuthenticatedUser actor, UUID workspaceId, WorkspaceVersionCreateRequest request) {
+        WorkspaceConfiguration workspace = requireWorkspace(workspaceId);
+        String scope = validateScope(request.scopeDir());
+        WorkspaceManifestSnapshot snapshot = manifestBuilder.build(scopeRoot(workspace, scope));
+        lockWorkspace(workspaceId);
+        ensureBaseline(workspace, scope, snapshot);
+        List<WorkspaceVersion> versions = visibleVersions(workspaceId, scope);
+        if (sameAsLatest(versions, snapshot)) {
+            throw new WorkspaceException(ApiErrorCode.NO_CHANGES,
+                    java.util.Map.of("scopeDir", scope));
+        }
+        versions = ensureCapacity(scope, versions);
+        int nextVersion = nextVersion(versions);
+        String createdBy = actor == null || actor.username() == null
+                ? SYSTEM_ACTOR : actor.username();
+        WorkspaceVersionDraft draft = new WorkspaceVersionDraft(
+                workspaceId, scope, WorkspaceVersionKind.MANUAL, nextVersion,
+                normalizeLabel(request.label()), snapshot.manifestHash(), snapshot.files().size(),
+                snapshot.totalBytes(), createdBy);
+        return WorkspaceVersionSummaryResponse.from(manifestStore.save(platformId(), draft, snapshot));
+    }
+
+    /** 查询当前平台工作区的 baseline/manual 版本。 */
+    @Transactional(readOnly = true)
+    public WorkspaceVersionListResponse list(UUID workspaceId, String scopeDir, int page, int size) {
+        requireWorkspace(workspaceId);
+        String scope = validateScope(scopeDir);
+        PageRequest pageable = PageRequest.of(page, size);
+        List<WorkspaceVersion> versions = versionRepository
+                .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                        platformId(), workspaceId, scope, USER_VISIBLE_KINDS);
+        int from = Math.min(page * size, versions.size());
+        int to = Math.min(from + size, versions.size());
+        List<WorkspaceVersionSummaryResponse> items = versions.subList(from, to).stream()
+                .map(WorkspaceVersionSummaryResponse::from).toList();
+        int totalPages = (int) Math.ceil((double) versions.size() / size);
+        return new WorkspaceVersionListResponse(items, pageable.getPageNumber(), size,
+                versions.size(), totalPages);
+    }
+
+    /** 查询指定版本及分页 manifest。 */
+    @Transactional(readOnly = true)
+    public WorkspaceVersionDetailResponse detail(UUID workspaceId, UUID versionId, int page, int size) {
+        requireWorkspace(workspaceId);
+        WorkspaceVersion version = findVersion(workspaceId, versionId);
+        Page<WorkspaceVersionFile> files = fileRepository.findByVersionId(versionId,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "path")));
+        return new WorkspaceVersionDetailResponse(
+                WorkspaceVersionSummaryResponse.from(version),
+                files.getContent().stream().map(WorkspaceVersionFileResponse::from).toList(),
+                page, size, files.getTotalElements(), files.getTotalPages());
+    }
+
+    /** 删除 manual 版本并释放其 manifest 引用。 */
+    @Transactional
+    public void delete(UUID workspaceId, UUID versionId) {
+        requireWorkspace(workspaceId);
+        WorkspaceVersion version = findVersion(workspaceId, versionId);
+        if (version.getKind() != WorkspaceVersionKind.MANUAL) {
+            throw new WorkspaceException(ApiErrorCode.BASELINE_IMMUTABLE);
+        }
+        manifestStore.release(platformId(), version);
+        versionRepository.flush();
+    }
+
+    private WorkspaceConfiguration requireWorkspace(UUID workspaceId) {
+        return accessPolicy.requireActiveWorkspace(workspaceId);
+    }
+
+    private void lockWorkspace(UUID workspaceId) {
+        workspaceRepository.findByPlatformIdAndIdForUpdate(platformId(), workspaceId)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private void ensureBaseline(WorkspaceConfiguration workspace, String scope,
+            WorkspaceManifestSnapshot snapshot) {
+        List<WorkspaceVersion> baselines = versionRepository
+                .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                        platformId(), workspace.getId(), scope, List.of(WorkspaceVersionKind.BASELINE));
+        if (baselines.isEmpty()) {
+            WorkspaceVersionDraft draft = new WorkspaceVersionDraft(
+                    workspace.getId(), scope, WorkspaceVersionKind.BASELINE, 1, "基线",
+                    snapshot.manifestHash(), snapshot.files().size(), snapshot.totalBytes(), SYSTEM_ACTOR);
+            manifestStore.save(platformId(), draft, snapshot);
+        }
+    }
+
+    private List<WorkspaceVersion> visibleVersions(UUID workspaceId, String scope) {
+        return versionRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                platformId(), workspaceId, scope, USER_VISIBLE_KINDS);
+    }
+
+    private boolean sameAsLatest(List<WorkspaceVersion> versions, WorkspaceManifestSnapshot snapshot) {
+        return !versions.isEmpty() && versions.get(0).getManifestHash().equals(snapshot.manifestHash());
+    }
+
+    private List<WorkspaceVersion> ensureCapacity(String scope, List<WorkspaceVersion> versions) {
+        if (versions.size() >= properties.getMaxCount()) {
+            if ("auto-rotate".equals(properties.getOnLimit())) {
+                WorkspaceVersion oldestManual = versions.stream()
+                        .filter(version -> version.getKind() == WorkspaceVersionKind.MANUAL)
+                        .min(java.util.Comparator.comparing(WorkspaceVersion::getVersionNo))
+                        .orElse(null);
+                if (oldestManual != null) {
+                    manifestStore.release(platformId(), oldestManual);
+                    return visibleVersions(oldestManual.getWorkspaceId(), oldestManual.getScopeDir());
+                }
+            }
+            throw new WorkspaceException(ApiErrorCode.VERSION_LIMIT_REACHED,
+                    java.util.Map.of("scopeDir", scope, "maxCount", properties.getMaxCount(),
+                            "versionNos", versions.stream().map(WorkspaceVersion::getVersionNo).toList()));
+        }
+        return versions;
+    }
+
+    private int nextVersion(List<WorkspaceVersion> versions) {
+        return versions.stream().map(WorkspaceVersion::getVersionNo)
+                .filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0) + 1;
+    }
+
+    private String validateScope(String scopeDir) {
+        if (!MANAGED_SCOPES.contains(scopeDir)) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR,
+                    java.util.Map.of("field", "scopeDir"));
+        }
+        return scopeDir;
+    }
+
+    private Path scopeRoot(WorkspaceConfiguration workspace, String scope) {
+        return Path.of(workspace.getPath()).toAbsolutePath().normalize().resolve(scope).normalize();
+    }
+
+    private WorkspaceVersion findVersion(UUID workspaceId, UUID versionId) {
+        return versionRepository.findByPlatformIdAndWorkspaceIdAndId(platformId(), workspaceId, versionId)
+                .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private String normalizeLabel(String label) {
+        return label == null || label.isBlank() ? null : label.trim();
+    }
+
+    private String platformId() {
+        return platformProperties.getPlatformId();
+    }
+}

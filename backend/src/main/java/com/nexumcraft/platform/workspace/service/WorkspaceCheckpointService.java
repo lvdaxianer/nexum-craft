@@ -1,20 +1,16 @@
 package com.nexumcraft.platform.workspace.service;
 
-import com.nexumcraft.platform.workspace.domain.WorkspaceBlobObject;
-import com.nexumcraft.platform.workspace.domain.WorkspaceBlobObjectId;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersion;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionDraft;
-import com.nexumcraft.platform.workspace.domain.WorkspaceVersionFile;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionKind;
-import com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
-import com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,30 +27,38 @@ public class WorkspaceCheckpointService {
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceVersionRepository versionRepository;
-    private final WorkspaceVersionFileRepository fileRepository;
-    private final WorkspaceBlobObjectRepository blobRepository;
     private final WorkspaceManifestBuilder manifestBuilder;
+    private final WorkspaceVersionManifestStore manifestStore;
 
     /**
      * 创建 checkpoint 服务。
      *
      * @param workspaceRepository 工作区仓储
      * @param versionRepository 版本仓储
-     * @param fileRepository manifest 仓储
-     * @param blobRepository blob 索引仓储
      * @param manifestBuilder manifest 构建器
+     * @param manifestStore manifest 与 blob 引用存储器
      */
+    @Autowired
     public WorkspaceCheckpointService(
             WorkspaceRepository workspaceRepository,
             WorkspaceVersionRepository versionRepository,
-            WorkspaceVersionFileRepository fileRepository,
-            WorkspaceBlobObjectRepository blobRepository,
-            WorkspaceManifestBuilder manifestBuilder) {
+            WorkspaceManifestBuilder manifestBuilder,
+            WorkspaceVersionManifestStore manifestStore) {
         this.workspaceRepository = workspaceRepository;
         this.versionRepository = versionRepository;
-        this.fileRepository = fileRepository;
-        this.blobRepository = blobRepository;
         this.manifestBuilder = manifestBuilder;
+        this.manifestStore = manifestStore;
+    }
+
+    /** 保留给既有单元测试和轻量调用方的仓储构造入口。 */
+    public WorkspaceCheckpointService(
+            WorkspaceRepository workspaceRepository,
+            WorkspaceVersionRepository versionRepository,
+            com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileRepository fileRepository,
+            com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository blobRepository,
+            WorkspaceManifestBuilder manifestBuilder) {
+        this(workspaceRepository, versionRepository, manifestBuilder,
+                new WorkspaceVersionManifestStore(versionRepository, fileRepository, blobRepository));
     }
 
     /**
@@ -72,6 +76,7 @@ public class WorkspaceCheckpointService {
         requireManagedScope(scopeDir);
         requireWorkspace(platformId, workspaceId);
         WorkspaceManifestSnapshot snapshot = manifestBuilder.build(scopeRoot);
+        ensureBaseline(platformId, workspaceId, scopeDir, snapshot);
         List<WorkspaceVersion> existing = versionRepository
                 .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
                         platformId, workspaceId, scopeDir, WorkspaceVersionKind.CHECKPOINT);
@@ -80,8 +85,20 @@ public class WorkspaceCheckpointService {
         }
         retireExistingCheckpoints(platformId, existing);
         WorkspaceVersion version = saveVersion(platformId, workspaceId, scopeDir, snapshot);
-        saveFilesAndReferences(platformId, version, snapshot.files());
         return Optional.of(version);
+    }
+
+    private void ensureBaseline(String platformId, UUID workspaceId, String scopeDir,
+            WorkspaceManifestSnapshot snapshot) {
+        List<WorkspaceVersion> baselines = versionRepository
+                .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindOrderByCreatedAtDesc(
+                        platformId, workspaceId, scopeDir, WorkspaceVersionKind.BASELINE);
+        if (baselines.isEmpty()) {
+            WorkspaceVersionDraft draft = new WorkspaceVersionDraft(
+                    workspaceId, scopeDir, WorkspaceVersionKind.BASELINE, 1, "基线",
+                    snapshot.manifestHash(), snapshot.files().size(), snapshot.totalBytes(), SYSTEM_ACTOR);
+            manifestStore.save(platformId, draft, snapshot);
+        }
     }
 
     private void requireManagedScope(String scopeDir) {
@@ -103,18 +120,9 @@ public class WorkspaceCheckpointService {
 
     private void retireExistingCheckpoints(String platformId, List<WorkspaceVersion> existing) {
         for (WorkspaceVersion version : existing) {
-            for (WorkspaceVersionFile file : fileRepository.findByVersionIdOrderByPath(version.getId())) {
-                blobRepository.findById(new WorkspaceBlobObjectId(platformId, file.getBlobHash()))
-                        .ifPresent(blob -> decrementReference(blob));
-            }
-            versionRepository.delete(version);
+            manifestStore.release(platformId, version);
         }
         versionRepository.flush();
-    }
-
-    private void decrementReference(WorkspaceBlobObject blob) {
-        blob.adjustRefCount(-1);
-        blobRepository.save(blob);
     }
 
     private WorkspaceVersion saveVersion(String platformId, UUID workspaceId, String scopeDir,
@@ -122,29 +130,6 @@ public class WorkspaceCheckpointService {
         WorkspaceVersionDraft draft = new WorkspaceVersionDraft(
                 workspaceId, scopeDir, WorkspaceVersionKind.CHECKPOINT, null, null,
                 snapshot.manifestHash(), snapshot.files().size(), snapshot.totalBytes(), SYSTEM_ACTOR);
-        return versionRepository.saveAndFlush(WorkspaceVersion.create(platformId, draft));
-    }
-
-    private void saveFilesAndReferences(String platformId, WorkspaceVersion version,
-            List<WorkspaceManifestFile> files) {
-        List<WorkspaceVersionFile> versionFiles = files.stream()
-                .map(file -> {
-                    ensureBlobIndex(platformId, file);
-                    return WorkspaceVersionFile.create(
-                            version.getId(), file.path(), file.hash(), file.sizeBytes());
-                })
-                .toList();
-        fileRepository.saveAll(versionFiles);
-    }
-
-    private void ensureBlobIndex(String platformId, WorkspaceManifestFile file) {
-        WorkspaceBlobObjectId id = new WorkspaceBlobObjectId(platformId, file.hash());
-        WorkspaceBlobObject blob = blobRepository.findById(id)
-                .orElseGet(() -> WorkspaceBlobObject.create(platformId, file.hash(), file.sizeBytes()));
-        if (blob.getSizeBytes() != file.sizeBytes()) {
-            throw new IllegalStateException("workspace blob size changed for hash");
-        }
-        blob.adjustRefCount(1);
-        blobRepository.save(blob);
+        return manifestStore.save(platformId, draft, snapshot);
     }
 }

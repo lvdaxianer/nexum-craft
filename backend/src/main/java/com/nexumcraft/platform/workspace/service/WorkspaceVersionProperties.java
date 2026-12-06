@@ -17,6 +17,8 @@ public class WorkspaceVersionProperties {
     private int maxManifestFiles = 20_000;
     private Duration syncClaimTimeout = Duration.ofMinutes(5);
     private Duration syncInterval = Duration.ofSeconds(30);
+    private int maxCount = 5;
+    private String onLimit = "manual";
 
     /** @return blob GC 宽限期 */
     public Duration getGcGracePeriod() {
@@ -119,5 +121,39 @@ public class WorkspaceVersionProperties {
             throw new IllegalArgumentException("sync interval must be positive");
         }
         this.syncInterval = syncInterval;
+    }
+
+    /** @return baseline 与 manual 版本总上限 */
+    public int getMaxCount() {
+        return maxCount;
+    }
+
+    /**
+     * 设置 baseline 与 manual 版本总上限。
+     *
+     * @param maxCount 版本上限
+     */
+    public void setMaxCount(int maxCount) {
+        if (maxCount < 1) {
+            throw new IllegalArgumentException("version max count must be positive");
+        }
+        this.maxCount = maxCount;
+    }
+
+    /** @return 版本达到上限时的处理策略 */
+    public String getOnLimit() {
+        return onLimit;
+    }
+
+    /**
+     * 设置版本达到上限时的处理策略。
+     *
+     * @param onLimit manual 或 auto-rotate
+     */
+    public void setOnLimit(String onLimit) {
+        if (!"manual".equals(onLimit) && !"auto-rotate".equals(onLimit)) {
+            throw new IllegalArgumentException("version on-limit must be manual or auto-rotate");
+        }
+        this.onLimit = onLimit;
     }
 }

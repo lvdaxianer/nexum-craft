@@ -12,7 +12,7 @@
 
 ## 3. 版本生命周期 API
 
-- [ ] 3.1 [版本生命周期模块] 实现基线自动创建、manual 版本生成、列表、详情 manifest 分页、NO_CHANGES、版本上限/手动淘汰/自动轮转、manual 删除和 baseline 不可变；不得实现 diff 内容接口或前端；依赖第 2 组的 manifest builder；验证 `VERSION_LIMIT_REACHED`、baseline、删除和跨平台边界测试。
+- [x] 3.1 [版本生命周期模块] 实现基线自动创建、manual 版本生成、列表、详情 manifest 分页、NO_CHANGES、版本上限/手动淘汰/自动轮转、manual 删除和 baseline 不可变；不得实现 diff 内容接口或前端；依赖第 2 组的 manifest builder；验证 `VERSION_LIMIT_REACHED`、baseline、删除和跨平台边界测试。
 - [ ] 3.2 [版本恢复模块] 实现 manual 版本恢复、`snapshotCurrent` 安全快照、未保存变化覆盖提示所需响应字段、outbox 触发和失败不半恢复；更新 `apis/workspace-management.md` 的完整 endpoint sections；验证恢复成功/失败原子性、并发 scope 锁和 API contract 测试。
 
 ## 4. Diff API
