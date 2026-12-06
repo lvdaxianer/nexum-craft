@@ -23,7 +23,7 @@ const saveLabel = computed(() => {
 <template>
   <header class="workbench-toolbar">
     <div class="workbench-toolbar__context">
-      <RouterLink to="/workspaces" aria-label="返回工作区列表">← 工作区</RouterLink>
+      <RouterLink to="/projects" aria-label="返回项目列表">← 项目</RouterLink>
       <span class="workbench-toolbar__divider">/</span>
       <strong>{{ workspace?.name || '未知工作区' }}</strong>
       <span class="workbench-toolbar__branch">{{ workspace?.branch || '无分支' }}</span>

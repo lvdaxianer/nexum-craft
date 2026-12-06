@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
+import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 
 const route = useRoute()
+const workspaceStore = useWorkspaceStore()
 const workspaceId = computed(() => String(route.params.id ?? ''))
 const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
@@ -25,6 +28,13 @@ const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
 const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
 const resourceOpen = shallowRef(false)
+const workspaceDrawerOpen = shallowRef(false)
+
+function openWorkspaceDrawer(): void {
+  if (!workspaceStore.workspaceState.length) void workspaceStore.loadWorkspaces()
+  workspaceDrawerOpen.value = true
+  resourceOpen.value = false
+}
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
 const terminalMounted = shallowRef(rightOpen.value)
 const terminalWidth = shallowRef(clampTerminalWidth(Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY)) || TERMINAL_DEFAULT_WIDTH))
@@ -121,7 +131,7 @@ async function archiveSession(): Promise<void> {
 <template>
   <div v-if="workspaceId" class="session-workbench">
     <header class="session-topbar" aria-label="会话信息">
-      <RouterLink class="session-topbar__back" :to="`/workspaces/${workspaceId}`">← 工作区</RouterLink>
+      <RouterLink class="session-topbar__back" to="/projects">← 返回项目</RouterLink>
       <h1>云端会话</h1>
       <span class="session-topbar__badge">工作区 {{ workspaceId }}</span>
       <span class="session-topbar__spacer" />
@@ -200,9 +210,17 @@ async function archiveSession(): Promise<void> {
             <span class="resource-item__state" aria-hidden="true"></span>
           </li>
         </ul>
-        <RouterLink class="resource-link" :to="`/workspaces/${workspaceId}`">查看工作区详情 →</RouterLink>
+        <button class="resource-link" type="button" data-testid="open-workspace-drawer" @click="openWorkspaceDrawer">查看工作区详情 →</button>
         <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
       </AppDrawer>
+
+      <WorkspaceDrawer
+        v-if="workspaceDrawerOpen"
+        :workspace-id="workspaceId"
+        :z-index="46"
+        @close="workspaceDrawerOpen = false"
+        @deleted="workspaceDrawerOpen = false"
+      />
 
       <Transition name="terminal-drawer">
         <aside
@@ -508,7 +526,12 @@ async function archiveSession(): Promise<void> {
 }
 
 .resource-link {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--color-accent);
+  cursor: pointer;
   font-size: 0.7rem;
   font-weight: 700;
   text-decoration: none;
