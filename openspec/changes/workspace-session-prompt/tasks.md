@@ -2,7 +2,7 @@
 
 ## 1. Prompt foundation
 
-- [ ] 1.1 Add the standalone TXT template and structured directory catalog for `references`, `artifacts`, `git`, and `other`, including default Git ignore patterns; verify catalog tests cover managed/unmanaged policies.
+- [x] 1.1 Add the standalone TXT template and structured directory catalog for `references`, `artifacts`, `git`, and `other`, including default Git ignore patterns; verify catalog tests cover managed/unmanaged policies.
 - [ ] 1.2 Add the server-side prompt renderer with explicit placeholder validation and workspace-derived dynamic context; write RED tests first, then verify rendered content and safe failure behavior.
 
 ## 2. Workspace scope integration

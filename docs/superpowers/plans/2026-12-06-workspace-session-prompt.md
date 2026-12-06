@@ -37,7 +37,7 @@
   Run `mvn -q -Dtest=WorkspaceDirectoryCatalogTest test`.
   Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit with `✨ feat(session): 增加工作区目录策略和提示词模板` and footer `Refs: OpenSpec workspace-session-prompt task 1.1`.
 
