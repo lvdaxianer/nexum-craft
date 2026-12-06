@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 审计与 Token 用量（`audit`） |
 | 文档路径 | `apis/audit.md` |
-| 模块职责 | 接收 Nexum Runtime 的 `run.usage` 事件，为后续 Token 排行榜提供明细数据 |
+| 模块职责 | 接收 Nexum Runtime 的 `run.usage` 事件，并提供 Token 排行榜统计 |
 | 基础 URL / 版本 | Spring Boot 同源服务；内部接收端点不属于浏览器公共 API |
 | 通用认证与约定 | 内部端点使用 Runtime 与 Spring 共享的 Bearer 密钥；成功响应使用 `ApiResponse`，错误响应使用统一 `ApiErrorResponse` |
 
@@ -15,6 +15,7 @@
 | Controller / 路由归属 | 对外端点 | 文档章节 | 覆盖状态 |
 | --- | --- | --- | --- |
 | `TokenUsageIngestionController` | `POST /api/internal/nexum/token-usage` | [接收 Token 用量事件](#2-接收-token-用量事件) | 已覆盖 |
+| `TokenUsageQueryController` | `GET /api/v1/audit/token-usage` | [查询 Token 排行榜](#3-查询-token-排行榜) | 已覆盖 |
 
 ## 2. 接收 Token 用量事件
 
@@ -147,4 +148,86 @@ curl --request POST 'https://platform.example/api/internal/nexum/token-usage' \
     },
     "data":{"modelCalls":2,"promptTokens":1200,"completionTokens":300}
   }'
+```
+
+## 3. 查询 Token 排行榜
+
+### 3.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 当前用户 Token 用量统计与项目排行 |
+| 接口用途 | 按上海时区自然日、月、年统计当前用户的 Token 消耗，并按项目降序排行 |
+| 权限要求 | 需要当前平台有效用户 Bearer 会话；未认证返回 `401 UNAUTHORIZED` |
+| 当前范围 | 当前版本只允许查询当前登录用户；`userId` 只能等于当前用户，后续多人场景再扩展管理员视图 |
+| 时间语义 | `date` 未传时使用服务当前日期；数据库使用 UTC 时间范围查询，响应同时返回 `from`/`to` |
+
+### 3.2 请求定义
+
+#### 3.2.1 Method and URL
+
+```http
+GET /api/v1/audit/token-usage
+```
+
+#### 3.2.2 Query parameters
+
+| 参数 | 必填 | 类型/默认值 | 说明 |
+| --- | --- | --- | --- |
+| `period` | 否 | `DAY` | `DAY`、`MONTH` 或 `YEAR` |
+| `date` | 否 | `yyyy-MM-dd` | 统计锚点；月/年会自动归一到当月/当年第一天 |
+| `projectId` | 否 | UUID | 只统计指定项目；必须属于当前平台 |
+| `userId` | 否 | UUID | 只能传当前登录用户 ID |
+| `workspaceId` | 否 | UUID | 只统计指定工作区；必须属于当前平台 |
+| `page` | 否 | `1` | 项目排行页码，从 1 开始 |
+| `pageSize` | 否 | `20` | 项目排行页大小，范围 `1-100` |
+
+### 3.3 响应定义
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "period": "DAY",
+    "timezone": "Asia/Shanghai",
+    "from": "2026-12-05T16:00:00Z",
+    "to": "2026-12-06T16:00:00Z",
+    "currentUser": {
+      "promptTokens": 1200,
+      "completionTokens": 300,
+      "contextTokens": 1800,
+      "totalTokens": 1500,
+      "modelCalls": 2,
+      "eventCount": 1
+    },
+    "projects": {
+      "items": [{
+        "rank": 1,
+        "projectId": "00000000-0000-0000-0000-000000000001",
+        "projectName": "主项目",
+        "promptTokens": 1200,
+        "completionTokens": 300,
+        "contextTokens": 1800,
+        "totalTokens": 1500,
+        "modelCalls": 2,
+        "eventCount": 1
+      }],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1,
+      "totalPages": 1
+    }
+  }
+}
+```
+
+项目排行按 `totalTokens DESC`、项目 ID 升序稳定排序；没有数据时返回零值 `currentUser` 和空的 `projects.items`。
+
+### 3.4 Complete example
+
+```bash
+curl --request GET \
+  'https://platform.example/api/v1/audit/token-usage?period=MONTH&date=2026-12-06&page=1&pageSize=20' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```

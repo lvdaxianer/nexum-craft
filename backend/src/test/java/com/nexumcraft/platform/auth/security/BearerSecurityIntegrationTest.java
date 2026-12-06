@@ -100,6 +100,10 @@ class BearerSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
 
+        mockMvc.perform(get("/api/v1/audit/token-usage"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+
         mockMvc.perform(get("/api/v1/security-probe")
                         .header("Authorization", "Bearer forged-token"))
                 .andExpect(status().isUnauthorized())
@@ -121,6 +125,18 @@ class BearerSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("member"));
+    }
+
+    @Test
+    void shouldReturnEmptyTokenUsageForAuthenticatedUser() throws Exception {
+        String token = login();
+
+        mockMvc.perform(get("/api/v1/audit/token-usage")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.period").value("DAY"))
+                .andExpect(jsonPath("$.data.currentUser.totalTokens").value(0))
+                .andExpect(jsonPath("$.data.projects.items.length()").value(0));
     }
 
     /**
