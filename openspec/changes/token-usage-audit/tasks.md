@@ -6,7 +6,7 @@
 
 ## 2. Token 用量明细与内部接收
 
-- [ ] 2.1 新增 Token 用量数据库迁移、幂等明细实体/仓储/服务和 Runtime-to-Spring 内部接收 Controller；验证重复事件只落一条、非法上下文被拒绝、缺失 Token 字段可保存，并完成 `apis/audit.md` 的接收接口文档
+- [x] 2.1 新增 Token 用量数据库迁移、幂等明细实体/仓储/服务和 Runtime-to-Spring 内部接收 Controller；验证重复事件只落一条、非法上下文被拒绝、缺失 Token 字段可保存，并完成 `apis/audit.md` 的接收接口文档
 
 ## 3. 统计查询 API
 
