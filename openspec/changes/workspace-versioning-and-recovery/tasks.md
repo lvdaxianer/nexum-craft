@@ -26,7 +26,7 @@
 
 ## 6. 前端工作区体验
 
-- [ ] 6.1 [workspace 资源面板] 扩展资源抽屉中的 references/artifacts 同步状态、轮询、失败重试、版本入口和 RPO 提示；git 卡片明确不参与版本；依赖后端同步 API；验证可见性轮询暂停、增量 scope 合并、aria-live 和 loading/error 状态的 Vue 单测。
+- [x] 6.1 [workspace 资源面板] 扩展资源抽屉中的 references/artifacts 同步状态、轮询、失败重试、版本入口和 RPO 提示；git 卡片明确不参与版本；依赖后端同步 API；验证可见性轮询暂停、增量 scope 合并、aria-live 和 loading/error 状态的 Vue 单测。
 - [ ] 6.2 [版本时间线与差异页面] 实现 LIVE 卡片、版本列表/分页、生成/淘汰/删除/恢复确认、diff 双选择器、文件清单与 dinghai-diff-viewer 行级渲染；使用 AbortController 取消过期 diff 请求；依赖版本和 diff API；验证空状态、竞态、破坏性确认、超限提示和响应式交互的 Vue 单测与 typecheck/build。
 
 ## 7. 集成验收

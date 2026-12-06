@@ -3,6 +3,23 @@ import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTaskStatus } from './
 
 export type WorkspaceInput = Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>
 
+export type WorkspaceSyncScope = 'references' | 'artifacts'
+export type WorkspaceSyncState = 'synced' | 'syncing' | 'failed'
+
+export interface WorkspaceSyncStatusRecord {
+  scopeDir: WorkspaceSyncScope
+  state: WorkspaceSyncState
+  pendingCount: number
+  lastSyncedAt: string | null
+  failedCount: number
+}
+
+export interface WorkspaceSyncRetryResponse {
+  scopeDir: WorkspaceSyncScope
+  retriedCount: number
+  status: WorkspaceSyncStatusRecord
+}
+
 interface BackendWorkspaceTask {
   id: string
   title: string
@@ -166,4 +183,26 @@ export function createSnapshotRequest(workspaceId: string, name: string): Promis
  */
 export function restoreSnapshotRequest(workspaceId: string, snapshotId: string): Promise<WorkspaceRecord> {
   return apiClient.post<BackendWorkspaceRecord>(`/workspaces/${workspaceId}/snapshots/${snapshotId}/restore`).then(normalizeWorkspace)
+}
+
+/**
+ * 获取工作区受管目录同步状态。
+ * @param workspaceId 工作区标识
+ * @return references/artifacts 同步状态
+ */
+export function getWorkspaceSyncStatusRequest(workspaceId: string): Promise<WorkspaceSyncStatusRecord[]> {
+  return apiClient.get<WorkspaceSyncStatusRecord[]>(`/workspaces/${encodeURIComponent(workspaceId)}/sync-status`)
+}
+
+/**
+ * 重试指定受管目录的失败同步条目。
+ * @param workspaceId 工作区标识
+ * @param scopeDir 受管目录
+ * @return 重试结果和最新状态
+ */
+export function retryWorkspaceSyncRequest(workspaceId: string, scopeDir: WorkspaceSyncScope): Promise<WorkspaceSyncRetryResponse> {
+  return apiClient.post<WorkspaceSyncRetryResponse, { scopeDir: WorkspaceSyncScope }>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/sync-retry`,
+    { scopeDir },
+  )
 }

@@ -9,6 +9,7 @@ import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 
@@ -210,6 +211,7 @@ async function archiveSession(): Promise<void> {
             <span class="resource-item__state" aria-hidden="true"></span>
           </li>
         </ul>
+        <WorkspaceSyncStatusPanel :workspace-id="workspaceId" />
         <button class="resource-link" type="button" data-testid="open-workspace-drawer" @click="openWorkspaceDrawer">查看工作区详情 →</button>
         <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
       </AppDrawer>

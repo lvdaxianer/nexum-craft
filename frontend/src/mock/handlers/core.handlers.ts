@@ -2,6 +2,7 @@ import { ApiError, type ApiRequest } from '@/api/client'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
+import type { WorkspaceSyncScope, WorkspaceSyncStatusRecord } from '@/modules/workspace/api'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
@@ -29,6 +30,8 @@ const ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/(archive|restore)$/
 const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
+const SYNC_STATUS_PATH = /^\/workspaces\/([^/]+)\/sync-status$/
+const SYNC_RETRY_PATH = /^\/workspaces\/([^/]+)\/sync-retry$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const TERMINAL_EXEC_PATH = /^\/workspaces\/([^/]+)\/terminal\/exec$/
@@ -54,6 +57,7 @@ export interface MockDatabase {
   models: ModelRecord[]
   platformSettings: PlatformSettingsRecord
   sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
+  syncStatuses: Record<string, WorkspaceSyncStatusRecord[]>
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -214,6 +218,25 @@ function handleProbeModel(request: ApiRequest, database: MockDatabase) {
  * @date 2026-12-02
  */
 export function createMockDatabase(): MockDatabase {
+  const syncStatuses = Object.fromEntries(workspaceFixtures.map((workspace) => [
+    workspace.id,
+    [
+      {
+        scopeDir: 'references' as const,
+        state: 'synced' as const,
+        pendingCount: 0,
+        lastSyncedAt: '2026-12-06T08:00:00Z',
+        failedCount: 0,
+      },
+      {
+        scopeDir: 'artifacts' as const,
+        state: workspace.id === 'workspace-main' ? 'failed' as const : 'synced' as const,
+        pendingCount: workspace.id === 'workspace-main' ? 1 : 0,
+        lastSyncedAt: '2026-12-06T07:59:00Z',
+        failedCount: workspace.id === 'workspace-main' ? 1 : 0,
+      },
+    ],
+  ]))
   return {
     dashboardProjects: clone(dashboardProjectFixtures),
     dashboardActivities: clone(dashboardActivityFixtures),
@@ -234,6 +257,7 @@ export function createMockDatabase(): MockDatabase {
       storageQuota: 500,
     },
     sessionStatuses: {},
+    syncStatuses,
   }
 }
 
@@ -551,6 +575,34 @@ function handleListSnapshots(request: ApiRequest, database: MockDatabase) {
   return clone(database.snapshots.filter((snapshot) => snapshot.workspaceId === workspaceId))
 }
 
+function syncStatusFor(database: MockDatabase, workspaceId: string): WorkspaceSyncStatusRecord[] {
+  ensureWorkspaceWritable(database, workspaceId)
+  return database.syncStatuses[workspaceId] ?? [
+    { scopeDir: 'references', state: 'synced', pendingCount: 0, lastSyncedAt: null, failedCount: 0 },
+    { scopeDir: 'artifacts', state: 'synced', pendingCount: 0, lastSyncedAt: null, failedCount: 0 },
+  ]
+}
+
+function handleSyncStatus(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, SYNC_STATUS_PATH)?.[1] || ''
+  return clone(syncStatusFor(database, workspaceId))
+}
+
+function handleSyncRetry(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, SYNC_RETRY_PATH)?.[1] || ''
+  const statuses = syncStatusFor(database, workspaceId)
+  const scopeDir = readBody<{ scopeDir?: WorkspaceSyncScope }>(request).scopeDir
+  if (scopeDir !== 'references' && scopeDir !== 'artifacts') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'scopeDir 只能是 references 或 artifacts')
+  }
+  const current = statuses.find((status) => status.scopeDir === scopeDir)
+  if (!current) throw new ApiError(404, 'NOT_FOUND', '同步状态不存在')
+  const retriedCount = current.failedCount
+  const next: WorkspaceSyncStatusRecord = { ...current, state: 'synced', pendingCount: 0, failedCount: 0, lastSyncedAt: new Date().toISOString() }
+  database.syncStatuses[workspaceId] = statuses.map((status) => status.scopeDir === scopeDir ? next : status)
+  return { scopeDir, retriedCount, status: clone(next) }
+}
+
 /**
  * 创建工作区快照。
  * @param request 创建请求
@@ -819,6 +871,8 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: SNAPSHOT_PATH, handler: handleListSnapshots },
     { method: 'POST', pattern: SNAPSHOT_PATH, handler: handleCreateSnapshot },
     { method: 'POST', pattern: RESTORE_PATH, handler: handleRestore },
+    { method: 'GET', pattern: SYNC_STATUS_PATH, handler: handleSyncStatus },
+    { method: 'POST', pattern: SYNC_RETRY_PATH, handler: handleSyncRetry },
     { method: 'GET', pattern: CODING_PATH, handler: handleCoding },
     { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
     { method: 'POST', pattern: TERMINAL_EXEC_PATH, handler: handleTerminalExec },
