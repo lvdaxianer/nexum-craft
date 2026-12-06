@@ -33,6 +33,16 @@ dinghai:
     security:
       signing-key: test-signing-key
       stable-id-key: test-stable-id-key-0123456789abcdef
+    buckets:
+      versions:
+        provider: local
+        bucket: workspace-versions
+        storage-alias: nexum-craft-workspace-versions-test
+        local:
+          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${java.io.tmpdir}/nexum-craft-workspace-version-blobs-test}
+        security:
+          signing-key: test-workspace-signing-key
+          stable-id-key: test-workspace-stable-id-key-0123456789abcdef
 
 logging:
   file:

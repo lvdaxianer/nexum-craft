@@ -3,7 +3,7 @@
 ## 1. 持久化与 blob 存储基础
 
 - [x] 1.1 [存储基础模块] 创建 workspace version、manifest、blob index、sync outbox 的 Flyway migration、JPA 模型和仓储；范围限于 `backend/src/main/java/com/nexumcraft/platform/workspace`、`backend/src/main/resources/db/migration`，不实现 Controller、前端或同步 worker；依赖现有 workspace schema；验证 migration version test、repository persistence test 和 `mvn -q -Dtest='*WorkspaceVersion*' test`。
-- [ ] 1.2 [blob provider 模块] 增加 `WorkspaceBlobStore` 端口、dinghai 实现、workspace-versions bucket 配置、hash object key 和 GC 查询/服务；不得改动现有 SkillFileStorage 或 WorkspaceSnapshot 行为；依赖 1.1；验证 local provider store/open/exists/delete、同 hash 幂等和 GC 宽限期测试，并通过 `mvn -q -Dtest='*WorkspaceBlob*' test`。
+- [x] 1.2 [blob provider 模块] 增加 `WorkspaceBlobStore` 端口、dinghai 实现、workspace-versions bucket 配置、hash object key 和 GC 查询/服务；不得改动现有 SkillFileStorage 或 WorkspaceSnapshot 行为；依赖 1.1；验证 local provider store/open/exists/delete、同 hash 幂等和 GC 宽限期测试，并通过 `mvn -q -Dtest='*WorkspaceBlob*' test`。
 
 ## 2. 异步同步与 checkpoint
 
