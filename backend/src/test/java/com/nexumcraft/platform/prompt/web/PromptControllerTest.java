@@ -1,0 +1,136 @@
+package com.nexumcraft.platform.prompt.web;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.prompt.service.PromptDomainException;
+import com.nexumcraft.platform.prompt.service.PromptResourceService;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 固化 Prompt 创建、审核发布和新建项目选项 REST 契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-10
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PromptControllerTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String MANAGE_PERMISSION = "platform:skill:manage";
+    private static final String READ_PERMISSION = "platform:skill:read";
+    private static final UUID PROMPT_ID = TestIds.id(71L);
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private PromptResourceService service;
+
+    private PromptResponse pending;
+    private PromptResponse published;
+
+    @BeforeEach
+    void stubService() {
+        pending = response(SkillReviewStatus.PENDING, SkillPublicationStatus.OFFLINE, false);
+        published = response(SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC, true);
+        when(service.create(anyString(), any(PromptRequest.class))).thenReturn(pending);
+        when(service.setPublication(eq(PLATFORM_ID), eq(PROMPT_ID), eq(true), eq(0L)))
+                .thenThrow(new PromptDomainException(ApiErrorCode.PROMPT_REVIEW_REQUIRED));
+        when(service.review(eq(PLATFORM_ID), eq(PROMPT_ID), any(PromptReviewRequest.class), anyString()))
+                .thenReturn(published);
+        when(service.setPublication(eq(PLATFORM_ID), eq(PROMPT_ID), eq(true), eq(1L)))
+                .thenReturn(published);
+        when(service.listOptions(PLATFORM_ID)).thenReturn(List.of(published));
+    }
+
+    @Test
+    void shouldCreatePromptAsPendingAndOffline() throws Exception {
+        mockMvc.perform(post("/api/v1/prompts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"架构设计","description":"架构方案产出",
+                                 "tags":["design"],"content":"你是一名资深架构师..."}
+                                """)
+                        .with(authentication(principal("user", MANAGE_PERMISSION))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.reviewStatus").value("PENDING"))
+                .andExpect(jsonPath("$.data.publicationStatus").value("OFFLINE"))
+                .andExpect(jsonPath("$.data.enabled").value(false));
+    }
+
+    @Test
+    void shouldRejectPublicationBeforeReview() throws Exception {
+        mockMvc.perform(post("/api/v1/prompts/{id}/publication", PROMPT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"published\":true,\"lockVersion\":0}")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROMPT_REVIEW_REQUIRED"));
+    }
+
+    @Test
+    void shouldReviewThenPublishPrompt() throws Exception {
+        mockMvc.perform(post("/api/v1/prompts/{id}/review", PROMPT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\",\"lockVersion\":0}")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reviewStatus").value("APPROVED"));
+
+        mockMvc.perform(post("/api/v1/prompts/{id}/publication", PROMPT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"published\":true,\"lockVersion\":1}")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicationStatus").value("PUBLIC"))
+                .andExpect(jsonPath("$.data.enabled").value(true));
+    }
+
+    @Test
+    void shouldListOnlyPublishedPromptOptionsWithContent() throws Exception {
+        mockMvc.perform(get("/api/v1/prompts/options")
+                        .with(authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].content").value("你是一名资深架构师..."))
+                .andExpect(jsonPath("$.data[0].reviewStatus").value("APPROVED"));
+    }
+
+    private static PromptResponse response(SkillReviewStatus reviewStatus,
+                                           SkillPublicationStatus publicationStatus,
+                                           boolean enabled) {
+        return new PromptResponse(PROMPT_ID, "架构设计", "架构方案产出", List.of("design"),
+                "你是一名资深架构师...", 1, reviewStatus, publicationStatus, enabled, 0L);
+    }
+
+    private static UsernamePasswordAuthenticationToken principal(String username, String permission) {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(1L), PLATFORM_ID, username, Set.of(), Set.of(permission));
+        return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
+    }
+}

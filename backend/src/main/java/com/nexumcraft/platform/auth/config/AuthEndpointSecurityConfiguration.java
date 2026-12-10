@@ -114,6 +114,13 @@ public class AuthEndpointSecurityConfiguration {
                         .requestMatchers(
                                 "/api/v1/skills", "/api/v1/skills/**")
                         .hasAnyAuthority("platform:skill:manage", "platform:user:manage")
+                        .requestMatchers(
+                                HttpMethod.GET, "/api/v1/prompts", "/api/v1/prompts/**")
+                        .hasAnyAuthority("platform:skill:read", "platform:skill:manage",
+                                "platform:user:manage")
+                        .requestMatchers(
+                                "/api/v1/prompts", "/api/v1/prompts/**")
+                        .hasAnyAuthority("platform:skill:manage", "platform:user:manage")
                         .requestMatchers("/api/v1/**")
                         .authenticated()
                         .anyRequest()

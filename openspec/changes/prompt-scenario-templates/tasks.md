@@ -10,7 +10,11 @@
 
 ## Task 2: Prompt 广场后端服务与 REST API
 
-- [ ] **T2** **Prompt CRUD 与审核发布**：模块 agent `prompt-marketplace-service` 负责 Prompt 服务、错误码、Controller、契约测试；不得实现模板绑定、项目换绑或前端；依赖 T1；聚焦验证为 `PromptControllerTest`，broader 验证为后端项目相关测试、API 文档和 OpenSpec 校验。
+- [x] **T2** **Prompt CRUD 与审核发布**：模块 agent `prompt-marketplace-service` 负责 Prompt 服务、错误码、Controller、契约测试；不得实现模板绑定、项目换绑或前端；依赖 T1；聚焦验证为 `PromptControllerTest`，broader 验证为后端项目相关测试、API 文档和 OpenSpec 校验。
+
+  执行方式：主 agent 直接执行。Controller、全局异常映射和鉴权配置是共享入口，且需要与 T1 的 Prompt 聚合及现有平台权限模型同步修改，拆分写集会增加接口契约漂移风险。
+
+  Per-task audit：通过。RED 为 `PromptResourceService`、请求/响应 DTO 缺失导致 `PromptControllerTest` 编译失败；GREEN 为 `PromptControllerTest` 4/4。综合验证 `PromptControllerTest`、`PromptResourceTest`、`IdentityOrganizationMigrationTest`、`mvn -q -DskipTests compile` 和 `git diff --check` 通过。已实现创建/编辑、审核、启停、公开发布与新建项目可选用查询；T2 未实现模板绑定、项目换绑或前端。
 
 ## Task 3: 场景模板后端服务与 REST API
 
