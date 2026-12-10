@@ -102,6 +102,14 @@ public enum ApiErrorCode {
     PROMPT_INVALID_STATE(HttpStatus.CONFLICT, "PROMPT_INVALID_STATE", "Prompt 状态不允许当前操作"),
     /** Prompt 资源不存在。 */
     PROMPT_NOT_FOUND(HttpStatus.NOT_FOUND, "PROMPT_NOT_FOUND", "Prompt 资源不存在"),
+    /** 场景模板资源或引用快照不符合约束。 */
+    TEMPLATE_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "TEMPLATE_INVALID_RESOURCE", "场景模板资源无效"),
+    /** 场景模板尚未审核通过。 */
+    TEMPLATE_REVIEW_REQUIRED(HttpStatus.CONFLICT, "TEMPLATE_REVIEW_REQUIRED", "场景模板尚未审核通过"),
+    /** 场景模板当前状态不允许目标操作。 */
+    TEMPLATE_INVALID_STATE(HttpStatus.CONFLICT, "TEMPLATE_INVALID_STATE", "场景模板状态不允许当前操作"),
+    /** 场景模板资源不存在。 */
+    TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "TEMPLATE_NOT_FOUND", "场景模板资源不存在"),
     /** 请求超过服务端限流边界。 */
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
     /** 服务端发生未预期异常。 */

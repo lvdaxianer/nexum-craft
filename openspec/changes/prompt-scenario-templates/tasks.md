@@ -18,7 +18,11 @@
 
 ## Task 3: 场景模板后端服务与 REST API
 
-- [ ] **T3** **场景模板聚合与可用性**：模块 agent `scenario-template-service` 负责模板实体、Skill/Prompt 资源门禁、Controller 和契约测试；不得实现 CUSTOM 项目初始化；依赖 T2；聚焦验证为 `ScenarioTemplateControllerTest`，broader 验证为后端项目相关测试和 OpenSpec 校验。
+- [x] **T3** **场景模板聚合与可用性**：模块 agent `scenario-template-service` 负责模板实体、Skill/Prompt 资源门禁、Controller 和契约测试；不得实现 CUSTOM 项目初始化；依赖 T2；聚焦验证为 `ScenarioTemplateControllerTest`，broader 验证为后端项目相关测试和 OpenSpec 校验。
+
+  执行方式：主 agent 直接执行。场景模板聚合同时读取 Prompt、Skill 逻辑资源及不可变版本，且需要共享错误映射、鉴权配置和 V28 表结构，拆分写集会破坏快照门禁的一致性。
+
+  Per-task audit：通过。RED 为模板服务、DTO、异常和错误码缺失导致 `ScenarioTemplateControllerTest` 编译失败；GREEN 为 `ScenarioTemplateControllerTest` 4/4。综合验证场景模板、Prompt、Prompt 领域、迁移测试及 `mvn -q -DskipTests compile`、`git diff --check` 通过，Flyway 按 V1→V28 顺序通过。模板创建仅接受已审核/启用/公开 Prompt 与 Skill，并固化版本与对象 Key；T3 未实现 CUSTOM 项目初始化或已有项目中途换绑。
 
 ## Task 4: 项目克隆快照与 CUSTOM 场景初始化
 

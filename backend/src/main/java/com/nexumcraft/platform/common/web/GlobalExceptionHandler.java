@@ -12,6 +12,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
+import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
@@ -153,6 +154,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PromptDomainException.class)
     public ResponseEntity<ApiErrorResponse> handlePromptException(PromptDomainException exception) {
         LOG.warn("[Prompt拒绝] prompt request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), Map.of());
+    }
+
+    /** 处理场景模板领域异常。 */
+    @ExceptionHandler(ScenarioTemplateDomainException.class)
+    public ResponseEntity<ApiErrorResponse> handleScenarioTemplateException(
+            ScenarioTemplateDomainException exception) {
+        LOG.warn("[场景模板拒绝] scenario template request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), Map.of());
     }

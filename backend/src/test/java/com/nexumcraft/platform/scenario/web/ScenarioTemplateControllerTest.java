@@ -1,0 +1,144 @@
+package com.nexumcraft.platform.scenario.web;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
+import com.nexumcraft.platform.scenario.service.ScenarioTemplateService;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 固化场景模板资源门禁、审核发布与可用性选项 REST 契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-10
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ScenarioTemplateControllerTest {
+    private static final String PLATFORM_ID = "test-platform";
+    private static final String MANAGE_PERMISSION = "platform:skill:manage";
+    private static final String READ_PERMISSION = "platform:skill:read";
+    private static final UUID TEMPLATE_ID = TestIds.id(81L);
+    private static final UUID PROMPT_ID = TestIds.id(71L);
+    private static final UUID SKILL_ID = TestIds.id(41L);
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private ScenarioTemplateService service;
+
+    private ScenarioTemplateResponse available;
+
+    @BeforeEach
+    void stubService() {
+        available = response(true, null);
+        when(service.create(anyString(), any(ScenarioTemplateRequest.class))).thenReturn(available);
+        when(service.review(eq(PLATFORM_ID), eq(TEMPLATE_ID), any(ScenarioTemplateReviewRequest.class),
+                anyString())).thenReturn(response(true, null));
+        when(service.setPublication(eq(PLATFORM_ID), eq(TEMPLATE_ID), eq(true), eq(1L)))
+                .thenReturn(response(true, null));
+        when(service.listOptions(PLATFORM_ID)).thenReturn(List.of(
+                available, response(false, "SKILL_DISABLED")));
+    }
+
+    @Test
+    void shouldRejectTemplateWhenPromptOrSkillIsNotPublic() throws Exception {
+        when(service.create(anyString(), any(ScenarioTemplateRequest.class)))
+                .thenThrow(new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
+
+        mockMvc.perform(post("/api/v1/scenario-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"前端研发","icon":"🧩","description":"研发场景",
+                                 "promptId":"00000000-0000-0000-0000-000000000071",
+                                 "skillIds":["00000000-0000-0000-0000-000000000041"]}
+                                """)
+                        .with(authentication(principal("user", MANAGE_PERMISSION))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("TEMPLATE_INVALID_RESOURCE"));
+    }
+
+    @Test
+    void shouldCreateTemplateWithPromptAndSkillSnapshots() throws Exception {
+        mockMvc.perform(post("/api/v1/scenario-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"前端研发","icon":"🧩","description":"研发场景",
+                                 "promptId":"00000000-0000-0000-0000-000000000071",
+                                 "skillIds":["00000000-0000-0000-0000-000000000041"]}
+                                """)
+                        .with(authentication(principal("user", MANAGE_PERMISSION))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.promptVersion").value(2))
+                .andExpect(jsonPath("$.data.skills[0].version").value(3))
+                .andExpect(jsonPath("$.data.available").value(true));
+    }
+
+    @Test
+    void shouldReviewAndPublishTemplate() throws Exception {
+        mockMvc.perform(post("/api/v1/scenario-templates/{id}/review", TEMPLATE_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\",\"lockVersion\":0}")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reviewStatus").value("APPROVED"));
+
+        mockMvc.perform(post("/api/v1/scenario-templates/{id}/publication", TEMPLATE_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"published\":true,\"lockVersion\":1}")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicationStatus").value("PUBLIC"));
+    }
+
+    @Test
+    void shouldExposeUnavailableReasonWhenSourceSkillIsDisabled() throws Exception {
+        mockMvc.perform(get("/api/v1/scenario-templates/options")
+                        .with(authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].available").value(true))
+                .andExpect(jsonPath("$.data[1].available").value(false))
+                .andExpect(jsonPath("$.data[1].unavailableReason").value("SKILL_DISABLED"));
+    }
+
+    private static ScenarioTemplateResponse response(boolean available, String reason) {
+        return new ScenarioTemplateResponse(
+                TEMPLATE_ID, "前端研发", "🧩", "研发场景", PROMPT_ID, 2,
+                "你是一名资深前端工程师", List.of(new ScenarioTemplateSkillResponse(
+                        SKILL_ID, "代码规范", 3)), SkillReviewStatus.APPROVED,
+                SkillPublicationStatus.PUBLIC, true, 1L, available, reason);
+    }
+
+    private static UsernamePasswordAuthenticationToken principal(String username, String permission) {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(1L), PLATFORM_ID, username, Set.of(), Set.of(permission));
+        return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
+    }
+}
