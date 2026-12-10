@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
-import type { PromptResource } from '../prompt.types'
+import { usePromptStore } from '../stores/prompt.store'
 
-const props = defineProps<{ prompt: PromptResource; pending: boolean }>()
+const props = defineProps<{ promptId: string; pending: boolean }>()
+const store = usePromptStore()
+const prompt = computed(() => store.findPrompt(props.promptId))
 const emit = defineEmits<{
   edit: [id: string]
   review: [id: string, decision: 'APPROVE' | 'REJECT']
@@ -11,13 +13,13 @@ const emit = defineEmits<{
   togglePublication: [id: string]
 }>()
 
-const reviewLabel = computed(() => ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[props.prompt.reviewStatus]))
-const publicationLabel = computed(() => props.prompt.publicationStatus === 'PUBLIC' ? '已发布' : '未发布')
-const canManage = computed(() => props.prompt.reviewStatus === 'APPROVED')
+const reviewLabel = computed(() => prompt.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[prompt.value.reviewStatus]) : '')
+const publicationLabel = computed(() => prompt.value?.publicationStatus === 'PUBLIC' ? '已发布' : '未发布')
+const canManage = computed(() => prompt.value?.reviewStatus === 'APPROVED')
 </script>
 
 <template>
-  <article class="resource-card" :data-testid="`prompt-card-${prompt.id}`">
+  <article v-if="prompt" class="resource-card" :data-testid="`prompt-card-${prompt.id}`">
     <div class="resource-card__top">
       <span class="resource-icon" aria-hidden="true">✧</span>
       <div class="resource-card__states">

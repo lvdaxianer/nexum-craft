@@ -14,7 +14,6 @@ const drawerMode = shallowRef<'create' | 'edit'>('create')
 const editId = shallowRef<string | null>(null)
 const submitting = shallowRef(false)
 const submitError = shallowRef('')
-const target = computed(() => editId.value ? store.findPrompt(editId.value) ?? null : null)
 const visiblePrompts = computed(() => activeTab.value === 'ALL' ? store.state.items : store.state.items.filter((prompt) => prompt.reviewStatus === activeTab.value))
 
 onMounted(() => { void store.loadPrompts() })
@@ -57,8 +56,8 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
     <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="store.loadPrompts()">重试</ElButton></p>
     <ListSkeleton v-else-if="store.state.loading && store.state.items.length === 0" variant="card" />
     <ElEmpty v-else-if="visiblePrompts.length === 0" description="暂无 Prompt" />
-    <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt="prompt" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
-    <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt="target" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
+    <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
+    <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
   </section>
 </template>
 

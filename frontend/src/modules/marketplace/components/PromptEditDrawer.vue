@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput } from 'element-plus'
-import type { PromptFormInput, PromptResource } from '../prompt.types'
+import { usePromptStore } from '../stores/prompt.store'
+import type { PromptFormInput } from '../prompt.types'
 
-const props = defineProps<{ open: boolean; mode: 'create' | 'edit'; prompt: PromptResource | null; submitting: boolean; error: string }>()
+const props = defineProps<{ open: boolean; mode: 'create' | 'edit'; promptId: string | null; submitting: boolean; error: string }>()
 const emit = defineEmits<{ close: []; submit: [input: PromptFormInput] }>()
+const store = usePromptStore()
+const prompt = computed(() => props.promptId ? store.findPrompt(props.promptId) ?? null : null)
 
 const form = shallowRef<PromptFormInput>({ name: '', description: '', tags: [], content: '' })
 const tagsText = shallowRef('')
 
 function resetForm(): void {
-  form.value = props.prompt ? { name: props.prompt.name, description: props.prompt.description, tags: [...props.prompt.tags], content: props.prompt.content } : { name: '', description: '', tags: [], content: '' }
+  form.value = prompt.value ? { name: prompt.value.name, description: prompt.value.description, tags: [...prompt.value.tags], content: prompt.value.content } : { name: '', description: '', tags: [], content: '' }
   tagsText.value = form.value.tags.join(', ')
 }
 
-watch(() => [props.open, props.prompt], resetForm, { immediate: true })
+watch(() => [props.open, props.promptId, props.mode], resetForm, { immediate: true })
 
 function submit(): void {
   emit('submit', { ...form.value, tags: tagsText.value.split(',').map((tag) => tag.trim()).filter(Boolean) })
