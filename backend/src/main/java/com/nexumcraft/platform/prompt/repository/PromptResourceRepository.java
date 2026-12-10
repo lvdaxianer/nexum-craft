@@ -7,12 +7,25 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /** Prompt 资源持久化端口。 */
 public interface PromptResourceRepository extends JpaRepository<PromptResource, UUID> {
+    /** 分页查询平台内未删除 Prompt。 */
+    @Query("""
+            select prompt from PromptResource prompt
+            where prompt.platformId = :platformId
+              and prompt.deleted = false
+              and (:reviewStatus is null or prompt.reviewStatus = :reviewStatus)
+              and (:keyword = '' or lower(prompt.name) like concat('%', :keyword, '%'))
+            """)
+    Page<PromptResource> search(String platformId, SkillReviewStatus reviewStatus,
+                                String keyword, Pageable pageable);
+
     /** 查询平台内的未删除 Prompt。 */
     Optional<PromptResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
