@@ -10,7 +10,11 @@
 
 ## Task 2: 后端逻辑删除服务与只读边界
 
-- [ ] **T2** **后端删除边界**：模块 agent `project-logical-delete-service` 负责 `ProjectManagementService`、`ProjectProvisioningService` 的逻辑删除与未删除查询边界、重复删除/重试行为测试和项目管理 API 文档更新；不得修改前端，不得实现模板换绑；依赖 T1 的 V27 字段与仓储方法；聚焦验证为 `mvn -q -f backend/pom.xml -Dtest=ProjectControllerTest,WorkspaceControllerTest test`，broader 验证为 `mvn -q -f backend/pom.xml test`、API 文档覆盖检查和 OpenSpec 严格校验。
+- [x] **T2** **后端删除边界**：模块 agent `project-logical-delete-service` 负责 `ProjectManagementService`、`ProjectProvisioningService` 的逻辑删除与未删除查询边界、重复删除/重试行为测试和项目管理 API 文档更新；不得修改前端，不得实现模板换绑；依赖 T1 的 V27 字段与仓储方法；聚焦验证为 `mvn -q -f backend/pom.xml -Dtest=ProjectControllerTest,WorkspaceControllerTest test`，broader 验证为 `mvn -q -f backend/pom.xml test`、API 文档覆盖检查和 OpenSpec 严格校验。
+
+  执行方式：主 agent 直接执行。任务与 T1 共享 `ProjectControllerTest`、项目删除服务和仓储过滤边界，且 API 文档与实现需同步审阅；拆分实现会造成共享写集和测试时序风险，不具备安全的并行边界。
+
+  Per-task audit：通过。RED 在删除后读取初始化状态时得到 `200`（缺少已删除项目边界）；GREEN 为 `ProjectControllerTest,WorkspaceControllerTest`；受影响模块 targeted test、项目相关 broader targeted test、`mvn -q -DskipTests compile`、`git diff --check` 和 `openspec validate project-logical-delete --strict` 均退出码 0。API 文档已覆盖认证、前置条件、204 响应、错误码、幂等重试和 curl 示例；未修改前端，未引入模板换绑。
 
 ## Task 3: 前端归档管理删除入口与状态同步
 

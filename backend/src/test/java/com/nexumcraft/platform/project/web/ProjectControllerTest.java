@@ -24,7 +24,10 @@ import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.repository.ProjectProvisioningRepository;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.domain.ProjectProvisioning;
+import com.nexumcraft.platform.project.domain.ProjectProvisioningStatus;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.settings.repository.PlatformSettingRepository;
@@ -92,6 +95,9 @@ class ProjectControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectProvisioningRepository projectProvisioningRepository;
+
+    @Autowired
     private PlatformSettingRepository platformSettingRepository;
 
     @Autowired
@@ -128,6 +134,7 @@ class ProjectControllerTest {
         workspaceSnapshotRepository.deleteAll();
         workspaceTaskRepository.deleteAll();
         workspaceRepository.deleteAll();
+        projectProvisioningRepository.deleteAll();
         projectRepository.deleteAll();
         platformSettingRepository.deleteAll();
         modelRepository.deleteAll();
@@ -466,6 +473,13 @@ class ProjectControllerTest {
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 PLATFORM_ID, "reusable-name", "可复用名称", ProjectType.BLANK, "空白目录",
                 textModel.getId(), multimodalModel.getId()));
+        WorkspaceConfiguration workspace = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                PLATFORM_ID, project.getId(), "保留工作区", ProjectType.BLANK,
+                "无 Git 分支", "/tmp/reusable-workspace", List.of("保留")));
+        ProjectProvisioning provisioning = new ProjectProvisioning(
+                PLATFORM_ID, "deleted-project-provisioning", "deleted-project-fingerprint");
+        provisioning.checkpoint(ProjectProvisioningStatus.PROJECT_CREATED, project.getId(), workspace.getId());
+        projectProvisioningRepository.saveAndFlush(provisioning);
 
         mockMvc.perform(post("/api/v1/projects/{id}/archive", project.getId())
                         .header("Authorization", bearer(token)))
@@ -476,6 +490,14 @@ class ProjectControllerTest {
 
         ProjectConfiguration deleted = projectRepository.findById(project.getId()).orElseThrow();
         org.junit.jupiter.api.Assertions.assertTrue(deleted.isDeleted());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                workspaceRepository.findById(workspace.getId()).isPresent());
+        mockMvc.perform(get("/api/v1/projects/{id}", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/projects/{id}/provisioning", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/v1/projects/{id}/restore", project.getId())
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound());

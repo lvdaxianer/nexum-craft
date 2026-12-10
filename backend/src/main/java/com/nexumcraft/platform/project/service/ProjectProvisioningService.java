@@ -152,6 +152,8 @@ public class ProjectProvisioningService {
 
     @Transactional(readOnly = true)
     public ProjectProvisionResponse latest(AuthenticatedUser actor, UUID projectId) {
+        projectRepository.findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), projectId)
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         ProjectProvisioning provisioning = provisioningRepository
                 .findTopByPlatformIdAndProjectIdOrderByIdDesc(actor.platformId(), projectId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
