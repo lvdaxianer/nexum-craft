@@ -42,7 +42,11 @@
 
 ## Task 6: 前端 Prompt 广场页面与导航
 
-- [ ] **T6** **Prompt 广场交互**：模块 agent `prompt-marketplace-frontend` 负责类型、API、Store、编辑抽屉、页面、导航和 Vitest；不得实现项目中途换绑；依赖 T2；聚焦验证为 Prompt 页面测试，broader 验证为前端类型检查和单测。
+- [x] **T6** **Prompt 广场交互**：模块 agent `prompt-marketplace-frontend` 负责类型、API、Store、编辑抽屉、页面、导航和 Vitest；不得实现项目中途换绑；依赖 T2；聚焦验证为 Prompt 页面测试，broader 验证为前端类型检查和单测。
+
+  执行方式：主 agent 直接执行。Prompt 类型/API/Store 与页面抽屉、卡片及路由导航共同构成单一前端写集，拆分会造成接口与交互契约漂移；未触及项目创建或既有项目换绑。
+
+  Per-task audit：通过。RED 为 `PromptMarketplacePage.vue`、Prompt 类型/API/Store 缺失导致页面测试导入失败；GREEN 为 Prompt 页面测试 2/2。综合验证前端 `vue-tsc --noEmit`、既有市场/导航测试 24/24 和 `git diff --check` 通过。页面支持创建、编辑、审核、启停、发布状态展示及审核状态筛选；未实现项目中途换绑。
 
 ## Task 7: 前端新建项目页支持模板与自定义场景组合
 

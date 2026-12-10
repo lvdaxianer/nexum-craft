@@ -59,6 +59,7 @@ const navSections: NavSection[] = [
           { label: 'Skill 广场', path: '/marketplace/skill' },
           { label: 'MCP 广场', path: '/marketplace/mcp' },
           { label: '模型广场', path: '/marketplace/model' },
+          { label: 'Prompt 广场', path: '/marketplace/prompt' },
         ],
       },
       {
