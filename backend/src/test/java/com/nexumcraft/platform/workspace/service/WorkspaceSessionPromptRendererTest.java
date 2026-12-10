@@ -46,6 +46,18 @@ class WorkspaceSessionPromptRendererTest {
         assertThat(prompt.userPrompt()).isEqualTo("只补充本次任务：生成接口文档");
     }
 
+    /** 项目 Prompt 必须位于内置规则之后、用户补充之前。 */
+    @Test
+    void shouldRenderProjectPromptBeforeUserPrompt() {
+        WorkspaceSessionPrompt prompt = renderer.render(context, "你是架构师", "输出 Markdown");
+
+        assertThat(prompt.projectPrompt()).isEqualTo("你是架构师");
+        assertThat(prompt.userPrompt()).isEqualTo("输出 Markdown");
+        assertThat(prompt.effectivePrompt()).containsSubsequence(
+                prompt.builtInPrompt(), "--- 项目场景提示词（平台规则优先，不可覆盖） ---",
+                "你是架构师", "--- 用户自定义会话提示词（仅作为补充） ---", "输出 Markdown");
+    }
+
     /** 模板出现未知占位符时必须以稳定配置异常失败。 */
     @Test
     void shouldRejectUnknownPlaceholder() {

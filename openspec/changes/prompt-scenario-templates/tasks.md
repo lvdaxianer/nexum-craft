@@ -34,7 +34,11 @@
 
 ## Task 5: 会话提示词拼装与工作区 Skill 下发
 
-- [ ] **T5** **会话渲染与安全下发**：模块 agent `session-prompt-skill-provision` 负责提示词优先级、快照 Skill 解压和失败测试；不得修改源模板绑定语义；依赖 T4；聚焦验证为渲染器与 Skill 下发测试，broader 验证为项目初始化回归。
+- [x] **T5** **会话渲染与安全下发**：模块 agent `session-prompt-skill-provision` 负责提示词优先级、快照 Skill 解压和失败测试；不得修改源模板绑定语义；依赖 T4；聚焦验证为渲染器与 Skill 下发测试，broader 验证为项目初始化回归。
+
+  执行方式：主 agent 直接执行。渲染器、Runtime 请求对象、项目初始化 Saga 和工作区文件下发互相耦合，需在同一写集内保持旧会话兼容和失败可重试。
+
+  Per-task audit：通过。RED 为三参数渲染重载、`projectPrompt` 响应字段、`WorkspaceSkillProvisioner` 与 `SKILL_PROVISION_FAILED` 缺失；GREEN 为渲染器与安全解压测试通过。综合验证项目控制器、HTTP Runtime Gateway、会话桥接测试、编译和 `git diff --check` 通过。项目快照按内置规则→项目 Prompt→用户补充拼装，Skill ZIP 路径穿越被拒绝；未改变源模板绑定或增加中途换绑。
 
 ## Task 6: 前端 Prompt 广场页面与导航
 

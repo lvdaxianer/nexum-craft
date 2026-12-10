@@ -88,7 +88,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         LOG.debug("Nexum session create started target={}", runtimeUrl);
         try {
             WorkspaceSessionPrompt prompt = promptRenderer.render(
-                    promptContext(request), request.userPrompt());
+                    promptContext(request), request.projectPrompt(), request.userPrompt());
             syncModels(request);
             HttpResponse<byte[]> response = httpClient.send(
                     buildRequest(request, prompt), HttpResponse.BodyHandlers.ofByteArray());
