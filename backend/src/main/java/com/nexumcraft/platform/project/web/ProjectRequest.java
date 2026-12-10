@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
 import java.util.UUID;
+import java.util.List;
 
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
@@ -29,10 +30,14 @@ public record ProjectRequest(
         @NotNull ProjectType type,
         @NotBlank @Size(max = 512) String source,
         @NotNull UUID textModelId,
-        @NotNull UUID multimodalModelId) {
+        @NotNull UUID multimodalModelId,
+        UUID templateId,
+        UUID promptId,
+        List<UUID> skillIds) {
     public ProjectRequest {
         description = description == null ? "" : description;
         scenario = scenario == null ? ProjectScenario.DELIVERY : scenario;
         source = source == null ? "" : source;
+        skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
     }
 }

@@ -48,6 +48,8 @@ public enum ApiErrorCode {
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 项目绑定的模型不满足存在、启用或类型约束。 */
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
+    /** CUSTOM 项目必须绑定一个已发布 Prompt。 */
+    PROJECT_PROMPT_REQUIRED(HttpStatus.BAD_REQUEST, "PROJECT_PROMPT_REQUIRED", "CUSTOM 项目必须选择已发布 Prompt"),
     /** 项目已归档，不允许执行写操作。 */
     PROJECT_ARCHIVED(HttpStatus.CONFLICT, "PROJECT_ARCHIVED", "项目已归档，请先恢复项目"),
     /** 仅已归档项目允许删除。 */

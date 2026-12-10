@@ -8,7 +8,9 @@ public enum ProjectScenario {
     /** 长期资料问答。 */
     QA("qa"),
     /** 需求到交付的代码工作流。 */
-    DELIVERY("delivery");
+    DELIVERY("delivery"),
+    /** 自定义 Prompt 与 Skill 组合场景。 */
+    CUSTOM("custom");
 
     private final String value;
 

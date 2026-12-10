@@ -40,18 +40,21 @@ public class ProjectManagementService {
     private final ModelConfigurationRepository modelRepository;
     private final WorkspaceRepository workspaceRepository;
     private final ProjectAuditService auditService;
+    private final ProjectTemplateSnapshotService snapshotService;
 
     public ProjectManagementService(
             PlatformProperties platformProperties,
             ProjectRepository projectRepository,
             ModelConfigurationRepository modelRepository,
             WorkspaceRepository workspaceRepository,
-            ProjectAuditService auditService) {
+            ProjectAuditService auditService,
+            ProjectTemplateSnapshotService snapshotService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.modelRepository = modelRepository;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
+        this.snapshotService = snapshotService;
     }
 
     @Transactional(readOnly = true)
@@ -76,6 +79,9 @@ public class ProjectManagementService {
                 platformId(), name, request.description().trim(), request.scenario(), request.type(),
                 request.source().trim(),
                 models.text().getId(), models.multimodal().getId()));
+        snapshotService.cloneForProject(platformId(), project, request.templateId(), request.promptId(),
+                request.skillIds());
+        projectRepository.saveAndFlush(project);
         auditService.record(actor, PROJECT_CREATED, project.getId(),
                 "textModelId=" + models.text().getId() + ",multimodalModelId=" + models.multimodal().getId());
         return toResponse(project, models);
