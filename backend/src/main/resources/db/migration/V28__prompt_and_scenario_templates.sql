@@ -67,6 +67,10 @@ CREATE TABLE scenario_template_skills (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
+ALTER TABLE projects DROP CONSTRAINT ck_projects_scenario;
+ALTER TABLE projects ADD CONSTRAINT ck_projects_scenario
+    CHECK (scenario_key IN ('QA', 'DELIVERY', 'CUSTOM'));
+
 ALTER TABLE projects ADD COLUMN template_id UUID;
 ALTER TABLE projects ADD COLUMN prompt_snapshot TEXT;
 

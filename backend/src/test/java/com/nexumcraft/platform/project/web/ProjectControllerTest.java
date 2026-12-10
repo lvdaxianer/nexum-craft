@@ -12,6 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.prompt.domain.PromptResource;
+import com.nexumcraft.platform.prompt.domain.PromptVersion;
+import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
+import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
@@ -25,11 +29,22 @@ import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.repository.ProjectProvisioningRepository;
+import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
+import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotSkillRepository;
+import com.nexumcraft.platform.project.domain.ProjectTemplateSnapshot;
+import com.nexumcraft.platform.project.domain.ProjectTemplateSnapshotSkill;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectProvisioning;
 import com.nexumcraft.platform.project.domain.ProjectProvisioningStatus;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
+import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
+import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
+import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
+import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import com.nexumcraft.platform.settings.repository.PlatformSettingRepository;
 import com.nexumcraft.platform.session.service.NexumSessionGateway;
 import com.nexumcraft.platform.session.service.NexumSessionResult;
@@ -98,6 +113,27 @@ class ProjectControllerTest {
     private ProjectProvisioningRepository projectProvisioningRepository;
 
     @Autowired
+    private ProjectTemplateSnapshotRepository projectTemplateSnapshotRepository;
+
+    @Autowired
+    private ProjectTemplateSnapshotSkillRepository projectTemplateSnapshotSkillRepository;
+
+    @Autowired
+    private PromptResourceRepository promptResourceRepository;
+
+    @Autowired
+    private PromptVersionRepository promptVersionRepository;
+
+    @Autowired
+    private SkillResourceRepository skillResourceRepository;
+
+    @Autowired
+    private SkillResourceVersionRepository skillResourceVersionRepository;
+
+    @Autowired
+    private ScenarioTemplateRepository scenarioTemplateRepository;
+
+    @Autowired
     private PlatformSettingRepository platformSettingRepository;
 
     @Autowired
@@ -134,6 +170,8 @@ class ProjectControllerTest {
         workspaceSnapshotRepository.deleteAll();
         workspaceTaskRepository.deleteAll();
         workspaceRepository.deleteAll();
+        projectTemplateSnapshotSkillRepository.deleteAll();
+        projectTemplateSnapshotRepository.deleteAll();
         projectProvisioningRepository.deleteAll();
         projectRepository.deleteAll();
         platformSettingRepository.deleteAll();
@@ -212,6 +250,106 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.scenario").value("qa"));
+    }
+
+    @Test
+    void shouldRejectCustomProjectWhenPromptIsMissing() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-custom-required-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-custom-required-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "缺少场景 Prompt",
+                "description", "CUSTOM 需要 Prompt",
+                "scenario", "custom",
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_PROMPT_REQUIRED"));
+    }
+
+    @Test
+    void shouldClonePromptAndSkillSnapshotsWhenCreatingCustomProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-custom-snapshot-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-custom-snapshot-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        PromptResource prompt = PromptResource.create(PLATFORM_ID, "架构设计", "架构方案", "[]");
+        prompt = promptResourceRepository.saveAndFlush(prompt);
+        PromptVersion promptVersion = promptVersionRepository.saveAndFlush(PromptVersion.create(
+                PLATFORM_ID, prompt.getId(), 1, "你是一名资深架构师，请输出可执行方案。"));
+        prompt.approve("admin");
+        prompt.enable();
+        prompt.publish();
+        promptResourceRepository.saveAndFlush(prompt);
+        SkillResourceDraft draft = new SkillResourceDraft(
+                "代码规范", "代码审查规则", "[]", "skill.zip", "skills/code-style-v3.zip",
+                "application/zip", 12L, "sha256-code-style-v3");
+        SkillResource skill = SkillResource.create(PLATFORM_ID, draft);
+        skill = skillResourceRepository.saveAndFlush(skill);
+        SkillResourceVersion skillVersion = SkillResourceVersion.create(skill, 1L, draft);
+        skillVersion.approve("admin");
+        skillResourceVersionRepository.saveAndFlush(skillVersion);
+        skill.approve("admin");
+        skill.enable();
+        skill.publish();
+        skillResourceRepository.saveAndFlush(skill);
+        ScenarioTemplate template = scenarioTemplateRepository.saveAndFlush(ScenarioTemplate.create(
+                PLATFORM_ID, "架构设计", "🏛️", "架构方案模板", prompt.getId(), promptVersion.getId(),
+                promptVersion.getContent()));
+        template.approve("admin");
+        template.enable();
+        template.publish();
+        scenarioTemplateRepository.saveAndFlush(template);
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "快照固化项目",
+                "description", "创建时复制 Prompt 与 Skill",
+                "scenario", "custom",
+                "type", "blank",
+                "source", "空白目录",
+                "templateId", template.getId(),
+                "promptId", prompt.getId(),
+                "skillIds", List.of(skill.getId()),
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        String response = mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.scenario").value("custom"))
+                .andReturn().getResponse().getContentAsString();
+        UUID projectId = UUID.fromString(objectMapper.readTree(response).path("data").path("id").asText());
+        ProjectTemplateSnapshot snapshot = projectTemplateSnapshotRepository.findByProjectId(projectId)
+                .orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(template.getId(), snapshot.getSourceTemplateId());
+        org.junit.jupiter.api.Assertions.assertEquals(promptVersion.getContent(), snapshot.getPromptContent());
+        ProjectTemplateSnapshotSkill snapshotSkill = projectTemplateSnapshotSkillRepository
+                .findBySnapshotIdOrderBySortOrderAscIdAsc(snapshot.getId()).get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(skill.getId(), snapshotSkill.getSkillId());
+        org.junit.jupiter.api.Assertions.assertEquals(skill.getVersion(), snapshotSkill.getSkillVersion());
+        org.junit.jupiter.api.Assertions.assertEquals(skill.getObjectKey(), snapshotSkill.getObjectKey());
+        ProjectConfiguration project = projectRepository.findById(projectId).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(promptVersion.getContent(), project.getPromptSnapshot());
+
+        prompt = promptResourceRepository.findById(prompt.getId()).orElseThrow();
+        prompt.updateDraft("架构设计 v2", "更新后的描述", "[]");
+        promptResourceRepository.saveAndFlush(prompt);
+        ProjectTemplateSnapshot unchanged = projectTemplateSnapshotRepository.findByProjectId(projectId)
+                .orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals("你是一名资深架构师，请输出可执行方案。",
+                unchanged.getPromptContent());
     }
 
     @Test

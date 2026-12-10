@@ -26,7 +26,11 @@
 
 ## Task 4: 项目克隆快照与 CUSTOM 场景初始化
 
-- [ ] **T4** **项目快照固化**：模块 agent `project-template-snapshot` 负责 CUSTOM 枚举、请求扩展、快照实体/服务和项目初始化测试；不得实现已有项目中途换绑；依赖 T2/T3；聚焦验证为 `ProjectControllerTest`，broader 验证为后端项目测试和迁移校验。
+- [x] **T4** **项目快照固化**：模块 agent `project-template-snapshot` 负责 CUSTOM 枚举、请求扩展、快照实体/服务和项目初始化测试；不得实现已有项目中途换绑；依赖 T2/T3；聚焦验证为 `ProjectControllerTest`，broader 验证为后端项目测试和迁移校验。
+
+  执行方式：主 agent 直接执行。项目创建事务、幂等指纹、项目配置实体和新建项目入口共同写入快照，必须在同一写集内保持原有 QA/DELIVERY 初始化行为；不拆分中途换绑能力。
+
+  Per-task audit：通过。RED 为 `CUSTOM` 枚举与快照服务不存在/数据库约束不允许 CUSTOM；GREEN 为 `ProjectControllerTest` 全量通过，其中覆盖缺少 Prompt 拒绝、Prompt/Skill 版本与对象 Key 深拷贝、源 Prompt 修改后项目快照不变。迁移测试、编译和 `git diff --check` 通过，V27→V28 顺序保持。T4 仅支持创建时选择并固化快照，未实现已有项目中途换绑。
 
 ## Task 5: 会话提示词拼装与工作区 Skill 下发
 

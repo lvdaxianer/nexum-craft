@@ -43,6 +43,12 @@ public class ProjectConfiguration extends BasePlatformEntity {
     @Column(name = "multimodal_model_id", nullable = false)
     private UUID multimodalModelId;
 
+    @Column(name = "template_id")
+    private UUID templateId;
+
+    @Column(name = "prompt_snapshot", columnDefinition = "TEXT")
+    private String promptSnapshot;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -115,6 +121,15 @@ public class ProjectConfiguration extends BasePlatformEntity {
      * @date 2026-12-10
      */
     public boolean isDeleted() { return deleted; }
+
+    /** 固化项目创建时的模板来源和 Prompt 正文快照。 */
+    public void bindTemplateSnapshot(UUID templateId, String promptSnapshot) {
+        this.templateId = templateId;
+        this.promptSnapshot = promptSnapshot;
+    }
+
+    public UUID getTemplateId() { return templateId; }
+    public String getPromptSnapshot() { return promptSnapshot; }
     public void archive() { archived = true; }
     public void restore() { archived = false; }
 

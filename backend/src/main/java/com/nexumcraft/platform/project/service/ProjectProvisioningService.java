@@ -53,6 +53,7 @@ public class ProjectProvisioningService {
     private final SessionBindingRepository sessionBindingRepository;
     private final NexumSessionGateway sessionGateway;
     private final ProjectAuditService projectAuditService;
+    private final ProjectTemplateSnapshotService snapshotService;
 
     public ProjectProvisioningService(
             PlatformProperties platformProperties,
@@ -63,7 +64,8 @@ public class ProjectProvisioningService {
             WorkspaceTaskRepository taskRepository,
             SessionBindingRepository sessionBindingRepository,
             NexumSessionGateway sessionGateway,
-            ProjectAuditService projectAuditService) {
+            ProjectAuditService projectAuditService,
+            ProjectTemplateSnapshotService snapshotService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.provisioningRepository = provisioningRepository;
@@ -73,6 +75,7 @@ public class ProjectProvisioningService {
         this.sessionBindingRepository = sessionBindingRepository;
         this.sessionGateway = sessionGateway;
         this.projectAuditService = projectAuditService;
+        this.snapshotService = snapshotService;
     }
 
     @Transactional
@@ -106,6 +109,9 @@ public class ProjectProvisioningService {
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 platformId, request.name().trim(), request.description().trim(), request.scenario(),
                 request.type(), request.source().trim(), models.text().getId(), models.multimodal().getId()));
+        snapshotService.cloneForProject(platformId, project, request.templateId(), request.promptId(),
+                request.skillIds());
+        projectRepository.saveAndFlush(project);
         provisioning.checkpoint(ProjectProvisioningStatus.PROJECT_CREATED, project.getId(), null);
         provisioningRepository.saveAndFlush(provisioning);
 
@@ -244,7 +250,9 @@ public class ProjectProvisioningService {
     private String fingerprint(ProjectProvisionRequest request) {
         String value = String.join("|", request.name().trim(), request.description().trim(),
                 request.scenario().value(), request.type().value(), request.source().trim(),
-                request.textModelId().toString(), request.multimodalModelId().toString());
+                request.textModelId().toString(), request.multimodalModelId().toString(),
+                String.valueOf(request.templateId()), String.valueOf(request.promptId()),
+                request.skillIds().stream().map(UUID::toString).sorted().toList().toString());
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));
