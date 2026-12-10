@@ -96,6 +96,9 @@ public enum ApiErrorCode {
     SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
     /** Skill 资源不存在。 */
     SKILL_NOT_FOUND(HttpStatus.NOT_FOUND, "SKILL_NOT_FOUND", "Skill 资源不存在"),
+    /** Skill 包下发到工作区失败。 */
+    SKILL_PROVISION_FAILED(HttpStatus.SERVICE_UNAVAILABLE,
+            "SKILL_PROVISION_FAILED", "Skill 包下发失败，请稍后重试"),
     /** Prompt 资源或正文不符合约束。 */
     PROMPT_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "PROMPT_INVALID_RESOURCE", "Prompt 资源无效"),
     /** Prompt 尚未审核通过。 */

@@ -18,6 +18,7 @@ public record NexumSessionRequest(
         Path workspaceDirectory,
         String workspaceName,
         ProjectType projectType,
+        String projectPrompt,
         String userPrompt) {
 
     /** 保留既有调用方的构造方式，动态上下文由服务端使用安全默认值补齐。 */
@@ -26,6 +27,16 @@ public record NexumSessionRequest(
             ProjectScenario scenario, UUID textModelId, UUID multimodalModelId,
             Path workspaceDirectory) {
         this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
-                workspaceDirectory, workspaceId == null ? "" : workspaceId.toString(), null, null);
+                workspaceDirectory, workspaceId == null ? "" : workspaceId.toString(), null, null, null);
+    }
+
+    /** 保留旧调用方的完整构造方式，项目 Prompt 快照默认为空。 */
+    public NexumSessionRequest(
+            String platformId, UUID userId, UUID projectId, UUID workspaceId,
+            ProjectScenario scenario, UUID textModelId, UUID multimodalModelId,
+            Path workspaceDirectory, String workspaceName, ProjectType projectType,
+            String userPrompt) {
+        this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
+                workspaceDirectory, workspaceName, projectType, null, userPrompt);
     }
 }

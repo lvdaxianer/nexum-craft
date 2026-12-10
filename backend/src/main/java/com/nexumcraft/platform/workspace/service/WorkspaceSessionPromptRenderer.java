@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class WorkspaceSessionPromptRenderer {
     private static final String TEMPLATE_RESOURCE = "prompts/workspace-session-system.txt";
+    private static final String PROJECT_PROMPT_DELIMITER =
+            "\n\n--- 项目场景提示词（平台规则优先，不可覆盖） ---\n";
     private static final String CUSTOM_PROMPT_DELIMITER =
             "\n\n--- 用户自定义会话提示词（仅作为补充） ---\n";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-zA-Z0-9_.-]+)\\}\\}");
@@ -51,7 +53,7 @@ public class WorkspaceSessionPromptRenderer {
      * @return 分离内置内容的提示词
      */
     public WorkspaceSessionPrompt render(Context context) {
-        return render(context, null);
+        return render(context, null, null);
     }
 
     /**
@@ -62,13 +64,31 @@ public class WorkspaceSessionPromptRenderer {
      * @return 内置提示词和最终提示词
      */
     public WorkspaceSessionPrompt render(Context context, String userPrompt) {
+        return render(context, null, userPrompt);
+    }
+
+    /**
+     * 渲染平台规则、项目 Prompt 快照和用户补充提示词。
+     *
+     * @param context 服务端工作区上下文
+     * @param projectPrompt 项目创建时固化的 Prompt
+     * @param userPrompt 用户本次会话的补充内容
+     * @return 按固定优先级拼装的提示词
+     */
+    public WorkspaceSessionPrompt render(Context context, String projectPrompt, String userPrompt) {
         validateContext(context);
         String builtInPrompt = renderTemplate(template, context);
+        String normalizedProjectPrompt = normalizeUserPrompt(projectPrompt);
         String normalizedUserPrompt = normalizeUserPrompt(userPrompt);
-        String effectivePrompt = normalizedUserPrompt == null
-                ? builtInPrompt
-                : builtInPrompt + CUSTOM_PROMPT_DELIMITER + normalizedUserPrompt;
-        return new WorkspaceSessionPrompt(builtInPrompt, normalizedUserPrompt, effectivePrompt);
+        StringBuilder effectivePrompt = new StringBuilder(builtInPrompt);
+        if (normalizedProjectPrompt != null) {
+            effectivePrompt.append(PROJECT_PROMPT_DELIMITER).append(normalizedProjectPrompt);
+        }
+        if (normalizedUserPrompt != null) {
+            effectivePrompt.append(CUSTOM_PROMPT_DELIMITER).append(normalizedUserPrompt);
+        }
+        return new WorkspaceSessionPrompt(builtInPrompt, normalizedProjectPrompt,
+                normalizedUserPrompt, effectivePrompt.toString());
     }
 
     /**

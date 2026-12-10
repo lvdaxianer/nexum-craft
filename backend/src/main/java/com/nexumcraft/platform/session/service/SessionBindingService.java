@@ -94,7 +94,7 @@ public class SessionBindingService {
         NexumSessionResult session = sessionGateway.getOrCreate(new NexumSessionRequest(
                 actor.platformId(), actor.id(), project.getId(), workspace.getId(), project.getScenario(),
                 text.getId(), multimodal.getId(), workspaceDirectory, workspace.getName(),
-                workspace.getType(), null));
+                workspace.getType(), project.getPromptSnapshot(), null));
         return bindingRepository.saveAndFlush(new SessionBinding(
                 actor.platformId(), project.getId(), workspace.getId(), project.getScenario(),
                 session.sessionId(), text.getId(), multimodal.getId(), modelSnapshot(text, multimodal),
