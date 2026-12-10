@@ -5,12 +5,16 @@ import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { listModelsRequest } from '@/modules/marketplace/api'
 import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
 import { getPlatformRootStatusRequest, type PlatformRootStatus } from '../api'
+import ProjectCapabilityPicker from '../components/ProjectCapabilityPicker.vue'
 import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
 
 const router = useRouter()
 const store = useProjectStore()
 const selectedScenario = shallowRef<ProjectScenario>('delivery')
 const selectedType = shallowRef<ProjectType>('git')
+const selectedTemplateId = shallowRef('')
+const selectedPromptId = shallowRef('')
+const selectedSkillIds = shallowRef<string[]>([])
 const isSubmitting = shallowRef(false)
 const errorMessage = shallowRef('')
 const modelLoading = shallowRef(false)
@@ -28,12 +32,14 @@ const canSubmit = computed(() => Boolean(
   && (selectedScenario.value === 'qa' || selectedType.value === 'blank' || form.source.trim())
   && form.textModelId
   && form.multimodalModelId
+  && (selectedScenario.value !== 'custom' || Boolean(selectedPromptId.value))
   && rootStatus.value?.usable === true
 ))
 
 const scenarioOptions: Array<{ scenario: ProjectScenario; icon: string; label: string; detail: string }> = [
   { scenario: 'delivery', icon: '🚀', label: '代码交付', detail: '从需求分析、PRD、OpenSpec 到开发、测试和部署验收' },
   { scenario: 'qa', icon: '💬', label: 'AI 问答', detail: '围绕参考资料持续问答，使用一个长期主会话' },
+  { scenario: 'custom', icon: '🧩', label: '自定义场景', detail: '选择模板、Prompt 与 Skill，组合出专属工作流' },
 ]
 
 const upcomingScenarios: Array<{ icon: string; label: string; detail: string }> = [
@@ -54,6 +60,11 @@ const typeOptions: Array<{ type: ProjectType; icon: string; label: string; detai
 function selectScenario(scenario: ProjectScenario): void {
   selectedScenario.value = scenario
   if (scenario === 'qa') selectedType.value = 'blank'
+  if (scenario !== 'custom') {
+    selectedTemplateId.value = ''
+    selectedPromptId.value = ''
+    selectedSkillIds.value = []
+  }
 }
 
 async function loadModels() {
@@ -83,7 +94,7 @@ async function loadRootStatus() {
 onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
-  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value],
+  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
   () => {
     if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
   },
@@ -113,6 +124,9 @@ async function submit() {
       textModelId: form.textModelId,
       multimodalModelId: form.multimodalModelId,
       idempotencyKey: idempotencyKey.value || undefined,
+      templateId: selectedScenario.value === 'custom' ? selectedTemplateId.value || undefined : undefined,
+      promptId: selectedScenario.value === 'custom' ? selectedPromptId.value || undefined : undefined,
+      skillIds: selectedScenario.value === 'custom' ? selectedSkillIds.value : undefined,
     })
     if (provision.status !== 'READY' || !provision.sessionRoute) {
       throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
@@ -173,7 +187,16 @@ async function submit() {
           </div>
         </div>
         <p class="scenario-note">不同场景只是「工具箱」不同：创建后都会进入同一个会话工作台。</p>
-        <div v-if="selectedScenario === 'delivery'" class="source-section">
+        <ProjectCapabilityPicker
+          v-if="selectedScenario === 'custom'"
+          :template-id="selectedTemplateId"
+          :prompt-id="selectedPromptId"
+          :skill-ids="selectedSkillIds"
+          @update:template-id="selectedTemplateId = $event"
+          @update:prompt-id="selectedPromptId = $event"
+          @update:skill-ids="selectedSkillIds = $event"
+        />
+        <div v-if="selectedScenario === 'delivery' || selectedScenario === 'custom'" class="source-section">
           <p class="surface-panel__eyebrow">CODE SOURCE</p>
           <div class="source-list">
             <button
@@ -238,7 +261,7 @@ async function submit() {
           <p v-if="modelLoading" class="field-hint">正在加载平台可用模型…</p>
           <p v-else-if="modelError" class="form-error" role="alert">{{ modelError }} 可重试后继续，当前输入已保留。</p>
           <p v-else-if="textModels.length === 0 || multimodalModels.length === 0" class="field-hint">平台需要同时配置启用的文本生成模型和多模态模型。</p>
-          <label v-if="selectedScenario === 'delivery' && selectedType !== 'blank'" class="field field--full">
+          <label v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType !== 'blank'" class="field field--full">
             <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
             <ElInput
               v-model="form.source"
@@ -247,7 +270,7 @@ async function submit() {
               :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
             />
           </label>
-          <p v-if="selectedScenario === 'delivery' && selectedType === 'blank'" class="field-hint">系统会在平台根目录下创建项目工作区，并自动进入首个会话。</p>
+          <p v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'blank'" class="field-hint">系统会在平台根目录下创建项目工作区，并自动进入首个会话。</p>
         </div>
         <div class="form-actions">
           <RouterLink class="form-actions__cancel" to="/projects">取消</RouterLink>

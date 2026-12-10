@@ -5,7 +5,7 @@ import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getP
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
-export type ProjectScenario = 'qa' | 'delivery'
+export type ProjectScenario = 'qa' | 'delivery' | 'custom'
 
 export interface ProjectRecord {
   id: string
@@ -50,6 +50,7 @@ export const projectTypeLabels: Record<ProjectType, string> = {
 export const projectScenarioLabels: Record<ProjectScenario, string> = {
   qa: 'AI 问答',
   delivery: '代码交付',
+  custom: '自定义场景',
 }
 
 export const useProjectStore = defineStore('project', () => {
