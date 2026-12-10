@@ -58,4 +58,8 @@
 
 ## Task 8: API 文档、全量回归与 OpenSpec 校验
 
-- [ ] **T8** **交付回归**：模块 agent `prompt-template-verification` 负责 API 文档、全量后端/前端验证、OpenSpec 严格校验和本 tasks 审计；不得引入计划外行为；依赖 T1–T7；聚焦验证为全量测试、构建和 OpenSpec 校验。
+- [x] **T8** **交付回归**：模块 agent `prompt-template-verification` 负责 API 文档、全量后端/前端验证、OpenSpec 严格校验和本 tasks 审计；不得引入计划外行为；依赖 T1–T7；聚焦验证为全量测试、构建和 OpenSpec 校验。
+
+  执行方式：主 agent 直接执行。接口文档、全量回归、OpenSpec 校验和任务审计需要统一核对最终合并状态；未增加项目中途换绑功能。
+
+  Per-task audit：通过。先补充“场景模板可不绑定 Skill”的 RED 契约测试，修正请求校验与服务门禁后 GREEN；该行为符合设计中模板 0~N Skill 与 CUSTOM 0~N Skill 约定。新增 `apis/prompt-marketplace.md`，更新 `apis/project-management.md`，文档说明 REST 路由、状态流转、错误码、幂等键和项目快照不可变边界。后端全量 `mvn -q -f backend/pom.xml test` 通过，报告 85 个测试文件/285 个测试且失败与错误均为 0；前端 `vue-tsc --noEmit`、`npm run test:unit`（53/199）和 `npm run build` 通过；`openspec validate prompt-scenario-templates --strict` 通过。构建仅有既有大 chunk warning，未改变计划范围。

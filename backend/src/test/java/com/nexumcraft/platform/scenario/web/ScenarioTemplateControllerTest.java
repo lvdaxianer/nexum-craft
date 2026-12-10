@@ -102,6 +102,18 @@ class ScenarioTemplateControllerTest {
     }
 
     @Test
+    void shouldAllowTemplateWithoutSkills() throws Exception {
+        mockMvc.perform(post("/api/v1/scenario-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"纯 Prompt 场景","icon":"📝","description":"仅使用提示词",
+                                 "promptId":"00000000-0000-0000-0000-000000000071","skillIds":[]}
+                                """)
+                        .with(authentication(principal("user", MANAGE_PERMISSION))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void shouldReviewAndPublishTemplate() throws Exception {
         mockMvc.perform(post("/api/v1/scenario-templates/{id}/review", TEMPLATE_ID)
                         .contentType(MediaType.APPLICATION_JSON)
