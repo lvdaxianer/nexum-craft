@@ -94,6 +94,14 @@ public enum ApiErrorCode {
     SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
     /** Skill 资源不存在。 */
     SKILL_NOT_FOUND(HttpStatus.NOT_FOUND, "SKILL_NOT_FOUND", "Skill 资源不存在"),
+    /** Prompt 资源或正文不符合约束。 */
+    PROMPT_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "PROMPT_INVALID_RESOURCE", "Prompt 资源无效"),
+    /** Prompt 尚未审核通过。 */
+    PROMPT_REVIEW_REQUIRED(HttpStatus.CONFLICT, "PROMPT_REVIEW_REQUIRED", "Prompt 尚未审核通过"),
+    /** Prompt 当前状态不允许目标操作。 */
+    PROMPT_INVALID_STATE(HttpStatus.CONFLICT, "PROMPT_INVALID_STATE", "Prompt 状态不允许当前操作"),
+    /** Prompt 资源不存在。 */
+    PROMPT_NOT_FOUND(HttpStatus.NOT_FOUND, "PROMPT_NOT_FOUND", "Prompt 资源不存在"),
     /** 请求超过服务端限流边界。 */
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "请求过于频繁"),
     /** 服务端发生未预期异常。 */
