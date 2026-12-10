@@ -241,7 +241,7 @@ public class WorkspaceManagementService {
     }
 
     private ProjectConfiguration findProject(UUID id) {
-        return projectRepository.findByPlatformIdAndId(platformId(), id)
+        return projectRepository.findByPlatformIdAndIdAndDeletedFalse(platformId(), id)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
     }
 

@@ -83,7 +83,7 @@ public class SessionBindingService {
                 .findByPlatformIdAndId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         ProjectConfiguration project = projectRepository
-                .findByPlatformIdAndId(actor.platformId(), workspace.getProjectId())
+                .findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), workspace.getProjectId())
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         ModelConfiguration text = enabledModel(actor.platformId(), project.getTextModelId(), ModelType.TEXT_GENERATION);
         ModelConfiguration multimodal = enabledModel(

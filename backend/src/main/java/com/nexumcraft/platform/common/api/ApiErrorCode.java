@@ -50,6 +50,9 @@ public enum ApiErrorCode {
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
     /** 项目已归档，不允许执行写操作。 */
     PROJECT_ARCHIVED(HttpStatus.CONFLICT, "PROJECT_ARCHIVED", "项目已归档，请先恢复项目"),
+    /** 仅已归档项目允许删除。 */
+    PROJECT_ARCHIVE_REQUIRED(HttpStatus.CONFLICT,
+            "PROJECT_ARCHIVE_REQUIRED", "请先归档项目后再删除"),
     /** 工作区已归档，不允许进入或执行写操作。 */
     WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
     /** 工作区恢复失败，保留可重试的恢复中状态。 */

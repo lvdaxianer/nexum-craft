@@ -163,7 +163,7 @@ public class ProjectProvisioningService {
         Path root = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
         WorkspacePathBoundary boundary = new WorkspacePathBoundary(root.toString());
         ModelPair models = validateModels(actor.platformId(), request.textModelId(), request.multimodalModelId());
-        ProjectConfiguration project = projectRepository.findByPlatformIdAndId(
+        ProjectConfiguration project = projectRepository.findByPlatformIdAndIdAndDeletedFalse(
                         actor.platformId(), provisioning.getProjectId())
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         WorkspaceConfiguration workspace = workspaceRepository.findByPlatformIdAndId(
@@ -223,7 +223,7 @@ public class ProjectProvisioningService {
     }
 
     private void ensureUniqueName(String platformId, String name) {
-        if (projectRepository.findByPlatformIdAndNameIgnoreCase(platformId, name).isPresent()) {
+        if (projectRepository.findByPlatformIdAndNameIgnoreCaseAndDeletedFalse(platformId, name).isPresent()) {
             throw new ProjectException(ApiErrorCode.CONFLICT, Map.of("field", "name"));
         }
     }

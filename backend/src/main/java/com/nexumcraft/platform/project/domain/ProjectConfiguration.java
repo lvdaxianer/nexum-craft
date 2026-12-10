@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.project.domain;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
@@ -17,9 +18,7 @@ import jakarta.persistence.Version;
  * @date 2026-12-05
  */
 @Entity
-@Table(name = "projects", uniqueConstraints = {
-    @jakarta.persistence.UniqueConstraint(name = "uk_projects_platform_name", columnNames = {"platform_id", "name"})
-})
+@Table(name = "projects")
 public class ProjectConfiguration extends BasePlatformEntity {
     @Column(nullable = false, length = 128)
     private String name;
@@ -51,6 +50,15 @@ public class ProjectConfiguration extends BasePlatformEntity {
     @Column(nullable = false)
     private boolean archived;
 
+    @Column(nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by", length = 128)
+    private String deletedBy;
+
     protected ProjectConfiguration() {
     }
 
@@ -68,6 +76,7 @@ public class ProjectConfiguration extends BasePlatformEntity {
         updateFields(name, description, scenario, type, source, textModelId, multimodalModelId);
         version = 0L;
         archived = false;
+        deleted = false;
     }
 
     public void updateFields(
@@ -97,6 +106,28 @@ public class ProjectConfiguration extends BasePlatformEntity {
     public UUID getTextModelId() { return textModelId; }
     public UUID getMultimodalModelId() { return multimodalModelId; }
     public boolean isArchived() { return archived; }
+
+    /**
+     * 判断项目是否已逻辑删除。
+     *
+     * @return 已逻辑删除返回 true，否则返回 false
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-10
+     */
+    public boolean isDeleted() { return deleted; }
     public void archive() { archived = true; }
     public void restore() { archived = false; }
+
+    /**
+     * 标记项目已逻辑删除并记录操作者。
+     *
+     * @param actorId 删除操作者
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-10
+     */
+    public void markDeleted(UUID actorId) {
+        deleted = true;
+        deletedAt = Instant.now();
+        deletedBy = actorId.toString();
+    }
 }

@@ -62,7 +62,7 @@ public class DashboardQueryService {
                         || task.getStatus() == WorkspaceTaskStatus.PROCESSING)
                 .count();
         return new DashboardStatsResponse(
-                projectRepository.findByPlatformIdOrderByIdDesc(platformId).size(),
+                projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).size(),
                 workspaces.size(),
                 activeTasks);
     }
@@ -75,7 +75,7 @@ public class DashboardQueryService {
         Map<UUID, Long> workspaceCounts = workspaces.stream()
                 .collect(Collectors.groupingBy(WorkspaceConfiguration::getProjectId, Collectors.counting()));
         List<DashboardProjectResponse> items = projectRepository
-                .findByPlatformIdOrderByIdDesc(platformId).stream()
+                .findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).stream()
                 .map(project -> toProjectResponse(project, workspaceCounts))
                 .toList();
         return PageResponse.of(slice(items, page, pageSize), page, pageSize, items.size());
