@@ -1,0 +1,37 @@
+# Tasks
+
+## Task 1: OpenSpec、V28 迁移与 Prompt 领域模型
+
+- [x] **T1** **Prompt 模型与 V28 迁移**：模块 agent `prompt-template-domain` 负责本 change 的 proposal/spec/design/tasks、V28 迁移、Prompt 资源/版本实体与仓储；不得实现 REST 服务、场景模板服务、项目中途换绑或前端；依赖 V27 已归档并合入 `develop`；聚焦验证为 Prompt 领域失败/通过测试，broader 验证为 `mvn -q -f backend/pom.xml -DskipTests compile`、Flyway V1→V28 和 OpenSpec 严格校验。
+
+  执行方式：主 agent 直接执行。任务同时创建迁移、共享平台实体引用、Prompt JPA 实体和仓储接口，编译与迁移边界高度耦合，不具备安全的并行写集。
+
+  Per-task audit：通过。RED 为 `PromptResource` 与 `PromptDomainException` 缺失；GREEN 为 `PromptResourceTest` 2/2。Flyway 独立数据库按 V1→V28 顺序通过，迁移断言与 UUID 表检查已同步到 V28；`mvn -q -DskipTests compile` 和 `git diff --check` 通过。T1 未实现 REST、场景模板服务或项目中途换绑。
+
+## Task 2: Prompt 广场后端服务与 REST API
+
+- [ ] **T2** **Prompt CRUD 与审核发布**：模块 agent `prompt-marketplace-service` 负责 Prompt 服务、错误码、Controller、契约测试；不得实现模板绑定、项目换绑或前端；依赖 T1；聚焦验证为 `PromptControllerTest`，broader 验证为后端项目相关测试、API 文档和 OpenSpec 校验。
+
+## Task 3: 场景模板后端服务与 REST API
+
+- [ ] **T3** **场景模板聚合与可用性**：模块 agent `scenario-template-service` 负责模板实体、Skill/Prompt 资源门禁、Controller 和契约测试；不得实现 CUSTOM 项目初始化；依赖 T2；聚焦验证为 `ScenarioTemplateControllerTest`，broader 验证为后端项目相关测试和 OpenSpec 校验。
+
+## Task 4: 项目克隆快照与 CUSTOM 场景初始化
+
+- [ ] **T4** **项目快照固化**：模块 agent `project-template-snapshot` 负责 CUSTOM 枚举、请求扩展、快照实体/服务和项目初始化测试；不得实现已有项目中途换绑；依赖 T2/T3；聚焦验证为 `ProjectControllerTest`，broader 验证为后端项目测试和迁移校验。
+
+## Task 5: 会话提示词拼装与工作区 Skill 下发
+
+- [ ] **T5** **会话渲染与安全下发**：模块 agent `session-prompt-skill-provision` 负责提示词优先级、快照 Skill 解压和失败测试；不得修改源模板绑定语义；依赖 T4；聚焦验证为渲染器与 Skill 下发测试，broader 验证为项目初始化回归。
+
+## Task 6: 前端 Prompt 广场页面与导航
+
+- [ ] **T6** **Prompt 广场交互**：模块 agent `prompt-marketplace-frontend` 负责类型、API、Store、编辑抽屉、页面、导航和 Vitest；不得实现项目中途换绑；依赖 T2；聚焦验证为 Prompt 页面测试，broader 验证为前端类型检查和单测。
+
+## Task 7: 前端新建项目页支持模板与自定义场景组合
+
+- [ ] **T7** **项目能力选择器**：模块 agent `project-template-frontend` 负责模板/Prompt/Skill 选项加载、能力选择器和 CUSTOM 提交字段；不得实现既有项目换绑；依赖 T3/T4/T6；聚焦验证为 ProjectCreatePage 测试，broader 验证为前端类型检查和单测。
+
+## Task 8: API 文档、全量回归与 OpenSpec 校验
+
+- [ ] **T8** **交付回归**：模块 agent `prompt-template-verification` 负责 API 文档、全量后端/前端验证、OpenSpec 严格校验和本 tasks 审计；不得引入计划外行为；依赖 T1–T7；聚焦验证为全量测试、构建和 OpenSpec 校验。

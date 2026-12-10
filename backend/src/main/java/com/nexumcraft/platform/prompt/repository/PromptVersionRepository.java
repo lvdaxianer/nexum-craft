@@ -1,0 +1,18 @@
+package com.nexumcraft.platform.prompt.repository;
+
+import com.nexumcraft.platform.prompt.domain.PromptVersion;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+/** Prompt 不可变版本持久化端口。 */
+public interface PromptVersionRepository extends JpaRepository<PromptVersion, UUID> {
+    /** 按 Prompt 和版本号读取正文快照。 */
+    Optional<PromptVersion> findByPromptIdAndVersion(UUID promptId, int version);
+
+    /** 读取 Prompt 已保存的最大版本号。 */
+    @Query("select coalesce(max(version.version), 0) from PromptVersion version "
+            + "where version.promptId = :promptId")
+    int findMaxVersionByPromptId(UUID promptId);
+}
