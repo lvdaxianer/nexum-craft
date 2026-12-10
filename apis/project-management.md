@@ -75,7 +75,30 @@
 
 `DELETE /api/v1/projects/{id}`
 
-成功返回 `204`。不存在或不属于当前平台返回 `404 NOT_FOUND`；归档项目返回 `409 PROJECT_ARCHIVED`。本变更不增加项目永久删除入口，保留此既有 API 契约供兼容调用。
+仅已归档且未逻辑删除的项目允许调用。成功返回 `204 No Content`，服务端只写入 `deleted=true`、删除时间和操作者，不物理删除项目、工作区、Token 统计或审计数据；历史工作区文件也不清理。不存在、不属于当前平台或已逻辑删除的项目返回 `404 NOT_FOUND`；未归档项目返回 `409 PROJECT_ARCHIVE_REQUIRED`。删除后项目不可恢复、不可进入，名称可被新的未删除项目复用。
+
+请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>`；请求体和 Cookie 不适用；幂等性为同一项目重复请求均按资源不可见返回 `404`，调用方应停止重试并通过归档管理刷新列表。
+
+成功响应：无响应体，响应头包含 `X-Trace-Id`。
+
+失败响应示例：
+
+```json
+{
+  "errorCode": "PROJECT_ARCHIVE_REQUIRED",
+  "message": "请先归档项目后再删除",
+  "traceId": "trace_example_001",
+  "details": {}
+}
+```
+
+调用示例：
+
+```bash
+curl --request DELETE 'http://localhost:8080/api/v1/projects/<PROJECT_ID>' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
 
 ### 3.6 归档项目
 
