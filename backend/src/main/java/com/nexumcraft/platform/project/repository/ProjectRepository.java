@@ -15,18 +15,20 @@ import org.springframework.data.jpa.repository.Query;
  * @date 2026-12-05
  */
 public interface ProjectRepository extends JpaRepository<ProjectConfiguration, UUID> {
-    List<ProjectConfiguration> findByPlatformIdOrderByIdDesc(String platformId);
+    List<ProjectConfiguration> findByPlatformIdAndDeletedFalseOrderByIdDesc(String platformId);
 
-    Optional<ProjectConfiguration> findByPlatformIdAndId(String platformId, UUID id);
+    Optional<ProjectConfiguration> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
-    List<ProjectConfiguration> findByPlatformIdAndIdIn(String platformId, List<UUID> ids);
+    List<ProjectConfiguration> findByPlatformIdAndIdInAndDeletedFalse(String platformId, List<UUID> ids);
 
-    Optional<ProjectConfiguration> findByPlatformIdAndNameIgnoreCase(String platformId, String name);
+    Optional<ProjectConfiguration> findByPlatformIdAndNameIgnoreCaseAndDeletedFalse(
+            String platformId, String name);
 
     @Query("""
             select case when count(project) > 0 then true else false end
             from ProjectConfiguration project
             where project.platformId = :platformId
+              and project.deleted = false
               and (project.textModelId = :modelId or project.multimodalModelId = :modelId)
             """)
     boolean existsByPlatformIdAndModelId(String platformId, UUID modelId);

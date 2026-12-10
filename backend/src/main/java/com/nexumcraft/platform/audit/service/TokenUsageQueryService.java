@@ -89,7 +89,7 @@ public class TokenUsageQueryService {
 
     private void validateProjectAndWorkspace(String platformId, UUID projectId, UUID workspaceId) {
         ProjectConfiguration project = projectId == null ? null : projectRepository
-                .findByPlatformIdAndId(platformId, projectId)
+                .findByPlatformIdAndIdAndDeletedFalse(platformId, projectId)
                 .orElseThrow(() -> invalid("projectId", "项目不存在"));
         if (workspaceId == null) {
             return;
@@ -107,7 +107,7 @@ public class TokenUsageQueryService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        return projectRepository.findByPlatformIdAndIdIn(platformId, ids).stream()
+        return projectRepository.findByPlatformIdAndIdInAndDeletedFalse(platformId, ids).stream()
                 .collect(Collectors.toMap(ProjectConfiguration::getId, ProjectConfiguration::getName));
     }
 

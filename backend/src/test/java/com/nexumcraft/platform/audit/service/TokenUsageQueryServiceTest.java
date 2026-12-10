@@ -62,7 +62,7 @@ class TokenUsageQueryServiceTest {
                 .thenReturn(1L);
         com.nexumcraft.platform.project.domain.ProjectConfiguration project =
                 mockProject(TestIds.id(1L), "主项目");
-        when(projects.findByPlatformIdAndIdIn(eq(PLATFORM_ID), eq(List.of(TestIds.id(1L)))))
+        when(projects.findByPlatformIdAndIdInAndDeletedFalse(eq(PLATFORM_ID), eq(List.of(TestIds.id(1L)))))
                 .thenReturn(List.of(project));
 
         TokenUsageAuditResponse response = service.query(

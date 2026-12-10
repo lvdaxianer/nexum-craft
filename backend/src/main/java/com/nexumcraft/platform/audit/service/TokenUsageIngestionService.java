@@ -127,7 +127,7 @@ public class TokenUsageIngestionService {
 
     private void validateContext(ParsedUsage parsed) {
         if (userRepository.findByPlatformIdAndId(parsed.platformId(), parsed.userId()).isEmpty()
-                || projectRepository.findByPlatformIdAndId(parsed.platformId(), parsed.projectId()).isEmpty()
+                || projectRepository.findByPlatformIdAndIdAndDeletedFalse(parsed.platformId(), parsed.projectId()).isEmpty()
                 || workspaceRepository.findByPlatformIdAndId(parsed.platformId(), parsed.workspaceId()).isEmpty()) {
             throw invalid("extensionContext", "平台上下文不存在或不属于当前平台");
         }

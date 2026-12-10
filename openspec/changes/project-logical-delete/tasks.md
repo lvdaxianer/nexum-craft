@@ -1,0 +1,21 @@
+# Tasks
+
+## Task 1: OpenSpec 变更与项目软删除持久化基础
+
+- [x] **T1** **项目逻辑删除持久化基础**：模块 agent `project-logical-delete-persistence` 负责本 change 的 proposal/spec/design/tasks、V27 迁移、`ApiErrorCode`、`ProjectConfiguration`、`ProjectRepository` 及 `ProjectControllerTest` 的 RED 测试；允许修改 `openspec/changes/project-logical-delete/**`、`backend/src/main/resources/db/migration/V27__project_logical_delete.sql`、`backend/src/main/java/com/nexumcraft/platform/common/api/ApiErrorCode.java`、`backend/src/main/java/com/nexumcraft/platform/project/domain/ProjectConfiguration.java`、`backend/src/main/java/com/nexumcraft/platform/project/repository/ProjectRepository.java`、`backend/src/test/java/com/nexumcraft/platform/project/web/ProjectControllerTest.java` 以及仓储调用点所需的项目服务文件；不得实现 Prompt/Skill 模板、项目换绑、前端删除入口或物理清理；依赖现有项目归档实体和统一错误响应；聚焦验证为 `mvn -q -f backend/pom.xml -Dtest=ProjectControllerTest test`，broader 验证为 `mvn -q -f backend/pom.xml -DskipTests compile` 与 `openspec validate project-logical-delete --strict`；交接证据须包含 RED 失败原因、迁移版本 V27、仓储过滤和未归档删除拒绝测试结果。
+
+  执行方式：主 agent 直接执行。任务同时修改迁移、JPA 实体、共享仓储接口及多个调用点，并与同一 `ProjectControllerTest` 编译上下文耦合；拆分实现 agent 会产生共享写集和合并风险，不具备安全的并行边界。
+
+  Per-task audit：通过。RED 为 `ProjectConfiguration.isDeleted()` 缺失；GREEN 为 `ProjectControllerTest`；受影响模块 targeted test、`mvn -q -DskipTests compile`、`git diff --check` 和 `openspec validate project-logical-delete --strict` 均退出码 0。实现范围仅覆盖 V27、逻辑删除基础边界及仓储过滤，未引入 Prompt/Skill 模板换绑。
+
+## Task 2: 后端逻辑删除服务与只读边界
+
+- [ ] **T2** **后端删除边界**：模块 agent `project-logical-delete-service` 负责 `ProjectManagementService`、`ProjectProvisioningService` 的逻辑删除与未删除查询边界、重复删除/重试行为测试和项目管理 API 文档更新；不得修改前端，不得实现模板换绑；依赖 T1 的 V27 字段与仓储方法；聚焦验证为 `mvn -q -f backend/pom.xml -Dtest=ProjectControllerTest,WorkspaceControllerTest test`，broader 验证为 `mvn -q -f backend/pom.xml test`、API 文档覆盖检查和 OpenSpec 严格校验。
+
+## Task 3: 前端归档管理删除入口与状态同步
+
+- [ ] **T3** **归档项目删除交互**：模块 agent `project-logical-delete-frontend` 负责项目 API、Store、`ProjectDrawer` 删除确认、加载/失败反馈及 Vitest；不得实现项目模板选择或 Prompt 广场；依赖 T2 的 `DELETE /api/v1/projects/{id}` 契约；聚焦验证为 `cd frontend && npm run test:unit -- src/modules/project/stores/project.store.spec.ts src/modules/project/components/ProjectDrawer.spec.ts`，broader 验证为 `npm run typecheck` 与 `npm run test:unit`。
+
+## Task 4: 全量回归与规格校验
+
+- [ ] **T4** **端到端回归**：模块 agent `project-logical-delete-verification` 负责复核计划实现一致性、更新本 tasks 清单并执行后端/前端全量验证和 OpenSpec 严格校验；不得引入新行为或模板换绑；聚焦验证为 `mvn -q -f backend/pom.xml test`、前端 `typecheck/test:unit/build` 和 `openspec validate project-logical-delete --strict`。

@@ -56,7 +56,7 @@ public class ProjectManagementService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> list(AuthenticatedUser actor) {
-        return projectRepository.findByPlatformIdOrderByIdDesc(platformId()).stream()
+        return projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId()).stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -100,9 +100,13 @@ public class ProjectManagementService {
     @Transactional
     public void delete(AuthenticatedUser actor, UUID id) {
         ProjectConfiguration project = findProject(actor, id);
-        ensureWritable(project);
-        projectRepository.delete(project);
-        auditService.record(actor, PROJECT_DELETED, id, "project=" + project.getName());
+        if (!project.isArchived()) {
+            throw new ProjectException(ApiErrorCode.PROJECT_ARCHIVE_REQUIRED);
+        }
+        project.markDeleted(actor.id());
+        projectRepository.saveAndFlush(project);
+        auditService.record(actor, PROJECT_DELETED, id,
+                "logical=true,project=" + project.getName());
     }
 
     /**
@@ -162,7 +166,7 @@ public class ProjectManagementService {
     }
 
     private ProjectConfiguration findProject(AuthenticatedUser actor, UUID id) {
-        return projectRepository.findByPlatformIdAndId(platformId(), id)
+        return projectRepository.findByPlatformIdAndIdAndDeletedFalse(platformId(), id)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
@@ -172,7 +176,7 @@ public class ProjectManagementService {
     }
 
     private void ensureUniqueName(UUID currentId, String name) {
-        projectRepository.findByPlatformIdAndNameIgnoreCase(platformId(), name)
+        projectRepository.findByPlatformIdAndNameIgnoreCaseAndDeletedFalse(platformId(), name)
                 .filter(existing -> !existing.getId().equals(currentId))
                 .ifPresent(existing -> {
                     throw new ProjectException(ApiErrorCode.CONFLICT, Map.of("field", "name"));

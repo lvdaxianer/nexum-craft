@@ -424,6 +424,79 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
     }
 
+    /**
+     * 验证未归档项目不能执行逻辑删除。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-10
+     */
+    @Test
+    void shouldRejectDeletingActiveProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-active-delete", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-active-delete", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "active-delete-guard", "删除保护", ProjectType.BLANK, "空白目录",
+                textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(delete("/api/v1/projects/{id}", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_ARCHIVE_REQUIRED"));
+
+        org.junit.jupiter.api.Assertions.assertTrue(
+                projectRepository.findById(project.getId()).isPresent());
+    }
+
+    /**
+     * 验证已归档项目逻辑删除后可保留历史并复用名称。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-10
+     */
+    @Test
+    void shouldLogicallyDeleteArchivedProjectAndAllowSameName() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-reusable-name", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-reusable-name", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "reusable-name", "可复用名称", ProjectType.BLANK, "空白目录",
+                textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects/{id}/archive", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/projects/{id}", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
+
+        ProjectConfiguration deleted = projectRepository.findById(project.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertTrue(deleted.isDeleted());
+        mockMvc.perform(post("/api/v1/projects/{id}/restore", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "reusable-name",
+                "description", "同名复用",
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+        String response = mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID recreatedId = UUID.fromString(objectMapper.readTree(response).path("data").path("id").asText());
+        org.junit.jupiter.api.Assertions.assertNotEquals(project.getId(), recreatedId);
+    }
+
     @Test
     void shouldProtectModelsReferencedByProject() throws Exception {
         String token = login("admin");

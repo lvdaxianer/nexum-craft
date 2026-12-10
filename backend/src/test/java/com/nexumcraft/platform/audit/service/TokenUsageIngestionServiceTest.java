@@ -36,7 +36,7 @@ class TokenUsageIngestionServiceTest {
                 objectMapper, repository, users, projects, workspaces, "sink-token");
         when(users.findByPlatformIdAndId(PLATFORM_ID, TestIds.id(7L))).thenReturn(Optional.of(mock(
                 com.nexumcraft.platform.auth.domain.PlatformUser.class)));
-        when(projects.findByPlatformIdAndId(PLATFORM_ID, TestIds.id(1L))).thenReturn(Optional.of(mock(
+        when(projects.findByPlatformIdAndIdAndDeletedFalse(PLATFORM_ID, TestIds.id(1L))).thenReturn(Optional.of(mock(
                 com.nexumcraft.platform.project.domain.ProjectConfiguration.class)));
         when(workspaces.findByPlatformIdAndId(PLATFORM_ID, TestIds.id(2L))).thenReturn(Optional.of(mock(
                 com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration.class)));
@@ -66,7 +66,7 @@ class TokenUsageIngestionServiceTest {
 
     @Test
     void rejectsContextThatDoesNotBelongToThePlatform() throws Exception {
-        when(projects.findByPlatformIdAndId(PLATFORM_ID, TestIds.id(1L))).thenReturn(Optional.empty());
+        when(projects.findByPlatformIdAndIdAndDeletedFalse(PLATFORM_ID, TestIds.id(1L))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.ingest("Bearer sink-token", event("event-1", "run-1")))
                 .isInstanceOf(TokenUsageException.class);

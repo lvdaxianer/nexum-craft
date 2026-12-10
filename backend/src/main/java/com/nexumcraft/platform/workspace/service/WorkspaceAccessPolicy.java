@@ -50,7 +50,7 @@ public class WorkspaceAccessPolicy {
      */
     public ProjectConfiguration requireActiveProject(UUID projectId) {
         ProjectConfiguration project = projectRepository
-                .findByPlatformIdAndId(platformId(), projectId)
+                .findByPlatformIdAndIdAndDeletedFalse(platformId(), projectId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
         if (project.isArchived()) {
             throw new WorkspaceException(ApiErrorCode.PROJECT_ARCHIVED);
