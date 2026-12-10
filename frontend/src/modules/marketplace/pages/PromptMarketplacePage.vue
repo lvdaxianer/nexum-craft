@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { ElButton, ElEmpty, ElMessage, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import PromptEditDrawer from '../components/PromptEditDrawer.vue'
 import PromptResourceCard from '../components/PromptResourceCard.vue'
@@ -14,6 +14,11 @@ const drawerMode = shallowRef<'create' | 'edit'>('create')
 const editId = shallowRef<string | null>(null)
 const submitting = shallowRef(false)
 const submitError = shallowRef('')
+const reviewOpen = shallowRef(false)
+const reviewId = shallowRef<string | null>(null)
+const reviewComment = shallowRef('')
+const reviewSubmitting = shallowRef(false)
+const reviewError = shallowRef('')
 const visiblePrompts = computed(() => activeTab.value === 'ALL' ? store.state.items : store.state.items.filter((prompt) => prompt.reviewStatus === activeTab.value))
 
 onMounted(() => { void store.loadPrompts() })
@@ -32,12 +37,56 @@ async function submitPrompt(input: PromptFormInput): Promise<void> {
   } catch (error) { submitError.value = error instanceof Error ? error.message : 'Prompt 保存失败，请重试。' } finally { submitting.value = false }
 }
 
-async function review(id: string, decision: 'APPROVE' | 'REJECT'): Promise<void> {
-  const prompt = store.findPrompt(id); if (!prompt) return
-  try { await store.reviewPrompt(id, { decision, lockVersion: prompt.lockVersion }); ElMessage.success(decision === 'APPROVE' ? 'Prompt 已通过审核。' : 'Prompt 已驳回。') }
-  catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 审核失败，请重试。') }
+function openReject(id: string): void {
+  reviewId.value = id
+  reviewComment.value = ''
+  reviewError.value = ''
+  reviewOpen.value = true
 }
-async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; try { await store.setPromptEnabled(id, { published: prompt.enabled, lockVersion: prompt.lockVersion }); ElMessage.success(prompt.enabled ? 'Prompt 已停用。' : 'Prompt 已启用。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
+
+function closeReview(force = false): void {
+  if (reviewSubmitting.value && !force) return
+  reviewOpen.value = false
+  reviewId.value = null
+  reviewComment.value = ''
+  reviewError.value = ''
+}
+
+function handleReviewClose(): void {
+  closeReview()
+}
+
+async function submitReview(id: string, decision: 'APPROVE' | 'REJECT', comment?: string): Promise<void> {
+  const prompt = store.findPrompt(id); if (!prompt) return
+  try {
+    await store.reviewPrompt(id, { decision, lockVersion: prompt.lockVersion, comment })
+    if (decision === 'REJECT') closeReview(true)
+    ElMessage.success(decision === 'APPROVE' ? 'Prompt 已通过审核。' : 'Prompt 已驳回。')
+  } catch (error) {
+    if (decision === 'REJECT') reviewError.value = error instanceof Error ? error.message : 'Prompt 审核失败，请重试。'
+    else ElMessage.error(error instanceof Error ? error.message : 'Prompt 审核失败，请重试。')
+  }
+}
+
+async function review(id: string, decision: 'APPROVE' | 'REJECT'): Promise<void> {
+  if (decision === 'REJECT') {
+    openReject(id)
+    return
+  }
+  await submitReview(id, decision)
+}
+
+async function confirmReject(): Promise<void> {
+  if (!reviewId.value) return
+  reviewSubmitting.value = true
+  reviewError.value = ''
+  try {
+    await submitReview(reviewId.value, 'REJECT', reviewComment.value.trim() || undefined)
+  } finally {
+    reviewSubmitting.value = false
+  }
+}
+async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? 'Prompt 已启用。' : 'Prompt 已停用。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
 async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? 'Prompt 已发布。' : 'Prompt 已下线。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 发布状态更新失败，请重试。') } }
 </script>
 
@@ -58,6 +107,28 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
     <ElEmpty v-else-if="visiblePrompts.length === 0" description="暂无 Prompt" />
     <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
     <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
+    <ElDialog
+      v-if="reviewOpen"
+      data-testid="prompt-review-dialog"
+      title="驳回 Prompt"
+      :model-value="reviewOpen"
+      :close-on-press-escape="!reviewSubmitting"
+      :close-on-click-modal="!reviewSubmitting"
+      :show-close="!reviewSubmitting"
+      width="min(100%, 32rem)"
+      @close="handleReviewClose"
+    >
+      <ElForm @submit.prevent="confirmReject">
+        <ElFormItem label="驳回原因（可选）">
+          <ElInput v-model="reviewComment" data-testid="prompt-review-comment" type="textarea" :rows="4" :disabled="reviewSubmitting" placeholder="可选填写处理意见" />
+        </ElFormItem>
+        <p v-if="reviewError" class="state-error" role="alert">{{ reviewError }}</p>
+        <div class="review-actions">
+          <ElButton :disabled="reviewSubmitting" @click="handleReviewClose">取消</ElButton>
+          <ElButton data-testid="prompt-review-submit-button" type="danger" native-type="button" :loading="reviewSubmitting" :disabled="reviewSubmitting" @click="confirmReject">确认驳回</ElButton>
+        </div>
+      </ElForm>
+    </ElDialog>
   </section>
 </template>
 
@@ -69,4 +140,5 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
 .resource-view__heading p { margin: 0; color: var(--color-text-secondary); font-size: .8rem; }
 .resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
 .state-error { margin: 0; color: var(--color-danger); font-size: .78rem; }
+.review-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 </style>

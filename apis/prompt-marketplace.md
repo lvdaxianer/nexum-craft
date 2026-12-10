@@ -60,6 +60,8 @@
 
 `decision` 只能为 `APPROVE` 或 `REJECT`，请求携带资源 `lockVersion` 进行并发保护。发布与启停请求：
 
+`comment` 为可选审核备注；驳回时可以不填写，系统仍会进入 `REJECTED + OFFLINE + disabled`。
+
 ```json
 {"published":true,"lockVersion":1}
 ```

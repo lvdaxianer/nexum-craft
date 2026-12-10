@@ -51,4 +51,17 @@ class PromptResourceTest {
         assertThat(prompt.getPublicationStatus()).isEqualTo(SkillPublicationStatus.OFFLINE);
         assertThat(prompt.isEnabled()).isFalse();
     }
+
+    @Test
+    void shouldAllowRejectWithoutReviewComment() {
+        PromptResource prompt = PromptResource.create(
+                "platform-a", "架构设计", "架构方案产出", "[]");
+
+        prompt.reject(null);
+
+        assertThat(prompt.getReviewStatus()).isEqualTo(SkillReviewStatus.REJECTED);
+        assertThat(prompt.getReviewComment()).isNull();
+        assertThat(prompt.getPublicationStatus()).isEqualTo(SkillPublicationStatus.OFFLINE);
+        assertThat(prompt.isEnabled()).isFalse();
+    }
 }
