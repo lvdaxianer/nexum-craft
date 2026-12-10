@@ -114,6 +114,17 @@ export function restoreProjectRequest(projectId: string): Promise<ProjectRecord>
   return apiClient.post<BackendProjectRecord>(`/projects/${projectId}/restore`).then(normalizeProject)
 }
 
+/**
+ * 逻辑删除已归档项目。
+ * @param projectId 项目标识
+ * @return 删除完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-10
+ */
+export function deleteProjectRequest(projectId: string): Promise<void> {
+  return apiClient.delete<null>(`/projects/${projectId}`).then(() => undefined)
+}
+
 export function provisionProjectRequest(input: ProjectProvisionInput): Promise<ProjectProvisionResponse> {
   type ProvisionBody = Omit<ProjectProvisionInput, 'idempotencyKey'> & {
     idempotencyKey: string

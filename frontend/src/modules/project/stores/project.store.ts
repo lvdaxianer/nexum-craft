@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
@@ -93,6 +93,21 @@ export const useProjectStore = defineStore('project', () => {
     return updated
   }
 
+  /**
+   * 逻辑删除项目并清理前端列表与详情缓存。
+   * @param id 项目标识
+   * @return 删除完成
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-10
+   */
+  async function deleteProject(id: string) {
+    await deleteProjectRequest(id)
+    projectState.value = projectState.value.filter((item) => item.id !== id)
+    const next = { ...projectDetailStates.value }
+    delete next[id]
+    projectDetailStates.value = next
+  }
+
   async function loadProjects() {
     if (isRefreshing.value) return false
     isRefreshing.value = true
@@ -148,5 +163,5 @@ export const useProjectStore = defineStore('project', () => {
     return provision
   }
 
-  return { archiveProject, createProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject }
+  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject }
 })

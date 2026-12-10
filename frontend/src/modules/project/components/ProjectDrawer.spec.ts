@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import ProjectDrawer from './ProjectDrawer.vue'
 
@@ -93,6 +94,42 @@ describe('ProjectDrawer', () => {
     await wrapper.get('[data-testid="drawer-project-lifecycle"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[data-testid="drawer-project-lifecycle"]').text()).toContain('恢复项目'))
     expect(wrapper.text()).toContain('已归档')
+  })
+
+  it('only exposes project deletion after archiving and closes after confirmation', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="drawer-delete-project"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="drawer-project-lifecycle"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-delete-project"]').exists()).toBe(true))
+
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    await wrapper.get('[data-testid="drawer-delete-project"]').trigger('click')
+    expect(wrapper.get('[data-testid="drawer-project-delete-confirm"]').text()).toContain('确认删除')
+    await wrapper.get('[data-testid="drawer-confirm-project-delete"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.emitted('deleted')).toEqual([['project-nexum']]))
+
+    expect(wrapper.emitted('close')).toEqual([[]])
+    expect(requestSpy.mock.calls.some(([request]) => request.method === 'DELETE' && request.path === '/projects/project-nexum')).toBe(true)
+  })
+
+  it('keeps the archived project and shows an action error when deletion fails', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-project-lifecycle"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-delete-project"]').exists()).toBe(true))
+
+    mockApiControl.failNext('/projects/project-nexum', new ApiError(409, 'PROJECT_DELETE_FAILED', '项目删除失败'))
+    await wrapper.get('[data-testid="drawer-delete-project"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-confirm-project-delete"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('项目删除失败'))
+
+    expect(wrapper.find('[data-testid="project-drawer"]').exists()).toBe(true)
+    expect(wrapper.emitted('deleted')).toBeUndefined()
   })
 
   it('renders the mocked project members in the members tab', async () => {
