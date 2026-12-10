@@ -26,4 +26,8 @@
 
 ## Task 4: 全量回归与规格校验
 
-- [ ] **T4** **端到端回归**：模块 agent `project-logical-delete-verification` 负责复核计划实现一致性、更新本 tasks 清单并执行后端/前端全量验证和 OpenSpec 严格校验；不得引入新行为或模板换绑；聚焦验证为 `mvn -q -f backend/pom.xml test`、前端 `typecheck/test:unit/build` 和 `openspec validate project-logical-delete --strict`。
+- [x] **T4** **端到端回归**：模块 agent `project-logical-delete-verification` 负责复核计划实现一致性、更新本 tasks 清单并执行后端/前端全量验证和 OpenSpec 严格校验；不得引入新行为或模板换绑；聚焦验证为 `mvn -q -f backend/pom.xml test`、前端 `typecheck/test:unit/build` 和 `openspec validate project-logical-delete --strict`。
+
+  执行方式：主 agent 直接执行。任务是跨后端迁移、API、前端 Store/组件和文档的集成回归，验证命令共享同一工作树状态，不具备安全的拆分边界。
+
+  Per-task audit：通过。后端 `mvn -q -f backend/pom.xml test`（269 tests）通过；前端 `npm run typecheck`、`npm run test:unit`（52 个文件、196 个测试）和 `npm run build` 通过；`openspec validate project-logical-delete --strict` 与 `git diff --check` 通过。仅同步迁移版本断言 26→27，未引入额外行为、模板换绑或中途换绑功能。
