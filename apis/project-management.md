@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 项目管理（`project-management`） |
 | 基础 URL / 版本 | `/api/v1` |
-| 模块职责 | 创建、查询、编辑和删除平台项目，并持久化一组文本生成模型和一组多模态模型 |
+| 模块职责 | 创建、查询、编辑和删除平台项目，支持 CUSTOM 能力组合并持久化模板快照及双模型绑定 |
 | 认证与隔离 | Bearer Access Token；所有项目和模型绑定按 `nexum.platform-id` 隔离 |
 
 ### 1.1 Controller / route 覆盖表
@@ -16,6 +16,8 @@
 | `ProjectController` | `GET /api/v1/projects` | 已覆盖 |
 | `ProjectController` | `GET /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects` | 已覆盖 |
+| `ProjectController` | `POST /api/v1/projects/provision` | 一次性创建项目、工作区和会话，支持模板/CUSTOM 能力快照 |
+| `ProjectController` | `GET /api/v1/projects/{id}/provisioning` | 查询最近一次初始化状态 |
 | `ProjectController` | `POST /api/v1/projects/{id}/archive` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects/{id}/restore` | 已覆盖 |
 | `ProjectController` | `PUT /api/v1/projects/{id}` | 已覆盖 |
@@ -64,6 +66,34 @@
 `POST /api/v1/projects`
 
 成功返回 `201`。项目写入和双模型校验在同一事务内执行。
+
+### 3.3.1 一次性创建项目、工作区和会话
+
+`POST /api/v1/projects/provision`
+
+除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景需要一个已审核、已启用、已公开的 `promptId`，`skillIds` 可为空或包含多个同样可用的 Skill，`templateId` 可选：
+
+```json
+{
+  "name": "订单服务重构",
+  "description": "自定义交付能力组合",
+  "scenario": "custom",
+  "type": "git",
+  "source": "https://git.example.com/group/orders.git",
+  "textModelId": "<TEXT_MODEL_ID>",
+  "multimodalModelId": "<MULTIMODAL_MODEL_ID>",
+  "idempotencyKey": "project-create-20261211-001",
+  "templateId": "<TEMPLATE_ID>",
+  "promptId": "<PROMPT_ID>",
+  "skillIds": ["<SKILL_ID>"]
+}
+```
+
+服务端在创建事务内校验模板、Prompt、Skill 的当前可用状态，并将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
+
+响应 `201` 返回 `provisioningId`、`projectId`、`workspaceId`、`sessionId`、`status`、`checkpoint`、`sessionRoute`、`workspacePath`、`retryable` 及可选项目摘要。Skill 下发失败时返回可重试的 `FAILED` 初始化结果与 `SKILL_PROVISION_FAILED`，不会绑定半初始化会话。
+
+`GET /api/v1/projects/{id}/provisioning` 返回该项目最近一次初始化结果，项目创建后的 Prompt/Skill 配置只读；本接口不支持已有项目中途换绑模板或资源。
 
 ### 3.4 编辑项目
 

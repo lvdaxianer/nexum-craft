@@ -147,7 +147,10 @@ public class ScenarioTemplateService {
     }
 
     private List<SkillSnapshot> loadValidSkills(String platformId, List<UUID> ids) {
-        if (ids == null || ids.isEmpty() || ids.size() != new HashSet<>(ids).size()) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        if (ids.size() != new HashSet<>(ids).size()) {
             throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
         }
         List<SkillSnapshot> result = new ArrayList<>();
