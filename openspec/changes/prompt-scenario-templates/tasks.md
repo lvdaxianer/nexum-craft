@@ -50,7 +50,11 @@
 
 ## Task 7: 前端新建项目页支持模板与自定义场景组合
 
-- [ ] **T7** **项目能力选择器**：模块 agent `project-template-frontend` 负责模板/Prompt/Skill 选项加载、能力选择器和 CUSTOM 提交字段；不得实现既有项目换绑；依赖 T3/T4/T6；聚焦验证为 ProjectCreatePage 测试，broader 验证为前端类型检查和单测。
+- [x] **T7** **项目能力选择器**：模块 agent `project-template-frontend` 负责模板/Prompt/Skill 选项加载、能力选择器和 CUSTOM 提交字段；不得实现既有项目换绑；依赖 T3/T4/T6；聚焦验证为 ProjectCreatePage 测试，broader 验证为前端类型检查和单测。
+
+  执行方式：主 agent 直接执行。项目新建页、选项 API 与能力选择器共享创建字段契约，必须在同一写集内保证模板选择自动填充 Prompt/Skill、CUSTOM 提交和现有场景兼容；未触及项目详情或已有项目更新入口。
+
+  Per-task audit：通过。RED 为 `template-api` 与 CUSTOM 选择器不存在导致 `ProjectCreatePage` 测试导入失败；GREEN 为项目创建测试 5/5，覆盖模板/Prompt/Skill 选项加载、Element Plus 选择器交互和 `templateId/promptId/skillIds` 提交。综合验证 `vue-tsc --noEmit`、Prompt 页面/项目创建/既有市场回归 28/28 和 `git diff --check` 通过。组件库核验：能力选择复用 Element Plus `ElForm`、`ElFormItem`、`ElSelect`、`ElOption`、`ElAlert`、`ElSkeleton`、`ElButton`；仅保留业务级组合组件，不自定义基础交互控件。T7 未实现既有项目中途换绑。
 
 ## Task 8: API 文档、全量回归与 OpenSpec 校验
 

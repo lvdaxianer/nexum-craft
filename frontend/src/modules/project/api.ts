@@ -19,6 +19,9 @@ export interface ProjectProvisionInput {
   textModelId: string
   multimodalModelId: string
   idempotencyKey?: string
+  templateId?: string
+  promptId?: string
+  skillIds?: string[]
 }
 
 export interface ProjectProvisionResponse {
