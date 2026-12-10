@@ -101,11 +101,8 @@ public class PromptResource extends BasePlatformEntity {
     /** 驳回 Prompt 并强制停用下架。 */
     public void reject(String comment) {
         ensurePendingReview();
-        if (comment == null || comment.isBlank()) {
-            throw new PromptDomainException(ApiErrorCode.PROMPT_INVALID_RESOURCE);
-        }
         reviewStatus = SkillReviewStatus.REJECTED;
-        reviewComment = comment.trim();
+        reviewComment = comment == null || comment.isBlank() ? null : comment.trim();
         reviewedAt = Instant.now();
         enabled = false;
         publicationStatus = SkillPublicationStatus.OFFLINE;
