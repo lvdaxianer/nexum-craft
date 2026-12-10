@@ -562,6 +562,23 @@ function handleProjectArchive(request: ApiRequest, database: MockDatabase) {
   return clone(project)
 }
 
+/**
+ * 处理已归档项目的逻辑删除请求。
+ * @param request 删除请求
+ * @param database Mock 数据库
+ * @return 空删除响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-10
+ */
+function handleDeleteProject(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_ID_PATH)?.[1] || ''
+  const project = database.projects.find((item) => item.id === projectId)
+  if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
+  if (!project.archived) throw new ApiError(409, 'PROJECT_ARCHIVE_REQUIRED', '请先归档项目后再删除')
+  database.projects = database.projects.filter((item) => item.id !== projectId)
+  return null
+}
+
 function handleArchive(request: ApiRequest, database: MockDatabase) {
   const match = getPathMatch(request.path, ARCHIVE_PATH)
   const workspaceId = match?.[1] || ''
@@ -971,6 +988,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
+    { method: 'DELETE', pattern: PROJECT_ID_PATH, handler: handleDeleteProject },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },

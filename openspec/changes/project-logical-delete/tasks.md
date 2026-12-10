@@ -18,7 +18,11 @@
 
 ## Task 3: 前端归档管理删除入口与状态同步
 
-- [ ] **T3** **归档项目删除交互**：模块 agent `project-logical-delete-frontend` 负责项目 API、Store、`ProjectDrawer` 删除确认、加载/失败反馈及 Vitest；不得实现项目模板选择或 Prompt 广场；依赖 T2 的 `DELETE /api/v1/projects/{id}` 契约；聚焦验证为 `cd frontend && npm run test:unit -- src/modules/project/stores/project.store.spec.ts src/modules/project/components/ProjectDrawer.spec.ts`，broader 验证为 `npm run typecheck` 与 `npm run test:unit`。
+- [x] **T3** **归档项目删除交互**：模块 agent `project-logical-delete-frontend` 负责项目 API、Store、`ProjectDrawer` 删除确认、加载/失败反馈及 Vitest；不得实现项目模板选择或 Prompt 广场；依赖 T2 的 `DELETE /api/v1/projects/{id}` 契约；聚焦验证为 `cd frontend && npm run test:unit -- src/modules/project/stores/project.store.spec.ts src/modules/project/components/ProjectDrawer.spec.ts`，broader 验证为 `npm run typecheck` 与 `npm run test:unit`。
+
+  执行方式：主 agent 直接执行。任务同时修改项目 API、Pinia Store、抽屉组件、共享 Mock 路由和对应测试，且组件测试与 Store 测试共享 Mock 数据生命周期；拆分实现会产生共享写集和时序风险，不具备安全的并行边界。
+
+  Per-task audit：通过。RED 先因 `deleteProject` 未定义、删除入口不存在而失败；GREEN 为聚焦 15/15 测试；`npm run typecheck` 与全量 `npm run test:unit`（52 个文件、196 个测试）均退出码 0，`git diff --check` 通过。实现仅覆盖已归档项目逻辑删除的前端入口、缓存同步和失败反馈，未实现模板选择、Prompt 广场或项目中途换绑。
 
 ## Task 4: 全量回归与规格校验
 

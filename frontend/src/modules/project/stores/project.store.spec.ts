@@ -67,4 +67,16 @@ describe('project store api lifecycle', () => {
     await expect(store.loadProjectDetail('project-nexum')).resolves.toMatchObject({ id: 'project-nexum' })
     expect(store.getProjectDetailState('project-nexum').error).toBe('')
   })
+
+  it('removes a deleted project from the list and clears its detail cache', async () => {
+    const store = useProjectStore()
+    await expect(store.loadProjectDetail('project-nexum')).resolves.toMatchObject({ id: 'project-nexum' })
+    await store.archiveProject('project-nexum')
+
+    await expect(store.deleteProject('project-nexum')).resolves.toBeUndefined()
+
+    expect(store.projectState.some((project) => project.id === 'project-nexum')).toBe(false)
+    expect(store.getProjectDetailState('project-nexum').project).toBeUndefined()
+    expect(store.getProjectById('project-nexum')).toBeUndefined()
+  })
 })
