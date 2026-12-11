@@ -3,6 +3,8 @@ package com.nexumcraft.platform.prompt.repository;
 import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -10,6 +12,9 @@ import org.springframework.data.jpa.repository.Query;
 public interface PromptVersionRepository extends JpaRepository<PromptVersion, UUID> {
     /** 按 Prompt 和版本号读取正文快照。 */
     Optional<PromptVersion> findByPromptIdAndVersion(UUID promptId, int version);
+
+    /** 按版本号倒序分页读取 Prompt 版本历史。 */
+    Page<PromptVersion> findByPromptIdOrderByVersionDesc(UUID promptId, Pageable pageable);
 
     /** 读取 Prompt 已保存的最大版本号。 */
     @Query("select coalesce(max(version.version), 0) from PromptVersion version "

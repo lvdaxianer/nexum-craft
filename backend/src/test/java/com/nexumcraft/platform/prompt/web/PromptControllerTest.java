@@ -60,11 +60,17 @@ class PromptControllerTest {
 
     private PromptResponse pending;
     private PromptResponse published;
+    private PromptVersionSummaryResponse versionSummary;
+    private PromptVersionDetailResponse versionDetail;
 
     @BeforeEach
     void stubService() {
         pending = response(SkillReviewStatus.PENDING, SkillPublicationStatus.OFFLINE, false);
         published = response(SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC, true);
+        versionSummary = new PromptVersionSummaryResponse(TestIds.id(81L), PROMPT_ID, 1,
+                java.time.Instant.parse("2026-12-10T10:00:00Z"), true);
+        versionDetail = new PromptVersionDetailResponse(TestIds.id(81L), PROMPT_ID, 1,
+                "你是一名资深架构师...", java.time.Instant.parse("2026-12-10T10:00:00Z"), true);
         when(service.create(anyString(), any(PromptRequest.class))).thenReturn(pending);
         when(service.setPublication(eq(PLATFORM_ID), eq(PROMPT_ID), eq(true), eq(0L)))
                 .thenThrow(new PromptDomainException(ApiErrorCode.PROMPT_REVIEW_REQUIRED));
@@ -73,6 +79,10 @@ class PromptControllerTest {
         when(service.setPublication(eq(PLATFORM_ID), eq(PROMPT_ID), eq(true), eq(1L)))
                 .thenReturn(published);
         when(service.listOptions(PLATFORM_ID)).thenReturn(List.of(published));
+        when(service.listVersions(eq(PLATFORM_ID), eq(PROMPT_ID), eq(1), eq(20)))
+                .thenReturn(new com.nexumcraft.platform.common.api.PageResponse<>(
+                        List.of(versionSummary), 1, 20, 1, 1));
+        when(service.getVersion(PLATFORM_ID, PROMPT_ID, 1)).thenReturn(versionDetail);
     }
 
     @Test
@@ -135,6 +145,42 @@ class PromptControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(service).delete(PLATFORM_ID, PROMPT_ID, 0L);
+    }
+
+    @Test
+    void shouldListPromptVersionHistoryWithPagination() throws Exception {
+        mockMvc.perform(get("/api/v1/prompts/{id}/versions", PROMPT_ID)
+                        .param("page", "1")
+                        .param("pageSize", "20")
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].version").value(1))
+                .andExpect(jsonPath("$.data.items[0].current").value(true))
+                .andExpect(jsonPath("$.data.total").value(1));
+
+        verify(service).listVersions(PLATFORM_ID, PROMPT_ID, 1, 20);
+    }
+
+    @Test
+    void shouldReadPromptVersionDetail() throws Exception {
+        mockMvc.perform(get("/api/v1/prompts/{id}/versions/{version}", PROMPT_ID, 1)
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.content").value("你是一名资深架构师..."))
+                .andExpect(jsonPath("$.data.current").value(true));
+
+        verify(service).getVersion(PLATFORM_ID, PROMPT_ID, 1);
+    }
+
+    @Test
+    void shouldRejectVersionHistoryWhenPageSizeExceedsApiLimit() throws Exception {
+        mockMvc.perform(get("/api/v1/prompts/{id}/versions", PROMPT_ID)
+                        .param("page", "1")
+                        .param("pageSize", "101")
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
     private static PromptResponse response(SkillReviewStatus reviewStatus,
