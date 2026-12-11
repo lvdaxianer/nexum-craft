@@ -48,4 +48,24 @@ describe('scenario template store', () => {
     expect(store.pendingActions['template-1']).toBeUndefined()
     expect(publication).toHaveBeenCalledTimes(1)
   })
+
+  it('refreshes prompt options when a previous load only returned skills', async () => {
+    const loadOptions = vi.spyOn(scenarioTemplateApi, 'listScenarioTemplateFormOptionsRequest')
+      .mockResolvedValueOnce({
+        prompts: [],
+        skills: [{ id: 'skill-1', name: 'Git 助手', description: '', tags: [], version: 1, fileSize: 1, originalFilename: 'git.zip', reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }],
+      })
+      .mockResolvedValueOnce({
+        prompts: [{ id: 'prompt-1', name: '已发布 Prompt', description: '', tags: [], content: '回答问题', version: 1, reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }],
+        skills: [],
+      })
+    const store = useScenarioTemplateStore()
+
+    await store.loadFormOptions()
+    await store.loadFormOptions()
+
+    expect(loadOptions).toHaveBeenCalledTimes(2)
+    expect(store.state.promptOptions).toHaveLength(1)
+    expect(store.state.promptOptions[0].name).toBe('已发布 Prompt')
+  })
 })

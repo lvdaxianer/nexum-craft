@@ -95,7 +95,7 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
   }
 
   async function loadFormOptions(): Promise<boolean> {
-    if (state.optionsLoading || state.promptOptions.length > 0 || state.skillOptions.length > 0) return true
+    if (state.optionsLoading) return true
     state.optionsLoading = true
     state.optionsError = ''
     try {
