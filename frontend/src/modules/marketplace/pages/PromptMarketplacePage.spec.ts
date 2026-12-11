@@ -2,7 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PromptMarketplacePage from './PromptMarketplacePage.vue'
+import PromptEditDrawer from '../components/PromptEditDrawer.vue'
 import * as promptApi from '../prompt-api'
+import type { PageResult } from '@/api/pagination'
 import type { PromptResource } from '../prompt.types'
 
 const prompt: PromptResource = {
@@ -83,6 +85,60 @@ describe('Prompt marketplace page', () => {
     const publishButton = wrapper.get('[data-testid="prompt-toggle-publication-button"]')
     expect(publishButton.attributes('disabled')).toBeDefined()
     expect(publishButton.classes()).toContain('is-disabled')
+  })
+
+  it('clears validation state when switching from edit back to a new create drawer', async () => {
+    const wrapper = mount(PromptEditDrawer, {
+      props: { open: true, mode: 'edit', promptId: 'prompt-1', submitting: false, error: '' },
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="prompt-name-input"] input').setValue('')
+    await wrapper.get('textarea[data-testid="prompt-content-input"]').setValue('')
+    await wrapper.get('[data-testid="prompt-submit-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.el-form-item.is-error').exists()).toBe(true)
+
+    await wrapper.setProps({ open: false, mode: 'create', promptId: null })
+    await flushPromises()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(wrapper.find('.el-form-item.is-error').exists()).toBe(false)
+    expect(wrapper.find('.el-form-item__error').exists()).toBe(false)
+    expect((wrapper.get('[data-testid="prompt-name-input"] input').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows skeleton on initial load and keeps cards mounted with refresh feedback', async () => {
+    let resolveInitial!: (value: PageResult<PromptResource>) => void
+    vi.mocked(promptApi.listPromptResourcesRequest).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveInitial = resolve }),
+    )
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.find('[role="status"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('刷新中…')
+
+    resolveInitial({ items: [prompt], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prompt-card-prompt-1"]').exists()).toBe(true)
+    const gridBefore = wrapper.get('.resource-grid').element
+
+    let resolveRefresh!: (value: PageResult<PromptResource>) => void
+    vi.mocked(promptApi.listPromptResourcesRequest).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveRefresh = resolve }),
+    )
+    await wrapper.get('[data-testid="prompt-refresh-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.resource-grid').element).toBe(gridBefore)
+    expect(wrapper.get('[data-testid="prompt-refresh-button"]').text()).toContain('刷新中…')
+    expect(wrapper.find('[data-testid="prompt-list-refreshing"]').exists()).toBe(true)
+
+    resolveRefresh({ items: [prompt], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prompt-list-refreshing"]').exists()).toBe(false)
   })
 
   it('keeps typed name reactive and omits description and tag fields', async () => {

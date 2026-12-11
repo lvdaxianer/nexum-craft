@@ -94,7 +94,12 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
   <section class="resource-view">
     <div class="resource-view__heading">
       <div><span class="resource-kicker">PROMPT MARKETPLACE</span><h2>Prompt 资源</h2><p>Prompt 先经过审核，再由管理员启用或发布到资源广场。</p></div>
-      <ElButton type="primary" data-testid="prompt-create-button" @click="openCreate">新建 Prompt</ElButton>
+      <div class="resource-view__actions">
+        <ElButton data-testid="prompt-refresh-button" :disabled="store.state.loading" @click="store.loadPrompts()">
+          {{ store.state.loading ? '刷新中…' : '刷新' }}<span v-if="store.state.loading" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </ElButton>
+        <ElButton type="primary" data-testid="prompt-create-button" @click="openCreate">新建 Prompt</ElButton>
+      </div>
     </div>
     <ElTabs v-model="activeTab" class="prompt-tabs">
       <ElTabPane label="全部" name="ALL" />
@@ -102,10 +107,17 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
       <ElTabPane label="已审核" name="APPROVED" />
       <ElTabPane label="已驳回" name="REJECTED" />
     </ElTabs>
-    <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="store.loadPrompts()">重试</ElButton></p>
-    <ListSkeleton v-else-if="store.state.loading && store.state.items.length === 0" variant="card" />
-    <ElEmpty v-else-if="visiblePrompts.length === 0" description="暂无 Prompt" />
-    <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
+    <div class="resource-view__list" :aria-busy="store.state.loading">
+      <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="store.loadPrompts()">重试</ElButton></p>
+      <ListSkeleton v-else-if="store.state.loading && store.state.items.length === 0" variant="card" />
+      <template v-else>
+        <div v-if="store.state.loading" class="list-refreshing" role="status" data-testid="prompt-list-refreshing">
+          正在更新列表…<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+        <ElEmpty v-if="visiblePrompts.length === 0" description="暂无 Prompt" />
+        <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
+      </template>
+    </div>
     <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
     <ElDialog
       v-if="reviewOpen"
@@ -135,6 +147,9 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
 <style lang="scss" scoped>
 .resource-view { display: grid; gap: 1rem; }
 .resource-view__heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.resource-view__actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+.resource-view__list { display: grid; gap: .65rem; }
+.list-refreshing { display: flex; align-items: center; padding: .35rem .1rem; color: var(--color-text-secondary); font-size: .74rem; }
 .resource-kicker { color: var(--color-accent); font-size: .65rem; font-weight: 800; letter-spacing: .12em; }
 .resource-view__heading h2 { margin: .45rem 0; color: var(--color-text-primary); }
 .resource-view__heading p { margin: 0; color: var(--color-text-secondary); font-size: .8rem; }
