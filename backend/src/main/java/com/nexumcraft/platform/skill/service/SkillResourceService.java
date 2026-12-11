@@ -375,7 +375,7 @@ public class SkillResourceService {
     }
 
     /**
-     * 删除已停用且已下架的资源。
+     * 逻辑删除已停用且已下架的资源，保留不可变版本与外部引用。
      *
      * @param platformId 平台标识
      * @param id 资源主键
@@ -385,18 +385,8 @@ public class SkillResourceService {
     public void delete(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
-        resource.ensureDeletable();
-        List<SkillResourceVersion> versions = versionRepository == null
-                ? List.of() : versionRepository.findBySkillResourceIdOrderByVersionDesc(resource.getId());
-        if (versions.isEmpty()) {
-            storage.delete(resource.getObjectKey());
-        } else {
-            versions.forEach(version -> storage.delete(version.getObjectKey()));
-            versionRepository.deleteAll(versions);
-            versionRepository.flush();
-        }
-        repository.delete(resource);
-        repository.flush();
+        resource.delete();
+        repository.saveAndFlush(resource);
     }
 
     private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,

@@ -111,7 +111,9 @@ class SkillResourceTest {
                         .isEqualTo(SkillErrorCode.DELETE_NOT_ALLOWED));
 
         resource.disable();
-        resource.ensureDeletable();
+        resource.delete();
+
+        assertThat(resource.isDeleted()).isTrue();
     }
 
     private SkillResourceDraft draft(String name) {
