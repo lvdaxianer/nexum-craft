@@ -4,7 +4,7 @@
 
 **Goal:** 让开发和 POC 的本地运行数据稳定存放在项目根目录 `runtime/`，并确保这些数据不会进入 Git 或随任务 worktree 清理而丢失。
 
-**Architecture:** 引入 `NEXUM_RUNTIME_ROOT` 作为本地运行时根目录，Maven 启动时默认相对 `backend/` 使用 `../runtime`，dev、poc 和公共日志配置通过它派生默认子目录；专用存储环境变量优先级更高，test 和 prod 的隔离/显式配置保持不变。仓库根 `.gitignore` 忽略整个 `runtime/`，worktree 启动必须显式指向主项目运行时目录。
+**Architecture:** 引入 `NEXUM_RUNTIME_ROOT` 作为本地运行时根目录，Maven 启动时默认使用 `${user.dir}/../runtime`，dev、poc 和公共日志配置通过它派生默认子目录；专用存储环境变量优先级更高，test 和 prod 的隔离/显式配置保持不变。仓库根 `.gitignore` 忽略整个 `runtime/`，worktree 启动必须显式指向主项目运行时目录。
 
 **Tech Stack:** Spring Boot YAML profiles, Maven/JUnit 5, PostgreSQL/H2, Git ignore rules, OpenSpec.
 
@@ -42,37 +42,37 @@
   # application.yml
   logging:
     file:
-      path: ${LOG_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/logs}
+      path: ${LOG_DIRECTORY:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/logs}
     archive:
-      directory: ${LOG_ARCHIVE_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/logs/archive}
+      directory: ${LOG_ARCHIVE_DIRECTORY:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/logs/archive}
 
   # application-dev.yml
   nexum:
-    root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/data}
+    root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/data}
   dinghai:
     file-storage:
       local:
-        root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/skill-files}
+        root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/skill-files}
       buckets:
         versions:
           local:
-            root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspace-version-blobs}
+            root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspace-version-blobs}
 
   # application-poc.yml
   spring:
     datasource:
-      url: jdbc:sqlite:${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:../runtime}/nexum-craft.sqlite}
+      url: jdbc:sqlite:${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/nexum-craft.sqlite}
   nexum:
-    root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}}
-    workspace-root: ${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}
+    root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}}
+    workspace-root: ${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}
   dinghai:
     file-storage:
       local:
-        root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/skill-files}
+        root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/skill-files}
       buckets:
         versions:
           local:
-            root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspace-version-blobs}
+            root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspace-version-blobs}
   ```
 
   Leave test temporary paths and prod required paths unchanged.
@@ -101,7 +101,7 @@
 
 - [x] **Step 1: Update repository hygiene and environment contract**
 
-  Add `runtime/` inside the managed `.gitignore` block. Add `NEXUM_RUNTIME_ROOT=../runtime` and local storage examples to `.env.example`; do not add secrets or actual machine paths.
+  Add `runtime/` inside the managed `.gitignore` block. Add an absolute placeholder for `NEXUM_RUNTIME_ROOT` and local storage examples to `.env.example`; do not add secrets or actual machine paths.
 
 - [x] **Step 2: Update startup and recovery documentation**
 

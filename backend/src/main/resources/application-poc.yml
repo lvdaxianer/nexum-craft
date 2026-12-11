@@ -3,7 +3,7 @@ spring:
     activate:
       on-profile: poc
   datasource:
-    url: jdbc:sqlite:${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:../runtime}/nexum-craft.sqlite}
+    url: jdbc:sqlite:${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/nexum-craft.sqlite}
     driver-class-name: org.sqlite.JDBC
     hikari:
       maximum-pool-size: 5
@@ -18,8 +18,8 @@ spring:
 
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID:poc-platform}
-  root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}}
-  workspace-root: ${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}
+  root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}}
+  workspace-root: ${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:poc-model-credential-key}
   auth:
@@ -34,7 +34,7 @@ dinghai:
     bucket: ${NEXUM_SKILL_STORAGE_BUCKET:skills}
     storage-alias: ${NEXUM_SKILL_STORAGE_ALIAS:nexum-craft-skills-poc}
     local:
-      root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/skill-files}
+      root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/skill-files}
     security:
       signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY:poc-signing-key}
       stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY:poc-stable-id-key-0123456789abcdef}
@@ -44,7 +44,7 @@ dinghai:
         bucket: ${NEXUM_WORKSPACE_VERSION_STORAGE_BUCKET:workspace-versions}
         storage-alias: ${NEXUM_WORKSPACE_VERSION_STORAGE_ALIAS:nexum-craft-workspace-versions-poc}
         local:
-          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspace-version-blobs}
+          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspace-version-blobs}
         security:
           signing-key: ${DINGHAI_WORKSPACE_VERSION_SIGNING_KEY:poc-workspace-signing-key}
           stable-id-key: ${DINGHAI_WORKSPACE_VERSION_STABLE_ID_KEY:poc-workspace-stable-id-key-0123456789abcdef}
