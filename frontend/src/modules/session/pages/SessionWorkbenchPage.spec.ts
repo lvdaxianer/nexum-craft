@@ -8,6 +8,7 @@ import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'workspace-main' }, query: {} }),
+  useRouter: () => ({ push: vi.fn() }),
 }))
 
 const archivedBinding = {

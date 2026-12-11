@@ -9,6 +9,7 @@ import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
@@ -171,6 +172,8 @@ async function archiveSession(): Promise<void> {
     <p v-if="sessionLoading" class="session-feedback" role="status">正在从服务端恢复会话…</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
+
+    <WorkspaceTabStrip :workspace-id="workspaceId" />
 
     <section class="session-layout" aria-label="云端工作台">
       <div class="chat-column">
