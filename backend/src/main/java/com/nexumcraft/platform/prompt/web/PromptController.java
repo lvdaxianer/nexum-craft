@@ -58,6 +58,25 @@ public class PromptController {
         return ApiResponse.success(service.listOptions(actor.platformId()));
     }
 
+    /** 分页查询 Prompt 版本历史。 */
+    @GetMapping("/{id}/versions")
+    public ApiResponse<PageResponse<PromptVersionSummaryResponse>> versions(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
+        return ApiResponse.success(service.listVersions(actor.platformId(), id, page, pageSize));
+    }
+
+    /** 查询指定 Prompt 版本的只读详情。 */
+    @GetMapping("/{id}/versions/{version}")
+    public ApiResponse<PromptVersionDetailResponse> version(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @PathVariable @Min(1) int version) {
+        return ApiResponse.success(service.getVersion(actor.platformId(), id, version));
+    }
+
     /** 创建待审核 Prompt。 */
     @PostMapping
     public ResponseEntity<ApiResponse<PromptResponse>> create(

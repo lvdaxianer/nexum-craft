@@ -9,6 +9,13 @@
 | 认证与隔离 | Bearer Access Token；资源按当前认证用户的 `platformId` 隔离 |
 | 状态边界 | 只有 `APPROVED + PUBLIC + enabled` 的 Prompt/Skill 才能用于模板或 CUSTOM 项目 |
 
+### 1.1 Controller/route 覆盖
+
+| Controller | 对外端点 | 文档范围 |
+| --- | --- | --- |
+| `PromptController` | `/api/v1/prompts` 及其子路由 | 第 2 节 |
+| `ScenarioTemplateController` | `/api/v1/scenario-templates` 及其子路由 | 第 3 节 |
+
 除统一响应契约外，所有 JSON 成功响应均使用 [`code/message/data` envelope](./response-contract.md)。错误响应包含 `errorCode`、`message`、`traceId` 和安全的 `details`。
 
 ## 2. Prompt 广场
@@ -24,6 +31,8 @@
 | `POST` | `/api/v1/prompts/{id}/review` | 审核当前版本 |
 | `POST` | `/api/v1/prompts/{id}/enabled` | 启用或停用 |
 | `POST` | `/api/v1/prompts/{id}/publication` | 发布或下架 |
+| `GET` | `/api/v1/prompts/{id}/versions` | 分页查询 Prompt 版本历史摘要 |
+| `GET` | `/api/v1/prompts/{id}/versions/{version}` | 查询单个 Prompt 版本只读详情 |
 | `DELETE` | `/api/v1/prompts/{id}?lockVersion={lockVersion}` | 逻辑删除已停用且已下架 Prompt |
 
 ### 2.2 列表与选项
@@ -51,7 +60,107 @@
 
 编辑使用 `PUT /api/v1/prompts/{id}`，产生递增的新版本并重新进入 `PENDING/OFFLINE/enabled=false`；已写入项目或模板的 Prompt 正文快照不会被修改。
 
-### 2.4 审核、启停与发布
+### 2.4 版本历史
+
+`GET /api/v1/prompts/{id}/versions?page=1&pageSize=20` 按版本号倒序返回全部已生成版本的摘要。响应使用统一分页结构，单项包含 `id`、`promptId`、`version`、`createdAt` 和 `current`；`current=true` 仅表示该版本是 Prompt 当前版本。
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "items": [
+      {
+        "id": "018f0000-0000-7000-8000-000000000002",
+        "promptId": "018f0000-0000-7000-8000-000000000001",
+        "version": 2,
+        "createdAt": "2026-12-11T02:35:00Z",
+        "current": true
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 2,
+    "totalPages": 1
+  }
+}
+```
+
+`GET /api/v1/prompts/{id}/versions/{version}` 返回指定版本正文及同样的审计字段：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "018f0000-0000-7000-8000-000000000002",
+    "promptId": "018f0000-0000-7000-8000-000000000001",
+    "version": 2,
+    "content": "你是一名资深架构师，请输出可验证的架构方案。",
+    "createdAt": "2026-12-11T02:35:00Z",
+    "current": true
+  }
+}
+```
+
+两个版本查询接口均按当前认证用户的 `platformId` 校验资源，并排除逻辑删除 Prompt；资源或版本不存在、跨平台访问统一返回 `404 PROMPT_NOT_FOUND`。`page` 和 `pageSize` 必须为正数，`pageSize` 最大为 100。
+
+#### 2.4.1 查询版本列表接口定义
+
+| 项目 | 内容 |
+| --- | --- |
+| Method / URL | `GET /api/v1/prompts/{id}/versions` |
+| 用途 | Prompt 广场打开版本历史时读取版本摘要 |
+| Path 参数 | `id`：Prompt UUID，必填 |
+| Query 参数 | `page`：正整数，默认 1；`pageSize`：1-100，默认 20 |
+| Request Header | `Authorization: Bearer <ACCESS_TOKEN>`，必填；`Accept: application/json` |
+| Request Body | 不适用 |
+| Request Cookie | 不适用 |
+| 幂等性 | 只读、幂等；不需要 `Idempotency-Key` |
+| 时间格式 | `createdAt` 使用 ISO-8601 UTC |
+
+成功返回 `200 OK`、`Content-Type: application/json` 和分页响应；空结果返回 `200` 且 `items=[]`。参数非法返回 `400 VALIDATION_ERROR`；未认证/无权限返回 `401/403`；资源不存在、跨平台或已删除返回 `404 PROMPT_NOT_FOUND`；服务端异常按统一错误 envelope 返回 `500 INTERNAL_ERROR`。
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/prompts/<PROMPT_ID>/versions?page=1&pageSize=20' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+#### 2.4.2 查询单个版本详情接口定义
+
+| 项目 | 内容 |
+| --- | --- |
+| Method / URL | `GET /api/v1/prompts/{id}/versions/{version}` |
+| 用途 | 用户点击版本列表项后读取该版本的只读正文 |
+| Path 参数 | `id`：Prompt UUID，必填；`version`：大于等于 1 的整数，必填 |
+| Query 参数 | 不适用 |
+| Request Header | `Authorization: Bearer <ACCESS_TOKEN>`，必填；`Accept: application/json` |
+| Request Body | 不适用 |
+| Request Cookie | 不适用 |
+| 幂等性 | 只读、幂等；不需要 `Idempotency-Key` |
+| 时间格式 | `createdAt` 使用 ISO-8601 UTC |
+
+成功返回 `200 OK`、`Content-Type: application/json` 和版本详情；版本不存在、资源跨平台或已删除返回 `404 PROMPT_NOT_FOUND`。详情查询不修改当前资源、版本或状态。
+
+成功响应字段：`data.id`、`data.promptId` 为 UUID；`data.version` 为正整数；`data.content` 为只读正文字符串；`data.createdAt` 为 ISO-8601 UTC 时间；`data.current` 为当前版本布尔值。响应 Cookie：不适用。
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/prompts/<PROMPT_ID>/versions/2' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+典型错误响应（版本不存在、跨平台或资源已删除）：
+
+```http
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"errorCode":"PROMPT_NOT_FOUND","message":"Prompt 资源不存在","details":[],"traceId":"trace_example_001"}
+```
+
+### 2.5 审核、启停与发布
 
 审核请求：
 
@@ -85,7 +194,7 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 
 删除要求当前 `lockVersion` 匹配，且 Prompt 必须同时满足 `enabled=false`、`publicationStatus=OFFLINE`。删除为逻辑删除：资源从 Prompt 列表和选项接口隐藏，但不可变 Prompt 版本与已经写入项目的快照保留不变。成功返回 `204 No Content`；重复删除或资源不存在返回 `404 PROMPT_NOT_FOUND`，启用或已发布时返回 `409 PROMPT_INVALID_STATE`，版本过期返回 `409 CONFLICT`。
 
-### 2.5 Prompt 错误码
+### 2.6 Prompt 错误码
 
 | HTTP | `errorCode` | 场景 |
 | --- | --- | --- |

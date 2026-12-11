@@ -11,6 +11,8 @@ import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
 import com.nexumcraft.platform.prompt.web.PromptRequest;
 import com.nexumcraft.platform.prompt.web.PromptResponse;
 import com.nexumcraft.platform.prompt.web.PromptReviewRequest;
+import com.nexumcraft.platform.prompt.web.PromptVersionDetailResponse;
+import com.nexumcraft.platform.prompt.web.PromptVersionSummaryResponse;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.util.List;
@@ -100,6 +102,30 @@ public class PromptResourceService {
                                 .orElseThrow(() -> new PromptDomainException(ApiErrorCode.PROMPT_INVALID_RESOURCE)),
                         objectMapper))
                 .toList();
+    }
+
+    /** 分页查询单个 Prompt 的不可变版本历史。 */
+    @Transactional(readOnly = true)
+    public PageResponse<PromptVersionSummaryResponse> listVersions(String platformId, UUID id,
+                                                                    int page, int pageSize) {
+        PromptResource resource = findForUpdate(platformId, id);
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, pageSize), 100);
+        Page<PromptVersion> versions = versionRepository.findByPromptIdOrderByVersionDesc(
+                resource.getId(), PageRequest.of(safePage - 1, safeSize));
+        List<PromptVersionSummaryResponse> items = versions.getContent().stream()
+                .map(version -> PromptVersionSummaryResponse.from(resource, version))
+                .toList();
+        return PageResponse.of(items, safePage, safeSize, versions.getTotalElements());
+    }
+
+    /** 查询单个 Prompt 版本的只读正文详情。 */
+    @Transactional(readOnly = true)
+    public PromptVersionDetailResponse getVersion(String platformId, UUID id, int version) {
+        PromptResource resource = findForUpdate(platformId, id);
+        PromptVersion promptVersion = versionRepository.findByPromptIdAndVersion(resource.getId(), version)
+                .orElseThrow(() -> new PromptDomainException(ApiErrorCode.PROMPT_NOT_FOUND));
+        return PromptVersionDetailResponse.from(resource, promptVersion);
     }
 
     /** 审核 Prompt。 */
