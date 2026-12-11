@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 
@@ -17,10 +16,7 @@ import java.time.Instant;
  * @date 2026-12-05
  */
 @Entity
-@Table(name = "skill_resources", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_skill_resources_platform_normalized_name",
-            columnNames = {"platform_id", "normalized_name"})
-})
+@Table(name = "skill_resources")
 public class SkillResource extends BasePlatformEntity {
     @Column(nullable = false, length = 128)
     private String name;

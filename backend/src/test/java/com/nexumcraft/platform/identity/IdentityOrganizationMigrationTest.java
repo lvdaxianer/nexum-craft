@@ -67,7 +67,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(29);
+        assertThat(appliedMigrations).isEqualTo(30);
     }
 
     /** 验证所有平台实体表都使用 UUID 主键，避免新表回退到自增 BIGINT。 */
