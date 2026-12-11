@@ -11,6 +11,7 @@ const store = usePromptStore()
 const prompt = computed(() => props.promptId ? store.findPrompt(props.promptId) ?? null : null)
 
 const formRef = ref<FormInstance>()
+const formKey = shallowRef(0)
 const contentTouched = shallowRef(false)
 const form = reactive<PromptFormInput>({ name: '', description: '', tags: [], content: '' })
 
@@ -26,6 +27,7 @@ const rules: FormRules<PromptFormInput> = {
 }
 
 function resetForm(): void {
+  formKey.value += 1
   const current = prompt.value
   form.name = current?.name ?? ''
   form.description = ''
@@ -61,11 +63,12 @@ async function submit(): Promise<void> {
     :model-value="open"
     :title="mode === 'create' ? '新建 Prompt' : '编辑 Prompt'"
     size="min(100%, 36rem)"
+    destroy-on-close
     :close-on-press-escape="!submitting"
     :show-close="!submitting"
     @close="emit('close')"
   >
-    <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" status-icon @submit.prevent="submit">
+    <ElForm :key="formKey" ref="formRef" :model="form" :rules="rules" label-position="top" status-icon @submit.prevent="submit">
       <ElFormItem data-testid="prompt-name-input" label="名称" prop="name">
         <ElInput v-model="form.name" :disabled="submitting" maxlength="128" placeholder="例如：架构设计助手" />
       </ElFormItem>
