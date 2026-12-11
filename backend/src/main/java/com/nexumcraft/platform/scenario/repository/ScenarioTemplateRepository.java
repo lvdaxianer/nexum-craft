@@ -7,6 +7,8 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -42,6 +44,7 @@ public interface ScenarioTemplateRepository extends JpaRepository<ScenarioTempla
     List<ScenarioTemplate> findByPlatformIdAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
             String platformId, SkillPublicationStatus publicationStatus);
 
-    /** 查询平台内模板。 */
-    List<ScenarioTemplate> findByPlatformIdAndDeletedFalseOrderByIdDesc(String platformId);
+    /** 分页查询平台内未删除模板。 */
+    Page<ScenarioTemplate> findByPlatformIdAndDeletedFalseOrderByIdDesc(
+            String platformId, Pageable pageable);
 }

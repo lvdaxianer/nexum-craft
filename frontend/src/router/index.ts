@@ -20,6 +20,7 @@ import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePa
 import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
 import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePage.vue'
 import PromptMarketplacePage from '@/modules/marketplace/pages/PromptMarketplacePage.vue'
+import ScenarioTemplateMarketplacePage from '@/modules/scenario-template/pages/ScenarioTemplateMarketplacePage.vue'
 import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
@@ -63,6 +64,7 @@ const router = createRouter({
         { path: 'marketplace/mcp', name: 'marketplace-mcp', component: McpMarketplacePage, meta: { title: 'MCP 广场' } },
         { path: 'marketplace/model', name: 'marketplace-model', component: ModelMarketplacePage, meta: { title: '模型广场' } },
         { path: 'marketplace/prompt', name: 'marketplace-prompt', component: PromptMarketplacePage, meta: { title: 'Prompt 广场' } },
+        { path: 'marketplace/scenario-template', name: 'marketplace-scenario-template', component: ScenarioTemplateMarketplacePage, meta: { title: '场景模板' } },
         { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录' } },
         { path: 'audit/token-usage', name: 'audit-token-usage', component: TokenUsagePage, meta: { title: 'Token 排行榜' } },
         { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置' } },

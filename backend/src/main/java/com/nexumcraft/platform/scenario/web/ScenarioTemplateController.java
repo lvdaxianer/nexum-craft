@@ -36,9 +36,11 @@ public class ScenarioTemplateController {
 
     /** 查询平台模板。 */
     @GetMapping
-    public ApiResponse<List<ScenarioTemplateResponse>> list(
-            @AuthenticationPrincipal AuthenticatedUser actor) {
-        return ApiResponse.success(service.list(actor.platformId()));
+    public ApiResponse<PageResponse<ScenarioTemplateResponse>> list(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
+        return ApiResponse.success(service.list(actor.platformId(), page, pageSize));
     }
 
     /** 查询新建项目模板选项。 */

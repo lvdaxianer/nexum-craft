@@ -146,6 +146,21 @@ class ScenarioTemplateControllerTest {
     }
 
     @Test
+    void shouldReturnPaginatedTemplateManagementList() throws Exception {
+        when(service.list(PLATFORM_ID, 2, 10)).thenReturn(PageResponse.of(List.of(available), 2, 10, 11));
+
+        mockMvc.perform(get("/api/v1/scenario-templates")
+                        .param("page", "2")
+                        .param("pageSize", "10")
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(TEMPLATE_ID.toString()))
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.pageSize").value(10))
+                .andExpect(jsonPath("$.data.total").value(11));
+    }
+
+    @Test
     void shouldExposeVersionHistoryAndReadOnlyDetail() throws Exception {
         ScenarioTemplateVersionSummaryResponse summary = new ScenarioTemplateVersionSummaryResponse(
                 2, "前端研发", 3, 1, "hash-v2", "admin", null, true);
