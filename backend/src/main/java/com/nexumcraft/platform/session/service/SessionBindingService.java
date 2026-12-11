@@ -71,9 +71,7 @@ public class SessionBindingService {
     @Transactional
     public void recordEventSequence(AuthenticatedUser actor, UUID workspaceId, long sequence) {
         accessPolicy.requireActiveWorkspace(workspaceId);
-        SessionBinding binding = getRequired(actor, workspaceId);
-        binding.recordEventSequence(sequence);
-        bindingRepository.save(binding);
+        bindingRepository.advanceEventSequence(actor.platformId(), workspaceId, sequence);
     }
 
     public SessionBinding getRequired(AuthenticatedUser actor, UUID workspaceId) {

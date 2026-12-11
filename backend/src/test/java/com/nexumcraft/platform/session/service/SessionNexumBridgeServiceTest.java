@@ -2,6 +2,7 @@ package com.nexumcraft.platform.session.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -45,6 +47,28 @@ class SessionNexumBridgeServiceTest {
                 "data: {\"sequence\":7,\"type\":\"transport.heartbeat\"}\n\n"));
         SessionBindingService bindings = mock(SessionBindingService.class);
         when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        MockHttpServletRequest request = request("GET", "api/nexum/session/session-1/events");
+        request.addHeader("Accept", "text/event-stream");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        bridge.proxy(actor, TestIds.id(9L), "api/nexum/session/session-1/events", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"sequence\":7");
+        verify(bindings).recordEventSequence(actor, TestIds.id(9L), 7L);
+    }
+
+    @Test
+    void forwardsSseWhenCheckpointPersistenceFailsAfterCommit() throws Exception {
+        runtime.createContext("/api/nexum/session/session-1/events", exchange -> respond(
+                exchange, 200, "text/event-stream; charset=utf-8",
+                "data: {\"sequence\":7,\"type\":\"transport.heartbeat\"}\n\n"));
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        doThrow(new DataIntegrityViolationException("checkpoint write failed"))
+                .when(bindings).recordEventSequence(actor, TestIds.id(9L), 7L);
         SessionNexumBridgeService bridge = bridge(bindings);
 
         MockHttpServletRequest request = request("GET", "api/nexum/session/session-1/events");

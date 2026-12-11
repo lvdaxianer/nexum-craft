@@ -22,13 +22,17 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /** 将工作区会话请求受控转发到 Nexum Runtime，浏览器永不接触 Runtime 管理权限。 */
 @Service
 public class SessionNexumBridgeService {
+    private static final Logger LOG = LoggerFactory.getLogger(SessionNexumBridgeService.class);
     private static final Pattern SESSION_PATH = Pattern.compile(
             "^/(?:api/nexum|api/experimental/nexum)/session/([^/]+)(?:/.*)?$");
     private final ObjectMapper objectMapper;
@@ -77,7 +81,7 @@ public class SessionNexumBridgeService {
         HttpRequest downstream = buildRequest(path, request, body);
         try {
             if (isEventStream(path, request)) {
-                proxyEventStream(actor, workspaceId, binding, downstream, response);
+                proxyEventStream(actor, workspaceId, downstream, response);
             } else {
                 HttpResponse<byte[]> result = httpClient.send(downstream, HttpResponse.BodyHandlers.ofByteArray());
                 copyResponse(result.statusCode(), result.headers().firstValue("content-type").orElse(null), result.body(), response);
@@ -86,12 +90,13 @@ public class SessionNexumBridgeService {
             Thread.currentThread().interrupt();
             throw unavailable("Nexum Runtime 请求被中断");
         } catch (IOException exception) {
+            if (response.isCommitted()) return;
             throw unavailable("Nexum Runtime 连接失败");
         }
     }
 
     private void proxyEventStream(
-            AuthenticatedUser actor, UUID workspaceId, SessionBinding binding,
+            AuthenticatedUser actor, UUID workspaceId,
             HttpRequest request, HttpServletResponse response) throws IOException, InterruptedException {
         HttpResponse<InputStream> result = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         response.setStatus(result.statusCode());
@@ -104,19 +109,20 @@ public class SessionNexumBridgeService {
         try (InputStream input = result.body(); var output = response.getOutputStream()) {
             byte[] buffer = new byte[4096];
             StringBuilder lines = new StringBuilder();
+            boolean checkpointFailureLogged = false;
             int read;
             while ((read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
                 output.flush();
-                collectSequence(actor, workspaceId, binding, lines,
-                        new String(buffer, 0, read, StandardCharsets.UTF_8));
+                checkpointFailureLogged = collectSequence(actor, workspaceId, lines,
+                        new String(buffer, 0, read, StandardCharsets.UTF_8), checkpointFailureLogged);
             }
         }
     }
 
-    private void collectSequence(
-            AuthenticatedUser actor, UUID workspaceId, SessionBinding binding,
-            StringBuilder lines, String chunk) {
+    private boolean collectSequence(
+            AuthenticatedUser actor, UUID workspaceId,
+            StringBuilder lines, String chunk, boolean checkpointFailureLogged) {
         lines.append(chunk);
         int newline;
         while ((newline = lines.indexOf("\n")) >= 0) {
@@ -127,12 +133,21 @@ public class SessionNexumBridgeService {
                 JsonNode event = objectMapper.readTree(line.substring(5).trim());
                 JsonNode sequence = event == null ? null : event.get("sequence");
                 if (sequence != null && sequence.canConvertToLong()) {
-                    bindingService.recordEventSequence(actor, workspaceId, sequence.longValue());
+                    try {
+                        bindingService.recordEventSequence(actor, workspaceId, sequence.longValue());
+                    } catch (DataAccessException exception) {
+                        if (!checkpointFailureLogged) {
+                            LOG.warn("[Nexum会话] event checkpoint persistence failed, workspaceId={}, sequence={}",
+                                    workspaceId, sequence.longValue(), exception);
+                            checkpointFailureLogged = true;
+                        }
+                    }
                 }
             } catch (IOException ignored) {
                 // 事件流中单个非 JSON data 不应打断已经建立的连接。
             }
         }
+        return checkpointFailureLogged;
     }
 
     private void validatePath(SessionBinding binding, String path, HttpServletRequest request) {
