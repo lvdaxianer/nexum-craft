@@ -20,12 +20,19 @@ const prompt: PromptResource = {
   lockVersion: 1,
 }
 
+const promptVersions = [
+  { id: 'version-2', promptId: 'prompt-1', version: 2, createdAt: '2026-12-11T10:00:00Z', current: true },
+  { id: 'version-1', promptId: 'prompt-1', version: 1, createdAt: '2026-12-10T10:00:00Z', current: false },
+]
+
 describe('Prompt marketplace page', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(promptApi, 'listPromptResourcesRequest').mockResolvedValue({
       items: [prompt], page: 1, pageSize: 20, total: 1, totalPages: 1,
     })
+    vi.spyOn(promptApi, 'listPromptVersionsRequest').mockResolvedValue({ items: promptVersions, page: 1, pageSize: 20, total: 2, totalPages: 1 })
+    vi.spyOn(promptApi, 'getPromptVersionRequest').mockResolvedValue({ ...promptVersions[1], content: '旧版本正文' })
   })
 
   it('renders Prompt cards and lifecycle state', async () => {
@@ -179,5 +186,76 @@ describe('Prompt marketplace page', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('opens a multi-version list and switches to detail inside the same drawer', async () => {
+    const getVersion = vi.mocked(promptApi.getPromptVersionRequest)
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="prompt-version-history-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('v2')
+    expect(wrapper.text()).toContain('v1')
+    expect(wrapper.find('[data-testid="prompt-version-history-drawer"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="prompt-version-row-v1"]').trigger('click')
+    await flushPromises()
+
+    expect(getVersion).toHaveBeenCalledWith('prompt-1', 1)
+    expect(wrapper.get('[data-testid="prompt-version-detail"]').text()).toContain('旧版本正文')
+    expect(wrapper.find('[data-testid="prompt-version-row-v1"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="prompt-version-back"]').trigger('click')
+    expect(wrapper.find('[data-testid="prompt-version-row-v2"]').exists()).toBe(true)
+  })
+
+  it('prevents repeated version detail requests while the first click is pending', async () => {
+    let resolveDetail!: (value: typeof promptVersions[1] & { content: string }) => void
+    const getVersion = vi.mocked(promptApi.getPromptVersionRequest)
+    getVersion.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve }))
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="prompt-version-history-button"]').trigger('click')
+    await flushPromises()
+    const row = wrapper.get('[data-testid="prompt-version-row-v1"]')
+    await row.trigger('click')
+    await row.trigger('click')
+
+    expect(getVersion).toHaveBeenCalledTimes(1)
+    resolveDetail({ ...promptVersions[1], content: '旧版本正文' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="prompt-version-detail"]').text()).toContain('旧版本正文')
+  })
+
+  it('keeps the selected version context and offers retry after a detail failure', async () => {
+    const getVersion = vi.mocked(promptApi.getPromptVersionRequest)
+    getVersion.mockRejectedValueOnce(new Error('版本详情加载失败')).mockResolvedValueOnce({ ...promptVersions[0], content: '当前版本正文' })
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="prompt-version-history-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="prompt-version-row-v2"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('版本详情加载失败')
+    await wrapper.get('[role="alert"] .el-button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="prompt-version-detail"]').text()).toContain('当前版本正文')
+  })
+
+  it('shows the reusable empty state when a Prompt has no version history', async () => {
+    vi.mocked(promptApi.listPromptVersionsRequest).mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="prompt-version-history-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('暂无版本记录')
+    expect(wrapper.text()).toContain('发布或保存 Prompt 后，可以在这里查看历史快照。')
   })
 })

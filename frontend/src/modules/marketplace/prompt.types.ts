@@ -39,3 +39,20 @@ export interface PromptListQuery {
   page?: number
   pageSize?: number
 }
+
+export interface PromptVersionSummary {
+  id: string
+  promptId: string
+  version: number
+  createdAt: string
+  current: boolean
+}
+
+export interface PromptVersionDetail extends PromptVersionSummary {
+  content: string
+}
+
+export interface PromptVersionListQuery {
+  page?: number
+  pageSize?: number
+}
