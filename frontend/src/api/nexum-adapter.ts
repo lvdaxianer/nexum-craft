@@ -2,6 +2,8 @@ import { apiClient } from '@/api'
 import { createChatProtocolAdapter, summarizePermissionRules } from 'nexum-ai/surface-adapter'
 import type { ChatPermissionMode, ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 
+const AUTHENTICATION_REQUIRED_STATUS = 401
+
 type PermissionRule = {
   id: string
   scope: string
@@ -18,12 +20,58 @@ const DANGEROUS_ASK_RESOURCES = ['rm *', 'sudo *', 'mv *', 'dd *', 'chmod *', 'c
 
 /** 为 Nexum bridge 请求附加当前平台登录态。 */
 export function createAuthenticatedFetch(fetcher: typeof fetch = fetch): typeof fetch {
-  return (input, init) => {
-    const headers = new Headers(init?.headers)
+  return async (input, init) => {
     const token = apiClient.getAccessToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetcher(input, { ...init, headers })
+    const firstInput = cloneRequestInput(input)
+    const retryInput = cloneRequestInput(input)
+    const response = await fetcher(firstInput, createAuthenticatedInit(input, init, token))
+    if (response.status !== AUTHENTICATION_REQUIRED_STATUS || !token) return response
+
+    const refreshedToken = await refreshAuthenticatedRequest()
+    if (!refreshedToken) return response
+    return fetcher(retryInput, createAuthenticatedInit(input, init, refreshedToken))
   }
+}
+
+/**
+ * 将刷新异常降级为原始 401，避免 Nexum 请求丢失可识别的认证响应。
+ * @return 新 Access Token，刷新异常时返回 null
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-12
+ */
+async function refreshAuthenticatedRequest(): Promise<string | null> {
+  try {
+    return await apiClient.refreshForAuthenticatedRequest()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 创建保留原请求头并覆盖平台认证头的 Fetch 配置。
+ * @param input 原始 Fetch 输入
+ * @param init 原始 Fetch 配置
+ * @param token 待注入的 Access Token
+ * @return 可重放的 Fetch 配置
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-12
+ */
+function createAuthenticatedInit(input: RequestInfo | URL, init: RequestInit | undefined, token: string | null): RequestInit {
+  const headers = new Headers(input instanceof Request ? input.headers : undefined)
+  new Headers(init?.headers).forEach((value, key) => headers.set(key, value))
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  return { ...init, headers }
+}
+
+/**
+ * 在首次请求前复制 Request，确保 401 后可以重新发送请求体。
+ * @param input 原始 Fetch 输入
+ * @return 可用于一次重试的 Fetch 输入
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-12
+ */
+function cloneRequestInput(input: RequestInfo | URL): RequestInfo | URL {
+  return input instanceof Request ? input.clone() : input
 }
 
 /** 创建带平台认证的 Chat Protocol adapter，并覆盖权限策略请求边界。 */
