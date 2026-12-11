@@ -312,7 +312,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   async function removeSkill(id: string): Promise<void> {
     const record = findSkill(id)
     if (!record) throw new Error('Skill 不存在')
-    await withSkillAction(id, () => deleteSkillResourceRequest(id, record.lockVersion))
+    await withSkillAction(id, () => deleteSkillResourceRequest(id, record.resourceLockVersion ?? record.lockVersion))
     removeSkillRecord(id)
   }
 

@@ -132,4 +132,23 @@ describe('marketplace Skill version store', () => {
     expect(switched.current).toBe(true)
     expect(store.findSkill('7')?.version).toBe(2)
   })
+
+  it('deletes a Skill with the logical resource lock version', async () => {
+    const disabledSkill = {
+      ...versionedSkill,
+      enabled: false,
+      publicationStatus: 'OFFLINE' as const,
+      lockVersion: 2,
+      resourceLockVersion: 9,
+    }
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [disabledSkill], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    const remove = vi.spyOn(marketplaceApi, 'deleteSkillResourceRequest').mockResolvedValue(null)
+
+    const store = useMarketplaceStore()
+    await store.loadSkills('REVIEWED')
+    await store.removeSkill('7')
+
+    expect(remove).toHaveBeenCalledWith('7', 9)
+    expect(store.findSkill('7')).toBeUndefined()
+  })
 })
