@@ -264,7 +264,7 @@ async function archiveSession(): Promise<void> {
   min-height: 34rem;
   min-width: 0;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.4rem;
 }
 
 .session-topbar {

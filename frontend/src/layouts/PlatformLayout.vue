@@ -51,7 +51,7 @@ function closeSidebar() {
   width: min(100%, 110rem);
   flex: 1;
   margin: 0 auto;
-  padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 2rem);
+  padding: clamp(0.75rem, 1.5vw, 1rem) clamp(0.75rem, 2vw, 1.25rem);
 }
 
 .platform-layout__scrim {
