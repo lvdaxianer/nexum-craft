@@ -247,6 +247,30 @@ describe('Prompt marketplace page', () => {
     expect(wrapper.get('[data-testid="prompt-version-detail"]').text()).toContain('当前版本正文')
   })
 
+  it('renders version detail as safe markdown and offers pagination for older versions', async () => {
+    vi.mocked(promptApi.listPromptVersionsRequest).mockResolvedValueOnce({
+      items: [promptVersions[0]], page: 1, pageSize: 20, total: 25, totalPages: 2,
+    })
+    vi.mocked(promptApi.getPromptVersionRequest).mockResolvedValueOnce({
+      ...promptVersions[1], content: '## 架构原则\n- **高可用**\n<script>alert(1)</script>',
+    })
+    const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="prompt-version-history-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prompt-version-pagination"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="prompt-version-row-v2"]').trigger('click')
+    await flushPromises()
+
+    const detail = wrapper.get('[data-testid="prompt-version-detail"]')
+    expect(detail.get('.markdown-body h2').text()).toBe('架构原则')
+    expect(detail.find('strong').text()).toBe('高可用')
+    expect(detail.html()).not.toContain('<script>')
+    expect(detail.text()).toContain('复制 Markdown 原文')
+  })
+
   it('shows the reusable empty state when a Prompt has no version history', async () => {
     vi.mocked(promptApi.listPromptVersionsRequest).mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
     const wrapper = mount(PromptMarketplacePage, { global: { plugins: [createPinia()] } })
