@@ -86,6 +86,21 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).not.toContain('当前项目')
   })
 
+  it('shows explicit published and unpublished badges on reviewed Skill cards', async () => {
+    const published = buildSkill({ id: 'skill-pub', name: '已发布技能', reviewStatus: 'APPROVED', enabled: true, publicationStatus: 'PUBLIC' })
+    const unpublished = buildSkill({ id: 'skill-off', name: '未发布技能', reviewStatus: 'APPROVED', enabled: false, publicationStatus: 'OFFLINE' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockImplementation(async (query = {}) => (
+      query.reviewStatus === 'PENDING'
+        ? { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }
+        : { items: [published, unpublished], page: 1, pageSize: 20, total: 2, totalPages: 1 }
+    ))
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-card-skill-pub"]').get('[data-testid="skill-publication-status"]').text()).toContain('已发布')
+    expect(wrapper.get('[data-testid="skill-card-skill-off"]').get('[data-testid="skill-publication-status"]').text()).toContain('未发布')
+  })
+
   it('renders one card for duplicate versions of the same logical Skill', async () => {
     const v1 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 1, current: false })
     const v2 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 2, current: true, reviewStatus: 'APPROVED' })

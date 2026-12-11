@@ -30,9 +30,18 @@ function formatFileSize(bytes: number): string {
   <article v-if="skill" class="resource-card" :data-testid="`skill-card-${skill.id}`">
     <div class="resource-card__top">
       <span class="resource-icon" aria-hidden="true">✦</span>
-      <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
-        {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
-      </ElTag>
+      <div class="resource-card__states">
+        <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
+          {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
+        </ElTag>
+        <ElTag
+          size="small"
+          :type="skill.publicationStatus === 'PUBLIC' ? 'success' : 'info'"
+          data-testid="skill-publication-status"
+        >
+          <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? '已发布' : '未发布' }}
+        </ElTag>
+      </div>
     </div>
     <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
     <p class="resource-card__description" :title="skill.description" data-testid="skill-description-preview">{{ skill.description || '暂无描述' }}</p>
@@ -64,6 +73,8 @@ function formatFileSize(bytes: number): string {
 <style lang="scss" scoped>
 .resource-card { display: grid; align-content: start; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.resource-card__states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.publication-dot { display: inline-block; width: 0.35rem; height: 0.35rem; margin-right: 0.25rem; border-radius: 50%; background: currentcolor; vertical-align: middle; }
 .resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
 .resource-card__title { min-width: 0; margin: 0.9rem 0 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .resource-card__description { display: -webkit-box; height: 3.65rem; margin: 0.4rem 0 0.65rem; overflow: hidden; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
