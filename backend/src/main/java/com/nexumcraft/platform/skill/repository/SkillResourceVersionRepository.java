@@ -3,6 +3,7 @@ package com.nexumcraft.platform.skill.repository;
 import java.util.UUID;
 
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -25,6 +26,9 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
      * @return 版本
      */
     Optional<SkillResourceVersion> findBySkillResourceIdAndVersion(UUID resourceId, long version);
+
+    /** 批量读取多个 Skill 的不可变版本。 */
+    List<SkillResourceVersion> findBySkillResourceIdIn(Collection<UUID> resourceIds);
 
     /**
      * 锁定指定版本，供审核或切换使用。

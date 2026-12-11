@@ -143,6 +143,41 @@ public class ScenarioTemplate extends BasePlatformEntity {
         publicationStatus = SkillPublicationStatus.OFFLINE;
     }
 
+    /** 更新草稿并清除需要重新审核的生命周期状态。 */
+    public void updateDraft(ScenarioTemplateDraft draft) {
+        if (draft == null || draft.name() == null || draft.name().isBlank()
+                || draft.promptId() == null || draft.promptVersionId() == null
+                || draft.promptSnapshot() == null || draft.promptSnapshot().isBlank()) {
+            throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
+        }
+        name = draft.name().trim();
+        normalizedName = name.toLowerCase(Locale.ROOT);
+        icon = draft.icon() == null || draft.icon().isBlank() ? "🧩" : draft.icon().trim();
+        description = draft.description() == null ? "" : draft.description().trim();
+        promptId = draft.promptId();
+        promptVersionId = draft.promptVersionId();
+        promptSnapshot = draft.promptSnapshot();
+        reviewStatus = SkillReviewStatus.PENDING;
+        reviewComment = null;
+        reviewedBy = null;
+        reviewedAt = null;
+        enabled = false;
+        publicationStatus = SkillPublicationStatus.OFFLINE;
+    }
+
+    /** 逻辑删除已停用且已下架的模板，保留版本与项目快照引用。 */
+    public void delete() {
+        if (deleted || enabled || publicationStatus == SkillPublicationStatus.PUBLIC) {
+            throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_STATE);
+        }
+        deleted = true;
+    }
+
+    /** 返回模板是否已公开发布。 */
+    public boolean isPublic() {
+        return publicationStatus == SkillPublicationStatus.PUBLIC;
+    }
+
     private void ensurePendingReview() {
         if (reviewStatus != SkillReviewStatus.PENDING) {
             throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_STATE);

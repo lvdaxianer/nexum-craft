@@ -214,10 +214,15 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 | --- | --- | --- |
 | `GET` | `/api/v1/scenario-templates` | 查询平台模板及当前可用性 |
 | `GET` | `/api/v1/scenario-templates/options` | 查询可供新建项目选择的模板 |
+| `GET` | `/api/v1/scenario-templates/{id}` | 查询模板详情 |
 | `POST` | `/api/v1/scenario-templates` | 创建模板并固化 Prompt/Skill 版本 |
+| `PUT` | `/api/v1/scenario-templates/{id}` | 更新模板草稿，不生成版本 |
 | `POST` | `/api/v1/scenario-templates/{id}/review` | 审核模板 |
 | `POST` | `/api/v1/scenario-templates/{id}/enabled` | 启用或停用模板 |
 | `POST` | `/api/v1/scenario-templates/{id}/publication` | 发布或下架模板 |
+| `DELETE` | `/api/v1/scenario-templates/{id}?lockVersion=...` | 逻辑删除模板 |
+| `GET` | `/api/v1/scenario-templates/{id}/versions` | 分页查询版本历史 |
+| `GET` | `/api/v1/scenario-templates/{id}/versions/{version}` | 查询版本只读详情 |
 
 创建请求：
 
@@ -233,6 +238,87 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 
 `promptId` 必填；`skillIds` 可为空，最多 20 个且不能重复。Prompt 与 Skill 必须在当前平台内处于 `APPROVED + PUBLIC + enabled`。创建时会保存 Prompt 正文、Prompt 版本与 Skill 版本/名称/Object Key 快照；选项响应对源资源实时检查并返回 `available/unavailableReason`。
 
+所有模板写接口都要求平台管理员权限（`platform:skill:manage` 或 `platform:user:manage`），并通过 `lockVersion` 做乐观锁校验；版本查询允许 `platform:skill:read`。请求 Cookie 不适用，认证只使用 `Authorization: Bearer <ACCESS_TOKEN>`，请求和响应媒体类型为 `application/json`。
+
+### 3.2 更新模板草稿
+
+`PUT /api/v1/scenario-templates/{id}` 只更新草稿和当前 Prompt/Skill 组合，不创建版本。更新后模板重新进入 `PENDING + OFFLINE + disabled`，必须重新审核、启用后才能发布。
+
+```json
+{
+  "name": "前端研发二版",
+  "icon": "🧩",
+  "description": "研发场景二版",
+  "promptId": "<PROMPT_ID>",
+  "skillIds": ["<SKILL_ID>"],
+  "lockVersion": 1
+}
+```
+
+`name`、`promptId`、`lockVersion` 必填；`icon` 最长 32 个字符，`description` 最长 500 个字符，`skillIds` 可空且最多 20 个、不能重复。响应为 `ScenarioTemplateResponse`，其中 `publishedVersion` 保留原已发布版本指针，草稿保存不会改变它。
+
+### 3.3 发布与版本规则
+
+`POST /api/v1/scenario-templates/{id}/publication` 请求体为：
+
+```json
+{"published": true, "lockVersion": 2}
+```
+
+只有管理员确认 `published=true` 且模板为 `APPROVED + enabled` 时，服务才会在同一事务中创建下一连续版本，首个新模板版本为 `v1`。版本快照包含模板元数据、Prompt 正文与版本标识、Skill 名称/版本/Object Key/顺序及 SHA-256 `contentHash`。相同草稿摘要重复发布会复用当前版本，不创建重复版本；`published=false` 只执行下架，不创建版本、不改变当前版本号。发布成功响应中的 `data.publishedVersion` 是当前发布版本号。
+
+### 3.4 版本历史列表
+
+`GET /api/v1/scenario-templates/{id}/versions?page=1&pageSize=20` 返回按版本号倒序的 `PageResponse`。`page` 从 1 开始，默认 1；`pageSize` 默认 20，范围 1-100。版本列表只读，`current` 表示是否为模板当前发布版本。
+
+成功响应示例：
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "items": [{
+      "version": 2,
+      "name": "前端研发",
+      "promptVersion": 3,
+      "skillCount": 1,
+      "contentHash": "<SHA256>",
+      "publishedBy": "admin",
+      "publishedAt": "2026-12-11T10:00:00Z",
+      "current": true
+    }],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+### 3.5 版本详情
+
+`GET /api/v1/scenario-templates/{id}/versions/{version}` 返回指定版本完整只读快照。详情包含 `promptId`、`promptVersionId`、`promptContent`、`contentHash`、发布人/时间、当前标记和完整 `skills` 数组；没有任何更新或切换版本接口。
+
+### 3.6 逻辑删除
+
+`DELETE /api/v1/scenario-templates/{id}?lockVersion=2` 只允许已停用且已下架模板。成功返回 `204 No Content`；删除只隐藏模板，不删除版本记录和已创建项目的模板快照。删除后模板不会出现在管理列表或 `/options`。
+
+### 3.7 通用响应与错误
+
+成功 JSON 使用 `code/message/data` envelope；逻辑删除成功无响应体。常见错误如下：
+
+| HTTP 状态 | `errorCode` | 触发条件 |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` / `TEMPLATE_INVALID_RESOURCE` | 参数缺失、范围非法或源 Prompt/Skill 不可用 |
+| `401` | `UNAUTHORIZED` | 缺少或失效 Bearer Token |
+| `403` | `FORBIDDEN` | 非平台管理员调用写接口 |
+| `404` | `TEMPLATE_NOT_FOUND` | 模板或版本不属于当前平台、或已逻辑删除 |
+| `409` | `CONFLICT` | `lockVersion` 过期、名称冲突或并发发布冲突 |
+| `409` | `TEMPLATE_REVIEW_REQUIRED` / `TEMPLATE_INVALID_STATE` | 未审核、未启用或当前生命周期不允许操作 |
+
+错误响应沿用统一结构，包含 `errorCode`、`message`、`traceId` 和安全的 `details`；调用方应根据 `traceId` 排查，修正锁版本或状态后重试，不应自动重复相同的删除请求。
+
 ## 4. curl 示例
 
 ```bash
@@ -242,6 +328,12 @@ curl --request POST 'http://localhost:8080/api/v1/prompts' \
   --data '{"name":"架构设计","description":"架构方案产出","tags":["design"],"content":"你是一名资深架构师。"}'
 
 curl --request GET 'http://localhost:8080/api/v1/scenario-templates/options' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+
+curl --request GET 'http://localhost:8080/api/v1/scenario-templates/<TEMPLATE_ID>/versions?page=1&pageSize=20' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+
+curl --request GET 'http://localhost:8080/api/v1/scenario-templates/<TEMPLATE_ID>/versions/2' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
 

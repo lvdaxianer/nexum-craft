@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +48,9 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, UU
      * @return 资源
      */
     Optional<SkillResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
+
+    /** 批量读取平台内未删除 Skill 资源。 */
+    List<SkillResource> findByPlatformIdAndIdInAndDeletedFalse(String platformId, Collection<UUID> ids);
 
     /**
      * 按平台和规范化名称锁定查询资源。
