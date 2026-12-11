@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput } from 'element-plus'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus'
+import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import { usePromptStore } from '../stores/prompt.store'
 import type { PromptFormInput } from '../prompt.types'
 
@@ -9,18 +10,48 @@ const emit = defineEmits<{ close: []; submit: [input: PromptFormInput] }>()
 const store = usePromptStore()
 const prompt = computed(() => props.promptId ? store.findPrompt(props.promptId) ?? null : null)
 
-const form = shallowRef<PromptFormInput>({ name: '', description: '', tags: [], content: '' })
-const tagsText = shallowRef('')
+const formRef = ref<FormInstance>()
+const contentTouched = shallowRef(false)
+const form = reactive<PromptFormInput>({ name: '', description: '', tags: [], content: '' })
+
+const rules: FormRules<PromptFormInput> = {
+  name: [
+    { required: true, whitespace: true, message: '请输入 Prompt 名称', trigger: ['blur', 'change'] },
+    { max: 128, message: '名称不能超过 128 个字符', trigger: ['blur', 'change'] },
+  ],
+  content: [
+    { required: true, whitespace: true, message: '请输入提示词正文', trigger: ['blur', 'change'] },
+    { max: 20000, message: '提示词正文不能超过 20000 个字符', trigger: ['blur', 'change'] },
+  ],
+}
 
 function resetForm(): void {
-  form.value = prompt.value ? { name: prompt.value.name, description: prompt.value.description, tags: [...prompt.value.tags], content: prompt.value.content } : { name: '', description: '', tags: [], content: '' }
-  tagsText.value = form.value.tags.join(', ')
+  const current = prompt.value
+  form.name = current?.name ?? ''
+  form.description = ''
+  form.tags = []
+  form.content = current?.content ?? ''
+  contentTouched.value = false
+  void nextTick(() => formRef.value?.clearValidate())
 }
 
 watch(() => [props.open, props.promptId, props.mode], resetForm, { immediate: true })
 
-function submit(): void {
-  emit('submit', { ...form.value, tags: tagsText.value.split(',').map((tag) => tag.trim()).filter(Boolean) })
+function validateContent(): void {
+  contentTouched.value = true
+  void formRef.value?.validateField('content').catch(() => undefined)
+}
+
+watch(() => form.content, () => {
+  if (contentTouched.value) validateContent()
+})
+
+async function submit(): Promise<void> {
+  if (!formRef.value) return
+  contentTouched.value = true
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid || !form.name.trim() || !form.content.trim()) return
+  emit('submit', { name: form.name.trim(), description: '', tags: [], content: form.content.trim() })
 }
 </script>
 
@@ -29,18 +60,30 @@ function submit(): void {
     data-testid="prompt-edit-drawer"
     :model-value="open"
     :title="mode === 'create' ? '新建 Prompt' : '编辑 Prompt'"
-    size="min(100%, 34rem)"
+    size="min(100%, 36rem)"
     :close-on-press-escape="!submitting"
     :show-close="!submitting"
     @close="emit('close')"
   >
-    <ElForm label-position="top" @submit.prevent="submit">
-      <ElFormItem data-testid="prompt-name-input" label="名称" required><ElInput v-model="form.name" placeholder="例如：架构设计助手" /></ElFormItem>
-      <ElFormItem label="描述"><ElInput v-model="form.description" placeholder="说明这个 Prompt 的用途" /></ElFormItem>
-      <ElFormItem label="标签"><ElInput v-model="tagsText" placeholder="多个标签用逗号分隔" /></ElFormItem>
-      <ElFormItem data-testid="prompt-content-input" label="提示词正文" required><ElInput v-model="form.content" type="textarea" :rows="12" placeholder="输入提示词正文" /></ElFormItem>
+    <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" status-icon @submit.prevent="submit">
+      <ElFormItem data-testid="prompt-name-input" label="名称" prop="name">
+        <ElInput v-model="form.name" :disabled="submitting" maxlength="128" placeholder="例如：架构设计助手" />
+      </ElFormItem>
+      <ElFormItem data-testid="prompt-content-field" label="提示词正文" prop="content">
+        <MarkdownEditor
+          v-model="form.content"
+          :disabled="submitting"
+          :rows="13"
+          @blur="validateContent"
+        />
+      </ElFormItem>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-      <div class="drawer-actions"><ElButton :disabled="submitting" @click="emit('close')">取消</ElButton><ElButton data-testid="prompt-submit-button" type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '保存' }}</ElButton></div>
+      <div class="drawer-actions">
+        <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
+        <ElButton data-testid="prompt-submit-button" type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">
+          {{ submitting ? '提交中…' : '保存' }}
+        </ElButton>
+      </div>
     </ElForm>
   </ElDrawer>
 </template>
@@ -48,4 +91,6 @@ function submit(): void {
 <style lang="scss" scoped>
 .drawer-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.2rem; }
 .form-error { margin: 0 0 1rem; padding: .6rem .7rem; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: .72rem; }
+:deep(.el-form-item__label) { color: var(--color-text-secondary); font-weight: 700; }
+:deep(.el-form-item__error) { font-size: .7rem; }
 </style>

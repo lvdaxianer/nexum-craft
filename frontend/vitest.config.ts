@@ -20,7 +20,8 @@ export default defineConfig({
     server: {
       deps: {
         // nexum-ai 的 chat-surface 基于 SolidJS，需走 Vite 解析以应用浏览器构建别名
-        inline: [/nexum-ai/, /solid-js/],
+        // Element Plus 与其 CJS 依赖 async-validator 需一并内联，避免表单校验构造器在 Node ESM 下解析失败
+        inline: [/nexum-ai/, /solid-js/, /element-plus/, /async-validator/],
       },
     },
   },
