@@ -28,12 +28,17 @@ import org.junit.jupiter.api.Test;
 class HttpNexumSessionGatewayTest {
     private HttpServer runtime;
     private final AtomicReference<String> sessionRequestBody = new AtomicReference<>();
+    private final AtomicReference<String> sessionUpdateRequestBody = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws IOException {
         runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         runtime.createContext("/api/nexum/session", exchange -> {
             sessionRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        runtime.createContext("/api/nexum/session/session-1", exchange -> {
+            sessionUpdateRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             respond(exchange);
         });
         runtime.createContext("/api/nexum/plugins/token-usage/activate", this::respond);
@@ -82,22 +87,41 @@ class HttpNexumSessionGatewayTest {
 
     /** 创建 Runtime Session 时必须携带服务端渲染的内置提示词，用户内容只能追加。 */
     @Test
-    void sendsBuiltInWorkspacePromptBeforeOptionalUserPrompt() {
+    void sendsBuiltInAndTemplatePromptAsSessionPromptBeforeUserPrompt() {
         HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         gateway.getOrCreate(new NexumSessionRequest(
                 "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"),
-                "代码工作区", ProjectType.GIT, "本次只补充接口文档"));
+                "代码工作区", ProjectType.GIT, "模板必须先读取 system-design Skill", "本次只补充接口文档"));
 
         String body = sessionRequestBody.get();
-        assertThat(body).contains("\"systemPrompt\"");
+        assertThat(body).contains("\"sessionPrompt\"");
+        assertThat(body).doesNotContain("\"systemPrompt\"");
         assertThat(body).contains("代码工作区");
         assertThat(body).contains("/data/1/2");
         assertThat(body).contains("references/");
+        assertThat(body).contains("模板必须先读取 system-design Skill");
         assertThat(body).contains("本次只补充接口文档");
-        assertThat(body.indexOf("references/")).isLessThan(body.indexOf("本次只补充接口文档"));
+        assertThat(body.indexOf("references/")).isLessThan(body.indexOf("模板必须先读取 system-design Skill"));
+        assertThat(body.indexOf("模板必须先读取 system-design Skill"))
+                .isLessThan(body.indexOf("本次只补充接口文档"));
+    }
+
+    @Test
+    void updatesExistingSessionWithTemplatePromptAsSessionPrompt() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.updatePrompt("session-1", new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"),
+                "代码工作区", ProjectType.GIT, "模板提示词", null));
+
+        assertThat(sessionUpdateRequestBody.get()).contains("\"sessionPrompt\"");
+        assertThat(sessionUpdateRequestBody.get()).contains("模板提示词");
+        assertThat(sessionUpdateRequestBody.get()).doesNotContain("\"systemPrompt\"");
     }
 
     private ModelConfiguration model(UUID id, String name, String accessUrl) {

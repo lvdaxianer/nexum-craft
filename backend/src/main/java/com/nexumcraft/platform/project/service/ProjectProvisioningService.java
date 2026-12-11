@@ -11,16 +11,12 @@ import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectProvisioning;
 import com.nexumcraft.platform.project.domain.ProjectProvisioningStatus;
-import com.nexumcraft.platform.project.domain.ProjectTemplateSnapshot;
-import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
-import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotSkillRepository;
 import com.nexumcraft.platform.project.repository.ProjectProvisioningRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.web.ProjectProvisionRequest;
 import com.nexumcraft.platform.project.web.ProjectProvisionResponse;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
-import com.nexumcraft.platform.session.service.NexumSessionGateway;
 import com.nexumcraft.platform.session.service.NexumSessionRequest;
 import com.nexumcraft.platform.session.service.NexumSessionResult;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
@@ -29,7 +25,6 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
-import com.nexumcraft.platform.workspace.service.WorkspaceSkillProvisioner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -55,12 +50,9 @@ public class ProjectProvisioningService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceTaskRepository taskRepository;
     private final SessionBindingRepository sessionBindingRepository;
-    private final NexumSessionGateway sessionGateway;
     private final ProjectAuditService projectAuditService;
     private final ProjectTemplateSnapshotService snapshotService;
-    private final ProjectTemplateSnapshotRepository templateSnapshotRepository;
-    private final ProjectTemplateSnapshotSkillRepository templateSnapshotSkillRepository;
-    private final WorkspaceSkillProvisioner skillProvisioner;
+    private final ProjectTemplateSessionProvisioner templateSessionProvisioner;
 
     public ProjectProvisioningService(
             PlatformProperties platformProperties,
@@ -70,12 +62,9 @@ public class ProjectProvisioningService {
             WorkspaceRepository workspaceRepository,
             WorkspaceTaskRepository taskRepository,
             SessionBindingRepository sessionBindingRepository,
-            NexumSessionGateway sessionGateway,
             ProjectAuditService projectAuditService,
             ProjectTemplateSnapshotService snapshotService,
-            ProjectTemplateSnapshotRepository templateSnapshotRepository,
-            ProjectTemplateSnapshotSkillRepository templateSnapshotSkillRepository,
-            WorkspaceSkillProvisioner skillProvisioner) {
+            ProjectTemplateSessionProvisioner templateSessionProvisioner) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.provisioningRepository = provisioningRepository;
@@ -83,12 +72,9 @@ public class ProjectProvisioningService {
         this.workspaceRepository = workspaceRepository;
         this.taskRepository = taskRepository;
         this.sessionBindingRepository = sessionBindingRepository;
-        this.sessionGateway = sessionGateway;
         this.projectAuditService = projectAuditService;
         this.snapshotService = snapshotService;
-        this.templateSnapshotRepository = templateSnapshotRepository;
-        this.templateSnapshotSkillRepository = templateSnapshotSkillRepository;
-        this.skillProvisioner = skillProvisioner;
+        this.templateSessionProvisioner = templateSessionProvisioner;
     }
 
     @Transactional
@@ -209,25 +195,19 @@ public class ProjectProvisioningService {
             WorkspaceConfiguration workspace,
             ModelPair models,
             Path workspaceDirectory) {
-        ProjectTemplateSnapshot snapshot = templateSnapshotRepository.findByProjectId(project.getId())
-                .orElse(null);
-        List<WorkspaceSkillProvisioner.SkillPackageRef> skillRefs = snapshot == null
-                ? List.of()
-                : templateSnapshotSkillRepository.findBySnapshotIdOrderBySortOrderAscIdAsc(snapshot.getId())
-                        .stream()
-                        .map(skill -> new WorkspaceSkillProvisioner.SkillPackageRef(
-                                skill.getSkillName(), skill.getObjectKey()))
-                        .toList();
-        skillProvisioner.provision(workspaceDirectory, skillRefs);
+        ProjectTemplateSessionProvisioner.PreparedCapabilities capabilities =
+                templateSessionProvisioner.prepare(project.getId(), workspaceDirectory);
         Optional<SessionBinding> existingBinding = sessionBindingRepository
                 .findByPlatformIdAndWorkspaceId(actor.platformId(), workspace.getId());
-        NexumSessionResult session = existingBinding
-                .map(binding -> new NexumSessionResult(binding.getSessionId(), binding.getLastEventSequence()))
-                .orElseGet(() -> sessionGateway.getOrCreate(new NexumSessionRequest(
+        NexumSessionRequest sessionRequest = new NexumSessionRequest(
                         actor.platformId(), actor.id(), project.getId(), workspace.getId(), request.scenario(),
                         models.text().getId(), models.multimodal().getId(), workspaceDirectory,
                         workspace.getName(), workspace.getType(),
-                        snapshot == null ? null : snapshot.getPromptContent(), null)));
+                        capabilities.projectPrompt(), null);
+        NexumSessionResult session = templateSessionProvisioner.ensureSession(
+                sessionRequest,
+                existingBinding.map(binding -> new NexumSessionResult(
+                        binding.getSessionId(), binding.getLastEventSequence())), capabilities);
         if (existingBinding.isEmpty()) {
             sessionBindingRepository.saveAndFlush(new SessionBinding(
                     actor.platformId(), project.getId(), workspace.getId(), request.scenario(), session.sessionId(),

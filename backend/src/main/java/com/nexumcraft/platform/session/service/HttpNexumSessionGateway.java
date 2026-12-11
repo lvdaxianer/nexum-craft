@@ -121,13 +121,40 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         }
     }
 
+    @Override
+    public void updatePrompt(String sessionId, NexumSessionRequest request) {
+        long startedAt = System.nanoTime();
+        LOG.debug("Nexum session prompt update started target={} sessionId={}", runtimeUrl, sessionId);
+        try {
+            WorkspaceSessionPrompt prompt = promptRenderer.render(
+                    promptContext(request), request.projectPrompt(), request.userPrompt());
+            ObjectNode body = objectMapper.createObjectNode();
+            body.put("sessionPrompt", prompt.effectivePrompt());
+            sendJson("PUT", "/api/nexum/session/"
+                    + URLEncoder.encode(sessionId, StandardCharsets.UTF_8), body,
+                    "Runtime 会话提示词更新失败");
+            LOG.debug("Nexum session prompt update completed durationMs={}", elapsedMs(startedAt));
+        } catch (IOException exception) {
+            LOG.warn("Nexum session prompt update failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 会话提示词更新失败");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            LOG.warn("Nexum session prompt update interrupted durationMs={}", elapsedMs(startedAt));
+            throw unavailable("Runtime 请求被中断");
+        } catch (RuntimeException exception) {
+            if (exception instanceof ProjectException projectException) throw projectException;
+            LOG.warn("Nexum session prompt update failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 会话提示词更新失败");
+        }
+    }
+
     private HttpRequest buildRequest(NexumSessionRequest request, WorkspaceSessionPrompt prompt)
             throws IOException {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("directory", request.workspaceDirectory().toString());
         body.put("name", request.scenario().value().equals("qa") ? "长期问答会话" : "需求交付会话");
         body.put("mode", "build");
-        body.put("systemPrompt", prompt.effectivePrompt());
+        body.put("sessionPrompt", prompt.effectivePrompt());
         body.set("extensionContext", extensionContext(request));
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create(runtimeUrl + SESSION_CREATE_PATH))
@@ -214,6 +241,11 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
 
     private void sendJson(String method, String path, ObjectNode body)
             throws IOException, InterruptedException {
+        sendJson(method, path, body, "Runtime 模型配置同步失败");
+    }
+
+    private void sendJson(String method, String path, ObjectNode body, String failureReason)
+            throws IOException, InterruptedException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(runtimeUrl + path))
                 .timeout(Duration.ofSeconds(30))
                 .header("Accept", "application/json")
@@ -225,7 +257,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                         objectMapper.writeValueAsBytes(body))).build();
         HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw unavailable("Runtime 模型配置同步失败");
+            throw unavailable(failureReason);
         }
     }
 
