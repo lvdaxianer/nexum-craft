@@ -7,6 +7,7 @@ import com.nexumcraft.platform.skill.service.SkillFileStorage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -23,10 +24,11 @@ public class WorkspaceSkillProvisioner {
     }
 
     /** 解压项目 Skill 包；重复调用会覆盖同版本文件。 */
-    public void provision(Path workspaceDirectory, List<SkillPackageRef> skills) {
-        if (workspaceDirectory == null || skills == null || skills.isEmpty()) return;
+    public List<ProvisionedSkill> provision(Path workspaceDirectory, List<SkillPackageRef> skills) {
+        if (workspaceDirectory == null || skills == null || skills.isEmpty()) return List.of();
         Path workspace = workspaceDirectory.toAbsolutePath().normalize();
         Path targetRoot = workspace.resolve(".nexum").resolve("skills").normalize();
+        List<ProvisionedSkill> provisioned = new ArrayList<>();
         for (SkillPackageRef skill : skills) {
             if (skill == null || skill.skillName() == null || skill.skillName().isBlank()
                     || skill.objectKey() == null || skill.objectKey().isBlank()) {
@@ -55,7 +57,9 @@ public class WorkspaceSkillProvisioner {
             } catch (Exception exception) {
                 throw failure();
             }
+            provisioned.add(new ProvisionedSkill(skill.skillName(), skillDir));
         }
+        return List.copyOf(provisioned);
     }
 
     private ProjectException failure() {
@@ -64,5 +68,14 @@ public class WorkspaceSkillProvisioner {
 
     /** 项目 Skill 快照的安全下发引用。 */
     public record SkillPackageRef(String skillName, String objectKey) {
+    }
+
+    /**
+     * 已解压到工作区、等待 Runtime 注册的 Skill。
+     *
+     * @param skillName Skill 名称
+     * @param directory 已解压目录
+     */
+    public record ProvisionedSkill(String skillName, Path directory) {
     }
 }

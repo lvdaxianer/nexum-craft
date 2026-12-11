@@ -13,9 +13,21 @@ public class UnavailableNexumSessionGateway {
     @Bean
     @ConditionalOnMissingBean(NexumSessionGateway.class)
     NexumSessionGateway fallbackNexumSessionGateway() {
-        return request -> {
-            throw new ProjectException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
-                    Map.of("reason", "Nexum Runtime 会话桥接未配置"));
+        return new NexumSessionGateway() {
+            @Override
+            public NexumSessionResult getOrCreate(NexumSessionRequest request) {
+                throw unavailable();
+            }
+
+            @Override
+            public void updatePrompt(String sessionId, NexumSessionRequest request) {
+                throw unavailable();
+            }
+
+            private ProjectException unavailable() {
+                return new ProjectException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
+                        Map.of("reason", "Nexum Runtime 会话桥接未配置"));
+            }
         };
     }
 }
