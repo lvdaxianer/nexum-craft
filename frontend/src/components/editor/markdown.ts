@@ -1,0 +1,164 @@
+export type MarkdownAction = 'bold' | 'italic' | 'heading' | 'quote' | 'ul' | 'ol' | 'code' | 'codeBlock' | 'link'
+
+export interface MarkdownEditResult {
+  text: string
+  selectionStart: number
+  selectionEnd: number
+}
+
+const INLINE_WRAPPERS: Record<string, { prefix: string; suffix: string; placeholder: string }> = {
+  bold: { prefix: '**', suffix: '**', placeholder: '加粗文本' },
+  italic: { prefix: '*', suffix: '*', placeholder: '斜体文本' },
+  code: { prefix: '`', suffix: '`', placeholder: '代码' },
+  link: { prefix: '[', suffix: '](https://)', placeholder: '链接文字' },
+}
+
+const LINE_PREFIXES: Record<string, string> = {
+  heading: '## ',
+  quote: '> ',
+  ul: '- ',
+  ol: '1. ',
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function renderInline(escaped: string): string {
+  return escaped
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+}
+
+export function applyMarkdownAction(
+  source: string,
+  selectionStart: number,
+  selectionEnd: number,
+  action: MarkdownAction,
+): MarkdownEditResult {
+  const start = Math.max(0, Math.min(selectionStart, source.length))
+  const end = Math.max(start, Math.min(selectionEnd, source.length))
+  const selected = source.slice(start, end)
+
+  if (action === 'codeBlock') {
+    const body = selected || '代码内容'
+    const block = `\`\`\`\n${body}\n\`\`\``
+    const text = source.slice(0, start) + block + source.slice(end)
+    return { text, selectionStart: start + 4, selectionEnd: start + 4 + body.length }
+  }
+
+  if (action in LINE_PREFIXES) {
+    const prefix = LINE_PREFIXES[action]
+    const lineStart = source.lastIndexOf('\n', start - 1) + 1
+    const text = source.slice(0, lineStart) + prefix + source.slice(lineStart)
+    return { text, selectionStart: start + prefix.length, selectionEnd: end + prefix.length }
+  }
+
+  const wrapper = INLINE_WRAPPERS[action]
+  const content = selected || wrapper.placeholder
+  const text = source.slice(0, start) + wrapper.prefix + content + wrapper.suffix + source.slice(end)
+  const selectionOffset = start + wrapper.prefix.length
+  return { text, selectionStart: selectionOffset, selectionEnd: selectionOffset + content.length }
+}
+
+export function renderMarkdown(source: string): string {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  const html: string[] = []
+  let inCodeBlock = false
+  let listType: 'ul' | 'ol' | null = null
+  let paragraph: string[] = []
+
+  const closeList = () => {
+    if (listType) {
+      html.push(`</${listType}>`)
+      listType = null
+    }
+  }
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      html.push(`<p>${paragraph.map((line) => renderInline(escapeHtml(line))).join('<br>')}</p>`)
+      paragraph = []
+    }
+  }
+
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('```')) {
+      flushParagraph()
+      closeList()
+      if (inCodeBlock) {
+        html.push('</code></pre>')
+        inCodeBlock = false
+      } else {
+        html.push('<pre><code>')
+        inCodeBlock = true
+      }
+      continue
+    }
+    if (inCodeBlock) {
+      html.push(escapeHtml(line))
+      continue
+    }
+    if (!trimmed) {
+      flushParagraph()
+      closeList()
+      continue
+    }
+    const heading = /^(#{1,4})\s+(.+)$/.exec(trimmed)
+    if (heading) {
+      flushParagraph()
+      closeList()
+      const level = heading[1].length
+      html.push(`<h${level}>${renderInline(escapeHtml(heading[2]))}</h${level}>`)
+      continue
+    }
+    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
+      flushParagraph()
+      closeList()
+      html.push('<hr>')
+      continue
+    }
+    const quote = /^>\s?(.*)$/.exec(trimmed)
+    if (quote) {
+      flushParagraph()
+      closeList()
+      html.push(`<blockquote>${renderInline(escapeHtml(quote[1]))}</blockquote>`)
+      continue
+    }
+    const unordered = /^[-*]\s+(.+)$/.exec(trimmed)
+    if (unordered) {
+      flushParagraph()
+      if (listType !== 'ul') {
+        closeList()
+        html.push('<ul>')
+        listType = 'ul'
+      }
+      html.push(`<li>${renderInline(escapeHtml(unordered[1]))}</li>`)
+      continue
+    }
+    const ordered = /^\d+\.\s+(.+)$/.exec(trimmed)
+    if (ordered) {
+      flushParagraph()
+      if (listType !== 'ol') {
+        closeList()
+        html.push('<ol>')
+        listType = 'ol'
+      }
+      html.push(`<li>${renderInline(escapeHtml(ordered[1]))}</li>`)
+      continue
+    }
+    closeList()
+    paragraph.push(line)
+  }
+  if (inCodeBlock) html.push('</code></pre>')
+  flushParagraph()
+  closeList()
+  return html.join('')
+}
