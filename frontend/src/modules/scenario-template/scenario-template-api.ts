@@ -40,6 +40,8 @@ interface BackendScenarioTemplatePage extends Omit<PageResult<BackendScenarioTem
   items: BackendScenarioTemplate[]
 }
 
+type BackendPageResult<TItem> = PageResult<TItem> | TItem[]
+
 interface BackendScenarioTemplateVersionSkillSnapshot extends Omit<ScenarioTemplateVersionSkillSnapshot, 'skillId'> {
   skillId: string | number
 }
@@ -76,6 +78,40 @@ function normalizeVersionDetail(version: BackendScenarioTemplateVersionDetail): 
 }
 
 /**
+ * 兼容旧版列表接口直接返回数组的响应，同时严格保留分页响应字段。
+ *
+ * @param result 后端分页响应或旧版数组响应
+ * @param normalizeItem 数据项归一化函数
+ * @param page 请求页码
+ * @param pageSize 请求页大小
+ * @param resourceName 资源名称
+ * @return 前端统一分页结果
+ * @throws Error 当响应既不是数组也不是有效分页结果时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+function normalizePageResult<TBackend, TFrontend>(
+  result: BackendPageResult<TBackend>,
+  normalizeItem: (item: TBackend) => TFrontend,
+  page: number,
+  pageSize: number,
+  resourceName: string,
+): PageResult<TFrontend> {
+  if (Array.isArray(result)) {
+    const items = result.map(normalizeItem)
+    return {
+      items,
+      page,
+      pageSize,
+      total: items.length,
+      totalPages: items.length > 0 ? 1 : 0,
+    }
+  }
+  if (!Array.isArray(result.items)) throw new Error(`${resourceName}列表响应结构无效`)
+  return { ...result, items: result.items.map(normalizeItem) }
+}
+
+/**
  * 查询平台场景模板管理列表。
  *
  * @return 场景模板列表
@@ -83,15 +119,19 @@ function normalizeVersionDetail(version: BackendScenarioTemplateVersionDetail): 
  * @date 2026-12-11
  */
 export function listScenarioTemplatesRequest(query: ScenarioTemplateListQuery = {}): Promise<PageResult<ScenarioTemplateResource>> {
-  return apiClient.get<BackendScenarioTemplatePage>('/scenario-templates', {
-    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
-  }).then((result) => ({ ...result, items: result.items.map(normalizeTemplate) }))
+  const page = query.page ?? 1
+  const pageSize = query.pageSize ?? 20
+  return apiClient.get<BackendPageResult<BackendScenarioTemplate>>('/scenario-templates', {
+    query: { page, pageSize },
+  }).then((result) => normalizePageResult(result, normalizeTemplate, page, pageSize, '场景模板'))
 }
 
 export function listScenarioTemplateVersionsRequest(id: string, query: ScenarioTemplateVersionListQuery = {}): Promise<PageResult<ScenarioTemplateVersionSummary>> {
-  return apiClient.get<PageResult<BackendScenarioTemplateVersionSummary>>(`/scenario-templates/${encodeURIComponent(id)}/versions`, {
-    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
-  }).then((result) => ({ ...result, items: result.items.map(normalizeVersionSummary) }))
+  const page = query.page ?? 1
+  const pageSize = query.pageSize ?? 20
+  return apiClient.get<BackendPageResult<BackendScenarioTemplateVersionSummary>>(`/scenario-templates/${encodeURIComponent(id)}/versions`, {
+    query: { page, pageSize },
+  }).then((result) => normalizePageResult(result, normalizeVersionSummary, page, pageSize, '场景模板版本'))
 }
 
 export function getScenarioTemplateVersionRequest(id: string, version: number): Promise<ScenarioTemplateVersionDetail> {

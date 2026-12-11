@@ -49,4 +49,12 @@ describe('scenario template API', () => {
     expect(put).toHaveBeenCalledWith('/scenario-templates/template-1', { ...input, name: '新模板', lockVersion: 1 })
     expect(del).toHaveBeenCalledWith('/scenario-templates/template-1', { query: { lockVersion: 3 } })
   })
+
+  it('normalizes a legacy array response into a paginated list', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([template] as never)
+
+    const listed = await listScenarioTemplatesRequest()
+
+    expect(listed).toEqual({ items: [template], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+  })
 })
