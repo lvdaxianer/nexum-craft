@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { ElMessageBox } from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
@@ -107,10 +108,14 @@ describe('ProjectDrawer', () => {
     await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-delete-project"]').exists()).toBe(true))
 
     const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    const confirmSpy = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
     await wrapper.get('[data-testid="drawer-delete-project"]').trigger('click')
-    expect(wrapper.get('[data-testid="drawer-project-delete-confirm"]').text()).toContain('确认删除')
-    await wrapper.get('[data-testid="drawer-confirm-project-delete"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.emitted('deleted')).toEqual([['project-nexum']]))
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.stringContaining('不可恢复'),
+      '确认删除项目？',
+      expect.objectContaining({ type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }),
+    )
 
     expect(wrapper.emitted('close')).toEqual([[]])
     expect(requestSpy.mock.calls.some(([request]) => request.method === 'DELETE' && request.path === '/projects/project-nexum')).toBe(true)
@@ -124,8 +129,8 @@ describe('ProjectDrawer', () => {
     await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-delete-project"]').exists()).toBe(true))
 
     mockApiControl.failNext('/projects/project-nexum', new ApiError(409, 'PROJECT_DELETE_FAILED', '项目删除失败'))
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
     await wrapper.get('[data-testid="drawer-delete-project"]').trigger('click')
-    await wrapper.get('[data-testid="drawer-confirm-project-delete"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('项目删除失败'))
 
     expect(wrapper.find('[data-testid="project-drawer"]').exists()).toBe(true)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton } from 'element-plus'
+import { ElButton, ElMessageBox } from 'element-plus'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -33,7 +33,6 @@ const archivingId = shallowRef<string | null>(null)
 const deletingId = shallowRef<string | null>(null)
 const deleteSubmitting = shallowRef(false)
 const lifecycleSubmitting = shallowRef(false)
-const projectDeleteConfirming = shallowRef(false)
 const projectDeleting = shallowRef(false)
 const actionError = shallowRef('')
 
@@ -65,7 +64,6 @@ async function toggleProjectArchive(): Promise<void> {
   actionError.value = ''
   try {
     if (project.value.archived) {
-      projectDeleteConfirming.value = false
       await projectStore.restoreProject(project.value.id)
     } else {
       await projectStore.archiveProject(project.value.id)
@@ -77,24 +75,23 @@ async function toggleProjectArchive(): Promise<void> {
   }
 }
 
-function requestProjectDelete(): void {
+async function requestProjectDelete(): Promise<void> {
   if (!project.value?.archived || projectDeleting.value) return
   actionError.value = ''
-  projectDeleteConfirming.value = true
-}
-
-function cancelProjectDelete(): void {
-  if (!projectDeleting.value) projectDeleteConfirming.value = false
-}
-
-async function confirmProjectDelete(): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除“${project.value.name}”？删除后项目将从列表与归档管理中移除且不可恢复，工作区、Token 统计和审计记录会保留。`,
+      '确认删除项目？',
+      { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
   if (!project.value?.archived || projectDeleting.value) return
   projectDeleting.value = true
-  actionError.value = ''
   try {
     const deletedProjectId = project.value.id
     await projectStore.deleteProject(deletedProjectId)
-    projectDeleteConfirming.value = false
     emit('deleted', deletedProjectId)
     emit('close')
   } catch (error) {
@@ -262,14 +259,9 @@ function handleCreated(workspace: WorkspaceRecord): void {
           <strong>删除项目</strong>
           <p>删除后项目不可恢复，但工作区、Token 统计和审计记录会保留。</p>
         </div>
-        <template v-if="projectDeleteConfirming">
-          <div class="project-delete-confirm" data-testid="drawer-project-delete-confirm">
-            <span>确认删除？</span>
-            <ElButton size="small" type="danger" :loading="projectDeleting" :disabled="projectDeleting" data-testid="drawer-confirm-project-delete" @click="confirmProjectDelete">{{ projectDeleting ? '删除中…' : '确认删除' }}</ElButton>
-            <ElButton size="small" :disabled="projectDeleting" data-testid="drawer-cancel-project-delete" @click="cancelProjectDelete">取消</ElButton>
-          </div>
-        </template>
-        <ElButton v-else size="small" type="danger" plain :disabled="projectDeleting" data-testid="drawer-delete-project" @click="requestProjectDelete">删除项目</ElButton>
+        <ElButton size="small" type="danger" plain :loading="projectDeleting" :disabled="projectDeleting" data-testid="drawer-delete-project" @click="requestProjectDelete">
+          {{ projectDeleting ? '删除中…' : '删除项目' }}
+        </ElButton>
       </div>
       <p class="project-drawer__hint">项目编辑能力将随后续版本开放。</p>
     </div>
@@ -358,6 +350,15 @@ function handleCreated(workspace: WorkspaceRecord): void {
 
 .lifecycle-block strong { color: var(--color-text-primary); font-size: 0.8rem; }
 .lifecycle-block p { margin: 0.3rem 0 0; color: var(--color-text-muted); font-size: 0.66rem; line-height: 1.5; }
+
+.lifecycle-block--danger {
+  align-items: flex-start;
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-soft);
+}
+
+.lifecycle-block--danger > div:first-child { min-width: 0; flex: 1; }
+.lifecycle-block--danger > .el-button { flex-shrink: 0; }
 
 .project-drawer__hint {
   margin: 0;
