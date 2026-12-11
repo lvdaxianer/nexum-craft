@@ -5,11 +5,13 @@ import { listPromptOptionsRequest, listScenarioTemplateOptionsRequest, listSkill
 
 const props = defineProps<{
   templateId: string
+  templateVersion: number | null
   promptId: string
   skillIds: string[]
 }>()
 const emit = defineEmits<{
   'update:templateId': [value: string]
+  'update:templateVersion': [value: number | null]
   'update:promptId': [value: string]
   'update:skillIds': [value: string[]]
 }>()
@@ -54,8 +56,13 @@ function selectTemplate(templateId: string): void {
   const template = templates.value.find((item) => item.id === templateId)
   emit('update:templateId', templateId)
   if (template) {
+    emit('update:templateVersion', template.publishedVersion)
     emit('update:promptId', template.promptId)
     emit('update:skillIds', template.skills.map((skill) => skill.id))
+  } else {
+    emit('update:templateVersion', null)
+    emit('update:promptId', '')
+    emit('update:skillIds', [])
   }
 }
 
@@ -89,8 +96,14 @@ onMounted(() => { void loadOptions() })
     <ElSkeleton v-if="loading && templates.length === 0" :rows="3" animated />
     <ElForm v-else label-position="top" class="capability-picker__fields">
       <ElFormItem label="场景模板"><ElSelect :model-value="templateId" data-testid="project-template-select" clearable placeholder="选择已有模板" @update:model-value="selectTemplate"><ElOption v-for="template in templates" :key="template.id" :value="template.id" :label="`${template.icon} ${template.name}`" /></ElSelect></ElFormItem>
-      <ElFormItem label="Prompt"><ElSelect :model-value="promptId" data-testid="project-prompt-select" placeholder="选择已发布 Prompt" @update:model-value="updatePrompt"><ElOption v-for="prompt in prompts" :key="prompt.id" :value="prompt.id" :label="prompt.name" /></ElSelect></ElFormItem>
-      <ElFormItem class="field--full" label="Skill（可选）"><ElSelect :model-value="skillIds" data-testid="project-skill-select" multiple collapse-tags placeholder="选择已发布 Skill" @update:model-value="updateSkills"><ElOption v-for="skill in skills" :key="skill.id" :value="skill.id" :label="`${skill.name} v${skill.version}`" /></ElSelect></ElFormItem>
+      <div v-if="templateId" class="capability-picker__bound" data-testid="project-template-bound-summary">
+        <strong>已绑定场景模板 v{{ templateVersion }}</strong>
+        <span>创建项目时将使用该版本固定的 Prompt 与 Skill 组合。</span>
+      </div>
+      <template v-else>
+        <ElFormItem label="Prompt"><ElSelect :model-value="promptId" data-testid="project-prompt-select" placeholder="选择已发布 Prompt" @update:model-value="updatePrompt"><ElOption v-for="prompt in prompts" :key="prompt.id" :value="prompt.id" :label="prompt.name" /></ElSelect></ElFormItem>
+        <ElFormItem class="field--full" label="Skill（可选）"><ElSelect :model-value="skillIds" data-testid="project-skill-select" multiple collapse-tags placeholder="选择已发布 Skill" @update:model-value="updateSkills"><ElOption v-for="skill in skills" :key="skill.id" :value="skill.id" :label="`${skill.name} v${skill.version}`" /></ElSelect></ElFormItem>
+      </template>
     </ElForm>
   </section>
 </template>
@@ -106,5 +119,7 @@ onMounted(() => { void loadOptions() })
 .capability-picker :deep(.el-form-item__label) { color: var(--color-text-secondary); font-size: .74rem; font-weight: 700; }
 .field-hint, .form-error { margin: 0; font-size: .72rem; }
 .field-hint { color: var(--color-text-muted); }
+.capability-picker__bound { display: grid; gap: .35rem; grid-column: 1 / -1; padding: .8rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-text-secondary); font-size: .74rem; }
+.capability-picker__bound strong { color: var(--color-accent); }
 @media (max-width: 40rem) { .capability-picker__fields { grid-template-columns: 1fr; } .field--full { grid-column: auto; } }
 </style>

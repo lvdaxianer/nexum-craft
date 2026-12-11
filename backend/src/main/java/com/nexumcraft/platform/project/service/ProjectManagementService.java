@@ -10,6 +10,7 @@ import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
 import com.nexumcraft.platform.project.web.ModelSummary;
 import com.nexumcraft.platform.project.web.ProjectRequest;
 import com.nexumcraft.platform.project.web.ProjectResponse;
@@ -41,6 +42,7 @@ public class ProjectManagementService {
     private final WorkspaceRepository workspaceRepository;
     private final ProjectAuditService auditService;
     private final ProjectTemplateSnapshotService snapshotService;
+    private final ProjectTemplateSnapshotRepository templateSnapshotRepository;
 
     public ProjectManagementService(
             PlatformProperties platformProperties,
@@ -48,13 +50,15 @@ public class ProjectManagementService {
             ModelConfigurationRepository modelRepository,
             WorkspaceRepository workspaceRepository,
             ProjectAuditService auditService,
-            ProjectTemplateSnapshotService snapshotService) {
+            ProjectTemplateSnapshotService snapshotService,
+            ProjectTemplateSnapshotRepository templateSnapshotRepository) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.modelRepository = modelRepository;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
         this.snapshotService = snapshotService;
+        this.templateSnapshotRepository = templateSnapshotRepository;
     }
 
     @Transactional(readOnly = true)
@@ -79,7 +83,7 @@ public class ProjectManagementService {
                 platformId(), name, request.description().trim(), request.scenario(), request.type(),
                 request.source().trim(),
                 models.text().getId(), models.multimodal().getId()));
-        snapshotService.cloneForProject(platformId(), project, request.templateId(), request.promptId(),
+        snapshotService.cloneForProject(platformId(), project, request.templateId(), request.templateVersion(), request.promptId(),
                 request.skillIds());
         projectRepository.saveAndFlush(project);
         auditService.record(actor, PROJECT_CREATED, project.getId(),
@@ -163,12 +167,14 @@ public class ProjectManagementService {
     private ProjectResponse toResponse(ProjectConfiguration project) {
         ModelConfiguration text = findModel(project.getTextModelId());
         ModelConfiguration multimodal = findModel(project.getMultimodalModelId());
-        return ProjectResponse.from(project, ModelSummary.from(text), ModelSummary.from(multimodal));
+        return ProjectResponse.from(project, ModelSummary.from(text), ModelSummary.from(multimodal),
+                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null));
     }
 
     private ProjectResponse toResponse(ProjectConfiguration project, ModelPair models) {
         return ProjectResponse.from(
-                project, ModelSummary.from(models.text()), ModelSummary.from(models.multimodal()));
+                project, ModelSummary.from(models.text()), ModelSummary.from(models.multimodal()),
+                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null));
     }
 
     private ProjectConfiguration findProject(AuthenticatedUser actor, UUID id) {

@@ -16,6 +16,9 @@ export interface ProjectRecord {
   source: string
   textModelId: string
   multimodalModelId: string
+  templateId?: string
+  templateVersion?: number
+  templateName?: string
   textModel?: ProjectModelSummary
   multimodalModel?: ProjectModelSummary
   workspaceCount: number

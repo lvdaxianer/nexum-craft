@@ -20,6 +20,7 @@ export interface ProjectProvisionInput {
   multimodalModelId: string
   idempotencyKey?: string
   templateId?: string
+  templateVersion?: number
   promptId?: string
   skillIds?: string[]
 }
@@ -50,6 +51,9 @@ interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'te
   id: string
   textModelId?: string
   multimodalModelId?: string
+  templateId?: string
+  templateVersion?: number
+  templateName?: string
   textModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
   multimodalModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
 }
@@ -66,6 +70,8 @@ function normalizeProject(project: BackendProjectRecord): ProjectRecord {
     id: String(project.id),
     textModelId: String(project.textModelId ?? project.textModel?.id ?? ''),
     multimodalModelId: String(project.multimodalModelId ?? project.multimodalModel?.id ?? ''),
+    templateId: project.templateId ? String(project.templateId) : undefined,
+    templateVersion: project.templateVersion,
     textModel: project.textModel ? { ...project.textModel, id: String(project.textModel.id) } : undefined,
     multimodalModel: project.multimodalModel ? { ...project.multimodalModel, id: String(project.multimodalModel.id) } : undefined,
     accent: accentForType(project.type),

@@ -95,7 +95,7 @@ describe('ProjectCreatePage', () => {
     vi.spyOn(templateApi, 'listScenarioTemplateOptionsRequest').mockResolvedValue([{
       id: 'template-1', name: '交付模板', icon: '🚀', description: '标准交付', promptId: 'prompt-1', promptVersion: 1,
       promptSnapshot: '你是一名交付助手。', skills: [{ id: 'skill-1', name: 'Git 助手', version: 2 }],
-      reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1, available: true,
+      reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1, available: true, publishedVersion: 1,
     }])
     vi.spyOn(templateApi, 'listPromptOptionsRequest').mockResolvedValue([{ id: 'prompt-2', name: '自定义 Prompt', description: '', tags: [], content: '自定义', version: 1, reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }])
     vi.spyOn(templateApi, 'listSkillOptionsRequest').mockResolvedValue([{ id: 'skill-2', name: '自定义 Skill', description: '', tags: [], version: 1, fileSize: 1, originalFilename: 'skill.zip', reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }])
@@ -104,13 +104,13 @@ describe('ProjectCreatePage', () => {
     await wrapper.get('button[data-scenario="custom"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[data-testid="project-capability-picker"]').exists()).toBe(true))
     expect(templateApi.listScenarioTemplateOptionsRequest).toHaveBeenCalled()
-    expect(templateApi.listPromptOptionsRequest).toHaveBeenCalled()
-    expect(templateApi.listSkillOptionsRequest).toHaveBeenCalled()
     const capabilityPicker = wrapper.get('[data-testid="project-capability-picker"]')
-    const [templateSelect, promptSelect, skillSelect] = capabilityPicker.findAllComponents(ElSelect)
+    const [templateSelect] = capabilityPicker.findAllComponents(ElSelect)
     templateSelect.vm.$emit('update:modelValue', 'template-1')
-    promptSelect.vm.$emit('update:modelValue', 'prompt-2')
-    skillSelect.vm.$emit('update:modelValue', ['skill-2'])
+    await wrapper.vm.$nextTick()
+    expect(capabilityPicker.find('[data-testid="project-prompt-select"]').exists()).toBe(false)
+    expect(capabilityPicker.find('[data-testid="project-skill-select"]').exists()).toBe(false)
+    expect(capabilityPicker.text()).toContain('已绑定场景模板 v1')
     await wrapper.get('[data-testid="project-name-input"]').setValue('自定义项目')
     await wrapper.get('[data-testid="project-source-input"]').setValue('custom-source')
     const textSelect = wrapper.findAllComponents(ElSelect).find((select) => select.attributes('data-testid') === 'text-model-select')
@@ -123,6 +123,6 @@ describe('ProjectCreatePage', () => {
     await wrapper.get('form.create-layout').trigger('submit')
     await flushPromises()
 
-    expect(provision).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'custom', templateId: 'template-1', promptId: 'prompt-2', skillIds: ['skill-2'] }))
+    expect(provision).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'custom', templateId: 'template-1', templateVersion: 1, promptId: undefined, skillIds: undefined }))
   })
 })

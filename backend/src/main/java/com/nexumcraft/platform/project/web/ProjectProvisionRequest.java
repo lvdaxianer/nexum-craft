@@ -21,6 +21,7 @@ public record ProjectProvisionRequest(
         @NotNull UUID multimodalModelId,
         @NotBlank @Size(max = 128) String idempotencyKey,
         UUID templateId,
+        Integer templateVersion,
         UUID promptId,
         List<UUID> skillIds) {
     public ProjectProvisionRequest {
