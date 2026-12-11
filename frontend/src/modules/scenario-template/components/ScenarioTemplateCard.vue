@@ -12,6 +12,7 @@ const emit = defineEmits<{
   toggleEnabled: [id: string]
   togglePublication: [id: string]
   delete: [id: string]
+  versionHistory: [id: string]
 }>()
 
 const reviewLabel = computed(() => template.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[template.value.reviewStatus]) : '')
@@ -45,6 +46,7 @@ const canDelete = computed(() => Boolean(template.value && !template.value.enabl
     <p v-if="!template.available && unavailableLabel" class="scenario-template-card__unavailable" role="status">{{ unavailableLabel }}</p>
     <div class="scenario-template-card__actions">
       <ElButton class="secondary-action" :disabled="pending" data-testid="scenario-template-edit-button" @click="emit('edit', template.id)">编辑</ElButton>
+      <ElButton v-if="template.publishedVersion > 0" class="secondary-action" :disabled="pending" data-testid="scenario-template-version-history-button" @click="emit('versionHistory', template.id)">版本记录</ElButton>
       <template v-if="template.reviewStatus === 'PENDING'">
         <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="scenario-template-approve-button" @click="emit('review', template.id, 'APPROVE')">通过审核</ElButton>
         <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="scenario-template-reject-button" @click="emit('review', template.id, 'REJECT')">驳回</ElButton>

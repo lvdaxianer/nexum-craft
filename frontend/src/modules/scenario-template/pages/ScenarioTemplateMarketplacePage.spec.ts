@@ -102,4 +102,17 @@ describe('scenario template marketplace page', () => {
     expect(publish).toHaveBeenCalledWith('template-1', { published: true, lockVersion: 1 })
     confirm.mockRestore()
   })
+
+  it('opens the version history drawer from a published template card', async () => {
+    const publishedTemplate = { ...template, enabled: true, publicationStatus: 'PUBLIC' as const, publishedVersion: 1 }
+    vi.mocked(scenarioTemplateApi.listScenarioTemplatesRequest).mockResolvedValueOnce({ items: [publishedTemplate], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    vi.spyOn(scenarioTemplateApi, 'listScenarioTemplateVersionsRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const wrapper = mount(ScenarioTemplateMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="scenario-template-version-history-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="scenario-template-version-history-drawer"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('暂无版本记录')
+  })
 })

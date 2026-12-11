@@ -4,7 +4,9 @@ import {
   createScenarioTemplateRequest,
   deleteScenarioTemplateRequest,
   listScenarioTemplateFormOptionsRequest,
+  getScenarioTemplateVersionRequest,
   listScenarioTemplatesRequest,
+  listScenarioTemplateVersionsRequest,
   reviewScenarioTemplateRequest,
   setScenarioTemplateEnabledRequest,
   setScenarioTemplatePublicationRequest,
@@ -15,7 +17,26 @@ import type {
   ScenarioTemplateFormInput,
   ScenarioTemplateResource,
   ScenarioTemplateReviewInput,
+  ScenarioTemplateVersionDetail,
+  ScenarioTemplateVersionListQuery,
+  ScenarioTemplateVersionSummary,
 } from '../scenario-template.types'
+
+export interface ScenarioTemplateVersionState {
+  items: ScenarioTemplateVersionSummary[]
+  page: number
+  pageSize: number
+  total: number
+  loading: boolean
+  error: string
+  detail: ScenarioTemplateVersionDetail | null
+  detailLoading: boolean
+  detailError: string
+}
+
+function createVersionState(): ScenarioTemplateVersionState {
+  return { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '', detail: null, detailLoading: false, detailError: '' }
+}
 
 export const useScenarioTemplateStore = defineStore('scenario-template', () => {
   const state = reactive({
@@ -31,7 +52,15 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
     skillOptions: [] as SkillOption[],
   })
   const pendingActions = shallowRef<Record<string, boolean>>({})
+  const versionStates = reactive<Record<string, ScenarioTemplateVersionState>>({})
+  const versionRevisions = new Map<string, { list: number; detail: number }>()
   let listRevision = 0
+
+  function ensureVersionState(id: string): ScenarioTemplateVersionState {
+    if (!versionStates[id]) versionStates[id] = createVersionState()
+    if (!versionRevisions.has(id)) versionRevisions.set(id, { list: 0, detail: 0 })
+    return versionStates[id]
+  }
 
   function findTemplate(id: string): ScenarioTemplateResource | undefined {
     return state.items.find((template) => template.id === id)
@@ -79,6 +108,44 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
       return false
     } finally {
       state.optionsLoading = false
+    }
+  }
+
+  async function loadTemplateVersions(id: string, query: ScenarioTemplateVersionListQuery = {}): Promise<void> {
+    const versionState = ensureVersionState(id)
+    const revisions = versionRevisions.get(id)!
+    const revision = ++revisions.list
+    versionState.loading = true
+    versionState.error = ''
+    try {
+      const result = await listScenarioTemplateVersionsRequest(id, { page: query.page ?? versionState.page, pageSize: query.pageSize ?? versionState.pageSize })
+      if (revision !== revisions.list) return
+      versionState.items = result.items
+      versionState.page = result.page
+      versionState.pageSize = result.pageSize
+      versionState.total = result.total
+    } catch (error) {
+      if (revision === revisions.list) versionState.error = error instanceof Error ? error.message : '版本历史加载失败，请重试。'
+    } finally {
+      if (revision === revisions.list) versionState.loading = false
+    }
+  }
+
+  async function loadTemplateVersion(id: string, version: number): Promise<void> {
+    const versionState = ensureVersionState(id)
+    const revisions = versionRevisions.get(id)!
+    const revision = ++revisions.detail
+    versionState.detailLoading = true
+    versionState.detailError = ''
+    versionState.detail = null
+    try {
+      const result = await getScenarioTemplateVersionRequest(id, version)
+      if (revision !== revisions.detail) return
+      versionState.detail = result
+    } catch (error) {
+      if (revision === revisions.detail) versionState.detailError = error instanceof Error ? error.message : '版本详情加载失败，请重试。'
+    } finally {
+      if (revision === revisions.detail) versionState.detailLoading = false
     }
   }
 
@@ -140,5 +207,8 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
     setPublication,
     state,
     updateTemplate,
+    loadTemplateVersion,
+    loadTemplateVersions,
+    versionStates,
   }
 })

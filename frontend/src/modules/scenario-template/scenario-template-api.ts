@@ -11,6 +11,10 @@ import type {
   ScenarioTemplateLifecycleInput,
   ScenarioTemplateResource,
   ScenarioTemplateReviewInput,
+  ScenarioTemplateVersionDetail,
+  ScenarioTemplateVersionListQuery,
+  ScenarioTemplateVersionSkillSnapshot,
+  ScenarioTemplateVersionSummary,
 } from './scenario-template.types'
 
 interface BackendScenarioTemplateSkill extends Omit<ScenarioTemplateResource['skills'][number], 'id'> {
@@ -36,6 +40,18 @@ interface BackendScenarioTemplatePage extends Omit<PageResult<BackendScenarioTem
   items: BackendScenarioTemplate[]
 }
 
+interface BackendScenarioTemplateVersionSkillSnapshot extends Omit<ScenarioTemplateVersionSkillSnapshot, 'skillId'> {
+  skillId: string | number
+}
+
+interface BackendScenarioTemplateVersionSummary extends ScenarioTemplateVersionSummary {}
+
+interface BackendScenarioTemplateVersionDetail extends Omit<ScenarioTemplateVersionDetail, 'promptId' | 'promptVersionId' | 'skills'> {
+  promptId: string | number
+  promptVersionId: string | number
+  skills: BackendScenarioTemplateVersionSkillSnapshot[]
+}
+
 function normalizeTemplate(template: BackendScenarioTemplate): ScenarioTemplateResource {
   return {
     ...template,
@@ -43,6 +59,19 @@ function normalizeTemplate(template: BackendScenarioTemplate): ScenarioTemplateR
     promptId: String(template.promptId),
     publishedVersion: Number(template.publishedVersion ?? 0),
     skills: (template.skills ?? []).map((skill) => ({ ...skill, id: String(skill.id) })),
+  }
+}
+
+function normalizeVersionSummary(version: BackendScenarioTemplateVersionSummary): ScenarioTemplateVersionSummary {
+  return { ...version }
+}
+
+function normalizeVersionDetail(version: BackendScenarioTemplateVersionDetail): ScenarioTemplateVersionDetail {
+  return {
+    ...version,
+    promptId: String(version.promptId),
+    promptVersionId: String(version.promptVersionId),
+    skills: (version.skills ?? []).map((skill) => ({ ...skill, skillId: String(skill.skillId) })),
   }
 }
 
@@ -57,6 +86,16 @@ export function listScenarioTemplatesRequest(query: ScenarioTemplateListQuery = 
   return apiClient.get<BackendScenarioTemplatePage>('/scenario-templates', {
     query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
   }).then((result) => ({ ...result, items: result.items.map(normalizeTemplate) }))
+}
+
+export function listScenarioTemplateVersionsRequest(id: string, query: ScenarioTemplateVersionListQuery = {}): Promise<PageResult<ScenarioTemplateVersionSummary>> {
+  return apiClient.get<PageResult<BackendScenarioTemplateVersionSummary>>(`/scenario-templates/${encodeURIComponent(id)}/versions`, {
+    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then((result) => ({ ...result, items: result.items.map(normalizeVersionSummary) }))
+}
+
+export function getScenarioTemplateVersionRequest(id: string, version: number): Promise<ScenarioTemplateVersionDetail> {
+  return apiClient.get<BackendScenarioTemplateVersionDetail>(`/scenario-templates/${encodeURIComponent(id)}/versions/${version}`).then(normalizeVersionDetail)
 }
 
 /**
