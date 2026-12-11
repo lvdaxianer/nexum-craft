@@ -68,6 +68,18 @@ public class DinghaiSkillFileStorage implements SkillFileStorage {
     }
 
     /**
+     * 判断 Dinghai 对象是否存在。
+     */
+    @Override
+    public boolean exists(String objectKey) {
+        try {
+            return fileStorage.exists(ObjectKey.of(objectKey));
+        } catch (RuntimeException exception) {
+            throw new SkillStorageException(exception);
+        }
+    }
+
+    /**
      * 删除 Dinghai 对象。
      */
     @Override

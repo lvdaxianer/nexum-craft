@@ -147,6 +147,7 @@ public class SkillResourceService {
         return versionRepository.findAvailableCurrent(
                         platformId, SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC)
                 .stream()
+                .filter(version -> isStored(version.getObjectKey()))
                 .map(version -> SkillResponse.from(version.getSkillResource(), version))
                 .toList();
     }
@@ -334,6 +335,9 @@ public class SkillResourceService {
     public SkillResource publish(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        if (!isStored(resource.getObjectKey())) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        }
         resource.publish();
         return repository.saveAndFlush(resource);
     }
@@ -421,6 +425,12 @@ public class SkillResourceService {
         if (storage == null || packageValidator == null || versionRepository == null) {
             throw new IllegalStateException("skill upload dependencies are not configured");
         }
+    }
+
+    /** 判断 Skill 包对象是否仍然存在于文件存储中。 */
+    private boolean isStored(String objectKey) {
+        return storage != null && objectKey != null && !objectKey.isBlank()
+                && storage.exists(objectKey);
     }
 
     private void validateDerivedMetadata(SkillPackageInspection inspection) {

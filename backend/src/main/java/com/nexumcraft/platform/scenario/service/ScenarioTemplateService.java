@@ -24,6 +24,7 @@ import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
+import com.nexumcraft.platform.skill.service.SkillFileStorage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -47,10 +48,12 @@ public class ScenarioTemplateService {
     private final PromptVersionRepository promptVersionRepository;
     private final SkillResourceRepository skillRepository;
     private final SkillResourceVersionRepository skillVersionRepository;
+    private final SkillFileStorage skillFileStorage;
     private final ScenarioTemplateVersionService versionService;
 
     public ScenarioTemplateService(ScenarioTemplateRepositories repositories,
                                    ScenarioTemplateSourceRepositories sources,
+                                   SkillFileStorage skillFileStorage,
                                    ScenarioTemplateVersionService versionService) {
         this.templateRepository = repositories.templateRepository();
         this.templateSkillRepository = repositories.templateSkillRepository();
@@ -58,6 +61,7 @@ public class ScenarioTemplateService {
         this.promptVersionRepository = sources.promptVersionRepository();
         this.skillRepository = sources.skillRepository();
         this.skillVersionRepository = sources.skillVersionRepository();
+        this.skillFileStorage = skillFileStorage;
         this.versionService = versionService;
     }
 
@@ -234,7 +238,8 @@ public class ScenarioTemplateService {
             throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
         }
         SkillResourceVersion version = versions.get(new SkillVersionKey(id, resource.getVersion()));
-        if (version == null || version.getReviewStatus() != SkillReviewStatus.APPROVED) {
+        if (version == null || version.getReviewStatus() != SkillReviewStatus.APPROVED
+                || !isStored(version.getObjectKey())) {
             throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
         }
         return new SkillSnapshot(resource, version);
@@ -266,8 +271,8 @@ public class ScenarioTemplateService {
     private String unavailableReason(PromptResource prompt, List<ScenarioTemplateSkill> skills,
                                     Map<UUID, SkillResource> sources) {
         if (!isAvailable(prompt)) return "PROMPT_UNAVAILABLE";
-        boolean skillUnavailable = skills.stream().map(ScenarioTemplateSkill::getSkillId)
-                .map(sources::get).anyMatch(source -> !isAvailable(source));
+        boolean skillUnavailable = skills.stream().anyMatch(skill ->
+                !isAvailable(sources.get(skill.getSkillId())) || !isStored(skill.getObjectKey()));
         return skillUnavailable ? "SKILL_DISABLED" : "";
     }
 
@@ -283,6 +288,12 @@ public class ScenarioTemplateService {
         return resource != null && resource.isEnabled()
                 && resource.getReviewStatus() == SkillReviewStatus.APPROVED
                 && resource.getPublicationStatus() == SkillPublicationStatus.PUBLIC;
+    }
+
+    /** 判断模板快照引用的 Skill 包是否仍然存在。 */
+    private boolean isStored(String objectKey) {
+        return skillFileStorage != null && objectKey != null && !objectKey.isBlank()
+                && skillFileStorage.exists(objectKey);
     }
 
     /** 创建生命周期操作后的模板响应。 */

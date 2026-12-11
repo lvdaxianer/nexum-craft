@@ -67,4 +67,14 @@ class DinghaiSkillFileStorageTest {
         result.close();
         verify(download).close();
     }
+
+    @Test
+    void shouldDelegateObjectExistenceCheck() {
+        FileStorage fileStorage = Mockito.mock(FileStorage.class);
+        ObjectKey key = ObjectKey.of("skills/platform/resource/v1/package.zip");
+        when(fileStorage.exists(key)).thenReturn(true);
+
+        assertThat(new DinghaiSkillFileStorage(fileStorage).exists(key.value())).isTrue();
+        verify(fileStorage).exists(key);
+    }
 }

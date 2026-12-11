@@ -30,6 +30,14 @@ public interface SkillFileStorage {
     SkillFileDownload open(String objectKey);
 
     /**
+     * 判断对象是否存在，供发布和资源选项门禁复用。
+     *
+     * @param objectKey 对象 Key
+     * @return 对象是否存在
+     */
+    boolean exists(String objectKey);
+
+    /**
      * 删除一个 Skill 对象。
      *
      * @param objectKey 对象 Key

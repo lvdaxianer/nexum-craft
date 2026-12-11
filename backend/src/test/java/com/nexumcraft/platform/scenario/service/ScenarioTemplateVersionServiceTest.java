@@ -10,6 +10,7 @@ import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
 import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateSkill;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplateVersion;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateSkillRepository;
@@ -19,6 +20,10 @@ import com.nexumcraft.platform.scenario.web.ScenarioTemplatePublicationRequest;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateResponse;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
+import com.nexumcraft.platform.skill.service.SkillFileStorage;
+import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,6 +67,8 @@ class ScenarioTemplateVersionServiceTest {
     private SkillResourceRepository skillRepository;
     @Mock
     private SkillResourceVersionRepository skillVersionRepository;
+    @Mock
+    private SkillFileStorage skillFileStorage;
 
     private ScenarioTemplateService service;
     private ScenarioTemplate template;
@@ -75,6 +82,7 @@ class ScenarioTemplateVersionServiceTest {
                         versionRepository, versionSkillRepository),
                 new ScenarioTemplateSourceRepositories(promptRepository, promptVersionRepository,
                         skillRepository, skillVersionRepository),
+                skillFileStorage,
                 new ScenarioTemplateVersionService(
                         new ScenarioTemplateRepositories(templateRepository, templateSkillRepository,
                                 versionRepository, versionSkillRepository),
@@ -149,5 +157,31 @@ class ScenarioTemplateVersionServiceTest {
 
         assertThat(response.publishedVersion()).isEqualTo(1);
         verify(versionRepository).saveAndFlush(any(ScenarioTemplateVersion.class));
+    }
+
+    @Test
+    void shouldMarkPublishedTemplateUnavailableWhenSnapshotPackageIsMissing() {
+        UUID skillId = UUID.fromString("00000000-0000-0000-0000-000000000091");
+        SkillResource skill = SkillResource.create(PLATFORM_ID, new SkillResourceDraft(
+                "system-design", "description", "[]", "skill.zip", "skills/missing.zip",
+                "application/zip", 32L, "sha256"));
+        ReflectionTestUtils.setField(skill, "id", skillId);
+        skill.approve("reviewer");
+        skill.enable();
+        ScenarioTemplateSkill snapshot = ScenarioTemplateSkill.create(
+                TEMPLATE_ID, skillId, 1L, "system-design", "skills/missing.zip", 0);
+
+        when(templateRepository.findByPlatformIdAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
+                PLATFORM_ID, SkillPublicationStatus.PUBLIC)).thenReturn(List.of(template));
+        when(templateSkillRepository.findByTemplateIdOrderBySortOrderAscIdAsc(TEMPLATE_ID))
+                .thenReturn(List.of(snapshot));
+        when(skillRepository.findByPlatformIdAndIdInAndDeletedFalse(PLATFORM_ID, List.of(skillId)))
+                .thenReturn(List.of(skill));
+        when(skillFileStorage.exists("skills/missing.zip")).thenReturn(false);
+
+        ScenarioTemplateResponse response = service.listOptions(PLATFORM_ID).get(0);
+
+        assertThat(response.available()).isFalse();
+        assertThat(response.unavailableReason()).isEqualTo("SKILL_DISABLED");
     }
 }

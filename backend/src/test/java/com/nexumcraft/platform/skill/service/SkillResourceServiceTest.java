@@ -44,6 +44,9 @@ class SkillResourceServiceTest {
     @Mock
     private SkillResourceVersionRepository versionRepository;
 
+    @Mock
+    private SkillFileStorage storage;
+
     private SkillResourceService service;
 
     /**
@@ -51,7 +54,7 @@ class SkillResourceServiceTest {
      */
     @BeforeEach
     void setUp() {
-        service = new SkillResourceService(repository, null, null, versionRepository);
+        service = new SkillResourceService(repository, storage, null, versionRepository);
     }
 
     /**
@@ -170,6 +173,7 @@ class SkillResourceServiceTest {
         when(versionRepository.findAvailableCurrent(
                 "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC))
                 .thenReturn(List.of(current));
+        when(storage.exists(current.getObjectKey())).thenReturn(true);
 
         var result = service.listOptions("platform-a");
 
@@ -181,6 +185,23 @@ class SkillResourceServiceTest {
         });
         verify(versionRepository).findAvailableCurrent(
                 "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC);
+    }
+
+    /** 已发布资源的对象文件缺失时，不允许继续发布。 */
+    @Test
+    void shouldRejectPublishingSkillWhenPackageObjectIsMissing() {
+        SkillResource resource = reviewedResource(TestIds.id(10L), 1L);
+        resource.enable();
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(10L)))
+                .thenReturn(Optional.of(resource));
+        when(storage.exists(resource.getObjectKey())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.publish("platform-a", TestIds.id(10L), 0L))
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.INVALID_RESOURCE));
+        assertThat(resource.getPublicationStatus()).isEqualTo(SkillPublicationStatus.OFFLINE);
+        verify(repository, never()).saveAndFlush(any());
     }
 
     private SkillResource reviewedResource(UUID id, long version) {
