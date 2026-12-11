@@ -212,7 +212,7 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/scenario-templates` | 查询平台模板及当前可用性 |
+| `GET` | `/api/v1/scenario-templates?page=1&pageSize=20` | 分页查询平台模板及当前可用性 |
 | `GET` | `/api/v1/scenario-templates/options` | 查询可供新建项目选择的模板 |
 | `GET` | `/api/v1/scenario-templates/{id}` | 查询模板详情 |
 | `POST` | `/api/v1/scenario-templates` | 创建模板并固化 Prompt/Skill 版本 |
@@ -237,6 +237,8 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 ```
 
 `promptId` 必填；`skillIds` 可为空，最多 20 个且不能重复。Prompt 与 Skill 必须在当前平台内处于 `APPROVED + PUBLIC + enabled`。创建时会保存 Prompt 正文、Prompt 版本与 Skill 版本/名称/Object Key 快照；选项响应对源资源实时检查并返回 `available/unavailableReason`。
+
+管理列表使用 `page`（从 1 开始，默认 1）和 `pageSize`（默认 20，最大 100）分页，响应为统一 `PageResponse`，包含 `items`、`page`、`pageSize`、`total` 和 `totalPages`。刷新或切换页码时，客户端应保留已有内容直到请求完成。
 
 所有模板写接口都要求平台管理员权限（`platform:skill:manage` 或 `platform:user:manage`），并通过 `lockVersion` 做乐观锁校验；版本查询允许 `platform:skill:read`。请求 Cookie 不适用，认证只使用 `Authorization: Bearer <ACCESS_TOKEN>`，请求和响应媒体类型为 `application/json`。
 

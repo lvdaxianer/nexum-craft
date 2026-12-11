@@ -1,0 +1,148 @@
+import { apiClient } from '@/api'
+import type { PageResult } from '@/api/pagination'
+import {
+  listPromptOptionsRequest,
+  listSkillOptionsRequest,
+  type PromptOption,
+  type SkillOption,
+} from '@/modules/project/template-api'
+import type {
+  ScenarioTemplateFormInput,
+  ScenarioTemplateLifecycleInput,
+  ScenarioTemplateResource,
+  ScenarioTemplateReviewInput,
+} from './scenario-template.types'
+
+interface BackendScenarioTemplateSkill extends Omit<ScenarioTemplateResource['skills'][number], 'id'> {
+  id: string | number
+}
+
+interface BackendScenarioTemplate extends Omit<ScenarioTemplateResource, 'id' | 'promptId' | 'skills'> {
+  id: string | number
+  promptId: string | number
+  skills: BackendScenarioTemplateSkill[]
+}
+
+interface ScenarioTemplateUpdateInput extends ScenarioTemplateFormInput {
+  lockVersion: number
+}
+
+export interface ScenarioTemplateListQuery {
+  page?: number
+  pageSize?: number
+}
+
+interface BackendScenarioTemplatePage extends Omit<PageResult<BackendScenarioTemplate>, 'items'> {
+  items: BackendScenarioTemplate[]
+}
+
+function normalizeTemplate(template: BackendScenarioTemplate): ScenarioTemplateResource {
+  return {
+    ...template,
+    id: String(template.id),
+    promptId: String(template.promptId),
+    publishedVersion: Number(template.publishedVersion ?? 0),
+    skills: (template.skills ?? []).map((skill) => ({ ...skill, id: String(skill.id) })),
+  }
+}
+
+/**
+ * 查询平台场景模板管理列表。
+ *
+ * @return 场景模板列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function listScenarioTemplatesRequest(query: ScenarioTemplateListQuery = {}): Promise<PageResult<ScenarioTemplateResource>> {
+  return apiClient.get<BackendScenarioTemplatePage>('/scenario-templates', {
+    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then((result) => ({ ...result, items: result.items.map(normalizeTemplate) }))
+}
+
+/**
+ * 创建场景模板草稿。
+ *
+ * @param input 模板草稿
+ * @return 创建后的模板
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function createScenarioTemplateRequest(input: ScenarioTemplateFormInput): Promise<ScenarioTemplateResource> {
+  return apiClient.post<BackendScenarioTemplate, ScenarioTemplateFormInput>('/scenario-templates', input).then(normalizeTemplate)
+}
+
+/**
+ * 更新场景模板草稿。
+ *
+ * @param id 模板标识
+ * @param input 模板草稿和并发版本
+ * @return 更新后的模板
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function updateScenarioTemplateRequest(id: string, input: ScenarioTemplateUpdateInput): Promise<ScenarioTemplateResource> {
+  return apiClient.put<BackendScenarioTemplate, ScenarioTemplateUpdateInput>(`/scenario-templates/${encodeURIComponent(id)}`, input).then(normalizeTemplate)
+}
+
+/**
+ * 审核场景模板。
+ *
+ * @param id 模板标识
+ * @param input 审核决策
+ * @return 审核后的模板
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function reviewScenarioTemplateRequest(id: string, input: ScenarioTemplateReviewInput): Promise<ScenarioTemplateResource> {
+  return apiClient.post<BackendScenarioTemplate, ScenarioTemplateReviewInput>(`/scenario-templates/${encodeURIComponent(id)}/review`, input).then(normalizeTemplate)
+}
+
+/**
+ * 启用或停用场景模板。
+ *
+ * @param id 模板标识
+ * @param input 生命周期状态
+ * @return 更新后的模板
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function setScenarioTemplateEnabledRequest(id: string, input: ScenarioTemplateLifecycleInput): Promise<ScenarioTemplateResource> {
+  return apiClient.post<BackendScenarioTemplate, ScenarioTemplateLifecycleInput>(`/scenario-templates/${encodeURIComponent(id)}/enabled`, input).then(normalizeTemplate)
+}
+
+/**
+ * 发布或下架场景模板。
+ *
+ * @param id 模板标识
+ * @param input 发布状态
+ * @return 更新后的模板
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function setScenarioTemplatePublicationRequest(id: string, input: ScenarioTemplateLifecycleInput): Promise<ScenarioTemplateResource> {
+  return apiClient.post<BackendScenarioTemplate, ScenarioTemplateLifecycleInput>(`/scenario-templates/${encodeURIComponent(id)}/publication`, input).then(normalizeTemplate)
+}
+
+/**
+ * 逻辑删除场景模板。
+ *
+ * @param id 模板标识
+ * @param lockVersion 并发版本
+ * @return 删除完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function deleteScenarioTemplateRequest(id: string, lockVersion: number): Promise<null> {
+  return apiClient.delete<null>(`/scenario-templates/${encodeURIComponent(id)}`, { query: { lockVersion } })
+}
+
+/**
+ * 查询模板草稿表单需要的 Prompt 与 Skill 选项。
+ *
+ * @return 可选源资源
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-11
+ */
+export function listScenarioTemplateFormOptionsRequest(): Promise<{ prompts: PromptOption[]; skills: SkillOption[] }> {
+  return Promise.all([listPromptOptionsRequest(), listSkillOptionsRequest()]).then(([prompts, skills]) => ({ prompts, skills }))
+}

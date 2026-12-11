@@ -60,6 +60,7 @@ const navSections: NavSection[] = [
           { label: 'MCP 广场', path: '/marketplace/mcp' },
           { label: '模型广场', path: '/marketplace/model' },
           { label: 'Prompt 广场', path: '/marketplace/prompt' },
+          { label: '场景模板', path: '/marketplace/scenario-template' },
         ],
       },
       {

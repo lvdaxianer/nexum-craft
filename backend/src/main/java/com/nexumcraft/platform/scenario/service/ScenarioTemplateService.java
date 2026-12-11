@@ -32,12 +32,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 场景模板聚合服务，负责源资源门禁与快照固化。 */
 @Service
 public class ScenarioTemplateService {
+    private static final int MAX_PAGE_SIZE = 100;
     private final ScenarioTemplateRepository templateRepository;
     private final ScenarioTemplateSkillRepository templateSkillRepository;
     private final PromptResourceRepository promptRepository;
@@ -82,9 +85,15 @@ public class ScenarioTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public List<ScenarioTemplateResponse> list(String platformId) {
-        return templateRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).stream()
+    public PageResponse<ScenarioTemplateResponse> list(String platformId, int page, int pageSize) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, pageSize), MAX_PAGE_SIZE);
+        Page<ScenarioTemplate> result = templateRepository
+                .findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId,
+                        PageRequest.of(safePage - 1, safeSize));
+        List<ScenarioTemplateResponse> items = result.getContent().stream()
                 .map(template -> optionResponse(platformId, template)).toList();
+        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
     }
 
     @Transactional(readOnly = true)
