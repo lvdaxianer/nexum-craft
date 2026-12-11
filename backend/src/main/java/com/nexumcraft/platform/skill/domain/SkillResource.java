@@ -183,9 +183,22 @@ public class SkillResource extends BasePlatformEntity {
      * 校验资源可以删除。
      */
     public void ensureDeletable() {
-        if (enabled || isPublic()) {
+        if (deleted || enabled || isPublic()) {
             throw new SkillDomainException(SkillErrorCode.DELETE_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * 标记资源为逻辑删除。
+     *
+     * <p>版本记录、对象文件和外部引用由生命周期策略保留。</p>
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public void delete() {
+        ensureDeletable();
+        deleted = true;
     }
 
     /**

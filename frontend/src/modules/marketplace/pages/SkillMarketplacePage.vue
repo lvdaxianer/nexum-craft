@@ -147,7 +147,7 @@ async function deleteSkill(id: string): Promise<void> {
   const target = store.findSkill(id)
   if (!target) return
   try {
-    await ElMessageBox.confirm(`删除“${target.name}”？删除后需要重新上传才能恢复。`, '确认删除 Skill？', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(`删除“${target.name}”？删除后会从 Skill 广场隐藏，已绑定场景模板不受影响。`, '确认删除 Skill？', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
     await store.removeSkill(id)
     ElMessage.success('Skill 已删除。')
   } catch (error) {

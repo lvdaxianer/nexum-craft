@@ -204,6 +204,28 @@ class SkillResourceServiceTest {
         verify(repository, never()).saveAndFlush(any());
     }
 
+    /**
+     * 删除 Skill 只应标记逻辑删除，并保留版本与对象文件。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    @Test
+    void shouldLogicallyDeleteSkillWithoutDeletingVersionsOrFiles() {
+        SkillResource resource = reviewedResource(TestIds.id(11L), 1L);
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(11L)))
+                .thenReturn(Optional.of(resource));
+        when(repository.saveAndFlush(resource)).thenReturn(resource);
+
+        service.delete("platform-a", TestIds.id(11L), 0L);
+
+        assertThat(resource.isDeleted()).isTrue();
+        verify(repository).saveAndFlush(resource);
+        verify(repository, never()).delete(any());
+        verify(storage, never()).delete(any());
+        verify(versionRepository, never()).deleteAll(any());
+    }
+
     private SkillResource reviewedResource(UUID id, long version) {
         SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
         ReflectionTestUtils.setField(resource, "id", id);
