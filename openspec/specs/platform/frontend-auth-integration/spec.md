@@ -27,12 +27,22 @@
 
 ### Requirement: Browser authentication is verifiable against Spring Boot
 
-真实浏览器流程 MUST 能够获取验证码、完成登录、使用 Refresh Cookie 恢复会话，并在退出前要求用户确认，退出后清理本地状态；开发联调入口使用与后端开发配置一致的管理员凭据。
+真实浏览器流程 MUST 能够获取验证码、完成登录、使用 Refresh Cookie 恢复会话，并在退出前要求用户确认，退出后清理本地状态；开发联调入口使用与后端开发配置一致的管理员凭据。受保护的普通 API 和 Nexum bridge 请求在短期 Access Token 过期但 Refresh Cookie 有效时 MUST 自动刷新并继续原操作；Refresh Cookie 失效时 MUST 清理本地登录态并提供重新登录路径。
 
 #### Scenario: User logs in through the real API
 
 - **WHEN** user enters the configured admin credentials and the displayed captcha code
 - **THEN** the browser reaches the dashboard and subsequent protected requests carry the in-memory Access Token
+
+#### Scenario: Idle browser request refreshes its access credential
+
+- **WHEN** an authenticated browser remains idle beyond the Access Token lifetime and then sends a protected API or Nexum bridge request
+- **THEN** the browser uses the HttpOnly Refresh Cookie to obtain a rotated Access Token, retries the original request once, and preserves the current page and Nexum Session
+
+#### Scenario: Refresh expiry provides a login recovery path
+
+- **WHEN** an idle protected request cannot refresh because the Refresh Cookie is expired, revoked, or unavailable
+- **THEN** the browser clears the in-memory authenticated user, keeps the failed operation recoverable, and directs the user to log in again
 
 #### Scenario: User logs out through the real API
 
