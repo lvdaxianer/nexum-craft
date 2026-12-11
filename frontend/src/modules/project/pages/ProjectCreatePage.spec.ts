@@ -125,4 +125,43 @@ describe('ProjectCreatePage', () => {
 
     expect(provision).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'custom', templateId: 'template-1', templateVersion: 1, promptId: undefined, skillIds: undefined }))
   })
+
+  it('keeps scenario template and manual Prompt/Skill selection mutually exclusive', async () => {
+    vi.spyOn(templateApi, 'listScenarioTemplateOptionsRequest').mockResolvedValue([{
+      id: 'template-1', name: '交付模板', icon: '🚀', description: '标准交付', promptId: 'prompt-1', promptVersion: 1,
+      promptSnapshot: '你是一名交付助手。', skills: [{ id: 'skill-1', name: 'Git 助手', version: 2 }],
+      reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1, available: true, publishedVersion: 1,
+    }])
+    vi.spyOn(templateApi, 'listPromptOptionsRequest').mockResolvedValue([{ id: 'prompt-2', name: '自定义 Prompt', description: '', tags: [], content: '自定义', version: 1, reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }])
+    vi.spyOn(templateApi, 'listSkillOptionsRequest').mockResolvedValue([{ id: 'skill-2', name: '自定义 Skill', description: '', tags: [], version: 1, fileSize: 1, originalFilename: 'skill.zip', reviewStatus: 'APPROVED', publicationStatus: 'PUBLIC', enabled: true, lockVersion: 1 }])
+
+    const wrapper = mount(ProjectCreatePage, { global: { plugins: [createPinia()], stubs: { RouterLink: true } } })
+    await wrapper.get('button[data-scenario="custom"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="project-capability-picker"]').exists()).toBe(true))
+    const picker = wrapper.get('[data-testid="project-capability-picker"]')
+
+    expect(picker.find('[data-testid="project-template-select"]').exists()).toBe(true)
+    expect(picker.find('[data-testid="project-prompt-select"]').exists()).toBe(false)
+
+    await picker.get('[data-testid="capability-mode-custom"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(picker.find('[data-testid="project-template-select"]').exists()).toBe(false)
+    expect(picker.find('[data-testid="project-prompt-select"]').exists()).toBe(true)
+    expect(picker.find('[data-testid="project-skill-select"]').exists()).toBe(true)
+
+    const manualPrompt = picker.findAllComponents(ElSelect).find((select: { attributes: (key: string) => string }) => select.attributes('data-testid') === 'project-prompt-select')
+    if (!manualPrompt) throw new Error('自定义 Prompt 选择器未渲染')
+    manualPrompt.vm.$emit('update:modelValue', 'prompt-2')
+    await wrapper.vm.$nextTick()
+    await picker.get('[data-testid="capability-mode-template"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const templateSelect = picker.findAllComponents(ElSelect).find((select: { attributes: (key: string) => string }) => select.attributes('data-testid') === 'project-template-select')
+    if (!templateSelect) throw new Error('场景模板选择器未渲染')
+    expect(templateSelect.props('modelValue')).toBe('')
+    templateSelect.vm.$emit('update:modelValue', 'template-1')
+    await wrapper.vm.$nextTick()
+    expect(picker.find('[data-testid="project-prompt-select"]').exists()).toBe(false)
+    expect(picker.get('[data-testid="project-template-bound-summary"]').text()).toContain('Git 助手')
+  })
 })

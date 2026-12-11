@@ -40,7 +40,7 @@ const canSubmit = computed(() => Boolean(
 const scenarioOptions: Array<{ scenario: ProjectScenario; icon: string; label: string; detail: string }> = [
   { scenario: 'delivery', icon: '🚀', label: '代码交付', detail: '从需求分析、PRD、OpenSpec 到开发、测试和部署验收' },
   { scenario: 'qa', icon: '💬', label: 'AI 问答', detail: '围绕参考资料持续问答，使用一个长期主会话' },
-  { scenario: 'custom', icon: '🧩', label: '自定义场景', detail: '选择模板、Prompt 与 Skill，组合出专属工作流' },
+  { scenario: 'custom', icon: '🧩', label: '自定义场景', detail: '复用已发布场景模板，或手动组合 Prompt 与 Skill（二选一）' },
 ]
 
 const upcomingScenarios: Array<{ icon: string; label: string; detail: string }> = [
