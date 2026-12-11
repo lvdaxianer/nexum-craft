@@ -1,11 +1,77 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
-import { createAuthenticatedChatAdapter } from './nexum-adapter'
+import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from './nexum-adapter'
 
 describe('authenticated Nexum adapter', () => {
   afterEach(() => {
     apiClient.setAccessToken(null)
+    apiClient.setRefreshHandler(null)
     vi.unstubAllGlobals()
+  })
+
+  it('refreshes an expired token and retries the Nexum request once', async () => {
+    apiClient.setAccessToken('expired-access-token')
+    apiClient.setRefreshHandler(vi.fn().mockResolvedValue('fresh-access-token'))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)('http://localhost:4096/api/nexum/session/session-1/prompt', {
+      method: 'POST',
+      body: JSON.stringify({ parts: [] }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe('Bearer expired-access-token')
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('Authorization')).toBe('Bearer fresh-access-token')
+  })
+
+  it('shares one refresh request across concurrent Nexum 401 responses', async () => {
+    apiClient.setAccessToken('expired-access-token')
+    let resolveRefresh!: (token: string) => void
+    const refreshPromise = new Promise<string>((resolve) => { resolveRefresh = resolve })
+    const refresh = vi.fn().mockReturnValue(refreshPromise)
+    apiClient.setRefreshHandler(refresh)
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    const authenticatedFetch = createAuthenticatedFetch(fetchMock)
+
+    const first = authenticatedFetch('http://localhost:4096/api/nexum/first')
+    const second = authenticatedFetch('http://localhost:4096/api/nexum/second')
+    await Promise.resolve()
+    resolveRefresh('fresh-access-token')
+
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2)
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('returns the original 401 when the refresh session is unavailable', async () => {
+    apiClient.setAccessToken('expired-access-token')
+    apiClient.setRefreshHandler(vi.fn().mockRejectedValue(new Error('refresh unavailable')))
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)('http://localhost:4096/api/nexum/session/session-1/state')
+
+    expect(response.status).toBe(401)
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('does not retry again when the refreshed token is rejected', async () => {
+    apiClient.setAccessToken('expired-access-token')
+    apiClient.setRefreshHandler(vi.fn().mockResolvedValue('fresh-access-token'))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)('http://localhost:4096/api/nexum/session/session-1/events')
+
+    expect(response.status).toBe(401)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('adds the platform access token to permission policy requests', async () => {

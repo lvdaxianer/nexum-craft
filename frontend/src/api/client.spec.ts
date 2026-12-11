@@ -82,6 +82,22 @@ describe('ApiClient', () => {
     expect(transport.request).toHaveBeenCalledTimes(4)
   })
 
+  it('exposes the shared refresh promise to authenticated protocol clients', async () => {
+    let resolveRefresh!: (token: string) => void
+    const refreshPromise = new Promise<string>((resolve) => { resolveRefresh = resolve })
+    const refresh = vi.fn().mockReturnValue(refreshPromise)
+    const client = new ApiClient({ request: vi.fn() })
+    client.setRefreshHandler(refresh)
+
+    const first = client.refreshForAuthenticatedRequest()
+    const second = client.refreshForAuthenticatedRequest()
+    resolveRefresh('fresh-access-token')
+
+    await expect(Promise.all([first, second])).resolves.toEqual(['fresh-access-token', 'fresh-access-token'])
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(client.getAccessToken()).toBe('fresh-access-token')
+  })
+
   it('does not refresh requests explicitly marked as non-retryable', async () => {
     const transport = { request: vi.fn().mockRejectedValue(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效')) }
     const refresh = vi.fn().mockResolvedValue('fresh-access-token')

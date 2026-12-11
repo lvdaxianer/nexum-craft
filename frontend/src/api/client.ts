@@ -92,6 +92,18 @@ export class ApiClient {
   }
 
   /**
+   * 为非统一 API 的受保护客户端复用单飞会话刷新。
+   * @return 新 Access Token，刷新不可用时返回 null
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-12
+   */
+  async refreshForAuthenticatedRequest() {
+    const accessToken = await this.refreshAccessToken()
+    if (accessToken) this.accessToken = accessToken
+    return accessToken
+  }
+
+  /**
    * 发送统一格式请求。
    * @param request API 请求
    * @return API 响应 Promise
