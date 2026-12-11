@@ -134,6 +134,14 @@ public class PromptResource extends BasePlatformEntity {
         publicationStatus = SkillPublicationStatus.OFFLINE;
     }
 
+    /** 逻辑删除已停用且已下架的 Prompt，保留版本与项目快照引用。 */
+    public void delete() {
+        if (deleted || enabled || isPublic()) {
+            throw new PromptDomainException(ApiErrorCode.PROMPT_INVALID_STATE);
+        }
+        deleted = true;
+    }
+
     /** 修改草稿并进入新的待审核版本状态。 */
     public void updateDraft(String name, String description, String tagsJson) {
         applyName(name);

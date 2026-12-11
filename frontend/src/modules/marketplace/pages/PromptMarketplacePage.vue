@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import PromptEditDrawer from '../components/PromptEditDrawer.vue'
 import PromptResourceCard from '../components/PromptResourceCard.vue'
@@ -88,6 +88,18 @@ async function confirmReject(): Promise<void> {
 }
 async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? 'Prompt 已启用。' : 'Prompt 已停用。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
 async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? 'Prompt 已发布。' : 'Prompt 已下线。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 发布状态更新失败，请重试。') } }
+async function deletePrompt(id: string): Promise<void> {
+  const prompt = store.findPrompt(id)
+  if (!prompt) return
+  try {
+    await ElMessageBox.confirm(`删除“${prompt.name}”？删除后将从 Prompt 资源中移除。`, '确认删除 Prompt？', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await store.removePrompt(id)
+    ElMessage.success('Prompt 已删除。')
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    ElMessage.error(error instanceof Error ? error.message : 'Prompt 删除失败，请重试。')
+  }
+}
 </script>
 
 <template>
@@ -115,7 +127,7 @@ async function togglePublication(id: string): Promise<void> { const prompt = sto
           正在更新列表…<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         <ElEmpty v-if="visiblePrompts.length === 0" description="暂无 Prompt" />
-        <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" /></div>
+        <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deletePrompt" /></div>
       </template>
     </div>
     <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />

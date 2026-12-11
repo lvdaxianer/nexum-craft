@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import {
   createPromptResourceRequest,
+  deletePromptResourceRequest,
   listPromptResourcesRequest,
   reviewPromptResourceRequest,
   setPromptResourceEnabledRequest,
@@ -84,9 +85,20 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
     return replace(await withAction(id, () => setPromptResourcePublicationRequest(id, input)))
   }
 
+  async function removePrompt(id: string): Promise<void> {
+    const prompt = findPrompt(id)
+    if (!prompt) throw new Error('Prompt 不存在')
+    await withAction(id, () => deletePromptResourceRequest(id, prompt.lockVersion))
+    const index = state.items.findIndex((item) => item.id === id)
+    if (index >= 0) {
+      state.items = state.items.filter((item) => item.id !== id)
+      state.total = Math.max(0, state.total - 1)
+    }
+  }
+
   function normalizeInput(input: PromptFormInput): PromptFormInput {
     return { ...input, name: input.name.trim(), description: input.description.trim(), content: input.content.trim(), tags: input.tags.map((tag) => tag.trim()).filter(Boolean) }
   }
 
-  return { createPrompt, findPrompt, isHttpApiMode, loadPrompts, pendingActions, reviewPrompt, setPromptEnabled, setPromptPublication, state, updatePrompt }
+  return { createPrompt, findPrompt, isHttpApiMode, loadPrompts, pendingActions, removePrompt, reviewPrompt, setPromptEnabled, setPromptPublication, state, updatePrompt }
 })
