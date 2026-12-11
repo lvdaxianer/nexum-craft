@@ -98,6 +98,25 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('已审核资源：1')
   })
 
+  it('keeps full skill description accessible while clamping the card preview', async () => {
+    const longDescription = 'Develop and review architecture-oriented technical solutions. '.repeat(12)
+    const skill = buildSkill({
+      name: 'system-design-with-a-very-long-skill-name',
+      description: longDescription,
+      tags: ['architecture', 'backend', 'cloud', 'review', 'design'],
+    })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({
+      items: [skill], page: 1, pageSize: 20, total: 1, totalPages: 1,
+    })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    const card = wrapper.get('[data-testid="skill-card-skill-1"]')
+    expect(card.get('.resource-card__title').attributes('title')).toBe(skill.name)
+    expect(card.get('[data-testid="skill-description-preview"]').attributes('title')).toBe(longDescription)
+    expect(card.get('[data-testid="skill-description-preview"]').classes()).toContain('resource-card__description')
+  })
+
   it('renders one pending card for duplicate pending versions of the same logical Skill', async () => {
     const pendingV2 = buildSkill({ id: 'skill-pending-duplicate', name: '待审核助手', version: 2, current: false, reviewStatus: 'PENDING' })
     const pendingV3 = buildSkill({ id: 'skill-pending-duplicate', name: '待审核助手', version: 3, current: false, reviewStatus: 'PENDING' })

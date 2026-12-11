@@ -34,8 +34,8 @@ function formatFileSize(bytes: number): string {
         {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
       </ElTag>
     </div>
-    <h3>{{ skill.name }}</h3>
-    <p>{{ skill.description || '暂无描述' }}</p>
+    <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
+    <p class="resource-card__description" :title="skill.description" data-testid="skill-description-preview">{{ skill.description || '暂无描述' }}</p>
     <div class="tag-list">
       <span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span>
       <span v-if="skill.tags.length === 0">未设置标签</span>
@@ -43,7 +43,7 @@ function formatFileSize(bytes: number): string {
     <div class="resource-meta">
       <span>v{{ skill.version }}</span>
       <span>{{ formatFileSize(skill.fileSize) }}</span>
-      <span>{{ skill.originalFilename }}</span>
+      <span class="resource-meta__file" :title="skill.originalFilename">{{ skill.originalFilename }}</span>
     </div>
     <p v-if="skill.reviewComment" class="review-comment">审核意见：{{ skill.reviewComment }}</p>
     <div class="resource-actions">
@@ -62,16 +62,18 @@ function formatFileSize(bytes: number): string {
 </template>
 
 <style lang="scss" scoped>
-.resource-card { display: grid; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.resource-card { display: grid; align-content: start; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
-.resource-card h3 { margin: 1.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; }
-.resource-card p { min-height: 3.2rem; margin: 0.5rem 0 0.8rem; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; }
+.resource-card__title { min-width: 0; margin: 0.9rem 0 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.resource-card__description { display: -webkit-box; height: 3.65rem; margin: 0.4rem 0 0.65rem; overflow: hidden; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .resource-card .review-comment { min-height: 0; margin-top: 0.7rem; padding: 0.55rem; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.7rem; }
-.tag-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.tag-list span { padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-size: 0.62rem; }
-.resource-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1rem; color: var(--color-text-muted); font-size: 0.65rem; }
+.tag-list { display: flex; flex-wrap: nowrap; gap: 0.35rem; min-height: 1.4rem; overflow: hidden; }
+.tag-list span { flex-shrink: 0; max-width: 100%; overflow: hidden; padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-size: 0.62rem; text-overflow: ellipsis; white-space: nowrap; }
+.resource-meta { display: flex; flex-wrap: nowrap; gap: 0.45rem; min-width: 0; margin-top: 0.85rem; overflow: hidden; color: var(--color-text-muted); font-size: 0.65rem; white-space: nowrap; }
+.resource-meta span { flex-shrink: 0; }
 .resource-meta span + span::before { margin-right: 0.45rem; content: '·'; }
+.resource-meta .resource-meta__file { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 .resource-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
 .resource-actions :deep(.el-button) { flex: 1 1 auto; min-height: 2.2rem; margin-left: 0; padding: 0 0.6rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
 .resource-actions :deep(.el-button--primary) { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
