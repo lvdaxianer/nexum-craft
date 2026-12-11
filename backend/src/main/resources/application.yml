@@ -30,10 +30,10 @@ management:
 
 logging:
   file:
-    path: ${LOG_DIRECTORY:./runtime/logs}
+    path: ${LOG_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/logs}
   archive:
     enabled: ${LOGGING_ARCHIVE_ENABLED:false}
-    directory: ${LOG_ARCHIVE_DIRECTORY:./runtime/logs/archive}
+    directory: ${LOG_ARCHIVE_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/logs/archive}
     time-zone: ${LOGGING_TIME_ZONE:Asia/Shanghai}
     archive-cron: ${LOGGING_ARCHIVE_CRON:0 5 0 * * *}
     cleanup-cron: ${LOGGING_CLEANUP_CRON:0 20 0 * * *}

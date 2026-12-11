@@ -17,7 +17,7 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_CONNECTION_TIMEOUT:3000}
 
 nexum:
-  root-directory: ${NEXUM_ROOT_DIRECTORY:./runtime/data}
+  root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/data}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:local-dev-model-key}
   auth:
@@ -32,7 +32,7 @@ dinghai:
     bucket: skills
     storage-alias: nexum-craft-skills
     local:
-      root: ${NEXUM_SKILL_STORAGE_ROOT:./runtime/skill-files}
+      root: ${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/skill-files}
     security:
       signing-key: ${DINGHAI_FILE_STORAGE_SIGNING_KEY:local-dev-signing-key}
       stable-id-key: ${DINGHAI_FILE_STORAGE_STABLE_ID_KEY:local-dev-stable-id-key-0123456789abcdef}
@@ -42,7 +42,7 @@ dinghai:
         bucket: workspace-versions
         storage-alias: nexum-craft-workspace-versions
         local:
-          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:./runtime/workspace-version-blobs}
+          root: ${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/workspace-version-blobs}
         security:
           signing-key: ${DINGHAI_WORKSPACE_VERSION_SIGNING_KEY:local-dev-workspace-signing-key}
           stable-id-key: ${DINGHAI_WORKSPACE_VERSION_STABLE_ID_KEY:local-dev-workspace-stable-id-key-0123456789abcdef}

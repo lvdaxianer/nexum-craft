@@ -13,6 +13,8 @@
 - 版本存储必须使用独立 bucket，默认名称为 `workspace-versions`，不得与 Skill bucket 共用；
 - 生产必须注入独立的 `DINGHAI_WORKSPACE_VERSION_SIGNING_KEY` 和 `DINGHAI_WORKSPACE_VERSION_STABLE_ID_KEY`，不要复用开发/测试默认值。
 
+本地开发和 POC profile 默认使用仓库根目录下的 `runtime/` 作为运行时根目录：`NEXUM_RUNTIME_ROOT=./runtime`。Skill 文件、工作区版本 blob、工作区文件、SQLite 数据库和日志都从该目录派生；可使用对应的专用环境变量覆盖单个存储路径。已有旧版本数据时，先把 `backend/runtime/` 内容复制到 `runtime/`，再启动新配置。`runtime/` 和迁移后的 `backend/runtime/` 遗留目录均已加入 Git 忽略，不应提交到仓库。生产 profile 不使用这个本地默认值，仍要求显式配置生产存储路径。
+
 生产 profile 会在应用启动时执行 Flyway migration。部署前确认数据库账号有 migration 权限，并确认 V24、V25 已成功应用。应用就绪探针：
 
 ```bash
