@@ -17,12 +17,16 @@ import java.util.UUID;
         @UniqueConstraint(name = "uk_project_template_snapshots_project", columnNames = "project_id")
 })
 public class ProjectTemplateSnapshot {
+    private static final int LEGACY_TEMPLATE_VERSION = 1;
+
     @Id
     private UUID id;
     @Column(name = "project_id", nullable = false, unique = true)
     private UUID projectId;
     @Column(name = "source_template_id")
     private UUID sourceTemplateId;
+    @Column(name = "source_template_version")
+    private Integer sourceTemplateVersion;
     @Column(name = "template_name", nullable = false, length = 128)
     private String templateName;
     @Column(name = "prompt_id", nullable = false)
@@ -39,20 +43,64 @@ public class ProjectTemplateSnapshot {
     protected ProjectTemplateSnapshot() {
     }
 
+    /**
+     * 创建兼容旧调用的项目模板快照。
+     *
+     * @param projectId 项目标识
+     * @param sourceTemplateId 源模板标识
+     * @param templateName 模板名称
+     * @param promptId Prompt 标识
+     * @param promptVersionId Prompt 版本标识
+     * @param promptContent Prompt 正文
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
     public ProjectTemplateSnapshot(UUID projectId, UUID sourceTemplateId, String templateName,
                                    UUID promptId, UUID promptVersionId, String promptContent) {
-        if (projectId == null || templateName == null || templateName.isBlank() || promptId == null
-                || promptVersionId == null || promptContent == null || promptContent.isBlank()) {
-            throw new IllegalArgumentException("项目模板快照参数无效");
-        }
-        this.projectId = projectId;
-        this.sourceTemplateId = sourceTemplateId;
-        this.templateName = templateName.trim();
-        this.promptId = promptId;
-        this.promptVersionId = promptVersionId;
-        this.promptContent = promptContent;
+        this(new Binding(projectId, sourceTemplateId,
+                sourceTemplateId == null ? null : LEGACY_TEMPLATE_VERSION,
+                templateName, promptId, promptVersionId, promptContent));
     }
 
+    /**
+     * 创建带场景模板版本号的项目快照。
+     *
+     * @param binding 项目模板快照参数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public ProjectTemplateSnapshot(Binding binding) {
+        if (binding == null || binding.projectId() == null || binding.templateName() == null
+                || binding.templateName().isBlank() || binding.promptId() == null
+                || binding.promptVersionId() == null || binding.promptContent() == null
+                || binding.promptContent().isBlank()) {
+            throw new IllegalArgumentException("项目模板快照参数无效");
+        }
+        this.projectId = binding.projectId();
+        this.sourceTemplateId = binding.sourceTemplateId();
+        if (binding.sourceTemplateId() != null
+                && (binding.sourceTemplateVersion() == null || binding.sourceTemplateVersion() < 1)) {
+            throw new IllegalArgumentException("项目模板版本快照参数无效");
+        }
+        this.sourceTemplateVersion = binding.sourceTemplateVersion();
+        this.templateName = binding.templateName().trim();
+        this.promptId = binding.promptId();
+        this.promptVersionId = binding.promptVersionId();
+        this.promptContent = binding.promptContent();
+    }
+
+    /**
+     * 项目模板快照的创建参数。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public record Binding(UUID projectId, UUID sourceTemplateId, Integer sourceTemplateVersion,
+                          String templateName, UUID promptId, UUID promptVersionId,
+                          String promptContent) {
+    }
+
+    /** 初始化 UUID 和审计时间。 */
     @PrePersist
     void initialize() {
         if (id == null) id = UuidV7Generator.nextUuid();
@@ -61,16 +109,32 @@ public class ProjectTemplateSnapshot {
         updatedAt = now;
     }
 
+    /** 刷新更新时间。 */
     @PreUpdate
     void refresh() {
         updatedAt = Instant.now();
     }
 
+    /** 返回快照标识。 */
     public UUID getId() { return id; }
+    /** 返回项目标识。 */
     public UUID getProjectId() { return projectId; }
+    /** 返回源模板标识。 */
     public UUID getSourceTemplateId() { return sourceTemplateId; }
+    /**
+     * 返回源模板版本。
+     *
+     * @return 源模板版本
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public Integer getSourceTemplateVersion() { return sourceTemplateVersion; }
+    /** 返回模板名称。 */
     public String getTemplateName() { return templateName; }
+    /** 返回 Prompt 标识。 */
     public UUID getPromptId() { return promptId; }
+    /** 返回 Prompt 版本标识。 */
     public UUID getPromptVersionId() { return promptVersionId; }
+    /** 返回 Prompt 正文快照。 */
     public String getPromptContent() { return promptContent; }
 }

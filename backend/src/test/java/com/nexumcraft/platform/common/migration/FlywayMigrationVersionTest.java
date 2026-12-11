@@ -25,8 +25,15 @@ class FlywayMigrationVersionTest {
     private static final Pattern MIGRATION_PATTERN = Pattern.compile("^V([^_]+)__.*\\.sql$");
     private static final String WORKSPACE_MIGRATION_VERSION = "13";
     private static final String SKILL_MIGRATION_VERSION = "14";
+    private static final String PROJECT_DELETE_MIGRATION_VERSION = "27";
+    private static final String SCENARIO_TEMPLATE_MIGRATION_VERSION = "28";
+    private static final String SCENARIO_TEMPLATE_VERSION_MIGRATION_VERSION = "29";
     private static final String WORKSPACE_MIGRATION_FILENAME = "V13__workspace_persistence.sql";
     private static final String SKILL_MIGRATION_FILENAME = "V14__skill_marketplace_resources.sql";
+    private static final String PROJECT_DELETE_MIGRATION_FILENAME = "V27__project_logical_delete.sql";
+    private static final String SCENARIO_TEMPLATE_MIGRATION_FILENAME = "V28__prompt_and_scenario_templates.sql";
+    private static final String SCENARIO_TEMPLATE_VERSION_MIGRATION_FILENAME =
+            "V29__scenario_template_versions.sql";
 
     /**
      * 确保迁移版本唯一，并保留工作区与 Skill 的既有版本号。
@@ -46,6 +53,12 @@ class FlywayMigrationVersionTest {
                 .containsExactly(WORKSPACE_MIGRATION_FILENAME);
         assertThat(migrationsByVersion.get(SKILL_MIGRATION_VERSION))
                 .containsExactly(SKILL_MIGRATION_FILENAME);
+        assertThat(migrationsByVersion.get(PROJECT_DELETE_MIGRATION_VERSION))
+                .containsExactly(PROJECT_DELETE_MIGRATION_FILENAME);
+        assertThat(migrationsByVersion.get(SCENARIO_TEMPLATE_MIGRATION_VERSION))
+                .containsExactly(SCENARIO_TEMPLATE_MIGRATION_FILENAME);
+        assertThat(migrationsByVersion.get(SCENARIO_TEMPLATE_VERSION_MIGRATION_VERSION))
+                .containsExactly(SCENARIO_TEMPLATE_VERSION_MIGRATION_FILENAME);
         assertThat(migrationsByVersion.values())
                 .allSatisfy(migrations -> assertThat(migrations).hasSize(1));
     }
