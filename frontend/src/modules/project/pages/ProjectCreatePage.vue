@@ -13,6 +13,7 @@ const store = useProjectStore()
 const selectedScenario = shallowRef<ProjectScenario>('delivery')
 const selectedType = shallowRef<ProjectType>('git')
 const selectedTemplateId = shallowRef('')
+const selectedTemplateVersion = shallowRef<number | null>(null)
 const selectedPromptId = shallowRef('')
 const selectedSkillIds = shallowRef<string[]>([])
 const isSubmitting = shallowRef(false)
@@ -32,7 +33,7 @@ const canSubmit = computed(() => Boolean(
   && (selectedScenario.value === 'qa' || selectedType.value === 'blank' || form.source.trim())
   && form.textModelId
   && form.multimodalModelId
-  && (selectedScenario.value !== 'custom' || Boolean(selectedPromptId.value))
+  && (selectedScenario.value !== 'custom' || Boolean(selectedTemplateId.value ? selectedTemplateVersion.value : selectedPromptId.value))
   && rootStatus.value?.usable === true
 ))
 
@@ -62,6 +63,7 @@ function selectScenario(scenario: ProjectScenario): void {
   if (scenario === 'qa') selectedType.value = 'blank'
   if (scenario !== 'custom') {
     selectedTemplateId.value = ''
+    selectedTemplateVersion.value = null
     selectedPromptId.value = ''
     selectedSkillIds.value = []
   }
@@ -94,7 +96,7 @@ async function loadRootStatus() {
 onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
-  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
+  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
   () => {
     if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
   },
@@ -125,8 +127,9 @@ async function submit() {
       multimodalModelId: form.multimodalModelId,
       idempotencyKey: idempotencyKey.value || undefined,
       templateId: selectedScenario.value === 'custom' ? selectedTemplateId.value || undefined : undefined,
-      promptId: selectedScenario.value === 'custom' ? selectedPromptId.value || undefined : undefined,
-      skillIds: selectedScenario.value === 'custom' ? selectedSkillIds.value : undefined,
+      templateVersion: selectedScenario.value === 'custom' && selectedTemplateId.value ? selectedTemplateVersion.value ?? undefined : undefined,
+      promptId: selectedScenario.value === 'custom' && !selectedTemplateId.value ? selectedPromptId.value || undefined : undefined,
+      skillIds: selectedScenario.value === 'custom' && !selectedTemplateId.value ? selectedSkillIds.value : undefined,
     })
     if (provision.status !== 'READY' || !provision.sessionRoute) {
       throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
@@ -190,9 +193,11 @@ async function submit() {
         <ProjectCapabilityPicker
           v-if="selectedScenario === 'custom'"
           :template-id="selectedTemplateId"
+          :template-version="selectedTemplateVersion"
           :prompt-id="selectedPromptId"
           :skill-ids="selectedSkillIds"
           @update:template-id="selectedTemplateId = $event"
+          @update:template-version="selectedTemplateVersion = $event"
           @update:prompt-id="selectedPromptId = $event"
           @update:skill-ids="selectedSkillIds = $event"
         />

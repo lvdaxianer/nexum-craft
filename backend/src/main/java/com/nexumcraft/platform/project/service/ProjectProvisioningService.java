@@ -122,7 +122,7 @@ public class ProjectProvisioningService {
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 platformId, request.name().trim(), request.description().trim(), request.scenario(),
                 request.type(), request.source().trim(), models.text().getId(), models.multimodal().getId()));
-        snapshotService.cloneForProject(platformId, project, request.templateId(), request.promptId(),
+        snapshotService.cloneForProject(platformId, project, request.templateId(), request.templateVersion(), request.promptId(),
                 request.skillIds());
         projectRepository.saveAndFlush(project);
         provisioning.checkpoint(ProjectProvisioningStatus.PROJECT_CREATED, project.getId(), null);
@@ -275,7 +275,8 @@ public class ProjectProvisioningService {
         String value = String.join("|", request.name().trim(), request.description().trim(),
                 request.scenario().value(), request.type().value(), request.source().trim(),
                 request.textModelId().toString(), request.multimodalModelId().toString(),
-                String.valueOf(request.templateId()), String.valueOf(request.promptId()),
+                String.valueOf(request.templateId()), String.valueOf(request.templateVersion()),
+                String.valueOf(request.promptId()),
                 request.skillIds().stream().map(UUID::toString).sorted().toList().toString());
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

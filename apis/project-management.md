@@ -51,7 +51,7 @@
 
 `GET /api/v1/projects`
 
-成功返回 `200` 和当前平台项目数组。列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。
+成功返回 `200` 和当前平台项目数组。列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；使用场景模板创建的项目还返回只读的 `templateId`、`templateVersion`、`templateName`；归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。
 
 ### 3.2 查询项目详情
 
@@ -71,7 +71,7 @@
 
 `POST /api/v1/projects/provision`
 
-除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景需要一个已审核、已启用、已公开的 `promptId`，`skillIds` 可为空或包含多个同样可用的 Skill，`templateId` 可选：
+除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景有两种互斥方式：不选择模板时提供已审核、已启用、已公开的 `promptId`（`skillIds` 可为空）；选择模板时必须同时提供已发布且当前可用的 `templateId` 与具体 `templateVersion`，此时不得再提供独立 `promptId` 或 `skillIds`：
 
 ```json
 {
@@ -84,12 +84,11 @@
   "multimodalModelId": "<MULTIMODAL_MODEL_ID>",
   "idempotencyKey": "project-create-20261211-001",
   "templateId": "<TEMPLATE_ID>",
-  "promptId": "<PROMPT_ID>",
-  "skillIds": ["<SKILL_ID>"]
+  "templateVersion": 2
 }
 ```
 
-服务端在创建事务内校验模板、Prompt、Skill 的当前可用状态，并将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
+服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合也会固化同样的项目快照。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
 
 响应 `201` 返回 `provisioningId`、`projectId`、`workspaceId`、`sessionId`、`status`、`checkpoint`、`sessionRoute`、`workspacePath`、`retryable` 及可选项目摘要。Skill 下发失败时返回可重试的 `FAILED` 初始化结果与 `SKILL_PROVISION_FAILED`，不会绑定半初始化会话。
 

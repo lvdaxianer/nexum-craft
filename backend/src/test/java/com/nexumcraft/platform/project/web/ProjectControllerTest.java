@@ -39,7 +39,11 @@ import com.nexumcraft.platform.project.domain.ProjectProvisioningStatus;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateDraft;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateSkill;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
+import com.nexumcraft.platform.scenario.repository.ScenarioTemplateSkillRepository;
+import com.nexumcraft.platform.scenario.service.ScenarioTemplateVersionService;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
@@ -132,6 +136,12 @@ class ProjectControllerTest {
 
     @Autowired
     private ScenarioTemplateRepository scenarioTemplateRepository;
+
+    @Autowired
+    private ScenarioTemplateSkillRepository scenarioTemplateSkillRepository;
+
+    @Autowired
+    private ScenarioTemplateVersionService scenarioTemplateVersionService;
 
     @Autowired
     private PlatformSettingRepository platformSettingRepository;
@@ -310,18 +320,20 @@ class ProjectControllerTest {
         template.enable();
         template.publish();
         scenarioTemplateRepository.saveAndFlush(template);
+        scenarioTemplateSkillRepository.saveAndFlush(ScenarioTemplateSkill.create(
+                template.getId(), skill.getId(), skill.getVersion(), skill.getName(), skill.getObjectKey(), 0));
+        scenarioTemplateVersionService.publish(template, "admin");
 
-        String body = objectMapper.writeValueAsString(Map.of(
-                "name", "快照固化项目",
-                "description", "创建时复制 Prompt 与 Skill",
-                "scenario", "custom",
-                "type", "blank",
-                "source", "空白目录",
-                "templateId", template.getId(),
-                "promptId", prompt.getId(),
-                "skillIds", List.of(skill.getId()),
-                "textModelId", textModel.getId(),
-                "multimodalModelId", multimodalModel.getId()));
+        String body = objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("name", "快照固化项目"),
+                Map.entry("description", "创建时复制 Prompt 与 Skill"),
+                Map.entry("scenario", "custom"),
+                Map.entry("type", "blank"),
+                Map.entry("source", "空白目录"),
+                Map.entry("templateId", template.getId()),
+                Map.entry("templateVersion", 1),
+                Map.entry("textModelId", textModel.getId()),
+                Map.entry("multimodalModelId", multimodalModel.getId())));
 
         String response = mockMvc.perform(post("/api/v1/projects")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -350,6 +362,75 @@ class ProjectControllerTest {
                 .orElseThrow();
         org.junit.jupiter.api.Assertions.assertEquals("你是一名资深架构师，请输出可执行方案。",
                 unchanged.getPromptContent());
+    }
+
+    @Test
+    void shouldBindRequestedPublishedTemplateVersionAndSurviveTemplateDeletion() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-version-binding-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-version-binding-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        PromptResource prompt = promptResourceRepository.saveAndFlush(
+                PromptResource.create(PLATFORM_ID, "版本绑定 Prompt", "版本正文", "[]"));
+        PromptVersion promptVersion = promptVersionRepository.saveAndFlush(
+                PromptVersion.create(PLATFORM_ID, prompt.getId(), 1, "模板版本一正文"));
+        prompt.approve("admin");
+        prompt.enable();
+        prompt.publish();
+        promptResourceRepository.saveAndFlush(prompt);
+        ScenarioTemplate template = scenarioTemplateRepository.saveAndFlush(ScenarioTemplate.create(
+                PLATFORM_ID, "版本绑定模板", "✦", "版本绑定", prompt.getId(), promptVersion.getId(),
+                promptVersion.getContent()));
+        template.approve("admin");
+        template.enable();
+        template.publish();
+        scenarioTemplateRepository.saveAndFlush(template);
+        scenarioTemplateVersionService.publish(template, "admin");
+        template = scenarioTemplateRepository.findById(template.getId()).orElseThrow();
+        template.updateDraft(new ScenarioTemplateDraft(
+                "版本绑定模板 v2", "✦", "后续版本", prompt.getId(), promptVersion.getId(),
+                promptVersion.getContent()));
+        template.approve("admin");
+        template.enable();
+        template.publish();
+        scenarioTemplateRepository.saveAndFlush(template);
+        scenarioTemplateVersionService.publish(template, "admin");
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "固定版本项目",
+                "description", "只绑定发布时选择的模板版本",
+                "scenario", "custom",
+                "type", "blank",
+                "source", "空白目录",
+                "templateId", template.getId(),
+                "templateVersion", 1,
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        String response = mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.templateId").value(template.getId().toString()))
+                .andExpect(jsonPath("$.data.templateVersion").value(1))
+                .andReturn().getResponse().getContentAsString();
+        UUID projectId = UUID.fromString(objectMapper.readTree(response).path("data").path("id").asText());
+        ProjectTemplateSnapshot snapshot = projectTemplateSnapshotRepository.findByProjectId(projectId).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(1, snapshot.getSourceTemplateVersion());
+        org.junit.jupiter.api.Assertions.assertEquals("模板版本一正文", snapshot.getPromptContent());
+
+        template = scenarioTemplateRepository.findById(template.getId()).orElseThrow();
+        template.disable();
+        template.delete();
+        scenarioTemplateRepository.saveAndFlush(template);
+
+        mockMvc.perform(get("/api/v1/projects/{id}", projectId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.templateId").value(template.getId().toString()))
+                .andExpect(jsonPath("$.data.templateVersion").value(1));
     }
 
     @Test

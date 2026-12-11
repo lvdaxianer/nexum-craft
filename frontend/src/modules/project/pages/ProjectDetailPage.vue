@@ -35,6 +35,11 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
     </section>
 
     <section class="detail-grid" aria-label="项目概览">
+      <article v-if="project.templateId" class="detail-card">
+        <span class="detail-card__kicker">SCENARIO TEMPLATE</span>
+        <div class="metric-row"><strong>{{ project.templateName || '场景模板' }}</strong><span>v{{ project.templateVersion }}</span></div>
+        <p>项目创建时已固化该模板版本，模板后续修改不会影响当前项目。</p>
+      </article>
       <article class="detail-card detail-card--source">
         <div class="detail-card__heading">
           <span class="detail-card__kicker">SOURCE</span>

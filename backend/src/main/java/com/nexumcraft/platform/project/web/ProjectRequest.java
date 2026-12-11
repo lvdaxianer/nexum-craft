@@ -32,6 +32,7 @@ public record ProjectRequest(
         @NotNull UUID textModelId,
         @NotNull UUID multimodalModelId,
         UUID templateId,
+        Integer templateVersion,
         UUID promptId,
         List<UUID> skillIds) {
     public ProjectRequest {

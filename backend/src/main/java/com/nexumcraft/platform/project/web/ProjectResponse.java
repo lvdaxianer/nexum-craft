@@ -3,6 +3,7 @@ package com.nexumcraft.platform.project.web;
 import java.util.UUID;
 
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.domain.ProjectTemplateSnapshot;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import java.time.Instant;
@@ -32,6 +33,9 @@ public record ProjectResponse(
         ProjectScenario scenario,
         ProjectType type,
         String source,
+        UUID templateId,
+        Integer templateVersion,
+        String templateName,
         int workspaceCount,
         int memberCount,
         Instant updatedAt,
@@ -39,10 +43,14 @@ public record ProjectResponse(
         ModelSummary multimodalModel,
         boolean archived) {
     public static ProjectResponse from(
-            ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel) {
+            ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel,
+            ProjectTemplateSnapshot templateSnapshot) {
         return new ProjectResponse(
                 project.getId(), project.getName(), project.getDescription(), project.getScenario(),
-                project.getType(), project.getSource(), 0, 1,
+                project.getType(), project.getSource(),
+                templateSnapshot == null ? null : templateSnapshot.getSourceTemplateId(),
+                templateSnapshot == null ? null : templateSnapshot.getSourceTemplateVersion(),
+                templateSnapshot == null ? null : templateSnapshot.getTemplateName(), 0, 1,
                 project.getUpdatedAt(), textModel, multimodalModel, project.isArchived());
     }
 }

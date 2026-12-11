@@ -13,6 +13,10 @@ import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotReposit
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotSkillRepository;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateVersion;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateVersionSkill;
+import com.nexumcraft.platform.scenario.repository.ScenarioTemplateVersionRepository;
+import com.nexumcraft.platform.scenario.repository.ScenarioTemplateVersionSkillRepository;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
@@ -29,6 +33,8 @@ public class ProjectTemplateSnapshotService {
     private final ProjectTemplateSnapshotRepository snapshotRepository;
     private final ProjectTemplateSnapshotSkillRepository snapshotSkillRepository;
     private final ScenarioTemplateRepository templateRepository;
+    private final ScenarioTemplateVersionRepository templateVersionRepository;
+    private final ScenarioTemplateVersionSkillRepository templateVersionSkillRepository;
     private final PromptResourceRepository promptRepository;
     private final PromptVersionRepository promptVersionRepository;
     private final SkillResourceRepository skillRepository;
@@ -37,12 +43,16 @@ public class ProjectTemplateSnapshotService {
     public ProjectTemplateSnapshotService(ProjectTemplateSnapshotRepository snapshotRepository,
                                           ProjectTemplateSnapshotSkillRepository snapshotSkillRepository,
                                           ScenarioTemplateRepository templateRepository,
+                                          ScenarioTemplateVersionRepository templateVersionRepository,
+                                          ScenarioTemplateVersionSkillRepository templateVersionSkillRepository,
                                           PromptResourceRepository promptRepository,
                                           PromptVersionRepository promptVersionRepository,
                                           SkillResourceRepository skillRepository) {
         this.snapshotRepository = snapshotRepository;
         this.snapshotSkillRepository = snapshotSkillRepository;
         this.templateRepository = templateRepository;
+        this.templateVersionRepository = templateVersionRepository;
+        this.templateVersionSkillRepository = templateVersionSkillRepository;
         this.promptRepository = promptRepository;
         this.promptVersionRepository = promptVersionRepository;
         this.skillRepository = skillRepository;
@@ -51,14 +61,14 @@ public class ProjectTemplateSnapshotService {
     /** 仅 CUSTOM 项目克隆快照；方法必须运行在创建项目事务内。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public ProjectTemplateSnapshot cloneForProject(String platformId, ProjectConfiguration project,
-                                                   UUID templateId, UUID promptId,
+                                                   UUID templateId, Integer templateVersion, UUID promptId,
                                                    List<UUID> skillIds) {
         if (project.getScenario() != ProjectScenario.CUSTOM) return null;
-        if (promptId == null) {
-            throw new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED);
-        }
         String templateName = "自定义场景";
         if (templateId != null) {
+            if (templateVersion == null || templateVersion < 1) {
+                throw new ProjectException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
+            }
             ScenarioTemplate template = templateRepository
                     .findByPlatformIdAndIdAndDeletedFalse(platformId, templateId)
                     .orElseThrow(() -> new ProjectException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
@@ -67,6 +77,27 @@ public class ProjectTemplateSnapshotService {
                 throw new ProjectException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
             }
             templateName = template.getName();
+            ScenarioTemplateVersion version = templateVersionRepository
+                    .findByPlatformIdAndTemplateIdAndVersion(platformId, templateId, templateVersion)
+                    .orElseThrow(() -> new ProjectException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
+            List<ScenarioTemplateVersionSkill> skills = templateVersionSkillRepository
+                    .findByVersionIdOrderBySortOrderAscIdAsc(version.getId());
+            ProjectTemplateSnapshot snapshot = snapshotRepository.saveAndFlush(new ProjectTemplateSnapshot(
+                    new ProjectTemplateSnapshot.Binding(project.getId(), templateId, version.getVersion(),
+                            version.getName(), version.getPromptId(), version.getPromptVersionId(),
+                            version.getPromptContent())));
+            int order = 0;
+            for (ScenarioTemplateVersionSkill skill : skills) {
+                snapshotSkillRepository.save(new ProjectTemplateSnapshotSkill(
+                        snapshot.getId(), skill.getSkillId(), skill.getSkillVersion(), skill.getSkillName(),
+                        skill.getObjectKey(), order++));
+            }
+            snapshotSkillRepository.flush();
+            project.bindTemplateSnapshot(templateId, version.getPromptContent());
+            return snapshot;
+        }
+        if (promptId == null) {
+            throw new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED);
         }
         PromptResource prompt = promptRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, promptId)
                 .filter(candidate -> candidate.getReviewStatus() == SkillReviewStatus.APPROVED

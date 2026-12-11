@@ -23,6 +23,7 @@ export interface ScenarioTemplateOption {
   enabled: boolean
   lockVersion: number
   available: boolean
+  publishedVersion: number
   unavailableReason?: string | null
 }
 
@@ -105,7 +106,7 @@ function normalizeSkill(option: BackendSkillOption): SkillOption {
  * @date 2026-12-11
  */
 export function listScenarioTemplateOptionsRequest(): Promise<ScenarioTemplateOption[]> {
-  return apiClient.get<ScenarioTemplateOption[]>(SCENARIO_TEMPLATE_OPTIONS_PATH).then((items) => items.map((item) => ({ ...item, id: String(item.id), promptId: String(item.promptId), skills: item.skills.map((skill) => ({ ...skill, id: String(skill.id) })) })))
+  return apiClient.get<ScenarioTemplateOption[]>(SCENARIO_TEMPLATE_OPTIONS_PATH).then((items) => items.map((item) => ({ ...item, id: String(item.id), promptId: String(item.promptId), publishedVersion: Number(item.publishedVersion ?? 0), skills: item.skills.map((skill) => ({ ...skill, id: String(skill.id) })) })))
 }
 
 /**
