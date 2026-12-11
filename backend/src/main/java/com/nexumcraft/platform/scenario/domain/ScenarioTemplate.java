@@ -19,6 +19,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "scenario_templates")
 public class ScenarioTemplate extends BasePlatformEntity {
+    private static final int MIN_PUBLISHED_VERSION = 1;
+
     @Column(nullable = false, length = 128)
     private String name;
     @Column(name = "normalized_name", nullable = false, length = 128)
@@ -53,6 +55,9 @@ public class ScenarioTemplate extends BasePlatformEntity {
     @Column(nullable = false)
     private boolean deleted;
 
+    @Column(name = "published_version", nullable = false)
+    private int publishedVersion;
+
     protected ScenarioTemplate() {
         super();
     }
@@ -76,6 +81,7 @@ public class ScenarioTemplate extends BasePlatformEntity {
         this.publicationStatus = SkillPublicationStatus.OFFLINE;
         this.lockVersion = 0L;
         this.deleted = false;
+        this.publishedVersion = 0;
     }
 
     /** 创建待审核、停用、下架的场景模板。 */
@@ -164,4 +170,26 @@ public class ScenarioTemplate extends BasePlatformEntity {
     public SkillPublicationStatus getPublicationStatus() { return publicationStatus; }
     public Long getLockVersion() { return lockVersion; }
     public boolean isDeleted() { return deleted; }
+    /**
+     * 记录当前发布版本号。
+     *
+     * @param version 当前发布版本号
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public void markPublishedVersion(int version) {
+        if (version < MIN_PUBLISHED_VERSION) {
+            throw new IllegalArgumentException("场景模板版本号无效");
+        }
+        publishedVersion = version;
+    }
+
+    /**
+     * 返回当前发布版本号。
+     *
+     * @return 当前发布版本号
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-11
+     */
+    public int getPublishedVersion() { return publishedVersion; }
 }
