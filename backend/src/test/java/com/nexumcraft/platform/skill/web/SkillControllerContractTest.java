@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -78,6 +79,7 @@ class SkillControllerContractTest {
         when(service.list(anyString(), any(SkillQuery.class)))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
+        when(service.listOptions(anyString())).thenReturn(List.of());
         when(service.listVersions(anyString(), any(UUID.class), anyInt(), anyInt()))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
@@ -140,6 +142,22 @@ class SkillControllerContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isArray())
                 .andExpect(jsonPath("$.data.page").value(1));
+    }
+
+    /**
+     * 场景模板选项必须使用只返回可用 Skill 的专用契约，不能复用包含停用/下架资源的审核列表。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldExposeOnlyAvailableSkillOptions() throws Exception {
+        mockMvc.perform(get("/api/v1/skills/options")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+
+        verify(service).listOptions(PLATFORM_ID);
     }
 
     /**

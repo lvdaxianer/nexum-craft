@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -85,6 +86,29 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
     Page<SkillResourceVersion> searchCurrent(String platformId,
                                              java.util.Collection<SkillReviewStatus> reviewStatuses,
                                              String keyword, Pageable pageable);
+
+    /**
+     * 查询可绑定到项目或场景模板的当前 Skill 版本。
+     *
+     * @param platformId 平台标识
+     * @param reviewStatus 资源与版本审核状态
+     * @param publicationStatus 资源发布状态
+     * @return 可用 Skill 当前版本
+     */
+    @Query("""
+            select version from SkillResourceVersion version
+            where version.platformId = :platformId
+              and version.skillResource.deleted = false
+              and version.skillResource.reviewStatus = :reviewStatus
+              and version.skillResource.publicationStatus = :publicationStatus
+              and version.skillResource.enabled = true
+              and version.reviewStatus = :reviewStatus
+              and version.version = version.skillResource.version
+            order by version.id desc
+            """)
+    List<SkillResourceVersion> findAvailableCurrent(String platformId,
+                                                    SkillReviewStatus reviewStatus,
+                                                    SkillPublicationStatus publicationStatus);
 
     /**
      * 按平台查询每个逻辑 Skill 最新的待审核版本。

@@ -20,6 +20,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 | Controller | 对外端点 | 说明 |
 | --- | --- | --- |
 | `SkillController` | `GET /api/v1/skills` | 查询按逻辑 Skill 聚合的已审核/待审核 Tab |
+| `SkillController` | `GET /api/v1/skills/options` | 查询可用于项目和场景模板绑定的 Skill |
 | `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，创建新版本 |
 | `SkillController` | `GET /api/v1/skills/{id}/versions` | 查询版本历史 |
 | `SkillController` | `GET /api/v1/skills/{id}/content` | 下载当前版本（兼容路由） |
@@ -81,7 +82,16 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 `lockVersion` 是版本审核并发锁；`resourceLockVersion` 是逻辑 Skill 启停、发布、删除和当前版本切换的并发锁。
 响应不会暴露 Dinghai `objectKey`。
 
-### 2.2 上传 Skill 版本
+### 2.2 查询可绑定 Skill 选项
+
+`GET /api/v1/skills/options`
+
+该接口供新建项目和场景模板表单使用，只返回当前版本已审核、已启用、已发布且未逻辑删除的 Skill。
+它与审核列表的可见性语义不同，不返回已审核但停用或下架的资源。
+
+返回值是 `SkillResponse` 数组，使用统一 `code/message/data` 响应封装。
+
+### 2.3 上传 Skill 版本
 
 `POST /api/v1/skills`
 
@@ -99,21 +109,21 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 的当前投影不自动改变。新版本固定为 `PENDING`、停用、下架；审核通过后仍需显式切换才成为当前版本。
 同一逻辑 Skill 已存在相同 SHA 时返回 `409 SKILL_DUPLICATE_VERSION_CONTENT`，不会留下新对象。
 
-### 2.3 查询版本历史
+### 2.4 查询版本历史
 
 `GET /api/v1/skills/{id}/versions?page=1&pageSize=20`
 
 返回 `SkillVersionResponse` 分页。版本摘要包含版本描述、文件名、大小、SHA、审核状态、审核意见、审核人、审核时间
 和 `current` 标记；不返回对象存储 Key。
 
-### 2.4 下载内容
+### 2.5 下载内容
 
 `GET /api/v1/skills/{id}/content` 下载逻辑 Skill 的当前版本，保留原有兼容语义。
 
 `GET /api/v1/skills/{id}/versions/{version}/content` 下载指定版本。两个路由都返回 Dinghai 中的 ZIP 流，内容类型和长度
 取对应版本保存的元数据；读取不会改变审核、启用、发布或当前版本状态。
 
-### 2.5 审核版本
+### 2.6 审核版本
 
 `POST /api/v1/skills/{id}/versions/{version}/review`
 
@@ -127,7 +137,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 `version` 是该版本记录的 `lockVersion`。只有 `PENDING` 版本可审核。旧的
 `POST /api/v1/skills/{id}/review` 保留为当前版本兼容路由。
 
-### 2.6 切换当前版本
+### 2.7 切换当前版本
 
 `POST /api/v1/skills/{id}/versions/{version}/current`
 
@@ -135,7 +145,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 目标版本必须审核通过；否则返回 `409 SKILL_REVIEW_REQUIRED`。成功后只更新逻辑 Skill 的当前投影，旧版本文件和审核记录不变。
 切换不会自动改变启用或发布状态。
 
-### 2.7 启用、停用、发布和下架
+### 2.8 启用、停用、发布和下架
 
 启停：`POST /api/v1/skills/{id}/enabled`，请求体 `{"enabled":true,"version":9}`。
 发布：`POST /api/v1/skills/{id}/publication`，请求体 `{"published":true,"version":9}`。
@@ -143,7 +153,7 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 启用和发布只作用于逻辑 Skill 的当前版本；启用要求当前版本已审核通过，发布要求已审核且已启用。
 停用自动下架；下架不会自动停用。请求中的 `version` 校验逻辑 Skill 的 `resourceLockVersion`。
 
-### 2.8 删除 Skill
+### 2.9 删除 Skill
 
 `DELETE /api/v1/skills/{id}?version=9`
 

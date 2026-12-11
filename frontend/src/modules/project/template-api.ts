@@ -3,10 +3,7 @@ import type { PageResult } from '@/api/pagination'
 
 const SCENARIO_TEMPLATE_OPTIONS_PATH = '/scenario-templates/options'
 const PROMPT_OPTIONS_PATH = '/prompts/options'
-const SKILL_OPTIONS_PATH = '/skills'
-const REVIEWED_SKILL_STATUS = 'REVIEWED'
-const OPTIONS_PAGE = 1
-const OPTIONS_PAGE_SIZE = 100
+const SKILL_OPTIONS_PATH = '/skills/options'
 
 export interface ScenarioTemplateSkillOption { id: string; name: string; version: number }
 export interface ScenarioTemplateOption {
@@ -121,12 +118,13 @@ export function listPromptOptionsRequest(): Promise<PromptOption[]> {
 }
 
 /**
- * 查询可用于新建项目的已审核 Skill 选项。
+ * 查询可用于新建项目和场景模板绑定的 Skill 选项。
+ * 后端只返回当前版本已审核、已启用、已发布且未删除的资源。
  *
  * @returns 可选 Skill 列表
  * @author lvdaxianer@yeah.net
  * @date 2026-12-11
  */
 export function listSkillOptionsRequest(): Promise<SkillOption[]> {
-  return apiClient.get<PageResult<BackendSkillOption>>(SKILL_OPTIONS_PATH, { query: { reviewStatus: REVIEWED_SKILL_STATUS, page: OPTIONS_PAGE, pageSize: OPTIONS_PAGE_SIZE } }).then((result) => result.items.map(normalizeSkill))
+  return apiClient.get<BackendSkillOption[]>(SKILL_OPTIONS_PATH).then((items) => items.map(normalizeSkill))
 }

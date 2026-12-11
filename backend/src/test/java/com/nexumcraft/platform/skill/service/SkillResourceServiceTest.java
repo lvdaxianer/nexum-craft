@@ -15,6 +15,7 @@ import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
@@ -155,6 +156,31 @@ class SkillResourceServiceTest {
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).version()).isEqualTo(3L);
         assertThat(result.total()).isEqualTo(1L);
+    }
+
+    /**
+     * 项目和场景模板选项只返回当前已审核、已启用、已发布的 Skill。
+     */
+    @Test
+    void shouldListOnlyAvailableSkillOptions() {
+        SkillResource resource = reviewedResource(TestIds.id(9L), 1L);
+        resource.enable();
+        resource.publish();
+        SkillResourceVersion current = version(resource, 1L, SkillReviewStatus.APPROVED);
+        when(versionRepository.findAvailableCurrent(
+                "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC))
+                .thenReturn(List.of(current));
+
+        var result = service.listOptions("platform-a");
+
+        assertThat(result).singleElement().satisfies(option -> {
+            assertThat(option.id()).isEqualTo(TestIds.id(9L));
+            assertThat(option.version()).isEqualTo(1L);
+            assertThat(option.enabled()).isTrue();
+            assertThat(option.publicationStatus()).isEqualTo(SkillPublicationStatus.PUBLIC);
+        });
+        verify(versionRepository).findAvailableCurrent(
+                "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC);
     }
 
     private SkillResource reviewedResource(UUID id, long version) {

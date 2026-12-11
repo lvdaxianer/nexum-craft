@@ -16,6 +16,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -62,6 +63,15 @@ public class SkillController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid SkillQuery query) {
         return ApiResponse.success(service.list(actor.platformId(), query));
+    }
+
+    /**
+     * 查询可用于项目和场景模板绑定的 Skill 选项。
+     */
+    @GetMapping("/options")
+    public ApiResponse<List<SkillResponse>> options(
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.listOptions(actor.platformId()));
     }
 
     /**

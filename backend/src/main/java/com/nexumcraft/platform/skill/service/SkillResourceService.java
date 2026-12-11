@@ -7,6 +7,7 @@ import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import com.nexumcraft.platform.skill.web.SkillQuery;
@@ -133,6 +134,21 @@ public class SkillResourceService {
                 .map(version -> SkillResponse.from(version.getSkillResource(), version))
                 .toList();
         return PageResponse.of(items, query.page(), query.pageSize(), page.getTotalElements());
+    }
+
+    /**
+     * 查询可用于项目和场景模板绑定的 Skill。
+     *
+     * @param platformId 平台标识
+     * @return 已审核、已启用、已发布且当前版本已审核的 Skill
+     */
+    @Transactional(readOnly = true)
+    public List<SkillResponse> listOptions(String platformId) {
+        return versionRepository.findAvailableCurrent(
+                        platformId, SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC)
+                .stream()
+                .map(version -> SkillResponse.from(version.getSkillResource(), version))
+                .toList();
     }
 
     /**
