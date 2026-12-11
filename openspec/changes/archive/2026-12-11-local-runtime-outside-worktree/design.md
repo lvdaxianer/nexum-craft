@@ -24,7 +24,7 @@ See `proposal.md` for the motivation. 当前 Spring Boot 配置在 dev、poc 和
 
 ### 使用统一根目录变量拼接本地路径
 
-dev、poc 和公共 logging 配置使用 `${NEXUM_RUNTIME_ROOT:./runtime}` 作为默认根目录，再拼接各自子目录。这样从项目根目录启动时得到 `runtime/`；从其他目录启动时可以显式设置绝对路径。各专用变量，例如 `NEXUM_SKILL_STORAGE_ROOT` 和 `NEXUM_WORKSPACE_VERSION_STORAGE_ROOT`，继续包裹在更高优先级的占位符中。
+dev、poc 和公共 logging 配置使用 `${NEXUM_RUNTIME_ROOT:../runtime}` 作为 Maven 启动时的默认根目录，再拼接各自子目录。这样 Spring Boot 以 `backend/` 为项目基准目录时得到仓库根 `runtime/`；从 Git worktree 或其他目录启动时必须显式设置绝对路径。各专用变量，例如 `NEXUM_SKILL_STORAGE_ROOT` 和 `NEXUM_WORKSPACE_VERSION_STORAGE_ROOT`，继续包裹在更高优先级的占位符中。
 
 ### 只在本地 profile 提供默认值
 
@@ -36,7 +36,7 @@ dev、poc 和公共 logging 配置使用 `${NEXUM_RUNTIME_ROOT:./runtime}` 作�
 
 ### 文档约束启动目录
 
-README 的本地 POC 命令从仓库根目录通过 `mvn -f backend/pom.xml spring-boot:run` 启动，并使用根目录下的 `runtime` 路径。需要从 worktree 启动时，文档明确要求设置共享的 `NEXUM_RUNTIME_ROOT`。
+README 的本地 POC 命令从仓库根目录通过 `mvn -f backend/pom.xml spring-boot:run` 启动，并使用相对 `backend/` 的 `../runtime` 路径。需要从 worktree 启动时，文档明确要求设置共享的 `NEXUM_RUNTIME_ROOT`。
 
 ## Risks / Trade-offs
 

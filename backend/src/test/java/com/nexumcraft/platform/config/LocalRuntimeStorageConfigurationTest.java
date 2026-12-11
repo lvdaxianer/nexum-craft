@@ -23,12 +23,12 @@ class LocalRuntimeStorageConfigurationTest {
     @Test
     void shouldDeriveDevelopmentStorageFromRuntimeRoot() throws IOException {
         assertThat(load("application-dev.yml", "nexum.root-directory"))
-                .contains("${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/data}");
+                .contains("${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/data}");
         assertThat(load("application-dev.yml", "dinghai.file-storage.local.root"))
-                .contains("${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/skill-files}");
+                .contains("${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/skill-files}");
         assertThat(load("application-dev.yml", "dinghai.file-storage.buckets.versions.local.root"))
                 .contains("${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:"
-                        + "${NEXUM_RUNTIME_ROOT:./runtime}/workspace-version-blobs}");
+                        + "${NEXUM_RUNTIME_ROOT:../runtime}/workspace-version-blobs}");
     }
 
     /**
@@ -39,16 +39,17 @@ class LocalRuntimeStorageConfigurationTest {
     @Test
     void shouldDerivePocStorageFromRuntimeRoot() throws IOException {
         assertThat(load("application-poc.yml", "spring.datasource.url"))
-                .contains("${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:./runtime}/nexum-craft.sqlite}");
+                .contains("${NEXUM_POC_DB_PATH:${NEXUM_RUNTIME_ROOT:../runtime}/nexum-craft.sqlite}");
         assertThat(load("application-poc.yml", "nexum.root-directory"))
-                .contains("${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/workspaces}}");
+                .contains("${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:"
+                        + "${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}}");
         assertThat(load("application-poc.yml", "nexum.workspace-root"))
-                .contains("${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/workspaces}");
+                .contains("${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/workspaces}");
         assertThat(load("application-poc.yml", "dinghai.file-storage.local.root"))
-                .contains("${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:./runtime}/skill-files}");
+                .contains("${NEXUM_SKILL_STORAGE_ROOT:${NEXUM_RUNTIME_ROOT:../runtime}/skill-files}");
         assertThat(load("application-poc.yml", "dinghai.file-storage.buckets.versions.local.root"))
                 .contains("${NEXUM_WORKSPACE_VERSION_STORAGE_ROOT:"
-                        + "${NEXUM_RUNTIME_ROOT:./runtime}/workspace-version-blobs}");
+                        + "${NEXUM_RUNTIME_ROOT:../runtime}/workspace-version-blobs}");
     }
 
     /**
@@ -59,9 +60,9 @@ class LocalRuntimeStorageConfigurationTest {
     @Test
     void shouldDeriveLoggingDirectoriesFromRuntimeRoot() throws IOException {
         assertThat(load("application.yml", "logging.file.path"))
-                .contains("${LOG_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/logs}");
+                .contains("${LOG_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/logs}");
         assertThat(load("application.yml", "logging.archive.directory"))
-                .contains("${LOG_ARCHIVE_DIRECTORY:${NEXUM_RUNTIME_ROOT:./runtime}/logs/archive}");
+                .contains("${LOG_ARCHIVE_DIRECTORY:${NEXUM_RUNTIME_ROOT:../runtime}/logs/archive}");
     }
 
     /**

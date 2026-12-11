@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- 为本地运行时数据引入统一的 `NEXUM_RUNTIME_ROOT` 根目录配置。
+- 为本地运行时数据引入统一的 `NEXUM_RUNTIME_ROOT` 根目录配置，Maven 启动时默认解析为相对 `backend/` 的 `../runtime`。
 - 将开发和 POC profile 的本地数据库、Skill 文件、工作区版本包、工作区与日志默认指向项目根目录的 `runtime/` 子目录。
 - 保留各独立存储环境变量的覆盖能力，生产 profile 继续要求显式注入持久化路径。
 - 将项目根目录 `runtime/` 加入仓库忽略规则，禁止本地运行数据进入 Git。

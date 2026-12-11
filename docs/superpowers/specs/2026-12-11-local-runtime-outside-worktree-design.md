@@ -14,20 +14,20 @@
 
 ## 方案
 
-引入 `NEXUM_RUNTIME_ROOT`，默认值为 `./runtime`，并在各本地配置中通过它拼接本地路径：
+引入 `NEXUM_RUNTIME_ROOT`，Maven 启动时默认值为相对 `backend/` 的 `../runtime`，并在各本地配置中通过它拼接本地路径：
 
 | 数据 | 默认路径 |
 |---|---|
-| Skill 文件 | `./runtime/skill-files` |
-| 工作区版本包 | `./runtime/workspace-version-blobs` |
-| 工作区目录 | `./runtime/workspaces` |
-| POC SQLite | `./runtime/nexum-craft.sqlite` |
-| 应用数据 | `./runtime/data` |
-| 日志 | `./runtime/logs` |
+| Skill 文件 | `../runtime/skill-files` |
+| 工作区版本包 | `../runtime/workspace-version-blobs` |
+| 工作区目录 | `../runtime/workspaces` |
+| POC SQLite | `../runtime/nexum-craft.sqlite` |
+| 应用数据 | `../runtime/data` |
+| 日志 | `../runtime/logs` |
 
 独立变量优先级高于统一根目录，例如 `NEXUM_SKILL_STORAGE_ROOT` 明确设置后，不再使用 `NEXUM_RUNTIME_ROOT/skill-files`。测试 profile 继续使用系统临时目录，生产 profile 继续要求显式配置存储路径。
 
-本地启动文档改为从项目根目录执行 Maven 命令，使 `./runtime` 稳定解析到项目根目录；如果从 worktree 或其他目录启动，使用 `NEXUM_RUNTIME_ROOT` 指向主项目的共享 `runtime` 目录。
+本地启动文档从项目根目录执行 Maven 命令；由于 Maven 项目基准目录是 `backend/`，默认 `../runtime` 稳定解析到项目根目录。如果从 worktree 或其他目录启动，必须使用 `NEXUM_RUNTIME_ROOT` 指向主项目的共享 `runtime` 目录。
 
 ## 迁移与恢复
 

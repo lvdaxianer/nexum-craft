@@ -27,10 +27,10 @@ Nexum Craft 是基于 Vue、Spring Boot 和 nexum-ai 的私有化 AI Coding 平�
 
 ```bash
 SPRING_PROFILES_ACTIVE=poc \
-NEXUM_RUNTIME_ROOT=./runtime \
+NEXUM_RUNTIME_ROOT=../runtime \
 mvn -f backend/pom.xml spring-boot:run
 ```
 
-POC 默认把业务数据库写入仓库根目录 `runtime/nexum-craft.sqlite`，工作区文件和中间产物写入 `runtime/workspaces`，Skill 文件写入 `runtime/skill-files`。这些目录不进入 Git；删除 `runtime/` 会清理本地 POC 数据。即使从 Git worktree 启动，也建议显式设置 `NEXUM_RUNTIME_ROOT` 指向主项目或其他稳定目录。SQLite profile 使用小连接池，审计写入与业务事务保持一致，适合本地闭环验证，不作为生产并发数据库配置。
+POC 默认把业务数据库写入仓库根目录 `runtime/nexum-craft.sqlite`，工作区文件和中间产物写入 `runtime/workspaces`，Skill 文件写入 `runtime/skill-files`。Maven 启动时以 `backend/` 为项目基准目录，因此默认值使用 `../runtime`；这些目录不进入 Git，删除 `runtime/` 会清理本地 POC 数据。从 Git worktree 启动时，应将 `NEXUM_RUNTIME_ROOT` 显式设置为主项目的绝对 `runtime/` 路径。SQLite profile 使用小连接池，审计写入与业务事务保持一致，适合本地闭环验证，不作为生产并发数据库配置。
 
 已有旧版本数据时，先将 `backend/runtime/` 的内容复制到仓库根目录 `runtime/`，再启动新配置；`backend/runtime/` 仅作为迁移前的遗留目录，不再作为运行时默认位置。
