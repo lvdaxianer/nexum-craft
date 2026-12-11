@@ -4,6 +4,8 @@ import com.nexumcraft.platform.scenario.domain.ScenarioTemplateVersion;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -24,6 +26,10 @@ public interface ScenarioTemplateVersionRepository extends JpaRepository<Scenari
      */
     List<ScenarioTemplateVersion> findByPlatformIdAndTemplateIdOrderByVersionDesc(
             String platformId, UUID templateId);
+
+    /** 分页查询平台内模板版本历史。 */
+    Page<ScenarioTemplateVersion> findByPlatformIdAndTemplateIdOrderByVersionDesc(
+            String platformId, UUID templateId, Pageable pageable);
 
     /**
      * 查询模板的指定版本。

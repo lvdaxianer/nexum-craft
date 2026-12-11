@@ -16,6 +16,17 @@ public interface ScenarioTemplateRepository extends JpaRepository<ScenarioTempla
     /** 按平台和主键查询未删除模板。 */
     Optional<ScenarioTemplate> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
+    /** 锁定平台内未删除模板，供写事务校验乐观锁。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select template from ScenarioTemplate template
+            where template.platformId = :platformId
+              and template.id = :id
+              and template.deleted = false
+            """)
+    Optional<ScenarioTemplate> findByPlatformIdAndIdAndDeletedFalseForUpdate(
+            String platformId, UUID id);
+
     /** 按名称锁定查询未删除模板。 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

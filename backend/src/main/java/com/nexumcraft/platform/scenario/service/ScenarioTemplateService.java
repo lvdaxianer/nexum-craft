@@ -1,17 +1,23 @@
 package com.nexumcraft.platform.scenario.service;
 
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.prompt.domain.PromptResource;
 import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
 import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
+import com.nexumcraft.platform.scenario.domain.ScenarioTemplateDraft;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplateSkill;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateSkillRepository;
+import com.nexumcraft.platform.scenario.web.ScenarioTemplatePublicationRequest;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateRequest;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateResponse;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateReviewRequest;
+import com.nexumcraft.platform.scenario.web.ScenarioTemplateUpdateRequest;
+import com.nexumcraft.platform.scenario.web.ScenarioTemplateVersionDetailResponse;
+import com.nexumcraft.platform.scenario.web.ScenarioTemplateVersionSummaryResponse;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
@@ -22,8 +28,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,20 +44,18 @@ public class ScenarioTemplateService {
     private final PromptVersionRepository promptVersionRepository;
     private final SkillResourceRepository skillRepository;
     private final SkillResourceVersionRepository skillVersionRepository;
+    private final ScenarioTemplateVersionService versionService;
 
-    /** 创建场景模板服务。 */
-    public ScenarioTemplateService(ScenarioTemplateRepository templateRepository,
-                                   ScenarioTemplateSkillRepository templateSkillRepository,
-                                   PromptResourceRepository promptRepository,
-                                   PromptVersionRepository promptVersionRepository,
-                                   SkillResourceRepository skillRepository,
-                                   SkillResourceVersionRepository skillVersionRepository) {
-        this.templateRepository = templateRepository;
-        this.templateSkillRepository = templateSkillRepository;
-        this.promptRepository = promptRepository;
-        this.promptVersionRepository = promptVersionRepository;
-        this.skillRepository = skillRepository;
-        this.skillVersionRepository = skillVersionRepository;
+    public ScenarioTemplateService(ScenarioTemplateRepositories repositories,
+                                   ScenarioTemplateSourceRepositories sources,
+                                   ScenarioTemplateVersionService versionService) {
+        this.templateRepository = repositories.templateRepository();
+        this.templateSkillRepository = repositories.templateSkillRepository();
+        this.promptRepository = sources.promptRepository();
+        this.promptVersionRepository = sources.promptVersionRepository();
+        this.skillRepository = sources.skillRepository();
+        this.skillVersionRepository = sources.skillVersionRepository();
+        this.versionService = versionService;
     }
 
     /** 创建模板并固化 Prompt 与 Skill 快照。 */
@@ -69,25 +75,18 @@ public class ScenarioTemplateService {
         ScenarioTemplate template = templateRepository.saveAndFlush(ScenarioTemplate.create(
                 platformId, request.name(), request.icon(), request.description(), prompt.getId(),
                 promptVersion.getId(), promptVersion.getContent()));
-        List<ScenarioTemplateSkill> snapshots = new ArrayList<>();
-        for (int index = 0; index < skills.size(); index++) {
-            SkillSnapshot skill = skills.get(index);
-            snapshots.add(templateSkillRepository.save(ScenarioTemplateSkill.create(template.getId(),
-                    skill.resource().getId(), skill.version().getVersion(), skill.resource().getName(),
-                    skill.version().getObjectKey(), index)));
-        }
+        List<ScenarioTemplateSkill> snapshots = createSkillSnapshots(template.getId(), skills);
+        templateSkillRepository.saveAll(snapshots);
         templateSkillRepository.flush();
         return response(template, snapshots, promptVersion.getVersion(), true, null);
     }
 
-    /** 查询平台模板列表。 */
     @Transactional(readOnly = true)
     public List<ScenarioTemplateResponse> list(String platformId) {
         return templateRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).stream()
                 .map(template -> optionResponse(platformId, template)).toList();
     }
 
-    /** 查询新建项目可用性选项，并保留不可用原因。 */
     @Transactional(readOnly = true)
     public List<ScenarioTemplateResponse> listOptions(String platformId) {
         return templateRepository
@@ -96,7 +95,11 @@ public class ScenarioTemplateService {
                 .stream().map(template -> optionResponse(platformId, template)).toList();
     }
 
-    /** 审核模板。 */
+    @Transactional(readOnly = true)
+    public ScenarioTemplateResponse get(String platformId, UUID id) {
+        return optionResponse(platformId, findVisible(platformId, id));
+    }
+
     @Transactional
     public ScenarioTemplateResponse review(String platformId, UUID id,
                                            ScenarioTemplateReviewRequest request, String reviewer) {
@@ -113,15 +116,65 @@ public class ScenarioTemplateService {
         return optionResponse(platformId, saved);
     }
 
-    /** 发布或下架模板。 */
+    /** 发布或下架模板，确认发布时固化不可变版本。 */
     @Transactional
-    public ScenarioTemplateResponse setPublication(String platformId, UUID id, boolean published,
-                                                   long lockVersion) {
+    public ScenarioTemplateResponse setPublication(String platformId, UUID id,
+                                                   ScenarioTemplatePublicationRequest request,
+                                                   String publisher) {
+        ScenarioTemplate template = findForUpdate(platformId, id);
+        ensureLockVersion(template, request.lockVersion());
+        if (!request.published()) {
+            template.unpublish();
+            ScenarioTemplate saved = templateRepository.saveAndFlush(template);
+            return responseFor(saved, platformId);
+        }
+        template.publish();
+        versionService.publish(template, publisher);
+        ScenarioTemplate saved = templateRepository.saveAndFlush(template);
+        return responseFor(saved, platformId);
+    }
+
+    /** 更新模板草稿，不创建版本。 */
+    @Transactional
+    public ScenarioTemplateResponse update(String platformId, UUID id, ScenarioTemplateUpdateRequest request) {
+        ScenarioTemplate template = findForUpdate(platformId, id);
+        ensureLockVersion(template, request.lockVersion());
+        ensureNameAvailable(platformId, id, request.name());
+        PromptVersion promptVersion = loadPromptVersion(platformId, request.promptId());
+        List<SkillSnapshot> skills = loadValidSkills(platformId, request.skillIds());
+        template.updateDraft(new ScenarioTemplateDraft(request.name(), request.icon(), request.description(),
+                request.promptId(), promptVersion.getId(), promptVersion.getContent()));
+        templateSkillRepository.deleteByTemplateId(template.getId());
+        templateSkillRepository.flush();
+        List<ScenarioTemplateSkill> snapshots = createSkillSnapshots(template.getId(), skills);
+        templateSkillRepository.saveAll(snapshots);
+        templateSkillRepository.flush();
+        ScenarioTemplate saved = templateRepository.saveAndFlush(template);
+        return response(saved, snapshots, promptVersion.getVersion(), true, null);
+    }
+
+    /** 逻辑删除已停用且已下架的模板。 */
+    @Transactional
+    public void delete(String platformId, UUID id, long lockVersion) {
         ScenarioTemplate template = findForUpdate(platformId, id);
         ensureLockVersion(template, lockVersion);
-        if (published) template.publish(); else template.unpublish();
-        ScenarioTemplate saved = templateRepository.saveAndFlush(template);
-        return optionResponse(platformId, saved);
+        template.delete();
+        templateRepository.saveAndFlush(template);
+    }
+
+    /** 分页查询模板版本历史。 */
+    @Transactional(readOnly = true)
+    public PageResponse<ScenarioTemplateVersionSummaryResponse> listVersions(
+            String platformId, UUID id, int page, int pageSize) {
+        ScenarioTemplate template = findVisible(platformId, id);
+        return versionService.list(platformId, template, page, pageSize);
+    }
+
+    /** 查询指定模板版本的只读详情。 */
+    @Transactional(readOnly = true)
+    public ScenarioTemplateVersionDetailResponse getVersion(String platformId, UUID id, int version) {
+        ScenarioTemplate template = findVisible(platformId, id);
+        return versionService.get(platformId, template, version);
     }
 
     /** 启用或停用模板。 */
@@ -153,53 +206,79 @@ public class ScenarioTemplateService {
         if (ids.size() != new HashSet<>(ids).size()) {
             throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
         }
-        List<SkillSnapshot> result = new ArrayList<>();
-        for (UUID id : ids) {
-            SkillResource resource = skillRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
-                    .orElseThrow(() -> new ScenarioTemplateDomainException(
-                            ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
-            if (resource.getReviewStatus() != SkillReviewStatus.APPROVED
-                    || resource.getPublicationStatus() != SkillPublicationStatus.PUBLIC
-                    || !resource.isEnabled()) {
-                throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
-            }
-            SkillResourceVersion version = skillVersionRepository
-                    .findBySkillResourceIdAndVersion(resource.getId(), resource.getVersion())
-                    .orElseThrow(() -> new ScenarioTemplateDomainException(
-                            ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
-            if (version.getReviewStatus() != SkillReviewStatus.APPROVED) {
-                throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
-            }
-            result.add(new SkillSnapshot(resource, version));
+        Map<UUID, SkillResource> resources = skillRepository
+                .findByPlatformIdAndIdInAndDeletedFalse(platformId, ids).stream()
+                .collect(Collectors.toMap(SkillResource::getId, resource -> resource));
+        Map<SkillVersionKey, SkillResourceVersion> versions = skillVersionRepository
+                .findBySkillResourceIdIn(ids).stream().collect(Collectors.toMap(
+                        version -> new SkillVersionKey(version.getSkillResource().getId(), version.getVersion()),
+                        version -> version, (left, right) -> left));
+        return ids.stream().map(id -> validSkill(id, resources.get(id), versions)).toList();
+    }
+
+    /** 校验单个已批量加载的 Skill 资源及其当前版本。 */
+    private SkillSnapshot validSkill(UUID id, SkillResource resource,
+                                     Map<SkillVersionKey, SkillResourceVersion> versions) {
+        if (resource == null || resource.getReviewStatus() != SkillReviewStatus.APPROVED
+                || resource.getPublicationStatus() != SkillPublicationStatus.PUBLIC
+                || !resource.isEnabled()) {
+            throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
         }
-        return result;
+        SkillResourceVersion version = versions.get(new SkillVersionKey(id, resource.getVersion()));
+        if (version == null || version.getReviewStatus() != SkillReviewStatus.APPROVED) {
+            throw new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE);
+        }
+        return new SkillSnapshot(resource, version);
     }
 
     private ScenarioTemplateResponse optionResponse(String platformId, ScenarioTemplate template) {
         List<ScenarioTemplateSkill> skills = templateSkillRepository
                 .findByTemplateIdOrderBySortOrderAscIdAsc(template.getId());
-        String reason = null;
         PromptResource prompt = promptRepository.findByPlatformIdAndIdAndDeletedFalse(
                 platformId, template.getPromptId()).orElse(null);
-        if (prompt == null || !prompt.isEnabled()
-                || prompt.getReviewStatus() != SkillReviewStatus.APPROVED
-                || prompt.getPublicationStatus() != SkillPublicationStatus.PUBLIC) {
-            reason = "PROMPT_UNAVAILABLE";
-        } else {
-            for (ScenarioTemplateSkill skill : skills) {
-                SkillResource source = skillRepository.findByPlatformIdAndIdAndDeletedFalse(
-                        platformId, skill.getSkillId()).orElse(null);
-                if (source == null || !source.isEnabled()
-                        || source.getReviewStatus() != SkillReviewStatus.APPROVED
-                        || source.getPublicationStatus() != SkillPublicationStatus.PUBLIC) {
-                    reason = "SKILL_DISABLED";
-                    break;
-                }
-            }
-        }
+        Map<UUID, SkillResource> sources = loadSkillSources(platformId, skills);
+        String reason = unavailableReason(prompt, skills, sources);
         int promptVersion = promptVersionRepository.findById(template.getPromptVersionId())
                 .map(PromptVersion::getVersion).orElse(0);
-        return response(template, skills, promptVersion, reason == null, reason);
+        return response(template, skills, promptVersion, reason.isEmpty(),
+                reason.isEmpty() ? null : reason);
+    }
+
+    /** 批量加载选项卡需要校验的源 Skill。 */
+    private Map<UUID, SkillResource> loadSkillSources(String platformId,
+                                                      List<ScenarioTemplateSkill> skills) {
+        List<UUID> ids = skills.stream().map(ScenarioTemplateSkill::getSkillId).toList();
+        if (ids.isEmpty()) return Map.of();
+        return skillRepository.findByPlatformIdAndIdInAndDeletedFalse(platformId, ids).stream()
+                .collect(Collectors.toMap(SkillResource::getId, source -> source));
+    }
+
+    /** 计算模板选项不可用原因。 */
+    private String unavailableReason(PromptResource prompt, List<ScenarioTemplateSkill> skills,
+                                    Map<UUID, SkillResource> sources) {
+        if (!isAvailable(prompt)) return "PROMPT_UNAVAILABLE";
+        boolean skillUnavailable = skills.stream().map(ScenarioTemplateSkill::getSkillId)
+                .map(sources::get).anyMatch(source -> !isAvailable(source));
+        return skillUnavailable ? "SKILL_DISABLED" : "";
+    }
+
+    /** 判断 Prompt 或 Skill 源资源是否处于可用状态。 */
+    private boolean isAvailable(PromptResource resource) {
+        return resource != null && resource.isEnabled()
+                && resource.getReviewStatus() == SkillReviewStatus.APPROVED
+                && resource.getPublicationStatus() == SkillPublicationStatus.PUBLIC;
+    }
+
+    /** 判断 Skill 源资源是否处于可用状态。 */
+    private boolean isAvailable(SkillResource resource) {
+        return resource != null && resource.isEnabled()
+                && resource.getReviewStatus() == SkillReviewStatus.APPROVED
+                && resource.getPublicationStatus() == SkillPublicationStatus.PUBLIC;
+    }
+
+    /** 创建生命周期操作后的模板响应。 */
+    private ScenarioTemplateResponse responseFor(ScenarioTemplate template, String platformId) {
+        return optionResponse(platformId, template);
     }
 
     private ScenarioTemplateResponse response(ScenarioTemplate template,
@@ -210,12 +289,44 @@ public class ScenarioTemplateService {
                 template.getPromptSnapshot(), skills.stream()
                 .map(com.nexumcraft.platform.scenario.web.ScenarioTemplateSkillResponse::from).toList(),
                 template.getReviewStatus(), template.getPublicationStatus(), template.isEnabled(),
-                template.getLockVersion(), available, reason);
+                template.getLockVersion(), available, reason, template.getPublishedVersion());
     }
 
     private ScenarioTemplate findForUpdate(String platformId, UUID id) {
+        return templateRepository.findByPlatformIdAndIdAndDeletedFalseForUpdate(platformId, id)
+                .orElseThrow(() -> new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_NOT_FOUND));
+    }
+
+    /** 查询未删除模板，供只读版本接口使用。 */
+    private ScenarioTemplate findVisible(String platformId, UUID id) {
         return templateRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
                 .orElseThrow(() -> new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_NOT_FOUND));
+    }
+
+    /** 确认模板名称没有占用其他未删除模板的唯一名额。 */
+    private void ensureNameAvailable(String platformId, UUID id, String name) {
+        templateRepository.findByPlatformIdAndNormalizedNameForUpdate(platformId, normalize(name))
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> { throw new ScenarioTemplateDomainException(ApiErrorCode.CONFLICT); });
+    }
+
+    /** 读取并校验可用于模板草稿的 Prompt 当前版本。 */
+    private PromptVersion loadPromptVersion(String platformId, UUID promptId) {
+        PromptResource prompt = promptRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, promptId)
+                .orElseThrow(() -> new ScenarioTemplateDomainException(ApiErrorCode.TEMPLATE_INVALID_RESOURCE));
+        return validPrompt(prompt);
+    }
+
+    /** 根据有效 Skill 源资源批量创建模板草稿快照。 */
+    private List<ScenarioTemplateSkill> createSkillSnapshots(UUID templateId, List<SkillSnapshot> skills) {
+        List<ScenarioTemplateSkill> snapshots = new ArrayList<>(skills.size());
+        for (int index = 0; index < skills.size(); index++) {
+            SkillSnapshot skill = skills.get(index);
+            snapshots.add(ScenarioTemplateSkill.create(templateId, skill.resource().getId(),
+                    skill.version().getVersion(), skill.resource().getName(),
+                    skill.version().getObjectKey(), index));
+        }
+        return snapshots;
     }
 
     private void ensureLockVersion(ScenarioTemplate template, long expected) {
@@ -229,5 +340,9 @@ public class ScenarioTemplateService {
     }
 
     private record SkillSnapshot(SkillResource resource, SkillResourceVersion version) {
+    }
+
+    /** 批量匹配 Skill 逻辑资源与其版本。 */
+    private record SkillVersionKey(UUID skillId, long version) {
     }
 }

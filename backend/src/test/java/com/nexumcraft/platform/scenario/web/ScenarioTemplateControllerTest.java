@@ -3,16 +3,20 @@ package com.nexumcraft.platform.scenario.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateService;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
@@ -62,7 +66,8 @@ class ScenarioTemplateControllerTest {
         when(service.create(anyString(), any(ScenarioTemplateRequest.class))).thenReturn(available);
         when(service.review(eq(PLATFORM_ID), eq(TEMPLATE_ID), any(ScenarioTemplateReviewRequest.class),
                 anyString())).thenReturn(response(true, null));
-        when(service.setPublication(eq(PLATFORM_ID), eq(TEMPLATE_ID), eq(true), eq(1L)))
+        when(service.setPublication(eq(PLATFORM_ID), eq(TEMPLATE_ID), any(ScenarioTemplatePublicationRequest.class),
+                eq("admin")))
                 .thenReturn(response(true, null));
         when(service.listOptions(PLATFORM_ID)).thenReturn(List.of(
                 available, response(false, "SKILL_DISABLED")));
@@ -140,12 +145,63 @@ class ScenarioTemplateControllerTest {
                 .andExpect(jsonPath("$.data[1].unavailableReason").value("SKILL_DISABLED"));
     }
 
+    @Test
+    void shouldExposeVersionHistoryAndReadOnlyDetail() throws Exception {
+        ScenarioTemplateVersionSummaryResponse summary = new ScenarioTemplateVersionSummaryResponse(
+                2, "前端研发", 3, 1, "hash-v2", "admin", null, true);
+        ScenarioTemplateVersionDetailResponse detail = new ScenarioTemplateVersionDetailResponse(
+                2, "前端研发", "🧩", "研发场景", PROMPT_ID, TestIds.id(72L),
+                "固定 Prompt 正文", List.of(new ScenarioTemplateVersionSkillResponse(
+                        SKILL_ID, 3L, "代码规范", "skills/code.zip", 0)),
+                "hash-v2", "admin", null, true);
+        when(service.listVersions(PLATFORM_ID, TEMPLATE_ID, 1, 20))
+                .thenReturn(PageResponse.of(List.of(summary), 1, 20, 1));
+        when(service.getVersion(PLATFORM_ID, TEMPLATE_ID, 2)).thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/scenario-templates/{id}/versions", TEMPLATE_ID)
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].version").value(2))
+                .andExpect(jsonPath("$.data.items[0].current").value(true));
+        mockMvc.perform(get("/api/v1/scenario-templates/{id}/versions/{version}", TEMPLATE_ID, 2)
+                        .with(authentication(principal("admin", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.promptContent").value("固定 Prompt 正文"))
+                .andExpect(jsonPath("$.data.skills[0].objectKey").value("skills/code.zip"));
+    }
+
+    @Test
+    void shouldUpdateDraftWithLockVersion() throws Exception {
+        when(service.update(eq(PLATFORM_ID), eq(TEMPLATE_ID), any(ScenarioTemplateUpdateRequest.class)))
+                .thenReturn(response(true, null));
+
+        mockMvc.perform(put("/api/v1/scenario-templates/{id}", TEMPLATE_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"前端研发二版","icon":"🧩","description":"研发场景二版",
+                                 "promptId":"00000000-0000-0000-0000-000000000071",
+                                 "skillIds":[],"lockVersion":1}
+                                """)
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldDeleteTemplateWithLockVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/scenario-templates/{id}", TEMPLATE_ID)
+                        .param("lockVersion", "2")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isNoContent());
+
+        verify(service).delete(PLATFORM_ID, TEMPLATE_ID, 2L);
+    }
+
     private static ScenarioTemplateResponse response(boolean available, String reason) {
         return new ScenarioTemplateResponse(
                 TEMPLATE_ID, "前端研发", "🧩", "研发场景", PROMPT_ID, 2,
                 "你是一名资深前端工程师", List.of(new ScenarioTemplateSkillResponse(
                         SKILL_ID, "代码规范", 3)), SkillReviewStatus.APPROVED,
-                SkillPublicationStatus.PUBLIC, true, 1L, available, reason);
+                SkillPublicationStatus.PUBLIC, true, 1L, available, reason, 1);
     }
 
     private static UsernamePasswordAuthenticationToken principal(String username, String permission) {

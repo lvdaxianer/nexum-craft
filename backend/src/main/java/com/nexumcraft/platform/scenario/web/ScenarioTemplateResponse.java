@@ -22,7 +22,8 @@ public record ScenarioTemplateResponse(
         boolean enabled,
         Long lockVersion,
         boolean available,
-        String unavailableReason) {
+        String unavailableReason,
+        int publishedVersion) {
     /** 从聚合和快照创建响应。 */
     public static ScenarioTemplateResponse from(ScenarioTemplate template,
                                                 List<ScenarioTemplateSkill> skills,
@@ -39,6 +40,6 @@ public record ScenarioTemplateResponse(
                 template.getDescription(), template.getPromptId(), promptVersion, template.getPromptSnapshot(),
                 skills.stream().map(ScenarioTemplateSkillResponse::from).toList(),
                 template.getReviewStatus(), template.getPublicationStatus(), template.isEnabled(),
-                template.getLockVersion(), available, reason);
+                template.getLockVersion(), available, reason, template.getPublishedVersion());
     }
 }

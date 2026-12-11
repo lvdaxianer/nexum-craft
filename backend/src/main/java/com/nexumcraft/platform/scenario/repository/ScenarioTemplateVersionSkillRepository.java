@@ -22,4 +22,8 @@ public interface ScenarioTemplateVersionSkillRepository
      * @date 2026-12-11
      */
     List<ScenarioTemplateVersionSkill> findByVersionIdOrderBySortOrderAscIdAsc(UUID versionId);
+
+    /** 批量读取版本内 Skill 快照，供版本列表统计使用。 */
+    List<ScenarioTemplateVersionSkill> findByVersionIdInOrderByVersionIdAscSortOrderAscIdAsc(
+            List<UUID> versionIds);
 }
