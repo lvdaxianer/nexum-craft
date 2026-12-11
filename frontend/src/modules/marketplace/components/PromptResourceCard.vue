@@ -12,6 +12,7 @@ const emit = defineEmits<{
   toggleEnabled: [id: string]
   togglePublication: [id: string]
   delete: [id: string]
+  versionHistory: [id: string]
 }>()
 
 const reviewLabel = computed(() => prompt.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[prompt.value.reviewStatus]) : '')
@@ -37,6 +38,7 @@ const canDelete = computed(() => Boolean(prompt.value && !prompt.value.enabled &
     <div class="resource-meta"><span>v{{ prompt.version }}</span><span>{{ prompt.enabled ? '已启用' : '已停用' }}</span></div>
     <div class="resource-actions">
       <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-edit-button" @click="emit('edit', prompt.id)">编辑</ElButton>
+      <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-version-history-button" @click="emit('versionHistory', prompt.id)">版本记录</ElButton>
       <template v-if="prompt.reviewStatus === 'PENDING'">
         <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="prompt-approve-button" @click="emit('review', prompt.id, 'APPROVE')">通过审核</ElButton>
         <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="prompt-reject-button" @click="emit('review', prompt.id, 'REJECT')">驳回</ElButton>

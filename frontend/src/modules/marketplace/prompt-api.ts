@@ -1,9 +1,19 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
-import type { PromptFormInput, PromptLifecycleInput, PromptListQuery, PromptResource, PromptReviewInput } from './prompt.types'
+import type { PromptFormInput, PromptLifecycleInput, PromptListQuery, PromptResource, PromptReviewInput, PromptVersionDetail, PromptVersionListQuery, PromptVersionSummary } from './prompt.types'
 
 interface BackendPromptResource extends Omit<PromptResource, 'id'> {
   id: string
+}
+
+interface BackendPromptVersionSummary extends Omit<PromptVersionSummary, 'id' | 'promptId'> {
+  id: string | number
+  promptId: string | number
+}
+
+interface BackendPromptVersionDetail extends Omit<PromptVersionDetail, 'id' | 'promptId'> {
+  id: string | number
+  promptId: string | number
 }
 
 function normalizePrompt(prompt: BackendPromptResource): PromptResource {
@@ -14,10 +24,32 @@ function normalizePage(response: PageResult<BackendPromptResource>): PageResult<
   return { ...response, items: response.items.map(normalizePrompt) }
 }
 
+function normalizePromptVersionSummary(version: BackendPromptVersionSummary): PromptVersionSummary {
+  return { ...version, id: String(version.id), promptId: String(version.promptId) }
+}
+
+function normalizePromptVersionDetail(version: BackendPromptVersionDetail): PromptVersionDetail {
+  return { ...version, id: String(version.id), promptId: String(version.promptId) }
+}
+
+function normalizePromptVersionPage(response: PageResult<BackendPromptVersionSummary>): PageResult<PromptVersionSummary> {
+  return { ...response, items: response.items.map(normalizePromptVersionSummary) }
+}
+
 export function listPromptResourcesRequest(query: PromptListQuery = {}): Promise<PageResult<PromptResource>> {
   return apiClient.get<PageResult<BackendPromptResource>>('/prompts', {
     query: { ...query, page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
   }).then(normalizePage)
+}
+
+export function listPromptVersionsRequest(id: string, query: PromptVersionListQuery = {}): Promise<PageResult<PromptVersionSummary>> {
+  return apiClient.get<PageResult<BackendPromptVersionSummary>>(`/prompts/${encodeURIComponent(id)}/versions`, {
+    query: { page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then(normalizePromptVersionPage)
+}
+
+export function getPromptVersionRequest(id: string, version: number): Promise<PromptVersionDetail> {
+  return apiClient.get<BackendPromptVersionDetail>(`/prompts/${encodeURIComponent(id)}/versions/${version}`).then(normalizePromptVersionDetail)
 }
 
 export function createPromptResourceRequest(input: PromptFormInput): Promise<PromptResource> {

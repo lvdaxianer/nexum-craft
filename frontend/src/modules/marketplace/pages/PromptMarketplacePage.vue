@@ -4,6 +4,7 @@ import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, El
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import PromptEditDrawer from '../components/PromptEditDrawer.vue'
 import PromptResourceCard from '../components/PromptResourceCard.vue'
+import PromptVersionHistoryDrawer from '../components/PromptVersionHistoryDrawer.vue'
 import { usePromptStore } from '../stores/prompt.store'
 import type { PromptFormInput, PromptReviewStatus } from '../prompt.types'
 
@@ -19,6 +20,8 @@ const reviewId = shallowRef<string | null>(null)
 const reviewComment = shallowRef('')
 const reviewSubmitting = shallowRef(false)
 const reviewError = shallowRef('')
+const versionDrawerOpen = shallowRef(false)
+const versionPromptId = shallowRef<string | null>(null)
 const visiblePrompts = computed(() => activeTab.value === 'ALL' ? store.state.items : store.state.items.filter((prompt) => prompt.reviewStatus === activeTab.value))
 
 onMounted(() => { void store.loadPrompts() })
@@ -26,6 +29,8 @@ onMounted(() => { void store.loadPrompts() })
 function openCreate(): void { drawerMode.value = 'create'; editId.value = null; submitError.value = ''; drawerOpen.value = true }
 function openEdit(id: string): void { drawerMode.value = 'edit'; editId.value = id; submitError.value = ''; drawerOpen.value = true }
 function closeDrawer(): void { if (!submitting.value) drawerOpen.value = false }
+function openVersionHistory(id: string): void { versionPromptId.value = id; versionDrawerOpen.value = true }
+function closeVersionHistory(): void { versionDrawerOpen.value = false; versionPromptId.value = null }
 
 async function submitPrompt(input: PromptFormInput): Promise<void> {
   submitting.value = true; submitError.value = ''
@@ -127,10 +132,11 @@ async function deletePrompt(id: string): Promise<void> {
           正在更新列表…<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         <ElEmpty v-if="visiblePrompts.length === 0" description="暂无 Prompt" />
-        <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deletePrompt" /></div>
+        <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @version-history="openVersionHistory" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deletePrompt" /></div>
       </template>
     </div>
     <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
+    <PromptVersionHistoryDrawer :open="versionDrawerOpen" :prompt-id="versionPromptId" @close="closeVersionHistory" />
     <ElDialog
       v-if="reviewOpen"
       data-testid="prompt-review-dialog"

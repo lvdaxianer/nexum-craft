@@ -4,13 +4,31 @@ import { isHttpApiMode } from '@/api'
 import {
   createPromptResourceRequest,
   deletePromptResourceRequest,
+  getPromptVersionRequest,
   listPromptResourcesRequest,
+  listPromptVersionsRequest,
   reviewPromptResourceRequest,
   setPromptResourceEnabledRequest,
   setPromptResourcePublicationRequest,
   updatePromptResourceRequest,
 } from '../prompt-api'
-import type { PromptFormInput, PromptListQuery, PromptResource, PromptReviewInput, PromptLifecycleInput } from '../prompt.types'
+import type { PromptFormInput, PromptListQuery, PromptResource, PromptReviewInput, PromptLifecycleInput, PromptVersionDetail, PromptVersionListQuery, PromptVersionSummary } from '../prompt.types'
+
+interface PromptVersionState {
+  items: PromptVersionSummary[]
+  page: number
+  pageSize: number
+  total: number
+  loading: boolean
+  error: string
+  detail: PromptVersionDetail | null
+  detailLoading: boolean
+  detailError: string
+}
+
+function createPromptVersionState(): PromptVersionState {
+  return { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '', detail: null, detailLoading: false, detailError: '' }
+}
 
 export const usePromptStore = defineStore('prompt-marketplace', () => {
   const state = reactive({
@@ -22,7 +40,15 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
     error: '',
   })
   const pendingActions = shallowRef<Record<string, boolean>>({})
+  const versionStates = reactive<Record<string, PromptVersionState>>({})
   let revision = 0
+  const versionRevisions = new Map<string, { list: number; detail: number }>()
+
+  function ensureVersionState(id: string): PromptVersionState {
+    if (!versionStates[id]) versionStates[id] = createPromptVersionState()
+    if (!versionRevisions.has(id)) versionRevisions.set(id, { list: 0, detail: 0 })
+    return versionStates[id]
+  }
 
   function findPrompt(id: string): PromptResource | undefined {
     return state.items.find((prompt) => prompt.id === id)
@@ -43,6 +69,44 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
       if (currentRevision === revision) state.error = error instanceof Error ? error.message : 'Prompt 加载失败，请重试。'
     } finally {
       if (currentRevision === revision) state.loading = false
+    }
+  }
+
+  async function loadPromptVersions(id: string, query: PromptVersionListQuery = {}): Promise<void> {
+    const state = ensureVersionState(id)
+    const revisions = versionRevisions.get(id)!
+    const currentRevision = ++revisions.list
+    state.loading = true
+    state.error = ''
+    try {
+      const result = await listPromptVersionsRequest(id, { page: query.page ?? state.page, pageSize: query.pageSize ?? state.pageSize })
+      if (currentRevision !== revisions.list) return
+      state.items = result.items
+      state.page = result.page
+      state.pageSize = result.pageSize
+      state.total = result.total
+    } catch (error) {
+      if (currentRevision === revisions.list) state.error = error instanceof Error ? error.message : '版本历史加载失败，请重试。'
+    } finally {
+      if (currentRevision === revisions.list) state.loading = false
+    }
+  }
+
+  async function loadPromptVersion(id: string, version: number): Promise<void> {
+    const state = ensureVersionState(id)
+    const revisions = versionRevisions.get(id)!
+    const currentRevision = ++revisions.detail
+    state.detailLoading = true
+    state.detailError = ''
+    state.detail = null
+    try {
+      const result = await getPromptVersionRequest(id, version)
+      if (currentRevision !== revisions.detail) return
+      state.detail = result
+    } catch (error) {
+      if (currentRevision === revisions.detail) state.detailError = error instanceof Error ? error.message : '版本详情加载失败，请重试。'
+    } finally {
+      if (currentRevision === revisions.detail) state.detailLoading = false
     }
   }
 
@@ -100,5 +164,5 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
     return { ...input, name: input.name.trim(), description: input.description.trim(), content: input.content.trim(), tags: input.tags.map((tag) => tag.trim()).filter(Boolean) }
   }
 
-  return { createPrompt, findPrompt, isHttpApiMode, loadPrompts, pendingActions, removePrompt, reviewPrompt, setPromptEnabled, setPromptPublication, state, updatePrompt }
+  return { createPrompt, findPrompt, isHttpApiMode, loadPromptVersion, loadPromptVersions, loadPrompts, pendingActions, removePrompt, reviewPrompt, setPromptEnabled, setPromptPublication, state, updatePrompt, versionStates }
 })

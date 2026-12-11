@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { createModelRequest, deleteModelRequest, getSkillVersionContentUrl, listModelsRequest, listSkillVersionsRequest, probeModelRequest, setCurrentSkillVersionRequest, setModelEnabledRequest, updateModelRequest } from './api'
+import { getPromptVersionRequest, listPromptVersionsRequest } from './prompt-api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
 const modelInput: ModelFormValues = {
@@ -95,5 +96,28 @@ describe('marketplace Skill version API', () => {
 
   it('builds an exact version download URL', () => {
     expect(getSkillVersionContentUrl('skill/7', 2)).toBe('/api/v1/skills/skill%2F7/versions/2/content')
+  })
+})
+
+describe('marketplace Prompt version API', () => {
+  it('normalizes version history and uses exact list/detail routes', async () => {
+    const get = vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        items: [{ id: 101, promptId: 7, version: 2, createdAt: '2026-12-11T10:00:00Z', current: true }],
+        page: 2,
+        pageSize: 5,
+        total: 6,
+        totalPages: 2,
+      })
+      .mockResolvedValueOnce({ id: 100, promptId: 7, version: 1, createdAt: '2026-12-10T10:00:00Z', current: false, content: '旧版本正文' })
+
+    const versions = await listPromptVersionsRequest('prompt/7', { page: 2, pageSize: 5 })
+    const detail = await getPromptVersionRequest('prompt/7', 1)
+
+    expect(versions.items[0]).toMatchObject({ id: '101', promptId: '7', version: 2, current: true })
+    expect(detail).toMatchObject({ id: '100', promptId: '7', version: 1, content: '旧版本正文' })
+    expect(get).toHaveBeenNthCalledWith(1, '/prompts/prompt%2F7/versions', { query: { page: 2, pageSize: 5 } })
+    expect(get).toHaveBeenNthCalledWith(2, '/prompts/prompt%2F7/versions/1')
+    get.mockRestore()
   })
 })
