@@ -36,6 +36,8 @@ Thumbs.db
 !.vscode/launch.json
 
 # Workspace runtime data
+runtime/
+backend/runtime/
 .nexum/
 .runtime/
 storage/
