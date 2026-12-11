@@ -16,8 +16,8 @@
 
 ## 3. 集成与交付验证
 
-- [ ] 3.1 对照 proposal、specs、design 和本任务清单执行 OpenSpec 一致性审计，确认所有需求场景均有实现和测试证据。
-- [ ] 3.2 执行后端与前端全量验证、OpenSpec 严格校验、REST API 文档覆盖、代码审查和项目卫生检查，确认任务分支干净并可合并。
+- [x] 3.1 对照 proposal、specs、design 和本任务清单执行 OpenSpec 一致性审计，确认所有需求场景均有实现和测试证据。
+- [x] 3.2 执行后端与前端全量验证、OpenSpec 严格校验、REST API 文档覆盖、代码审查和项目卫生检查，确认任务分支干净并可合并。
 
 ## Workflow follow-up
 
