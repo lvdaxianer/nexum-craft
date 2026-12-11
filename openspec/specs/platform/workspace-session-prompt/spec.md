@@ -8,12 +8,12 @@
 
 ### Requirement: Every workspace session receives the built-in directory prompt
 
-系统 SHALL 在创建或恢复工作区会话时读取独立的 classpath `.txt` 模板，并注入当前工作区的名称、ID、服务端物理路径、项目类型、场景和目录注册表信息。
+系统 SHALL 在创建或恢复工作区会话时读取独立的 classpath `.txt` 模板，并注入当前工作区的名称、ID、服务端物理路径、项目类型、场景和目录注册表信息；渲染结果 SHALL 通过 Runtime 支持的 Session Prompt 字段传输，并可按固定顺序追加项目 Prompt 快照和用户补充内容。
 
 #### Scenario: Render a prompt for a workspace
 
 - **WHEN** 平台为有效工作区创建 Nexum Session
-- **THEN** Runtime 请求包含已渲染的内置系统提示词，且不包含未解析的模板占位符
+- **THEN** Runtime 请求包含已渲染的内置目录提示词和按顺序追加的项目 Prompt/用户补充，使用 `sessionPrompt` 字段且不包含未解析的模板占位符
 
 #### Scenario: Missing template data fails safely
 
