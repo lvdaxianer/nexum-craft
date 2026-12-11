@@ -4,6 +4,7 @@ import { ElButton, ElEmpty, ElMessage, ElMessageBox, ElPagination, ElTabPane, El
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ScenarioTemplateCard from '../components/ScenarioTemplateCard.vue'
 import ScenarioTemplateFormDrawer from '../components/ScenarioTemplateFormDrawer.vue'
+import ScenarioTemplateVersionHistoryDrawer from '../components/ScenarioTemplateVersionHistoryDrawer.vue'
 import { useScenarioTemplateStore } from '../stores/scenario-template.store'
 import type { ScenarioTemplateFormInput, ScenarioTemplateReviewStatus } from '../scenario-template.types'
 
@@ -14,6 +15,8 @@ const drawerMode = shallowRef<'create' | 'edit'>('create')
 const editId = shallowRef<string | null>(null)
 const submitting = shallowRef(false)
 const submitError = shallowRef('')
+const versionDrawerOpen = shallowRef(false)
+const versionTemplateId = shallowRef<string | null>(null)
 const visibleTemplates = computed(() => activeTab.value === 'ALL'
   ? store.state.items
   : store.state.items.filter((template) => template.reviewStatus === activeTab.value))
@@ -34,6 +37,16 @@ function openEdit(id: string): void {
   submitError.value = ''
   drawerOpen.value = true
   void store.loadFormOptions()
+}
+
+function openVersionHistory(id: string): void {
+  versionTemplateId.value = id
+  versionDrawerOpen.value = true
+}
+
+function closeVersionHistory(): void {
+  versionDrawerOpen.value = false
+  versionTemplateId.value = null
 }
 
 function closeDrawer(): void {
@@ -156,6 +169,7 @@ async function removeTemplate(id: string): Promise<void> {
             @toggle-enabled="toggleEnabled"
             @toggle-publication="togglePublication"
             @delete="removeTemplate"
+            @version-history="openVersionHistory"
           />
         </div>
         <ElPagination
@@ -170,6 +184,7 @@ async function removeTemplate(id: string): Promise<void> {
       </template>
     </div>
     <ScenarioTemplateFormDrawer :open="drawerOpen" :mode="drawerMode" :template-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitTemplate" />
+    <ScenarioTemplateVersionHistoryDrawer :open="versionDrawerOpen" :template-id="versionTemplateId" @close="closeVersionHistory" />
   </section>
 </template>
 

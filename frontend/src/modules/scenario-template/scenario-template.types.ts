@@ -43,3 +43,36 @@ export interface ScenarioTemplateLifecycleInput {
   published: boolean
   lockVersion: number
 }
+
+export interface ScenarioTemplateVersionSummary {
+  version: number
+  name: string
+  promptVersion: number
+  skillCount: number
+  contentHash: string
+  publishedBy: string
+  publishedAt: string
+  current: boolean
+}
+
+export interface ScenarioTemplateVersionListQuery {
+  page?: number
+  pageSize?: number
+}
+
+export interface ScenarioTemplateVersionSkillSnapshot {
+  skillId: string
+  skillVersion: number
+  skillName: string
+  objectKey: string
+  sortOrder: number
+}
+
+export interface ScenarioTemplateVersionDetail extends ScenarioTemplateVersionSummary {
+  icon: string
+  description: string
+  promptId: string
+  promptVersionId: string
+  promptContent: string
+  skills: ScenarioTemplateVersionSkillSnapshot[]
+}
