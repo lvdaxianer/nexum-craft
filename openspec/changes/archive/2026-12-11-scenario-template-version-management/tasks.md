@@ -35,6 +35,6 @@
 
 ## T7 最终验证与归档
 
-- [ ] 完成后端、前端、迁移、构建和 OpenSpec 验证。
-- [ ] 完成 frontend-interaction-guidelines、backend-reliability-guidelines 和 code-review-spec 审查。
-- [ ] 归档 OpenSpec、合并任务分支并推送 develop。
+- [x] 完成后端、前端、迁移、构建和 OpenSpec 验证。
+- [x] 完成 frontend-interaction-guidelines、backend-reliability-guidelines 和 code-review-spec 审查。
+- [x] 归档 OpenSpec、合并任务分支并推送 develop。

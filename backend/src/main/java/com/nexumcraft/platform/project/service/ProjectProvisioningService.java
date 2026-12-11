@@ -122,8 +122,8 @@ public class ProjectProvisioningService {
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 platformId, request.name().trim(), request.description().trim(), request.scenario(),
                 request.type(), request.source().trim(), models.text().getId(), models.multimodal().getId()));
-        snapshotService.cloneForProject(platformId, project, request.templateId(), request.templateVersion(), request.promptId(),
-                request.skillIds());
+        snapshotService.cloneForProject(platformId, project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
+                request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
         projectRepository.saveAndFlush(project);
         provisioning.checkpoint(ProjectProvisioningStatus.PROJECT_CREATED, project.getId(), null);
         provisioningRepository.saveAndFlush(provisioning);

@@ -83,8 +83,8 @@ public class ProjectManagementService {
                 platformId(), name, request.description().trim(), request.scenario(), request.type(),
                 request.source().trim(),
                 models.text().getId(), models.multimodal().getId()));
-        snapshotService.cloneForProject(platformId(), project, request.templateId(), request.templateVersion(), request.promptId(),
-                request.skillIds());
+        snapshotService.cloneForProject(platformId(), project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
+                request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
         projectRepository.saveAndFlush(project);
         auditService.record(actor, PROJECT_CREATED, project.getId(),
                 "textModelId=" + models.text().getId() + ",multimodalModelId=" + models.multimodal().getId());
