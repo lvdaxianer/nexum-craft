@@ -3,9 +3,11 @@ package com.nexumcraft.platform.prompt.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.prompt.service.PromptAuditService;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.prompt.service.PromptResourceService;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
@@ -51,6 +54,9 @@ class PromptControllerTest {
 
     @MockBean
     private PromptResourceService service;
+
+    @MockBean
+    private PromptAuditService auditService;
 
     private PromptResponse pending;
     private PromptResponse published;
@@ -119,6 +125,16 @@ class PromptControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].content").value("你是一名资深架构师..."))
                 .andExpect(jsonPath("$.data[0].reviewStatus").value("APPROVED"));
+    }
+
+    @Test
+    void shouldDeletePromptWithExpectedLockVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/prompts/{id}", PROMPT_ID)
+                        .param("lockVersion", "0")
+                        .with(authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isNoContent());
+
+        verify(service).delete(PLATFORM_ID, PROMPT_ID, 0L);
     }
 
     private static PromptResponse response(SkillReviewStatus reviewStatus,

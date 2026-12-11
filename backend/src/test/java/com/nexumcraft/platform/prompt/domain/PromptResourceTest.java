@@ -64,4 +64,32 @@ class PromptResourceTest {
         assertThat(prompt.getPublicationStatus()).isEqualTo(SkillPublicationStatus.OFFLINE);
         assertThat(prompt.isEnabled()).isFalse();
     }
+
+    @Test
+    void shouldMarkDisabledOfflinePromptAsDeleted() {
+        PromptResource prompt = PromptResource.create(
+                "platform-a", "架构设计", "架构方案产出", "[]");
+
+        prompt.delete();
+
+        assertThat(prompt.isDeleted()).isTrue();
+    }
+
+    @Test
+    void shouldRejectDeletingEnabledOrPublishedPrompt() {
+        PromptResource prompt = PromptResource.create(
+                "platform-a", "架构设计", "架构方案产出", "[]");
+        prompt.approve("admin");
+        prompt.enable();
+
+        assertThatThrownBy(prompt::delete)
+                .isInstanceOf(PromptDomainException.class)
+                .hasMessageContaining("PROMPT_INVALID_STATE");
+
+        prompt.publish();
+
+        assertThatThrownBy(prompt::delete)
+                .isInstanceOf(PromptDomainException.class)
+                .hasMessageContaining("PROMPT_INVALID_STATE");
+    }
 }

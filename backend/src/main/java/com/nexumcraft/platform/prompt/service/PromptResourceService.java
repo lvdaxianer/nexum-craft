@@ -138,6 +138,15 @@ public class PromptResourceService {
         return responseFor(saved);
     }
 
+    /** 逻辑删除已停用且已下架的 Prompt，保留不可变版本与项目快照。 */
+    @Transactional
+    public void delete(String platformId, UUID id, long lockVersion) {
+        PromptResource resource = findForUpdate(platformId, id);
+        ensureLockVersion(resource, lockVersion);
+        resource.delete();
+        repository.saveAndFlush(resource);
+    }
+
     private PromptResponse responseFor(PromptResource resource) {
         PromptVersion version = versionRepository.findByPromptIdAndVersion(
                         resource.getId(), resource.getCurrentVersion())

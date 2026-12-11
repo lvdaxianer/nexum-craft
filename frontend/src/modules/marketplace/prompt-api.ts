@@ -39,3 +39,7 @@ export function setPromptResourceEnabledRequest(id: string, input: PromptLifecyc
 export function setPromptResourcePublicationRequest(id: string, input: PromptLifecycleInput): Promise<PromptResource> {
   return apiClient.post<BackendPromptResource, PromptLifecycleInput>(`/prompts/${encodeURIComponent(id)}/publication`, input).then(normalizePrompt)
 }
+
+export function deletePromptResourceRequest(id: string, lockVersion: number): Promise<null> {
+  return apiClient.delete<null>(`/prompts/${encodeURIComponent(id)}`, { query: { lockVersion } })
+}

@@ -11,11 +11,13 @@ const emit = defineEmits<{
   review: [id: string, decision: 'APPROVE' | 'REJECT']
   toggleEnabled: [id: string]
   togglePublication: [id: string]
+  delete: [id: string]
 }>()
 
 const reviewLabel = computed(() => prompt.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[prompt.value.reviewStatus]) : '')
 const publicationLabel = computed(() => prompt.value?.publicationStatus === 'PUBLIC' ? '已发布' : '未发布')
 const canManage = computed(() => prompt.value?.reviewStatus === 'APPROVED')
+const canDelete = computed(() => Boolean(prompt.value && !prompt.value.enabled && prompt.value.publicationStatus === 'OFFLINE'))
 </script>
 
 <template>
@@ -47,6 +49,7 @@ const canManage = computed(() => prompt.value?.reviewStatus === 'APPROVED')
           </span>
         </ElTooltip>
       </template>
+      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="prompt-delete-button" @click="emit('delete', prompt.id)">删除</ElButton>
     </div>
   </article>
 </template>

@@ -24,6 +24,7 @@
 | `POST` | `/api/v1/prompts/{id}/review` | 审核当前版本 |
 | `POST` | `/api/v1/prompts/{id}/enabled` | 启用或停用 |
 | `POST` | `/api/v1/prompts/{id}/publication` | 发布或下架 |
+| `DELETE` | `/api/v1/prompts/{id}?lockVersion={lockVersion}` | 逻辑删除已停用且已下架 Prompt |
 
 ### 2.2 列表与选项
 
@@ -75,6 +76,14 @@ APPROVED --启用--> enabled=true --发布--> PUBLIC
 PENDING --驳回--> REJECTED + OFFLINE + disabled
 PUBLIC --下架--> OFFLINE
 ```
+
+删除请求：
+
+```text
+DELETE /api/v1/prompts/{id}?lockVersion=3
+```
+
+删除要求当前 `lockVersion` 匹配，且 Prompt 必须同时满足 `enabled=false`、`publicationStatus=OFFLINE`。删除为逻辑删除：资源从 Prompt 列表和选项接口隐藏，但不可变 Prompt 版本与已经写入项目的快照保留不变。成功返回 `204 No Content`；重复删除或资源不存在返回 `404 PROMPT_NOT_FOUND`，启用或已发布时返回 `409 PROMPT_INVALID_STATE`，版本过期返回 `409 CONFLICT`。
 
 ### 2.5 Prompt 错误码
 
