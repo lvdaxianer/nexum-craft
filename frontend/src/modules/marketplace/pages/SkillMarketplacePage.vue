@@ -1,18 +1,52 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import { getSkillVersionContentUrl } from '../api'
-import type { SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
+import type { SkillResource, SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
+
+type ReviewStatusFilter = 'all' | 'APPROVED' | 'REJECTED'
+type EnabledFilter = 'all' | 'enabled' | 'disabled'
+type PublicationFilter = 'all' | 'PUBLIC' | 'OFFLINE'
+type GlobalFilter = 'all' | 'referenced' | 'unreferenced'
+
+const reviewStatusOptions: Array<{ value: ReviewStatusFilter; label: string }> = [
+  { value: 'all', label: '全部审核状态' },
+  { value: 'APPROVED', label: '已通过' },
+  { value: 'REJECTED', label: '已驳回' },
+]
+const enabledOptions: Array<{ value: EnabledFilter; label: string }> = [
+  { value: 'all', label: '全部启用状态' },
+  { value: 'enabled', label: '已启用' },
+  { value: 'disabled', label: '已停用' },
+]
+const publicationOptions: Array<{ value: PublicationFilter; label: string }> = [
+  { value: 'all', label: '全部发布状态' },
+  { value: 'PUBLIC', label: '已发布' },
+  { value: 'OFFLINE', label: '未发布' },
+]
+const globalOptions: Array<{ value: GlobalFilter; label: string }> = [
+  { value: 'all', label: '全部全局状态' },
+  { value: 'referenced', label: '已引用全局' },
+  { value: 'unreferenced', label: '未引用全局' },
+]
 
 const store = useMarketplaceStore()
 const { skillTabs } = storeToRefs(store)
 const activeTab = shallowRef<SkillReviewTab>('REVIEWED')
+const filters = reactive({
+  keyword: '',
+  reviewStatus: 'all' as ReviewStatusFilter,
+  enabled: 'all' as EnabledFilter,
+  publicationStatus: 'all' as PublicationFilter,
+  globalReferenced: 'all' as GlobalFilter,
+})
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 const uploadOpen = shallowRef(false)
 const uploadError = shallowRef('')
 const uploadSubmitting = shallowRef(false)
@@ -27,14 +61,57 @@ const versionSkillId = shallowRef<string | null>(null)
 const versionSwitching = shallowRef(false)
 
 const activeState = computed(() => activeTab.value === 'PENDING' ? skillTabs.value.pending : skillTabs.value.reviewed)
-const reviewedSkillIds = computed(() => skillTabs.value.reviewed.items.map((skill) => skill.id))
-const pendingSkillIds = computed(() => skillTabs.value.pending.items.map((skill) => skill.id))
+const hasStatusFilters = computed(() => activeTab.value === 'REVIEWED' && (
+  filters.reviewStatus !== 'all'
+  || filters.enabled !== 'all'
+  || filters.publicationStatus !== 'all'
+  || filters.globalReferenced !== 'all'
+))
+const hasActiveFilters = computed(() => Boolean(filters.keyword.trim()) || hasStatusFilters.value)
+const filteredReviewedIds = computed(() => skillTabs.value.reviewed.items.filter(matchesStatusFilters).map((skill) => skill.id))
+const filteredPendingIds = computed(() => skillTabs.value.pending.items.filter(matchesStatusFilters).map((skill) => skill.id))
+const activeFilteredIds = computed(() => activeTab.value === 'PENDING' ? filteredPendingIds.value : filteredReviewedIds.value)
 const reviewTarget = computed(() => reviewSkillId.value ? store.findSkill(reviewSkillId.value) : undefined)
 const versionTarget = computed(() => versionSkillId.value ? store.findSkill(versionSkillId.value) : undefined)
 const versionState = computed(() => versionSkillId.value ? store.skillVersions[versionSkillId.value] : undefined)
 
 onMounted(() => { void store.loadSkills(activeTab.value) })
-watch(activeTab, (tab) => { if (activeState.value.items.length === 0 && !activeState.value.loading) void store.loadSkills(tab) })
+watch(activeTab, (tab) => {
+  filters.reviewStatus = 'all'
+  filters.enabled = 'all'
+  filters.publicationStatus = 'all'
+  filters.globalReferenced = 'all'
+  if (activeState.value.items.length === 0 && !activeState.value.loading) void refreshTab(tab)
+})
+watch(() => filters.keyword, (keyword) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { void refreshTab(activeTab.value, keyword) }, 300)
+})
+onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
+
+function matchesStatusFilters(skill: SkillResource): boolean {
+  if (filters.reviewStatus !== 'all' && skill.reviewStatus !== filters.reviewStatus) return false
+  if (filters.enabled !== 'all' && (filters.enabled === 'enabled') !== skill.enabled) return false
+  if (filters.publicationStatus !== 'all' && skill.publicationStatus !== filters.publicationStatus) return false
+  if (filters.globalReferenced !== 'all' && (filters.globalReferenced === 'referenced') !== Boolean(skill.globalReferenced)) return false
+  return true
+}
+
+async function refreshTab(tab: SkillReviewTab, keyword = filters.keyword): Promise<void> {
+  const trimmed = keyword.trim()
+  await store.loadSkills(tab, trimmed ? { keyword: trimmed } : {})
+}
+
+function clearFilters(): void {
+  const hadKeyword = Boolean(filters.keyword)
+  filters.keyword = ''
+  filters.reviewStatus = 'all'
+  filters.enabled = 'all'
+  filters.publicationStatus = 'all'
+  filters.globalReferenced = 'all'
+  if (searchTimer) clearTimeout(searchTimer)
+  if (hadKeyword) void refreshTab(activeTab.value, '')
+}
 
 function showError(error: unknown, fallback: string): void {
   ElMessage.error(error instanceof Error ? error.message : fallback)
@@ -231,26 +308,46 @@ async function switchCurrentVersion(version: number): Promise<void> {
       <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">上传 Skill</ElButton>
     </div>
 
+    <section class="skill-toolbar" aria-label="Skill 筛选">
+      <ElInput v-model="filters.keyword" clearable placeholder="搜索 Skill 名称" data-testid="skill-filter-keyword" />
+      <ElSelect v-if="activeTab === 'REVIEWED'" v-model="filters.reviewStatus" aria-label="审核状态筛选" data-testid="skill-filter-review-status">
+        <ElOption v-for="option in reviewStatusOptions" :key="option.value" :value="option.value" :label="option.label" />
+      </ElSelect>
+      <ElSelect v-model="filters.enabled" aria-label="启用状态筛选" data-testid="skill-filter-enabled">
+        <ElOption v-for="option in enabledOptions" :key="option.value" :value="option.value" :label="option.label" />
+      </ElSelect>
+      <ElSelect v-model="filters.publicationStatus" aria-label="发布状态筛选" data-testid="skill-filter-publication">
+        <ElOption v-for="option in publicationOptions" :key="option.value" :value="option.value" :label="option.label" />
+      </ElSelect>
+      <ElSelect v-model="filters.globalReferenced" aria-label="全局引用筛选" data-testid="skill-filter-global">
+        <ElOption v-for="option in globalOptions" :key="option.value" :value="option.value" :label="option.label" />
+      </ElSelect>
+      <ElButton v-if="hasActiveFilters" text data-testid="skill-filter-clear" @click="clearFilters">清除筛选</ElButton>
+    </section>
+
     <ElTabs v-model="activeTab" class="skill-tabs">
       <ElTabPane label="已审核" name="REVIEWED">
         <div class="tab-toolbar">
-          <span>已审核资源：{{ skillTabs.reviewed.total }}</span>
-          <ElButton text :loading="skillTabs.reviewed.loading" @click="store.loadSkills('REVIEWED')">刷新</ElButton>
+          <span>已审核资源：{{ hasStatusFilters ? `${filteredReviewedIds.length} / ${skillTabs.reviewed.total}` : skillTabs.reviewed.total }}</span>
+          <ElButton text :loading="skillTabs.reviewed.loading" @click="refreshTab('REVIEWED')">刷新</ElButton>
         </div>
-        <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="store.loadSkills('REVIEWED')">重试</ElButton></p>
+        <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="refreshTab('REVIEWED')">重试</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" variant="card" />
-        <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" description="暂无已审核 Skill" />
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @delete="deleteSkill" /></div>
+        <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" :description="filters.keyword.trim() ? '未找到匹配名称的已审核 Skill' : '暂无已审核 Skill'" />
+        <ElEmpty v-else-if="filteredReviewedIds.length === 0" description="没有匹配当前状态筛选的 Skill">
+          <ElButton type="primary" plain data-testid="skill-empty-clear" @click="clearFilters">清除筛选</ElButton>
+        </ElEmpty>
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredReviewedIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @delete="deleteSkill" /></div>
       </ElTabPane>
       <ElTabPane label="待审核" name="PENDING">
         <div class="tab-toolbar">
           <span>待审核资源：{{ skillTabs.pending.total }}</span>
-          <ElButton text :loading="skillTabs.pending.loading" @click="store.loadSkills('PENDING')">刷新</ElButton>
+          <ElButton text :loading="skillTabs.pending.loading" @click="refreshTab('PENDING')">刷新</ElButton>
         </div>
-        <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="store.loadSkills('PENDING')">重试</ElButton></p>
+        <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="refreshTab('PENDING')">重试</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.pending.loading && skillTabs.pending.items.length === 0" variant="card" />
-        <ElEmpty v-else-if="skillTabs.pending.items.length === 0" description="暂无待审核 Skill" />
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in pendingSkillIds" :key="id" :skill-id="id" :pending-tab="true" @version-history="openVersionHistory" @review="openReview" @delete="deleteSkill" /></div>
+        <ElEmpty v-else-if="skillTabs.pending.items.length === 0" :description="filters.keyword.trim() ? '未找到匹配名称的待审核 Skill' : '暂无待审核 Skill'" />
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredPendingIds" :key="id" :skill-id="id" :pending-tab="true" @version-history="openVersionHistory" @review="openReview" @delete="deleteSkill" /></div>
       </ElTabPane>
     </ElTabs>
 
@@ -355,6 +452,11 @@ async function switchCurrentVersion(version: number): Promise<void> {
 .resource-view h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.35rem; letter-spacing: -0.04em; }
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
 .resource-view__heading :deep(.el-button) { min-height: 2.35rem; border-radius: var(--radius-sm); font-weight: 800; }
+.skill-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.skill-toolbar :deep(.el-input) { flex: 1.4 1 13rem; }
+.skill-toolbar :deep(.el-select) { flex: 1 1 9.5rem; }
+.skill-toolbar :deep(.el-input__wrapper), .skill-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
+.skill-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
 .skill-tabs :deep(.el-tabs__item) { font-weight: 800; }
 .skill-tabs :deep(.el-tabs__active-bar) { background: var(--color-accent); }
 .tab-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 2.3rem; color: var(--color-text-muted); font-size: 0.72rem; }

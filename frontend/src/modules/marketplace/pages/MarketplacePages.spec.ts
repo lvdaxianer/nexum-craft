@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { createPinia } from 'pinia'
+import { ElSelect } from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import SkillMarketplacePage from './SkillMarketplacePage.vue'
@@ -125,6 +126,73 @@ describe('marketplace pages', () => {
     const card = wrapper.get('[data-testid="skill-card-skill-global-status"]')
     expect(card.get('[data-testid="skill-global-status"]').text()).toContain('Runtime 全局')
     expect(card.get('[data-testid="skill-publication-status"]').text()).toContain('未发布')
+  })
+
+  it('filters reviewed Skill cards by publication, enabled, and global reference status', async () => {
+    const published = buildSkill({ id: 'skill-design', name: 'system-design', reviewStatus: 'APPROVED', enabled: true, publicationStatus: 'PUBLIC', globalReferenced: true })
+    const offline = buildSkill({ id: 'skill-review', name: 'code-review', reviewStatus: 'APPROVED', enabled: true, publicationStatus: 'OFFLINE', globalReferenced: false })
+    const disabled = buildSkill({ id: 'skill-draft', name: 'draft-helper', reviewStatus: 'APPROVED', enabled: false, publicationStatus: 'OFFLINE' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [published, offline, disabled], page: 1, pageSize: 20, total: 3, totalPages: 1 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-card-skill-design"]').get('[data-testid="skill-enabled-status"]').text()).toContain('已启用')
+    expect(wrapper.get('[data-testid="skill-card-skill-draft"]').get('[data-testid="skill-enabled-status"]').text()).toContain('已停用')
+    const selectFilter = async (testId: string, value: string) => {
+      const select = wrapper.findAllComponents(ElSelect).find((item) => item.attributes('data-testid') === testId)
+      select?.vm.$emit('update:modelValue', value)
+      await nextTick()
+    }
+
+    await selectFilter('skill-filter-publication', 'PUBLIC')
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="skill-card-skill-design"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('已审核资源：1 / 3')
+
+    await selectFilter('skill-filter-publication', 'all')
+    await selectFilter('skill-filter-enabled', 'disabled')
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="skill-card-skill-draft"]').exists()).toBe(true)
+
+    await selectFilter('skill-filter-enabled', 'all')
+    await selectFilter('skill-filter-global', 'referenced')
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="skill-card-skill-design"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="skill-filter-clear"]').trigger('click')
+    await nextTick()
+    expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(3)
+  })
+
+  it('shows a filtered empty state and restores cards when clearing filters', async () => {
+    const offline = buildSkill({ id: 'skill-offline', name: '未发布技能', reviewStatus: 'APPROVED', enabled: true, publicationStatus: 'OFFLINE' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [offline], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    const select = wrapper.findAllComponents(ElSelect).find((item) => item.attributes('data-testid') === 'skill-filter-publication')
+    select?.vm.$emit('update:modelValue', 'PUBLIC')
+    await nextTick()
+
+    expect(wrapper.find('[data-testid^="skill-card-"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('没有匹配当前状态筛选的 Skill')
+
+    await wrapper.get('[data-testid="skill-empty-clear"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-testid="skill-card-skill-offline"]').exists()).toBe(true)
+  })
+
+  it('debounces keyword search and queries reviewed Skills by name', async () => {
+    const request = vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('input[data-testid="skill-filter-keyword"]').setValue('架构')
+    expect(request).toHaveBeenCalledTimes(1)
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+
+    expect(request).toHaveBeenLastCalledWith({ reviewStatus: 'REVIEWED', keyword: '架构', page: 1, pageSize: 20 })
   })
 
   it('renders one card for duplicate versions of the same logical Skill', async () => {

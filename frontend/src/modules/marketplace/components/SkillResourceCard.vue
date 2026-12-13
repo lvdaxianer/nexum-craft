@@ -32,23 +32,26 @@ function formatFileSize(bytes: number): string {
   <article v-if="skill" class="resource-card" :data-testid="`skill-card-${skill.id}`">
     <div class="resource-card__top">
       <span class="resource-icon" aria-hidden="true">✦</span>
-      <div class="resource-card__states">
-        <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
-          {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
-        </ElTag>
-        <ElTag
-          size="small"
-          :type="skill.publicationStatus === 'PUBLIC' ? 'success' : 'info'"
-          data-testid="skill-publication-status"
-        >
-          <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? '已发布' : '未发布' }}
-        </ElTag>
-        <ElTag v-if="skill.globalReferenced" size="small" type="warning" data-testid="skill-global-status">
-          Runtime 全局
-        </ElTag>
-      </div>
+      <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
     </div>
-    <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
+    <div class="resource-card__states" aria-label="Skill 状态">
+      <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
+        {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
+      </ElTag>
+      <ElTag v-if="!pendingTab" size="small" :type="skill.enabled ? 'success' : 'info'" effect="plain" data-testid="skill-enabled-status">
+        {{ skill.enabled ? '已启用' : '已停用' }}
+      </ElTag>
+      <ElTag
+        size="small"
+        :type="skill.publicationStatus === 'PUBLIC' ? 'success' : 'info'"
+        data-testid="skill-publication-status"
+      >
+        <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? '已发布' : '未发布' }}
+      </ElTag>
+      <ElTag v-if="skill.globalReferenced" size="small" type="warning" data-testid="skill-global-status">
+        Runtime 全局
+      </ElTag>
+    </div>
     <p class="resource-card__description" :title="skill.description" data-testid="skill-description-preview">{{ skill.description || '暂无描述' }}</p>
     <div class="tag-list">
       <span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span>
@@ -78,12 +81,13 @@ function formatFileSize(bytes: number): string {
 
 <style lang="scss" scoped>
 .resource-card { display: grid; align-content: start; min-width: 0; padding: 1.1rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.resource-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.resource-card__states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.resource-card__top { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.resource-card__states { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.65rem; }
+.resource-card__states :deep(.el-tag) { height: 1.35rem; padding: 0 0.45rem; border-radius: var(--radius-sm); font-size: 0.64rem; font-weight: 700; }
 .publication-dot { display: inline-block; width: 0.35rem; height: 0.35rem; margin-right: 0.25rem; border-radius: 50%; background: currentcolor; vertical-align: middle; }
-.resource-icon { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
-.resource-card__title { min-width: 0; margin: 0.9rem 0 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
-.resource-card__description { display: -webkit-box; height: 3.65rem; margin: 0.4rem 0 0.65rem; overflow: hidden; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.resource-icon { display: grid; flex-shrink: 0; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
+.resource-card__title { min-width: 0; margin: 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.resource-card__description { display: -webkit-box; height: 3.65rem; margin: 0.65rem 0; overflow: hidden; color: var(--color-text-secondary); font-size: 0.76rem; line-height: 1.6; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .resource-card .review-comment { min-height: 0; margin-top: 0.7rem; padding: 0.55rem; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.7rem; }
 .tag-list { display: flex; flex-wrap: nowrap; gap: 0.35rem; min-height: 1.4rem; overflow: hidden; }
 .tag-list span { flex-shrink: 0; max-width: 100%; overflow: hidden; padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-size: 0.62rem; text-overflow: ellipsis; white-space: nowrap; }
