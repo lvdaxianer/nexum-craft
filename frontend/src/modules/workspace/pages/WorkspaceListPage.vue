@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
@@ -7,16 +8,23 @@ import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceDrawer from '../components/WorkspaceDrawer.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
+import { listWorkspaceBranchesRequest } from '../api'
+import { saveSourcePreparation } from '@/modules/session/source-preparation'
 import { useWorkspaceStore } from '../stores/workspace.store'
 import { ElButton } from 'element-plus'
 
 const store = useWorkspaceStore()
+const router = useRouter()
 const projectStore = useProjectStore()
 const { workspaceState } = storeToRefs(store)
 const { projectState } = storeToRefs(projectStore)
 const cloneSourceId = shallowRef<string | null>(null)
 const detailWorkspaceId = shallowRef<string | null>(null)
 const isCloning = shallowRef(false)
+const cloneBranches = shallowRef<string[]>([])
+const cloneCurrentBranch = shallowRef('')
+const cloneBranchesLoading = shallowRef(false)
+const cloneBranchError = shallowRef('')
 const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
 
 interface WorkspaceProjectGroup {
@@ -47,18 +55,50 @@ onMounted(() => {
 
 function openClone(id: string) {
   cloneSourceId.value = id
+  const source = store.getWorkspaceById(id)
+  cloneCurrentBranch.value = source?.branch || ''
+  cloneBranches.value = source?.type === 'git' && source.branch ? [source.branch] : []
+  cloneBranchError.value = ''
+  if (source?.type === 'git') void loadCloneBranches(id, source.branch)
+}
+
+async function loadCloneBranches(id: string, fallback: string): Promise<void> {
+  cloneBranchesLoading.value = true
+  try {
+    const result = await listWorkspaceBranchesRequest(id)
+    cloneCurrentBranch.value = result.currentBranch || fallback
+    cloneBranches.value = Array.from(new Set([cloneCurrentBranch.value, ...result.branches].filter(Boolean)))
+    cloneBranchError.value = result.available ? (result.warning || '') : (result.warning || '远程分支列表暂不可用。')
+  } catch (error) {
+    cloneBranches.value = fallback ? [fallback] : []
+    cloneBranchError.value = error instanceof Error ? error.message : '远程分支列表加载失败。'
+  } finally {
+    cloneBranchesLoading.value = false
+  }
 }
 
 function closeClone() {
   if (!isCloning.value) cloneSourceId.value = null
 }
 
-async function confirmClone(name: string) {
+function retryCloneBranches(): void {
+  if (cloneSourceId.value && cloneSource.value?.type === 'git') {
+    void loadCloneBranches(cloneSourceId.value, cloneCurrentBranch.value)
+  }
+}
+
+async function confirmClone(payload: { name: string; branch?: string }) {
   if (!cloneSourceId.value) return
   isCloning.value = true
   try {
-    await store.cloneWorkspace(cloneSourceId.value, name)
+    const source = cloneSource.value
+    const clone = await store.cloneWorkspace(cloneSourceId.value, payload.name, payload.branch)
+    if (source?.type === 'git' && source.projectId && payload.branch) {
+      const project = projectStore.getProjectById(source.projectId)
+      if (project?.source) saveSourcePreparation(clone.id, { source: project.source, branch: payload.branch })
+    }
     cloneSourceId.value = null
+    await router.push(`/workspaces/${clone.id}/session`)
   } finally {
     isCloning.value = false
   }
@@ -118,8 +158,14 @@ async function confirmClone(name: string) {
     <WorkspaceCloneDialog
       :open="Boolean(cloneSource)"
       :workspace-name="cloneSource?.name || ''"
+      :project-type="cloneSource?.type || 'blank'"
+      :current-branch="cloneCurrentBranch"
+      :branches="cloneBranches"
+      :branches-loading="cloneBranchesLoading"
+      :branch-error="cloneBranchError"
       :submitting="isCloning"
       @close="closeClone"
+      @retry-branches="retryCloneBranches"
       @confirm="confirmClone"
     />
   </div>

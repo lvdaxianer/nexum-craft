@@ -3,6 +3,13 @@ import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTaskStatus } from './
 
 export type WorkspaceInput = Pick<WorkspaceRecord, 'name' | 'projectId' | 'projectName' | 'type' | 'branch' | 'path' | 'tags'>
 
+export interface WorkspaceBranchList {
+  branches: string[]
+  currentBranch: string
+  available: boolean
+  warning: string | null
+}
+
 export type WorkspaceSyncScope = 'references' | 'artifacts'
 export type WorkspaceSyncState = 'synced' | 'syncing' | 'failed'
 
@@ -195,15 +202,27 @@ export function createWorkspaceRequest(input: WorkspaceInput): Promise<Workspace
 }
 
 /**
- * 克隆工作区。
+ * 查询 Git 工作区远程分支。
+ * @param workspaceId 工作区标识
+ * @return 分支列表及降级提示
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+export function listWorkspaceBranchesRequest(workspaceId: string): Promise<WorkspaceBranchList> {
+  return apiClient.get<WorkspaceBranchList>(`/workspaces/${workspaceId}/branches`)
+}
+
+/**
+ * 按指定分支 Fork 工作区。
  * @param workspaceId 源工作区标识
  * @param name 新工作区名称
+ * @param branch Git Fork 目标分支
  * @return 克隆后的工作区
  * @author lvdaxianer@yeah.net
- * @date 2026-12-02
+ * @date 2026-12-13
  */
-export function cloneWorkspaceRequest(workspaceId: string, name: string): Promise<WorkspaceRecord> {
-  return apiClient.post<BackendWorkspaceRecord, { name: string }>(`/workspaces/${workspaceId}/clone`, { name }).then(normalizeWorkspace)
+export function cloneWorkspaceRequest(workspaceId: string, name: string, branch?: string): Promise<WorkspaceRecord> {
+  return apiClient.post<BackendWorkspaceRecord, { name: string; branch?: string }>(`/workspaces/${workspaceId}/clone`, { name, branch }).then(normalizeWorkspace)
 }
 
 /**

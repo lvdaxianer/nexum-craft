@@ -308,8 +308,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return updated
   }
 
-  async function cloneWorkspace(id: string, name: string) {
-    const clone = await cloneWorkspaceRequest(id, name)
+  async function cloneWorkspace(id: string, name: string, branch?: string) {
+    const clone = await cloneWorkspaceRequest(id, name, branch)
     workspaceState.value = [clone, ...workspaceState.value]
     return clone
   }

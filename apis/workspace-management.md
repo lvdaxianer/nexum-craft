@@ -21,8 +21,9 @@
 | --- | --- | --- |
 | GET | `/api/v1/workspaces?projectId={id}` | 查询全部或指定项目工作区 |
 | GET | `/api/v1/workspaces/{id}` | 查询工作区详情 |
+| GET | `/api/v1/workspaces/{id}/branches` | Git 工作区查询远程分支 |
 | POST | `/api/v1/workspaces` | 创建工作区并创建初始化任务 |
-| POST | `/api/v1/workspaces/{id}/clone` | 克隆工作区目录和配置 |
+| POST | `/api/v1/workspaces/{id}/clone` | 按分支 Fork 工作区配置 |
 | DELETE | `/api/v1/workspaces/{id}` | 删除工作区、任务、快照和目录 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` | 取消排队或执行中任务 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/retry` | 重试失败或已取消任务 |
@@ -57,6 +58,31 @@
 ```
 
 `projectId` 和 `name` 必填；同一平台同一项目下名称不区分大小写且唯一。Git 项目缺少分支时使用 `main`，非 Git 项目统一返回 `无 Git 分支`。
+
+### 3.1 Git 分支查询
+
+`GET /api/v1/workspaces/{id}/branches` 只适用于 Git 项目。服务端在当前工作区的 `git/` 目录内执行受控的 `git branch -r`，过滤 `origin/HEAD -> ...` 指针，并返回当前分支和远程分支列表：
+
+```json
+{
+  "branches": ["origin/main", "origin/develop"],
+  "currentBranch": "main",
+  "available": true,
+  "warning": null
+}
+```
+
+如果 Git 目录尚未准备好、命令失败或没有远程分支，接口仍返回 `200`，`available=false`，并回退到工作区已保存的当前分支；客户端应展示警告和重试入口。普通文件夹和空白工作区调用此接口返回 `400 WORKSPACE_GIT_ONLY`。
+
+### 3.2 Fork 请求
+
+```json
+{"name":"支付流程副本","branch":"origin/develop"}
+```
+
+`name` 必填；`branch` 仅对 Git 工作区生效，缺省时使用 `main`。服务端会在已知远程分支列表中校验所选分支；分支不可用返回 `400 WORKSPACE_BRANCH_INVALID`。非 Git 工作区忽略 `branch` 并始终保存 `无 Git 分支`。
+
+Git Fork 只由程序复制 `references/`、`artifacts/` 和 `other/` 等平台资源，目标 `git/` 代码目录由进入会话后的模型通过受控工具执行 Clone 和分支切换；普通文件夹 Fork 继续由程序复制目录内容。两种 Fork 都创建独立工作区和初始化任务。
 
 成功返回 `201`，创建工作区目录并持久化一个 `queued` 初始化任务：
 
@@ -206,6 +232,8 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | 缺少项目、名称或字段超限 |
+| 400 | `WORKSPACE_GIT_ONLY` | 分支查询仅适用于 Git 工作区 |
+| 400 | `WORKSPACE_BRANCH_INVALID` | Git Fork 分支不在当前工作区可用分支中 |
 | 404 | `NOT_FOUND` | 工作区、项目、任务或快照不存在/不属于当前平台 |
 | 409 | `CONFLICT` | 同项目工作区名称冲突、路径边界或乐观锁冲突 |
 | 409 | `WORKSPACE_TASK_INVALID` | 任务当前状态不允许取消/重试 |

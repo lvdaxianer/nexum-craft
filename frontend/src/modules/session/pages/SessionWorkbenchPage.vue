@@ -13,6 +13,7 @@ import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
+import { sendStoredSourcePreparation } from '../source-preparation'
 
 const route = useRoute()
 const workspaceStore = useWorkspaceStore()
@@ -23,6 +24,7 @@ const sessionError = shallowRef('')
 const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
+const sourcePreparationSending = shallowRef(false)
 const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
@@ -86,10 +88,23 @@ async function loadSession(): Promise<void> {
   try {
     sessionBinding.value = await getSessionBindingRequest(workspaceId.value)
     sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
+    await sendInitialSourcePreparation()
   } catch (error) {
     sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
   } finally {
     sessionLoading.value = false
+  }
+}
+
+async function sendInitialSourcePreparation(): Promise<void> {
+  if (!useApiSession || !sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || sourcePreparationSending.value) return
+  sourcePreparationSending.value = true
+  try {
+    if (sessionAdapter.value) {
+      await sendStoredSourcePreparation(workspaceId.value, sessionBinding.value.sessionId, (input) => sessionAdapter.value!.sendMessage(input))
+    }
+  } finally {
+    sourcePreparationSending.value = false
   }
 }
 

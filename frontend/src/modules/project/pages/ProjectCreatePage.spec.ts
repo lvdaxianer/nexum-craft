@@ -31,6 +31,39 @@ describe('ProjectCreatePage', () => {
     expect(wrapper.text()).toContain('项目目录名称')
   })
 
+  it('shows an initial branch only for Git projects and submits it', async () => {
+    const provision = vi.spyOn(projectApi, 'provisionProjectRequest').mockResolvedValue({
+      provisioningId: 'provision-branch', projectId: 'project-branch', workspaceId: 'workspace-branch', sessionId: 'session-branch', status: 'READY',
+      checkpoint: 'SESSION_BOUND', sessionRoute: '/projects/project-branch/workspaces/workspace-branch/session', workspacePath: '/workspace/project-branch', retryable: false,
+    })
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+
+    const wrapper = mount(ProjectCreatePage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    const branchInput = wrapper.get('[data-testid="project-branch-input"]')
+    expect((branchInput.element as HTMLInputElement).value).toBe('main')
+    await branchInput.setValue('develop')
+    await wrapper.get('button[data-type="folder"]').trigger('click')
+    expect(wrapper.find('[data-testid="project-branch-input"]').exists()).toBe(false)
+    await wrapper.get('button[data-type="git"]').trigger('click')
+    await wrapper.get('[data-testid="project-branch-input"]').setValue('develop')
+    await wrapper.get('[data-testid="project-name-input"]').setValue('分支项目')
+    await wrapper.get('[data-testid="project-source-input"]').setValue('https://git.example.com/team/app.git')
+    const [textSelect, multimodalSelect] = wrapper.findAllComponents(ElSelect)
+    textSelect.vm.$emit('update:modelValue', 'model-nexum')
+    multimodalSelect.vm.$emit('update:modelValue', 'model-local')
+    await wrapper.vm.$nextTick()
+    await wrapper.get('form.create-layout').trigger('submit')
+    await flushPromises()
+
+    expect(provision).toHaveBeenCalledWith(expect.objectContaining({ type: 'git', branch: 'develop' }))
+  })
+
   it('switches to a reference-only QA project and keeps the first-session action', async () => {
     const wrapper = mount(ProjectCreatePage, {
       global: {

@@ -7,6 +7,7 @@ import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store
 import { getPlatformRootStatusRequest, type PlatformRootStatus } from '../api'
 import ProjectCapabilityPicker from '../components/ProjectCapabilityPicker.vue'
 import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
+import { saveSourcePreparation } from '@/modules/session/source-preparation'
 
 const router = useRouter()
 const store = useProjectStore()
@@ -24,6 +25,7 @@ const models = shallowRef<ModelRecord[]>([])
 const rootStatus = shallowRef<PlatformRootStatus | null>(null)
 const rootLoading = shallowRef(false)
 const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
+const branchInput = shallowRef('main')
 const idempotencyKey = shallowRef('')
 
 const textModels = computed(() => models.value.filter((model) => model.type === 'text-generation' && model.enabled))
@@ -96,7 +98,7 @@ async function loadRootStatus() {
 onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
-  () => [form.name, form.description, form.source, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
+  () => [form.name, form.description, form.source, branchInput.value, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
   () => {
     if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
   },
@@ -123,6 +125,7 @@ async function submit() {
       scenario: selectedScenario.value,
       type: selectedType.value,
       source: form.source.trim(),
+      branch: selectedType.value === 'git' ? branchInput.value.trim() || 'main' : undefined,
       textModelId: form.textModelId,
       multimodalModelId: form.multimodalModelId,
       idempotencyKey: idempotencyKey.value || undefined,
@@ -134,6 +137,7 @@ async function submit() {
     if (provision.status !== 'READY' || !provision.sessionRoute) {
       throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
     }
+    if (selectedType.value === 'git') saveSourcePreparation(provision.workspaceId, { source: form.source.trim(), branch: branchInput.value.trim() || 'main' })
     await router.push(provision.sessionRoute)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '项目创建失败，请重试。'
@@ -274,6 +278,10 @@ async function submit() {
               required
               :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
             />
+          </label>
+          <label v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'git'" class="field field--full">
+            <span>初始 Git 分支</span>
+            <ElInput v-model="branchInput" data-testid="project-branch-input" required placeholder="例如：main" />
           </label>
           <p v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'blank'" class="field-hint">系统会在平台根目录下创建项目工作区，并自动进入首个会话。</p>
         </div>
