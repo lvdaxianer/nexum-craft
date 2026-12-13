@@ -62,6 +62,24 @@ class HttpNexumSessionGatewayTest {
         assertThat(result.sessionId()).isEqualTo("session-1");
         assertThat(sessionRequestBody.get()).contains("\"userId\":\"" + TestIds.id(7L) + "\"");
         assertThat(sessionRequestBody.get()).contains("\"projectId\":\"" + TestIds.id(1L) + "\"");
+        assertThat(sessionRequestBody.get()).doesNotContain("sessionSkills");
+    }
+
+    @Test
+    void createsSessionWithPrivateTemplateSkills() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"), "问答工作区", ProjectType.FOLDER,
+                null, null, java.util.List.of(
+                        new NexumSkillGateway.SessionSkillSource(
+                                "system-design", Path.of("/data/1/2/.nexum/skills/system-design")))));
+
+        assertThat(sessionRequestBody.get()).contains("\"sessionSkills\"");
+        assertThat(sessionRequestBody.get()).contains("\"name\":\"system-design\"");
+        assertThat(sessionRequestBody.get()).contains("/data/1/2/.nexum/skills/system-design");
     }
 
     @Test

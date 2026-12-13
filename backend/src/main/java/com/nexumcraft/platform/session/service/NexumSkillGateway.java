@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * 平台后端访问 Nexum Runtime Skill Registry 和会话 Skill 绑定边界。
@@ -10,18 +11,31 @@ import java.nio.file.Path;
  */
 public interface NexumSkillGateway {
     /**
-     * 注册工作区内已校验的 Skill 目录并返回 Runtime Skill 标识。
+     * 注册一个 Global Skill。
      *
-     * @param skillDirectory 已校验的 Skill 目录
-     * @return Runtime Skill 标识
+     * @param skillName Skill 名称
+     * @param skillDirectory Runtime 可读的 Skill 目录
      */
-    String register(Path skillDirectory);
+    void registerGlobal(String skillName, Path skillDirectory);
 
     /**
-     * 将 Runtime Skill 幂等启用到目标 Session。
+     * 注销一个 Global Skill。
+     *
+     * @param skillName Skill 名称
+     */
+    void unregisterGlobal(String skillName);
+
+    /**
+     * 将私有 Skill 批量添加到目标 Session。
      *
      * @param sessionId 目标 Session ID
-     * @param skillId Runtime Skill ID
+     * @param skills 私有 Skill 来源
      */
-    void enable(String sessionId, String skillId);
+    void addToSession(String sessionId, List<SessionSkillSource> skills);
+
+    /**
+     * Session 私有 Skill 的 Runtime 来源。
+     */
+    record SessionSkillSource(String name, Path directory) {
+    }
 }
