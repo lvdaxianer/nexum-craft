@@ -15,14 +15,6 @@ export interface ProjectMetadataInput {
   description: string
 }
 
-export interface ProjectUpdateInput extends ProjectMetadataInput {
-  scenario: ProjectScenario
-  type: ProjectType
-  source: string
-  textModelId: string
-  multimodalModelId: string
-}
-
 export interface ProjectProvisionInput {
   name: string
   description: string
@@ -124,15 +116,15 @@ export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord
 }
 
 /**
- * 更新项目名称、描述及其现有项目契约字段。
+ * 更新项目名称和描述。
  * @param projectId 项目标识
- * @param input 项目更新资料
+ * @param input 项目资料
  * @return 更新后的项目
  * @author lvdaxianer@yeah.net
  * @date 2026-12-13
  */
-export function updateProjectRequest(projectId: string, input: ProjectUpdateInput): Promise<ProjectRecord> {
-  return apiClient.put<BackendProjectRecord, ProjectUpdateInput>(`/projects/${projectId}`, input).then(normalizeProject)
+export function updateProjectMetadataRequest(projectId: string, input: ProjectMetadataInput): Promise<ProjectRecord> {
+  return apiClient.patch<BackendProjectRecord, ProjectMetadataInput>(`/projects/${projectId}/metadata`, input).then(normalizeProject)
 }
 
 /**

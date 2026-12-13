@@ -73,15 +73,12 @@ describe('project store api lifecycle', () => {
       description: '更新后的项目描述',
     })
     expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
-      method: 'PUT',
-      path: '/projects/project-nexum',
-      body: expect.objectContaining({
-        scenario: 'delivery',
-        type: 'git',
-        source: 'github.com/lvdaxianer/nexum-craft',
-        textModelId: 'model-nexum',
-        multimodalModelId: 'model-local',
-      }),
+      method: 'PATCH',
+      path: '/projects/project-nexum/metadata',
+      body: {
+        name: '更新后的项目名称',
+        description: '更新后的项目描述',
+      },
     }))
   })
 

@@ -13,6 +13,7 @@ import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
 import com.nexumcraft.platform.project.web.ModelSummary;
 import com.nexumcraft.platform.project.web.ProjectRequest;
+import com.nexumcraft.platform.project.web.ProjectMetadataRequest;
 import com.nexumcraft.platform.project.web.ProjectResponse;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
@@ -105,6 +106,28 @@ public class ProjectManagementService {
         auditService.record(actor, PROJECT_UPDATED, id,
                 "textModelId=" + models.text().getId() + ",multimodalModelId=" + models.multimodal().getId());
         return toResponse(saved, models);
+    }
+
+    /**
+     * 更新项目名称和描述，不重新校验或覆盖其它项目配置。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @param request 项目资料请求
+     * @return 更新后的项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-13
+     */
+    @Transactional
+    public ProjectResponse updateMetadata(AuthenticatedUser actor, UUID id, ProjectMetadataRequest request) {
+        ProjectConfiguration project = findProject(actor, id);
+        ensureWritable(project);
+        String name = request.name().trim();
+        ensureUniqueName(id, name);
+        project.updateMetadata(name, request.description().trim());
+        ProjectConfiguration saved = projectRepository.saveAndFlush(project);
+        auditService.record(actor, PROJECT_UPDATED, id, "metadata=true");
+        return toResponse(saved);
     }
 
     @Transactional

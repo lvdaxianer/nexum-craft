@@ -20,6 +20,7 @@ import { createAuthHandlers } from './auth.handlers'
 import { createAuditHandlers } from './audit.handlers'
 const PROJECT_PATH = /^\/projects$/
 const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
+const PROJECT_METADATA_PATH = /^\/projects\/([^/]+)\/metadata$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
@@ -366,6 +367,33 @@ function handleProjectUpdate(request: ApiRequest, database: MockDatabase) {
   const updated: ProjectRecord = {
     ...project,
     ...body,
+    name: body.name.trim(),
+    description: body.description?.trim() || '',
+    updatedAt: '刚刚',
+  }
+  database.projects = database.projects.map((item) => item.id === projectId ? updated : item)
+  return clone(updated)
+}
+
+/**
+ * 处理项目名称和描述的部分更新请求。
+ * @param request 项目资料请求
+ * @param database Mock 数据库
+ * @return 更新后的项目
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function handleProjectMetadataUpdate(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_METADATA_PATH)?.[1] || ''
+  const project = ensureProjectWritable(database, projectId)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description'>>(request)
+  if (!body.name?.trim()) throw new ApiError(400, 'VALIDATION_ERROR', '项目名称不能为空')
+  if (body.name.trim().length > PROJECT_NAME_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目名称不能超过 ${PROJECT_NAME_MAX_LENGTH} 个字符`)
+  if ((body.description || '').length > PROJECT_DESCRIPTION_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目描述不能超过 ${PROJECT_DESCRIPTION_MAX_LENGTH} 个字符`)
+  const duplicate = database.projects.some((item) => item.id !== projectId && item.name.toLowerCase() === body.name.trim().toLowerCase())
+  if (duplicate) throw new ApiError(409, 'CONFLICT', '项目名称已存在')
+  const updated: ProjectRecord = {
+    ...project,
     name: body.name.trim(),
     description: body.description?.trim() || '',
     updatedAt: '刚刚',
@@ -1017,6 +1045,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
+    { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },
     { method: 'PUT', pattern: PROJECT_ID_PATH, handler: handleProjectUpdate },
     { method: 'DELETE', pattern: PROJECT_ID_PATH, handler: handleDeleteProject },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
