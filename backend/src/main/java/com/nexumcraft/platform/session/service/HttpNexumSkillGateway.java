@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
@@ -14,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,53 +57,110 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
     }
 
     @Override
-    public String register(Path skillDirectory) {
-        long startedAt = System.nanoTime();
-        LOG.debug("Nexum skill register started target={}", runtimeUrl);
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("address", skillDirectory.toAbsolutePath().normalize().toString());
-        try {
-            JsonNode root = send("POST", SKILL_REGISTER_PATH, body);
-            String skillId = root.path("data").path("id").asText("").trim();
-            if (skillId.isEmpty()) throw unavailable("Runtime 注册 Skill 返回的 id 为空");
-            LOG.debug("Nexum skill register completed durationMs={}", elapsedMs(startedAt));
-            return skillId;
-        } catch (IOException exception) {
-            LOG.warn("Nexum skill register failed durationMs={}", elapsedMs(startedAt), exception);
-            throw unavailable("Runtime Skill 注册失败");
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            LOG.warn("Nexum skill register interrupted durationMs={}", elapsedMs(startedAt));
-            throw unavailable("Runtime 请求被中断");
-        } catch (RuntimeException exception) {
-            if (exception instanceof ProjectException projectException) throw projectException;
-            LOG.warn("Nexum skill register failed durationMs={}", elapsedMs(startedAt), exception);
-            throw unavailable("Runtime Skill 注册失败");
-        }
+    public void registerGlobal(String skillName, Path skillDirectory) {
+        execute("global skill register", skillName, 1, "Runtime Skill 注册失败",
+                () -> send("POST", SKILL_REGISTER_PATH, globalBody(skillName, skillDirectory)));
     }
 
     @Override
-    public void enable(String sessionId, String skillId) {
+    public void unregisterGlobal(String skillName) {
+        execute("global skill unregister", skillName, 1, "Runtime 全局 Skill 注销失败",
+                () -> send("DELETE", "/api/nexum/skills/" + encode(skillName), null));
+    }
+
+    @Override
+    public void addToSession(String sessionId, List<NexumSkillGateway.SessionSkillSource> skills) {
+        execute("session skills add", sessionId, skills.size(), "Runtime 会话 Skill 添加失败",
+                () -> send("POST", "/api/nexum/session/" + encode(sessionId) + "/skills",
+                        sessionBody(skills)));
+    }
+
+    private ObjectNode globalBody(String skillName, Path skillDirectory) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("name", skillName);
+        body.put("path", skillDirectory.toAbsolutePath().normalize().toString());
+        return body;
+    }
+
+    private ArrayNode sessionBody(List<NexumSkillGateway.SessionSkillSource> skills) {
+        ArrayNode body = objectMapper.createArrayNode();
+        skills.forEach(skill -> {
+            ObjectNode source = objectMapper.createObjectNode();
+            source.put("name", skill.name());
+            source.put("path", skill.directory().toAbsolutePath().normalize().toString());
+            body.add(source);
+        });
+        return body;
+    }
+
+    private void execute(String operation, String identifier, int count, String failureMessage,
+                         SkillRequest request) {
         long startedAt = System.nanoTime();
-        LOG.debug("Nexum session skill enable started target={}", runtimeUrl);
+        logStarted(operation, identifier, count);
         try {
-            send("PUT", "/api/nexum/session/" + encode(sessionId) + "/skills/" + encode(skillId), null);
-            LOG.debug("Nexum session skill enable completed durationMs={}", elapsedMs(startedAt));
+            request.send();
+            logCompleted(startedAt, operation, identifier, count);
         } catch (IOException exception) {
-            LOG.warn("Nexum session skill enable failed durationMs={}", elapsedMs(startedAt), exception);
-            throw unavailable("Runtime 会话 Skill 启用失败");
+            throw failed(startedAt, operation, identifier, count, failureMessage, exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            LOG.warn("Nexum session skill enable interrupted durationMs={}", elapsedMs(startedAt));
-            throw unavailable("Runtime 请求被中断");
+            throw interrupted(startedAt, operation, identifier, count);
         } catch (RuntimeException exception) {
-            if (exception instanceof ProjectException projectException) throw projectException;
-            LOG.warn("Nexum session skill enable failed durationMs={}", elapsedMs(startedAt), exception);
-            throw unavailable("Runtime 会话 Skill 启用失败");
+            throw runtimeFailure(startedAt, operation, identifier, count, failureMessage, exception);
         }
     }
 
-    private JsonNode send(String method, String path, ObjectNode body)
+    /**
+     * 记录请求开始，避免输出 Skill 本地路径。
+     */
+    private void logStarted(String operation, String identifier, int count) {
+        LOG.debug("Nexum skill request started target={} operation={} identifier={} count={}",
+                runtimeUrl, operation, identifier, count);
+    }
+
+    /**
+     * 记录请求成功和耗时。
+     */
+    private void logCompleted(long startedAt, String operation, String identifier, int count) {
+        LOG.debug("Nexum skill request completed durationMs={} operation={} identifier={} count={}",
+                elapsedMs(startedAt), operation, identifier, count);
+    }
+
+    /**
+     * 记录 IO 失败并返回稳定错误。
+     */
+    private ProjectException failed(long startedAt, String operation, String identifier,
+                                    int count, String failureMessage, Exception exception) {
+        LOG.warn("Nexum skill request failed durationMs={} operation={} identifier={} count={}",
+                elapsedMs(startedAt), operation, identifier, count, exception);
+        return unavailable(failureMessage);
+    }
+
+    /**
+     * 记录中断并恢复线程中断标记。
+     */
+    private ProjectException interrupted(long startedAt, String operation, String identifier,
+                                         int count) {
+        LOG.warn("Nexum skill request interrupted durationMs={} operation={} identifier={} count={}",
+                elapsedMs(startedAt), operation, identifier, count);
+        return unavailable("Runtime 请求被中断");
+    }
+
+    /**
+     * 保留已收敛错误，其他运行时异常统一映射。
+     */
+    private ProjectException runtimeFailure(long startedAt, String operation, String identifier,
+                                            int count, String failureMessage, RuntimeException exception) {
+        if (exception instanceof ProjectException projectException) return projectException;
+        return failed(startedAt, operation, identifier, count, failureMessage, exception);
+    }
+
+    @FunctionalInterface
+    private interface SkillRequest {
+        JsonNode send() throws IOException, InterruptedException;
+    }
+
+    private JsonNode send(String method, String path, JsonNode body)
             throws IOException, InterruptedException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(runtimeUrl + path))
                 .timeout(Duration.ofSeconds(30))
@@ -125,7 +184,7 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
     }
 
     private String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private String trimTrailingSlash(String value) {

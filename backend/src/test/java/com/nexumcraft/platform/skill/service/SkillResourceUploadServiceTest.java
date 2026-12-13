@@ -49,6 +49,9 @@ class SkillResourceUploadServiceTest {
     @Mock
     private SkillResourceVersionRepository versionRepository;
 
+    @Mock
+    private SkillGlobalReferenceService globalReferenceService;
+
     private SkillResourceService service;
 
     /**
@@ -56,7 +59,8 @@ class SkillResourceUploadServiceTest {
      */
     @BeforeEach
     void setUp() {
-        service = new SkillResourceService(repository, storage, validator, versionRepository);
+        service = new SkillResourceService(
+                repository, storage, validator, versionRepository, globalReferenceService);
         lenient().when(validator.inspect(any(), anyString())).thenReturn(
                 new SkillPackageInspection("Skill", "SKILL.md", "description"));
     }
@@ -156,6 +160,7 @@ class SkillResourceUploadServiceTest {
         existing.approve("reviewer");
         existing.enable();
         existing.publish();
+        existing.referenceGlobal();
         when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
                 .thenReturn(Optional.of(existing));
         when(versionRepository.findMaxVersionBySkillResourceId(existing.getId())).thenReturn(1L);
@@ -174,6 +179,7 @@ class SkillResourceUploadServiceTest {
         assertThat(existing.getObjectKey()).isEqualTo("skills/package.zip");
         assertThat(existing.isEnabled()).isTrue();
         assertThat(existing.isPublic()).isTrue();
+        verify(globalReferenceService).cancelIfReferenced(existing);
         verify(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
         verify(storage, never()).delete("skills/package.zip");
     }

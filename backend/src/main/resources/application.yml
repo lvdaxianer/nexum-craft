@@ -59,6 +59,8 @@ nexum:
   bridge:
     url: ${NEXUM_BRIDGE_URL:http://127.0.0.1:4317}
     token: ${NEXUM_BRIDGE_TOKEN:}
+  skill:
+    global-root: ${NEXUM_GLOBAL_SKILL_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/global-skills}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:}
   auth:

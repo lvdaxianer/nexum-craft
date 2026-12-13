@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import {
   createModelRequest,
+  cancelGlobalSkillResourceRequest,
   deleteModelRequest,
   deleteSkillResourceRequest,
   listModelsRequest,
@@ -11,6 +12,7 @@ import {
   probeModelRequest,
   reviewSkillResourceRequest,
   reviewSkillVersionRequest,
+  referenceGlobalSkillResourceRequest,
   setCurrentSkillVersionRequest,
   setModelEnabledRequest,
   setSkillResourceEnabledRequest,
@@ -19,7 +21,7 @@ import {
   uploadSkillResourceRequest,
 } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
-import type { SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
+import type { SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
 
@@ -309,6 +311,34 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     return record
   }
 
+  /**
+   * 引用 Skill 到 Runtime Global Registry。
+   *
+   * @param id Skill 资源标识
+   * @param input 资源锁版本
+   * @returns 更新后的 Skill 资源
+   */
+  async function referenceSkillGlobally(id: string, input: SkillGlobalReferenceInput): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => referenceGlobalSkillResourceRequest(id, input))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    return record
+  }
+
+  /**
+   * 取消 Skill 的 Runtime Global Registry 引用。
+   *
+   * @param id Skill 资源标识
+   * @param version 资源锁版本
+   * @returns 更新后的 Skill 资源
+   */
+  async function cancelSkillGlobalReference(id: string, version: number): Promise<SkillResource> {
+    const record = await withSkillAction(id, () => cancelGlobalSkillResourceRequest(id, version))
+    removeSkillRecord(id)
+    setSkillRecord(record)
+    return record
+  }
+
   async function removeSkill(id: string): Promise<void> {
     const record = findSkill(id)
     if (!record) throw new Error('Skill 不存在')
@@ -423,5 +453,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { createModel, findModel, findSkill, loadModels, loadSkillVersions, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, removeModel, removeSkill, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadSkill }
+  return { cancelSkillGlobalReference, createModel, findModel, findSkill, loadModels, loadSkillVersions, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, referenceSkillGlobally, removeModel, removeSkill, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadSkill }
 })

@@ -9,7 +9,6 @@ import com.nexumcraft.platform.session.service.NexumSessionResult;
 import com.nexumcraft.platform.session.service.NexumSkillGateway;
 import com.nexumcraft.platform.workspace.service.WorkspaceSkillProvisioner;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,7 +62,7 @@ public class ProjectTemplateSessionProvisioner {
     }
 
     /**
-     * 创建新会话或修复已有会话，并确保所有模板 Skill 已注册且启用。
+     * 创建新会话或修复已有会话，并确保所有模板 Skill 绑定到目标 Session。
      *
      * @param request 会话请求
      * @param existingSession 已存在的会话，可为空
@@ -74,19 +73,24 @@ public class ProjectTemplateSessionProvisioner {
             NexumSessionRequest request,
             Optional<NexumSessionResult> existingSession,
             PreparedCapabilities capabilities) {
-        List<RegisteredSkill> registeredSkills = new ArrayList<>();
-        for (WorkspaceSkillProvisioner.ProvisionedSkill skill : capabilities.skills()) {
-            registeredSkills.add(new RegisteredSkill(skillGateway.register(skill.directory())));
-        }
+        List<NexumSkillGateway.SessionSkillSource> sessionSkills = capabilities.skills().stream()
+                .map(skill -> new NexumSkillGateway.SessionSkillSource(skill.skillName(), skill.directory()))
+                .toList();
+        NexumSessionRequest sessionRequest = request.withSessionSkills(sessionSkills);
         NexumSessionResult session = existingSession
-                .map(existing -> updateExistingSession(existing, request))
-                .orElseGet(() -> sessionGateway.getOrCreate(request));
-        registeredSkills.forEach(skill -> skillGateway.enable(session.sessionId(), skill.skillId()));
+                .map(existing -> updateExistingSession(existing, request, sessionSkills))
+                .orElseGet(() -> sessionGateway.getOrCreate(sessionRequest));
         return session;
     }
 
-    private NexumSessionResult updateExistingSession(NexumSessionResult existing, NexumSessionRequest request) {
+    private NexumSessionResult updateExistingSession(
+            NexumSessionResult existing,
+            NexumSessionRequest request,
+            List<NexumSkillGateway.SessionSkillSource> sessionSkills) {
         sessionGateway.updatePrompt(existing.sessionId(), request);
+        if (!sessionSkills.isEmpty()) {
+            skillGateway.addToSession(existing.sessionId(), sessionSkills);
+        }
         return existing;
     }
 
@@ -99,6 +103,4 @@ public class ProjectTemplateSessionProvisioner {
         }
     }
 
-    private record RegisteredSkill(String skillId) {
-    }
 }

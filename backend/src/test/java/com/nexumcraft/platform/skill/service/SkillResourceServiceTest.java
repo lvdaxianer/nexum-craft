@@ -47,6 +47,9 @@ class SkillResourceServiceTest {
     @Mock
     private SkillFileStorage storage;
 
+    @Mock
+    private SkillGlobalReferenceService globalReferenceService;
+
     private SkillResourceService service;
 
     /**
@@ -54,7 +57,8 @@ class SkillResourceServiceTest {
      */
     @BeforeEach
     void setUp() {
-        service = new SkillResourceService(repository, storage, null, versionRepository);
+        service = new SkillResourceService(
+                repository, storage, null, versionRepository, globalReferenceService);
     }
 
     /**
@@ -213,6 +217,7 @@ class SkillResourceServiceTest {
     @Test
     void shouldLogicallyDeleteSkillWithoutDeletingVersionsOrFiles() {
         SkillResource resource = reviewedResource(TestIds.id(11L), 1L);
+        ReflectionTestUtils.setField(resource, "globalReferenced", true);
         when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(11L)))
                 .thenReturn(Optional.of(resource));
         when(repository.saveAndFlush(resource)).thenReturn(resource);
@@ -221,9 +226,64 @@ class SkillResourceServiceTest {
 
         assertThat(resource.isDeleted()).isTrue();
         verify(repository).saveAndFlush(resource);
+        verify(globalReferenceService).cancelIfReferenced(resource);
         verify(repository, never()).delete(any());
         verify(storage, never()).delete(any());
         verify(versionRepository, never()).deleteAll(any());
+    }
+
+    /** 停用全局 Skill 前必须先注销 Runtime 引用。 */
+    @Test
+    void shouldCancelGlobalReferenceBeforeDisablingSkill() {
+        SkillResource resource = reviewedResource(TestIds.id(12L), 1L);
+        resource.enable();
+        resource.referenceGlobal();
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(12L)))
+                .thenReturn(Optional.of(resource));
+        when(repository.saveAndFlush(resource)).thenReturn(resource);
+
+        service.disable("platform-a", TestIds.id(12L), 0L);
+
+        verify(globalReferenceService).cancelIfReferenced(resource);
+        assertThat(resource.isEnabled()).isFalse();
+    }
+
+    /** 驳回新版本前必须先注销当前逻辑 Skill 的全局引用。 */
+    @Test
+    void shouldCancelGlobalReferenceBeforeRejectingVersion() {
+        SkillResource resource = reviewedResource(TestIds.id(13L), 1L);
+        resource.enable();
+        resource.referenceGlobal();
+        SkillResourceVersion pending = version(resource, 2L, SkillReviewStatus.PENDING);
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(13L)))
+                .thenReturn(Optional.of(resource));
+        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(TestIds.id(13L), 2L))
+                .thenReturn(Optional.of(pending));
+        when(versionRepository.saveAndFlush(pending)).thenReturn(pending);
+
+        service.rejectVersion("platform-a", TestIds.id(13L), 2L, 0L, "不符合规范");
+
+        verify(globalReferenceService).cancelIfReferenced(resource);
+        assertThat(pending.getReviewStatus()).isEqualTo(SkillReviewStatus.REJECTED);
+    }
+
+    /** 切换当前版本前必须先注销旧版本的全局引用。 */
+    @Test
+    void shouldCancelGlobalReferenceBeforeSwitchingCurrentVersion() {
+        SkillResource resource = reviewedResource(TestIds.id(14L), 1L);
+        resource.enable();
+        resource.referenceGlobal();
+        SkillResourceVersion target = version(resource, 2L, SkillReviewStatus.APPROVED);
+        when(repository.findByPlatformIdAndIdForUpdate("platform-a", TestIds.id(14L)))
+                .thenReturn(Optional.of(resource));
+        when(versionRepository.findBySkillResourceIdAndVersionForUpdate(TestIds.id(14L), 2L))
+                .thenReturn(Optional.of(target));
+        when(repository.saveAndFlush(resource)).thenReturn(resource);
+
+        service.setCurrentVersion("platform-a", TestIds.id(14L), 2L, 0L);
+
+        verify(globalReferenceService).cancelIfReferenced(resource);
+        assertThat(resource.getVersion()).isEqualTo(2L);
     }
 
     private SkillResource reviewedResource(UUID id, long version) {

@@ -25,6 +25,7 @@ class SkillResourceTest {
         assertThat(resource.getReviewStatus()).isEqualTo(SkillReviewStatus.PENDING);
         assertThat(resource.isEnabled()).isFalse();
         assertThat(resource.isPublic()).isFalse();
+        assertThat(resource.isGlobalReferenced()).isFalse();
         assertThat(resource.getVersion()).isOne();
     }
 
@@ -73,6 +74,31 @@ class SkillResourceTest {
 
         assertThat(disabled.isEnabled()).isFalse();
         assertThat(disabled.isPublic()).isFalse();
+    }
+
+    /** 只有审核通过且启用的当前 Skill 才能引用 Runtime Global。 */
+    @Test
+    void shouldGateGlobalReferenceBehindApprovalAndEnabledState() {
+        SkillResource resource = SkillResource.create("platform-a", draft("Skill"));
+
+        assertThatThrownBy(resource::referenceGlobal)
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.GLOBAL_REFERENCE_NOT_ALLOWED));
+
+        resource.approve("reviewer");
+        assertThatThrownBy(resource::referenceGlobal)
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.GLOBAL_REFERENCE_NOT_ALLOWED));
+
+        resource.enable();
+        resource.referenceGlobal();
+        assertThat(resource.isGlobalReferenced()).isTrue();
+
+        resource.clearGlobalReference();
+        resource.clearGlobalReference();
+        assertThat(resource.isGlobalReferenced()).isFalse();
     }
 
     /**

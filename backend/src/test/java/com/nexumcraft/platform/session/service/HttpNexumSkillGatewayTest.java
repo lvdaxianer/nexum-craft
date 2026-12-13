@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class HttpNexumSkillGatewayTest {
     private HttpServer runtime;
     private final AtomicReference<String> registerBody = new AtomicReference<>();
-    private final AtomicReference<String> enabledPath = new AtomicReference<>();
+    private final AtomicReference<String> unregisterPath = new AtomicReference<>();
+    private final AtomicReference<String> sessionBody = new AtomicReference<>();
     private final AtomicInteger responseStatus = new AtomicInteger(200);
 
     @BeforeEach
@@ -29,11 +30,15 @@ class HttpNexumSkillGatewayTest {
         runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         runtime.createContext("/api/nexum/skills/register", exchange -> {
             registerBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            respond(exchange, "{\"data\":{\"id\":\"system-design\"}}");
+            respond(exchange, "{\"data\":{\"name\":\"system-design\"}}");
         });
-        runtime.createContext("/api/nexum/session/session-1/skills/system-design", exchange -> {
-            enabledPath.set(exchange.getRequestMethod() + " " + exchange.getRequestURI());
-            respond(exchange, "{\"data\":{\"id\":\"system-design\",\"enabled\":true}}");
+        runtime.createContext("/api/nexum/skills/system-design", exchange -> {
+            unregisterPath.set(exchange.getRequestMethod() + " " + exchange.getRequestURI());
+            respond(exchange, "");
+        });
+        runtime.createContext("/api/nexum/session/session-1/skills", exchange -> {
+            sessionBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, "{\"data\":[]}");
         });
         runtime.start();
     }
@@ -44,16 +49,41 @@ class HttpNexumSkillGatewayTest {
     }
 
     @Test
-    void registersSkillDirectoryAndEnablesItForSession() {
+    void registersGlobalSkillWithNameAndPath() {
         HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
-        String skillId = gateway.register(Path.of("/runtime/workspace/.nexum/skills/system-design"));
-        gateway.enable("session-1", skillId);
+        gateway.registerGlobal("system-design", Path.of("/runtime/global-skills/system-design"));
 
-        assertThat(skillId).isEqualTo("system-design");
-        assertThat(registerBody.get()).contains("\"address\":\"/runtime/workspace/.nexum/skills/system-design\"");
-        assertThat(enabledPath.get()).isEqualTo("PUT /api/nexum/session/session-1/skills/system-design");
+        assertThat(registerBody.get()).contains("\"name\":\"system-design\"");
+        assertThat(registerBody.get()).contains("\"path\":\"/runtime/global-skills/system-design\"");
+        assertThat(registerBody.get()).doesNotContain("address");
+    }
+
+    @Test
+    void unregistersGlobalSkillByName() {
+        HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.unregisterGlobal("system-design");
+
+        assertThat(unregisterPath.get()).isEqualTo("DELETE /api/nexum/skills/system-design");
+    }
+
+    @Test
+    void addsPrivateSkillsToSessionAsBatchSources() {
+        HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.addToSession("session-1", java.util.List.of(
+                new NexumSkillGateway.SessionSkillSource(
+                        "system-design", Path.of("/runtime/workspace/.nexum/skills/system-design")),
+                new NexumSkillGateway.SessionSkillSource(
+                        "commit", Path.of("/runtime/workspace/.nexum/skills/commit"))));
+
+        assertThat(sessionBody.get()).contains("\"name\":\"system-design\"");
+        assertThat(sessionBody.get()).contains("\"name\":\"commit\"");
+        assertThat(sessionBody.get()).contains("/runtime/workspace/.nexum/skills/system-design");
     }
 
     @Test
@@ -62,7 +92,8 @@ class HttpNexumSkillGatewayTest {
         HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
-        assertThatThrownBy(() -> gateway.register(Path.of("/runtime/workspace/.nexum/skills/system-design")))
+        assertThatThrownBy(() -> gateway.registerGlobal(
+                "system-design", Path.of("/runtime/global-skills/system-design")))
                 .isInstanceOf(ProjectException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);

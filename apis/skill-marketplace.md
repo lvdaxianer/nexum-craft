@@ -5,13 +5,14 @@
 | 项目 | 内容 |
 | --- | --- |
 | 基础 URL | `/api/v1` |
-| 模块职责 | Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、下载和删除 |
+| 模块职责 | Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、Runtime 全局引用、下载和删除 |
 | 文件存储 | Dinghai File Storage；开发/测试使用隔离的 local 根目录 |
 | 数据隔离 | 所有逻辑 Skill 与版本按当前认证用户的 `platformId` 隔离 |
 | 认证 | Bearer Access Token；错误响应包含 `errorCode`、`message`、`traceId` |
 
-项目引用、项目选择、批量上传和运行时 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
+项目引用、项目选择、批量上传和运行时 Session 私有 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
 Skill 被复制到独立会话后使用物理文件快照；后续版本上传或切换不会改变既有会话文件。
+Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态独立；场景模板选择的 Skill 始终以 Session 私有 Skill 注入，不会自动成为全局 Skill。
 
 除 Skill 内容下载文件流外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文对象和分页示例展示 `data` 内层。
 
@@ -30,6 +31,8 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 | `SkillController` | `POST /api/v1/skills/{id}/versions/{version}/current` | 显式切换当前版本 |
 | `SkillController` | `POST /api/v1/skills/{id}/enabled` | 启用或停用逻辑 Skill |
 | `SkillController` | `POST /api/v1/skills/{id}/publication` | 发布或下架逻辑 Skill |
+| `SkillController` | `POST /api/v1/skills/{id}/global` | 将当前 Skill 注册到 Runtime Global Registry |
+| `SkillController` | `DELETE /api/v1/skills/{id}/global` | 取消 Runtime Global Registry 引用 |
 | `SkillController` | `DELETE /api/v1/skills/{id}` | 删除逻辑 Skill 及全部版本 |
 
 读接口要求 `platform:skill:read`、`platform:skill:manage` 或平台管理员权限；写接口要求
@@ -70,7 +73,8 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
     "enabled": true,
     "publicationStatus": "PUBLIC",
     "current": true,
-    "resourceLockVersion": 9
+    "resourceLockVersion": 9,
+    "globalReferenced": false
   }],
   "page": 1,
   "pageSize": 20,
@@ -153,7 +157,31 @@ Skill 被复制到独立会话后使用物理文件快照；后续版本上传�
 启用和发布只作用于逻辑 Skill 的当前版本；启用要求当前版本已审核通过，发布要求已审核且已启用。
 停用自动下架；下架不会自动停用。请求中的 `version` 校验逻辑 Skill 的 `resourceLockVersion`。
 
-### 2.9 删除 Skill
+### 2.9 引用或取消 Runtime 全局 Skill
+
+引用：`POST /api/v1/skills/{id}/global`，请求体为 `{"version":9}`，其中 `version` 是逻辑 Skill 的
+`resourceLockVersion`。只有当前版本、审核状态为 `APPROVED` 且已启用的 Skill 可以引用；是否 `PUBLIC`
+不影响引用。成功返回最新的 `SkillResponse`，其中 `globalReferenced` 为 `true`。
+
+```bash
+curl -X POST "$BASE/api/v1/skills/7/global" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"version":9}'
+```
+
+取消：`DELETE /api/v1/skills/{id}/global?version=9`。成功返回最新的 `SkillResponse`，其中
+`globalReferenced` 为 `false`。重复引用和重复取消均为幂等操作，但仍校验资源锁版本。
+
+```bash
+curl -X DELETE "$BASE/api/v1/skills/7/global?version=9" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+引用时服务端将当前版本 ZIP 安全物化到 Runtime 全局目录，再按 `{name,path}` 注册；不会依赖 Runtime 返回的资源 ID。
+下列操作会先取消全局引用，Runtime 注销失败则原操作失败且保留 `globalReferenced=true`：驳回、上传/编辑新版本、切换当前版本、停用和删除。
+重试成功注销后才允许继续变更。
+
+### 2.10 删除 Skill
 
 `DELETE /api/v1/skills/{id}?version=9`
 
@@ -196,6 +224,9 @@ enabled=true --停用--> enabled=false + OFFLINE
 | 409 | `SKILL_DELETE_NOT_ALLOWED` | 删除时仍启用或仍公开 |
 | 409 | `SKILL_VERSION_CONFLICT` | 并发锁版本过期 |
 | 409 | `SKILL_INVALID_STATE` | 状态机不允许当前操作 |
+| 409 | `SKILL_GLOBAL_REFERENCE_NOT_ALLOWED` | 当前版本未审核通过、未启用或不是可引用状态 |
+| 503 | `SKILL_GLOBAL_RUNTIME_UNAVAILABLE` | Runtime 全局注册/注销失败 |
+| 503 | `SKILL_PROVISION_FAILED` | 当前版本 ZIP 无法物化到 Runtime 全局目录 |
 | 500 | `INTERNAL_ERROR` | 未预期服务端错误 |
 
 错误响应不返回文件内容、对象 Key、服务端堆栈或其它平台的资源信息。

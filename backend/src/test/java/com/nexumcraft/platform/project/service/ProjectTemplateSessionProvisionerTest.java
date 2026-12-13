@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.project.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
@@ -28,7 +29,7 @@ import org.mockito.InOrder;
 
 class ProjectTemplateSessionProvisionerTest {
     @Test
-    void registersEveryPreparedSkillAndEnablesItAfterSessionCreation() {
+    void passesEveryPreparedSkillToNewSessionAsPrivateSources() {
         ProjectTemplateSnapshotRepository snapshots = mock(ProjectTemplateSnapshotRepository.class);
         ProjectTemplateSnapshotSkillRepository snapshotSkills = mock(ProjectTemplateSnapshotSkillRepository.class);
         WorkspaceSkillProvisioner files = mock(WorkspaceSkillProvisioner.class);
@@ -54,8 +55,6 @@ class ProjectTemplateSessionProvisionerTest {
                 new WorkspaceSkillProvisioner.SkillPackageRef("system-design", "skills/system-design.zip"),
                 new WorkspaceSkillProvisioner.SkillPackageRef("commit", "skills/commit.zip"))))
                 .thenReturn(List.of(firstDir, secondDir));
-        when(skills.register(firstDir.directory())).thenReturn("skill-system-design");
-        when(skills.register(secondDir.directory())).thenReturn("skill-commit");
         when(sessions.getOrCreate(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new NexumSessionResult("session-1", 0L));
 
@@ -68,16 +67,14 @@ class ProjectTemplateSessionProvisionerTest {
 
         assertThat(capabilities.projectPrompt()).isEqualTo("模板 Prompt");
         assertThat(result.sessionId()).isEqualTo("session-1");
-        InOrder order = inOrder(skills, sessions);
-        order.verify(skills).register(firstDir.directory());
-        order.verify(skills).register(secondDir.directory());
-        order.verify(sessions).getOrCreate(org.mockito.ArgumentMatchers.any());
-        order.verify(skills).enable("session-1", "skill-system-design");
-        order.verify(skills).enable("session-1", "skill-commit");
+        verify(sessions).getOrCreate(org.mockito.ArgumentMatchers.argThat(request ->
+                request.sessionSkills().stream().map(NexumSkillGateway.SessionSkillSource::name).toList()
+                        .equals(List.of("system-design", "commit"))));
+        verifyNoRuntimeSkillCalls(skills);
     }
 
     @Test
-    void existingSessionGetsPromptUpdatedBeforeSkillsAreEnabled() {
+    void existingSessionGetsPromptUpdatedBeforePrivateSkillsAreAdded() {
         ProjectTemplateSnapshotRepository snapshots = mock(ProjectTemplateSnapshotRepository.class);
         ProjectTemplateSnapshotSkillRepository snapshotSkills = mock(ProjectTemplateSnapshotSkillRepository.class);
         WorkspaceSkillProvisioner files = mock(WorkspaceSkillProvisioner.class);
@@ -94,6 +91,7 @@ class ProjectTemplateSessionProvisionerTest {
         assertThat(result.sessionId()).isEqualTo("session-old");
         assertThat(result.lastEventSequence()).isEqualTo(42L);
         verify(sessions).updatePrompt("session-old", request(null));
+        verify(skills, never()).addToSession(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         verify(sessions, org.mockito.Mockito.never()).getOrCreate(org.mockito.ArgumentMatchers.any());
     }
 
@@ -108,7 +106,6 @@ class ProjectTemplateSessionProvisionerTest {
                 "system-design", Path.of("/runtime/skills/system-design"));
         when(snapshots.findByProjectId(TestIds.id(1L))).thenReturn(Optional.empty());
         when(files.provision(Path.of("/runtime/workspace"), List.of())).thenReturn(List.of(prepared));
-        when(skills.register(prepared.directory())).thenReturn("skill-system-design");
         ProjectTemplateSessionProvisioner provisioner = new ProjectTemplateSessionProvisioner(
                 snapshots, snapshotSkills, files, sessions, skills);
 
@@ -119,8 +116,8 @@ class ProjectTemplateSessionProvisionerTest {
 
         assertThat(result).isEqualTo(existing);
         verify(sessions).updatePrompt("session-old", request("模板 Prompt"));
-        verify(skills).register(prepared.directory());
-        verify(skills).enable("session-old", "skill-system-design");
+        verify(skills).addToSession("session-old", List.of(
+                new NexumSkillGateway.SessionSkillSource("system-design", prepared.directory())));
         verify(sessions, never()).getOrCreate(org.mockito.ArgumentMatchers.any());
     }
 
@@ -147,7 +144,7 @@ class ProjectTemplateSessionProvisionerTest {
     }
 
     @Test
-    void stopsBeforeSessionCreationWhenOneSkillRegistrationFails() {
+    void stopsAfterSessionCreationWhenPrivateSkillAdditionFails() {
         ProjectTemplateSnapshotRepository snapshots = mock(ProjectTemplateSnapshotRepository.class);
         ProjectTemplateSnapshotSkillRepository snapshotSkills = mock(ProjectTemplateSnapshotSkillRepository.class);
         WorkspaceSkillProvisioner files = mock(WorkspaceSkillProvisioner.class);
@@ -157,22 +154,26 @@ class ProjectTemplateSessionProvisionerTest {
                 "system-design", Path.of("/runtime/skills/system-design"));
         when(snapshots.findByProjectId(TestIds.id(1L))).thenReturn(Optional.empty());
         when(files.provision(Path.of("/runtime/workspace"), List.of())).thenReturn(List.of(skill));
-        when(skills.register(skill.directory())).thenThrow(new ProjectException(
-                com.nexumcraft.platform.common.api.ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE));
+        doThrow(new ProjectException(
+                com.nexumcraft.platform.common.api.ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
+                .when(skills).addToSession(org.mockito.ArgumentMatchers.eq("session-old"),
+                        org.mockito.ArgumentMatchers.any());
+        NexumSessionResult existing = new NexumSessionResult("session-old", 42L);
         ProjectTemplateSessionProvisioner provisioner = new ProjectTemplateSessionProvisioner(
                 snapshots, snapshotSkills, files, sessions, skills);
 
         assertThatThrownBy(() -> provisioner.ensureSession(
-                request("模板 Prompt"), Optional.empty(),
+                request("模板 Prompt"), Optional.of(existing),
                 provisioner.prepare(TestIds.id(1L), Path.of("/runtime/workspace"))))
                 .isInstanceOf(ProjectException.class);
-        verify(skills).register(skill.directory());
+        verify(sessions).updatePrompt("session-old", request("模板 Prompt"));
+        verify(skills).addToSession("session-old", List.of(
+                new NexumSkillGateway.SessionSkillSource("system-design", skill.directory())));
         verify(sessions, never()).getOrCreate(org.mockito.ArgumentMatchers.any());
-        verify(skills, never()).enable(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
-    void stopsAfterSessionCreationWhenSkillEnableFails() {
+    void passesPrivateSkillsWhenCreatingSession() {
         ProjectTemplateSnapshotRepository snapshots = mock(ProjectTemplateSnapshotRepository.class);
         ProjectTemplateSnapshotSkillRepository snapshotSkills = mock(ProjectTemplateSnapshotSkillRepository.class);
         WorkspaceSkillProvisioner files = mock(WorkspaceSkillProvisioner.class);
@@ -182,27 +183,23 @@ class ProjectTemplateSessionProvisionerTest {
                 "system-design", Path.of("/runtime/skills/system-design"));
         when(snapshots.findByProjectId(TestIds.id(1L))).thenReturn(Optional.empty());
         when(files.provision(Path.of("/runtime/workspace"), List.of())).thenReturn(List.of(prepared));
-        when(skills.register(prepared.directory())).thenReturn("skill-system-design");
         when(sessions.getOrCreate(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new NexumSessionResult("session-1", 0L));
-        doThrow(new ProjectException(
-                com.nexumcraft.platform.common.api.ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
-                .when(skills).enable("session-1", "skill-system-design");
         ProjectTemplateSessionProvisioner provisioner = new ProjectTemplateSessionProvisioner(
                 snapshots, snapshotSkills, files, sessions, skills);
 
-        assertThatThrownBy(() -> provisioner.ensureSession(
+        assertThatCode(() -> provisioner.ensureSession(
                 request("模板 Prompt"), Optional.empty(),
                 provisioner.prepare(TestIds.id(1L), Path.of("/runtime/workspace"))))
-                .isInstanceOf(ProjectException.class);
+                .doesNotThrowAnyException();
         verify(sessions).getOrCreate(org.mockito.ArgumentMatchers.any());
-        verify(skills).register(prepared.directory());
-        verify(skills).enable("session-1", "skill-system-design");
+        verifyNoRuntimeSkillCalls(skills);
     }
 
     private void verifyNoRuntimeSkillCalls(NexumSkillGateway skills) {
-        verify(skills, never()).register(org.mockito.ArgumentMatchers.any());
-        verify(skills, never()).enable(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(skills, never()).registerGlobal(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(skills, never()).unregisterGlobal(org.mockito.ArgumentMatchers.any());
+        verify(skills, never()).addToSession(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     private NexumSessionRequest request(String prompt) {

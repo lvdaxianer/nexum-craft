@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
@@ -156,6 +157,9 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         body.put("mode", "build");
         body.put("sessionPrompt", prompt.effectivePrompt());
         body.set("extensionContext", extensionContext(request));
+        if (!request.sessionSkills().isEmpty()) {
+            body.set("sessionSkills", sessionSkills(request));
+        }
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create(runtimeUrl + SESSION_CREATE_PATH))
                 .timeout(Duration.ofSeconds(30))
@@ -167,6 +171,17 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             builder.header("Authorization", "Bearer " + runtimeToken);
         }
         return builder.build();
+    }
+
+    private ArrayNode sessionSkills(NexumSessionRequest request) {
+        ArrayNode skills = objectMapper.createArrayNode();
+        request.sessionSkills().forEach(skill -> {
+            ObjectNode source = objectMapper.createObjectNode();
+            source.put("name", skill.name());
+            source.put("path", skill.directory().toAbsolutePath().normalize().toString());
+            skills.add(source);
+        });
+        return skills;
     }
 
     private ObjectNode extensionContext(NexumSessionRequest request) {

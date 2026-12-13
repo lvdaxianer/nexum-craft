@@ -11,12 +11,14 @@ const emit = defineEmits<{
   versionHistory: [id: string]
   toggleEnabled: [id: string]
   togglePublication: [id: string]
+  toggleGlobal: [id: string]
 }>()
 
 const store = useMarketplaceStore()
 const skill = computed(() => store.findSkill(props.skillId))
 const pending = computed(() => Boolean(store.skillPendingActions[props.skillId]))
 const canManageState = computed(() => skill.value?.reviewStatus === 'APPROVED')
+const canReferenceGlobal = computed(() => canManageState.value && skill.value?.enabled && skill.value?.current)
 const canDelete = computed(() => skill.value && !skill.value.enabled && skill.value.publicationStatus === 'OFFLINE')
 
 function formatFileSize(bytes: number): string {
@@ -41,6 +43,9 @@ function formatFileSize(bytes: number): string {
         >
           <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? '已发布' : '未发布' }}
         </ElTag>
+        <ElTag v-if="skill.globalReferenced" size="small" type="warning" data-testid="skill-global-status">
+          Runtime 全局
+        </ElTag>
       </div>
     </div>
     <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
@@ -64,6 +69,7 @@ function formatFileSize(bytes: number): string {
       <template v-else-if="canManageState">
         <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-enabled-button" @click="emit('toggleEnabled', skill.id)">{{ skill.enabled ? '停用' : '启用' }}</ElButton>
         <ElButton v-if="skill.enabled || skill.publicationStatus === 'PUBLIC'" class="secondary-action" :loading="pending" :disabled="pending || !skill.enabled" data-testid="skill-toggle-publication-button" @click="emit('togglePublication', skill.id)">{{ skill.publicationStatus === 'PUBLIC' ? '下线' : '发布' }}</ElButton>
+        <ElButton v-if="canReferenceGlobal" class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-global-button" @click="emit('toggleGlobal', skill.id)">{{ skill.globalReferenced ? '取消全局' : '引用全局' }}</ElButton>
       </template>
       <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="skill-delete-button" @click="emit('delete', skill.id)">删除</ElButton>
     </div>

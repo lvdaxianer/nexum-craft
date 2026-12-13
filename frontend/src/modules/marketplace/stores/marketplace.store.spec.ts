@@ -151,4 +151,18 @@ describe('marketplace Skill version store', () => {
     expect(remove).toHaveBeenCalledWith('7', 9)
     expect(store.findSkill('7')).toBeUndefined()
   })
+
+  it('updates the global Runtime reference state through explicit actions', async () => {
+    const referenced = { ...versionedSkill, globalReferenced: true }
+    const cancelled = { ...versionedSkill, globalReferenced: false }
+    vi.spyOn(marketplaceApi, 'referenceGlobalSkillResourceRequest').mockResolvedValue(referenced)
+    vi.spyOn(marketplaceApi, 'cancelGlobalSkillResourceRequest').mockResolvedValue(cancelled)
+
+    const store = useMarketplaceStore()
+    await store.referenceSkillGlobally('7', { version: 9 })
+    expect(store.findSkill('7')?.globalReferenced).toBe(true)
+
+    await store.cancelSkillGlobalReference('7', 10)
+    expect(store.findSkill('7')?.globalReferenced).toBe(false)
+  })
 })

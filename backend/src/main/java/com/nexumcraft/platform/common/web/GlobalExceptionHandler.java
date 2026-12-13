@@ -176,6 +176,7 @@ public class GlobalExceptionHandler {
             case DUPLICATE_VERSION_CONTENT -> ApiErrorCode.SKILL_DUPLICATE_VERSION_CONTENT;
             case CURRENT_VERSION_REQUIRED -> ApiErrorCode.SKILL_CURRENT_VERSION_REQUIRED;
             case INVALID_STATE -> ApiErrorCode.SKILL_INVALID_STATE;
+            case GLOBAL_REFERENCE_NOT_ALLOWED -> ApiErrorCode.SKILL_GLOBAL_REFERENCE_NOT_ALLOWED;
             case NOT_FOUND -> ApiErrorCode.SKILL_NOT_FOUND;
         };
     }

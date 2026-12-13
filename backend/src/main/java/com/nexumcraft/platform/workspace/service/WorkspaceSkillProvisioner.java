@@ -71,7 +71,7 @@ public class WorkspaceSkillProvisioner {
     }
 
     /**
-     * 已解压到工作区、等待 Runtime 注册的 Skill。
+     * 已解压到工作区、等待绑定到 Runtime Session 的 Skill。
      *
      * @param skillName Skill 名称
      * @param directory 已解压目录

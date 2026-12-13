@@ -8,6 +8,7 @@ import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.service.SkillFileDownload;
 import com.nexumcraft.platform.skill.service.SkillAuditService;
+import com.nexumcraft.platform.skill.service.SkillGlobalReferenceService;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillUpload;
 import jakarta.validation.Valid;
@@ -44,15 +45,18 @@ import org.springframework.validation.annotation.Validated;
 public class SkillController {
     private final SkillResourceService service;
     private final SkillAuditService auditService;
+    private final SkillGlobalReferenceService globalReferenceService;
 
     /**
      * 创建 Skill 控制器。
      *
      * @param service Skill 资源服务
      */
-    public SkillController(SkillResourceService service, SkillAuditService auditService) {
+    public SkillController(SkillResourceService service, SkillAuditService auditService,
+                           SkillGlobalReferenceService globalReferenceService) {
         this.service = service;
         this.auditService = auditService;
+        this.globalReferenceService = globalReferenceService;
     }
 
     /**
@@ -201,6 +205,37 @@ public class SkillController {
                 ? service.enable(actor.platformId(), id, request.version())
                 : service.disable(actor.platformId(), id, request.version());
         auditService.record(actor, "SKILL_ENABLED_CHANGED", id, "enabled=" + request.enabled());
+        return ApiResponse.success(SkillResponse.from(saved));
+    }
+
+    /**
+     * 将当前 Skill 引用到 Runtime Global Registry。
+     */
+    @PostMapping("/{id}/global")
+    public ApiResponse<SkillResponse> referenceGlobal(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody
+            SkillGlobalReferenceRequest request) {
+        SkillResource saved = globalReferenceService.reference(
+                actor.platformId(), id, request.version());
+        auditService.record(actor, "SKILL_GLOBAL_REFERENCED", id,
+                "version=" + saved.getVersion());
+        return ApiResponse.success(SkillResponse.from(saved));
+    }
+
+    /**
+     * 取消当前 Skill 的 Runtime Global Registry 引用。
+     */
+    @DeleteMapping("/{id}/global")
+    public ApiResponse<SkillResponse> cancelGlobal(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @RequestParam @PositiveOrZero long version) {
+        SkillResource saved = globalReferenceService.cancel(
+                actor.platformId(), id, version);
+        auditService.record(actor, "SKILL_GLOBAL_UNREFERENCED", id,
+                "version=" + saved.getVersion());
         return ApiResponse.success(SkillResponse.from(saved));
     }
 

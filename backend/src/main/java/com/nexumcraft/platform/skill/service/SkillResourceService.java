@@ -40,6 +40,7 @@ public class SkillResourceService {
     private final SkillFileStorage storage;
     private final SkillPackageValidator packageValidator;
     private final SkillResourceVersionRepository versionRepository;
+    private final SkillGlobalReferenceService globalReferenceService;
 
     /**
      * 创建 Skill 资源领域服务。
@@ -47,7 +48,7 @@ public class SkillResourceService {
      * @param repository Skill 资源持久化端口
      */
     public SkillResourceService(SkillResourceRepository repository) {
-        this(repository, null, null, null);
+        this(repository, null, null, null, null);
     }
 
     /**
@@ -58,14 +59,25 @@ public class SkillResourceService {
      * @param packageValidator Skill 包校验器
      * @param versionRepository Skill 版本持久化端口
      */
-    @Autowired
     public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
                                 SkillPackageValidator packageValidator,
                                 SkillResourceVersionRepository versionRepository) {
+        this(repository, storage, packageValidator, versionRepository, null);
+    }
+
+    /**
+     * 创建带 Runtime 全局引用编排端口的 Skill 资源服务。
+     */
+    @Autowired
+    public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
+                                SkillPackageValidator packageValidator,
+                                SkillResourceVersionRepository versionRepository,
+                                SkillGlobalReferenceService globalReferenceService) {
         this.repository = repository;
         this.storage = storage;
         this.packageValidator = packageValidator;
         this.versionRepository = versionRepository;
+        this.globalReferenceService = globalReferenceService;
     }
 
     /**
@@ -105,6 +117,12 @@ public class SkillResourceService {
                     SkillErrorCode.DUPLICATE_VERSION_CONTENT);
             deleteAfterFailure(stored.objectKey(), duplicate);
             throw duplicate;
+        }
+        try {
+            existing.ifPresent(this::cancelGlobalIfReferenced);
+        } catch (RuntimeException exception) {
+            deleteAfterFailure(stored.objectKey(), exception);
+            throw exception;
         }
         return persistUploadedResource(platformId, existing, upload, inspection, stored, version);
     }
@@ -236,6 +254,7 @@ public class SkillResourceService {
     public SkillResource reject(String platformId, UUID id, long expectedVersion, String comment) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        cancelGlobalIfReferenced(resource);
         if (versionRepository != null) {
             SkillResourceVersion current = findVersionForUpdate(resource.getId(), resource.getVersion());
             current.reject(comment);
@@ -282,6 +301,7 @@ public class SkillResourceService {
         SkillResource resource = findResourceForUpdate(platformId, id);
         SkillResourceVersion resourceVersion = findVersionForUpdate(resource.getId(), version);
         resourceVersion.ensureVersion(expectedVersion);
+        cancelGlobalIfReferenced(resource);
         resourceVersion.reject(comment);
         SkillResourceVersion saved = versionRepository.saveAndFlush(resourceVersion);
         return SkillVersionResponse.from(resource, saved);
@@ -303,6 +323,7 @@ public class SkillResourceService {
         resource.ensureVersion(expectedVersion);
         SkillResourceVersion target = findVersionForUpdate(resource.getId(), version);
         target.ensureApproved();
+        cancelGlobalIfReferenced(resource);
         resource.switchToVersion(target);
         return repository.saveAndFlush(resource);
     }
@@ -370,6 +391,7 @@ public class SkillResourceService {
     public SkillResource disable(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        cancelGlobalIfReferenced(resource);
         resource.disable();
         return repository.saveAndFlush(resource);
     }
@@ -385,6 +407,8 @@ public class SkillResourceService {
     public void delete(String platformId, UUID id, long expectedVersion) {
         SkillResource resource = findForUpdate(platformId, id);
         resource.ensureVersion(expectedVersion);
+        resource.ensureDeletable();
+        cancelGlobalIfReferenced(resource);
         resource.delete();
         repository.saveAndFlush(resource);
     }
@@ -435,6 +459,12 @@ public class SkillResourceService {
             storage.delete(objectKey);
         } catch (RuntimeException cleanupFailure) {
             original.addSuppressed(cleanupFailure);
+        }
+    }
+
+    private void cancelGlobalIfReferenced(SkillResource resource) {
+        if (globalReferenceService != null) {
+            globalReferenceService.cancelIfReferenced(resource);
         }
     }
 
