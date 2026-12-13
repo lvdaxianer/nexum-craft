@@ -7,6 +7,7 @@ import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/st
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
 import type { PlatformSettingsRecord } from '@/modules/settings/api'
+import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '@/modules/project/constants'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
@@ -343,6 +344,34 @@ function handleProjectDetail(request: ApiRequest, database: MockDatabase) {
   const project = database.projects.find((item) => item.id === projectId)
   if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
   return clone(project)
+}
+
+/**
+ * 处理项目资料更新请求。
+ * @param request 项目更新请求
+ * @param database Mock 数据库
+ * @return 更新后的项目
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function handleProjectUpdate(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_ID_PATH)?.[1] || ''
+  const project = ensureProjectWritable(database, projectId)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  if (!body.name?.trim()) throw new ApiError(400, 'VALIDATION_ERROR', '项目名称不能为空')
+  if (body.name.trim().length > PROJECT_NAME_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目名称不能超过 ${PROJECT_NAME_MAX_LENGTH} 个字符`)
+  if ((body.description || '').length > PROJECT_DESCRIPTION_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目描述不能超过 ${PROJECT_DESCRIPTION_MAX_LENGTH} 个字符`)
+  const duplicate = database.projects.some((item) => item.id !== projectId && item.name.toLowerCase() === body.name.trim().toLowerCase())
+  if (duplicate) throw new ApiError(409, 'CONFLICT', '项目名称已存在')
+  const updated: ProjectRecord = {
+    ...project,
+    ...body,
+    name: body.name.trim(),
+    description: body.description?.trim() || '',
+    updatedAt: '刚刚',
+  }
+  database.projects = database.projects.map((item) => item.id === projectId ? updated : item)
+  return clone(updated)
 }
 
 /**
@@ -988,6 +1017,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
+    { method: 'PUT', pattern: PROJECT_ID_PATH, handler: handleProjectUpdate },
     { method: 'DELETE', pattern: PROJECT_ID_PATH, handler: handleDeleteProject },
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },

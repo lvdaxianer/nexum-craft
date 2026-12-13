@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElMessageBox } from 'element-plus'
+import { ElButton, ElInput, ElMessageBox } from 'element-plus'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceCreateForm from '@/modules/workspace/components/WorkspaceCreateForm.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../constants'
 import { useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore, workspaceStatusLabels } from '@/modules/workspace/stores/workspace.store'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
@@ -34,6 +35,10 @@ const deletingId = shallowRef<string | null>(null)
 const deleteSubmitting = shallowRef(false)
 const lifecycleSubmitting = shallowRef(false)
 const projectDeleting = shallowRef(false)
+const projectMetadataEditing = shallowRef(false)
+const projectMetadataSubmitting = shallowRef(false)
+const projectNameDraft = shallowRef('')
+const projectDescriptionDraft = shallowRef('')
 const actionError = shallowRef('')
 
 watch(() => props.initialTab, (tab) => { activeTab.value = tab })
@@ -72,6 +77,67 @@ async function toggleProjectArchive(): Promise<void> {
     actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
   } finally {
     lifecycleSubmitting.value = false
+  }
+}
+
+/**
+ * 将活动项目的名称和描述复制到编辑草稿。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function startProjectMetadataEdit(): void {
+  if (!project.value || project.value.archived || projectMetadataSubmitting.value) return
+  actionError.value = ''
+  projectNameDraft.value = project.value.name
+  projectDescriptionDraft.value = project.value.description
+  projectMetadataEditing.value = true
+}
+
+/**
+ * 取消项目资料编辑并清除本地草稿。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function cancelProjectMetadataEdit(): void {
+  if (projectMetadataSubmitting.value) return
+  projectMetadataEditing.value = false
+  actionError.value = ''
+}
+
+/**
+ * 校验项目资料草稿的前端必填边界。
+ * @return 是否允许提交
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function validateProjectMetadata(): boolean {
+  if (projectNameDraft.value.trim()) return true
+  actionError.value = '项目名称不能为空。'
+  return false
+}
+
+/**
+ * 保存项目名称和描述，并在成功后退出编辑态。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+async function saveProjectMetadata(): Promise<void> {
+  if (!project.value || project.value.archived || projectMetadataSubmitting.value || !validateProjectMetadata()) return
+  projectMetadataSubmitting.value = true
+  actionError.value = ''
+  try {
+    await projectStore.updateProject(project.value.id, {
+      name: projectNameDraft.value.trim(),
+      description: projectDescriptionDraft.value.trim(),
+    })
+    projectMetadataEditing.value = false
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '项目资料保存失败，请重试。'
+  } finally {
+    projectMetadataSubmitting.value = false
   }
 }
 
@@ -232,7 +298,32 @@ function handleCreated(workspace: WorkspaceRecord): void {
     </div>
 
     <div v-show="activeTab === 'settings'" class="project-drawer__tab-body">
-      <dl v-if="project" class="settings-list">
+      <div v-if="project" class="project-settings__heading">
+        <span>项目资料</span>
+        <ElButton
+          v-if="!project.archived && !projectMetadataEditing"
+          size="small"
+          text
+          type="primary"
+          data-testid="drawer-edit-project"
+          @click="startProjectMetadataEdit"
+        >编辑</ElButton>
+      </div>
+      <div v-if="project && projectMetadataEditing" class="project-metadata-form">
+        <label class="project-metadata-form__field">
+          <span>项目名称</span>
+          <ElInput v-model="projectNameDraft" :maxlength="PROJECT_NAME_MAX_LENGTH" autocomplete="off" data-testid="drawer-project-name-input" :disabled="projectMetadataSubmitting" />
+        </label>
+        <label class="project-metadata-form__field">
+          <span>项目描述</span>
+          <ElInput v-model="projectDescriptionDraft" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" show-word-limit type="textarea" :rows="4" data-testid="drawer-project-description-input" :disabled="projectMetadataSubmitting" />
+        </label>
+        <div class="project-metadata-form__actions">
+          <ElButton size="small" :disabled="projectMetadataSubmitting" data-testid="drawer-cancel-project" @click="cancelProjectMetadataEdit">取消</ElButton>
+          <ElButton size="small" type="primary" :loading="projectMetadataSubmitting" :disabled="projectMetadataSubmitting" data-testid="drawer-save-project" @click="saveProjectMetadata">{{ projectMetadataSubmitting ? '保存中…' : '保存' }}</ElButton>
+        </div>
+      </div>
+      <dl v-if="project && !projectMetadataEditing" class="settings-list">
         <div><dt>项目名称</dt><dd>{{ project.name }}</dd></div>
         <div><dt>项目描述</dt><dd>{{ project.description || '暂无描述' }}</dd></div>
         <div><dt>项目类型</dt><dd>{{ project.type === 'git' ? 'Git 仓库' : project.type === 'folder' ? '普通文件夹' : '空白探索' }}</dd></div>
@@ -263,7 +354,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
           {{ projectDeleting ? '删除中…' : '删除项目' }}
         </ElButton>
       </div>
-      <p class="project-drawer__hint">项目编辑能力将随后续版本开放。</p>
+      <p class="project-drawer__hint">项目名称和描述可在活动状态下编辑，其他项目配置仍保持只读。</p>
     </div>
 
     <Transition name="create-slide">
@@ -325,6 +416,47 @@ function handleCreated(workspace: WorkspaceRecord): void {
   justify-content: space-between;
   color: var(--color-text-muted);
   font-size: 0.72rem;
+}
+
+.project-settings__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.project-metadata-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.project-metadata-form__field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.project-metadata-form__field :deep(.el-input__wrapper),
+.project-metadata-form__field :deep(.el-textarea__inner) {
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border) inset;
+  color: var(--color-text-primary);
+}
+
+.project-metadata-form__field :deep(.el-textarea__inner) { resize: vertical; }
+
+.project-metadata-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
 }
 
 .project-drawer__error {

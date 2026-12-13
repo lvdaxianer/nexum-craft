@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
-import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import { useProjectStore } from './project.store'
 
 describe('project store api lifecycle', () => {
@@ -51,6 +51,38 @@ describe('project store api lifecycle', () => {
 
     expect(project.textModelId).toBe('model-nexum')
     expect(project.multimodalModelId).toBe('model-local')
+  })
+
+  it('updates project metadata and synchronizes the matching list and detail records', async () => {
+    const store = useProjectStore()
+    await store.loadProjectDetail('project-nexum')
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+
+    const updated = await store.updateProject('project-nexum', {
+      name: '更新后的项目名称',
+      description: '更新后的项目描述',
+    })
+
+    expect(updated).toMatchObject({ name: '更新后的项目名称', description: '更新后的项目描述' })
+    expect(store.projectState.find((project) => project.id === 'project-nexum')).toMatchObject({
+      name: '更新后的项目名称',
+      description: '更新后的项目描述',
+    })
+    expect(store.getProjectDetailState('project-nexum').project).toMatchObject({
+      name: '更新后的项目名称',
+      description: '更新后的项目描述',
+    })
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'PUT',
+      path: '/projects/project-nexum',
+      body: expect.objectContaining({
+        scenario: 'delivery',
+        type: 'git',
+        source: 'github.com/lvdaxianer/nexum-craft',
+        textModelId: 'model-nexum',
+        multimodalModelId: 'model-local',
+      }),
+    }))
   })
 
   it('loads project detail by id and exposes retryable scoped state', async () => {
