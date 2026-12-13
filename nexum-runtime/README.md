@@ -24,7 +24,7 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 运行时要求 Bun `>=1.4.4`。启动会校验模型变量、Runtime token、端口范围、PostgreSQL 连接和 Nexum schema migration；数据库不可用或配置错误会在监听业务端口前快速失败。Runtime 只管理自己的 `nexum_*` 表，不写入 Spring Boot 业务表。
 
-当前安装包为 `nexum-ai@0.3.0-beta.0`，要求 Bun `>=1.4.4`。本地如仍是旧 Bun，应先升级再启动服务。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
+当前安装包为 `nexum-ai@0.4.0-beta.1`，要求 Bun `>=1.4.4`。本地如仍是旧 Bun，应先升级再启动服务。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
 
 ## 校验
 
