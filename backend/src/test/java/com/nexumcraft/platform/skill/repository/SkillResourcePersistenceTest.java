@@ -50,8 +50,9 @@ class SkillResourcePersistenceTest {
                 "platform-a", "code review"))
                 .get()
                 .extracting(SkillResource::getId, SkillResource::getNormalizedName,
-                        SkillResource::getVersion, SkillResource::getLockVersion)
-                .containsExactly(first.getId(), "code review", 1L, 0L);
+                        SkillResource::getVersion, SkillResource::getLockVersion,
+                        SkillResource::isGlobalReferenced)
+                .containsExactly(first.getId(), "code review", 1L, 0L, false);
         assertThat(repository.findByPlatformIdAndNormalizedNameForUpdate(
                 "platform-b", "code review"))
                 .get()

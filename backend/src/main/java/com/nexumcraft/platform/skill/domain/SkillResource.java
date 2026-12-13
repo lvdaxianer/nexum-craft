@@ -57,6 +57,8 @@ public class SkillResource extends BasePlatformEntity {
     private SkillPublicationStatus publicationStatus;
     @Column(nullable = false)
     private boolean deleted;
+    @Column(name = "global_referenced", nullable = false)
+    private boolean globalReferenced;
 
     protected SkillResource() {
         super();
@@ -73,6 +75,7 @@ public class SkillResource extends BasePlatformEntity {
         reviewStatus = SkillReviewStatus.PENDING;
         publicationStatus = SkillPublicationStatus.OFFLINE;
         deleted = false;
+        globalReferenced = false;
     }
 
     /**
@@ -125,6 +128,30 @@ public class SkillResource extends BasePlatformEntity {
     public void enable() {
         ensureApproved();
         enabled = true;
+    }
+
+    /**
+     * 标记当前 Skill 已注册到 Runtime Global Registry。
+     */
+    public void referenceGlobal() {
+        ensureGlobalReferenceAllowed();
+        globalReferenced = true;
+    }
+
+    /**
+     * 校验当前资源可以注册到 Runtime Global Registry。
+     */
+    public void ensureGlobalReferenceAllowed() {
+        if (reviewStatus != SkillReviewStatus.APPROVED || !enabled || deleted) {
+            throw new SkillDomainException(SkillErrorCode.GLOBAL_REFERENCE_NOT_ALLOWED);
+        }
+    }
+
+    /**
+     * 清除 Runtime Global Registry 引用；重复调用保持幂等。
+     */
+    public void clearGlobalReference() {
+        globalReferenced = false;
     }
 
     /**
@@ -252,4 +279,5 @@ public class SkillResource extends BasePlatformEntity {
     public SkillPublicationStatus getPublicationStatus() { return publicationStatus; }
     public boolean isPublic() { return publicationStatus == SkillPublicationStatus.PUBLIC; }
     public boolean isDeleted() { return deleted; }
+    public boolean isGlobalReferenced() { return globalReferenced; }
 }

@@ -29,7 +29,8 @@ public record SkillResponse(
         boolean enabled,
         SkillPublicationStatus publicationStatus,
         boolean current,
-        Long resourceLockVersion) {
+        Long resourceLockVersion,
+        boolean globalReferenced) {
     /**
      * 从领域资源创建安全响应。
      *
@@ -43,7 +44,7 @@ public record SkillResponse(
                 resource.getSha256(), resource.getVersion(), resource.getLockVersion(),
                 resource.getReviewStatus(), resource.getReviewComment(), resource.getReviewedBy(),
                 resource.getReviewedAt(), resource.isEnabled(), resource.getPublicationStatus(),
-                true, resource.getLockVersion());
+                true, resource.getLockVersion(), resource.isGlobalReferenced());
     }
 
     /**
@@ -62,6 +63,6 @@ public record SkillResponse(
                 version.getReviewStatus(), version.getReviewComment(), version.getReviewedBy(),
                 version.getReviewedAt(), current && resource.isEnabled(),
                 current ? resource.getPublicationStatus() : SkillPublicationStatus.OFFLINE,
-                current, resource.getLockVersion());
+                current, resource.getLockVersion(), resource.isGlobalReferenced());
     }
 }

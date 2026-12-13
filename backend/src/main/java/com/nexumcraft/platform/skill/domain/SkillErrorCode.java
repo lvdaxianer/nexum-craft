@@ -21,6 +21,8 @@ public enum SkillErrorCode {
     CURRENT_VERSION_REQUIRED,
     /** 当前状态不允许执行操作。 */
     INVALID_STATE,
+    /** 资源不满足引用 Runtime Global 的条件。 */
+    GLOBAL_REFERENCE_NOT_ALLOWED,
     /** 资源不存在。 */
     NOT_FOUND
 }

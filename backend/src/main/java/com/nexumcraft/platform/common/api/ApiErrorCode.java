@@ -98,6 +98,12 @@ public enum ApiErrorCode {
             "SKILL_CURRENT_VERSION_REQUIRED", "Skill 当前版本必须审核通过"),
     /** Skill 当前状态不允许目标操作。 */
     SKILL_INVALID_STATE(HttpStatus.CONFLICT, "SKILL_INVALID_STATE", "Skill 状态不允许当前操作"),
+    /** Skill 不满足 Runtime Global 引用条件。 */
+    SKILL_GLOBAL_REFERENCE_NOT_ALLOWED(HttpStatus.CONFLICT,
+            "SKILL_GLOBAL_REFERENCE_NOT_ALLOWED", "Skill 当前不满足全局引用条件"),
+    /** Runtime Global Skill 操作不可用。 */
+    SKILL_GLOBAL_RUNTIME_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
+            "SKILL_GLOBAL_RUNTIME_UNAVAILABLE", "Runtime 全局 Skill 操作不可用"),
     /** Skill 资源不存在。 */
     SKILL_NOT_FOUND(HttpStatus.NOT_FOUND, "SKILL_NOT_FOUND", "Skill 资源不存在"),
     /** Skill 包下发到工作区失败。 */

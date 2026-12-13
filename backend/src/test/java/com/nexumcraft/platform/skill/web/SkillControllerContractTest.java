@@ -10,12 +10,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.skill.domain.SkillDomainException;
+import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.service.SkillFileDownload;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillAuditService;
+import com.nexumcraft.platform.skill.service.SkillGlobalReferenceService;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -69,6 +74,9 @@ class SkillControllerContractTest {
     @MockBean
     private SkillAuditService auditService;
 
+    @MockBean
+    private SkillGlobalReferenceService globalReferenceService;
+
     private SkillResource resource;
 
     @BeforeEach
@@ -108,6 +116,10 @@ class SkillControllerContractTest {
                 new SkillFileDownload(new ByteArrayInputStream(new byte[] {4, 5, 6}),
                         3L, "application/zip", () -> { }));
         doNothing().when(service).delete(anyString(), any(UUID.class), anyLong());
+        when(globalReferenceService.reference(anyString(), any(UUID.class), anyLong()))
+                .thenReturn(resource);
+        when(globalReferenceService.cancel(anyString(), any(UUID.class), anyLong()))
+                .thenReturn(resource);
     }
 
     /**
@@ -123,6 +135,10 @@ class SkillControllerContractTest {
         mockMvc.perform(post("/api/v1/skills/" + skillId + "/review")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\",\"version\":0}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/global")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -176,13 +192,79 @@ class SkillControllerContractTest {
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.reviewStatus").value("PENDING"))
-                .andExpect(jsonPath("$.data.enabled").value(false));
+                .andExpect(jsonPath("$.data.enabled").value(false))
+                .andExpect(jsonPath("$.data.globalReferenced").value(false));
 
         ArgumentCaptor<com.nexumcraft.platform.skill.service.SkillUpload> upload =
                 ArgumentCaptor.forClass(com.nexumcraft.platform.skill.service.SkillUpload.class);
         verify(service).upload(org.mockito.ArgumentMatchers.eq(PLATFORM_ID), upload.capture());
         org.assertj.core.api.Assertions.assertThat(upload.getValue().originalFilename())
                 .isEqualTo("skill.zip");
+    }
+
+    /** 已审核且已启用资源可以显式引用到 Runtime 全局注册表。 */
+    @Test
+    void shouldReferenceSkillGlobally() throws Exception {
+        UUID skillId = TestIds.id(7L);
+
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/global")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0}")
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk());
+
+        verify(globalReferenceService).reference(PLATFORM_ID, skillId, 0L);
+    }
+
+    /** 取消全局引用使用 DELETE，并携带乐观锁版本。 */
+    @Test
+    void shouldCancelGlobalSkillReference() throws Exception {
+        UUID skillId = TestIds.id(7L);
+
+        mockMvc.perform(delete("/api/v1/skills/" + skillId + "/global")
+                        .param("version", "0")
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isOk());
+
+        verify(globalReferenceService).cancel(PLATFORM_ID, skillId, 0L);
+    }
+
+    /** 全局引用门禁失败必须返回稳定的冲突错误码。 */
+    @Test
+    void shouldExposeGlobalReferenceConflict() throws Exception {
+        UUID skillId = TestIds.id(7L);
+        when(globalReferenceService.reference(PLATFORM_ID, skillId, 0L))
+                .thenThrow(new SkillDomainException(SkillErrorCode.GLOBAL_REFERENCE_NOT_ALLOWED));
+
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/global")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0}")
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("SKILL_GLOBAL_REFERENCE_NOT_ALLOWED"));
+    }
+
+    /** Runtime 全局操作失败必须返回服务不可用且不能泄漏内部细节。 */
+    @Test
+    void shouldExposeGlobalRuntimeUnavailable() throws Exception {
+        UUID skillId = TestIds.id(7L);
+        when(globalReferenceService.reference(PLATFORM_ID, skillId, 0L))
+                .thenThrow(new ProjectException(ApiErrorCode.SKILL_GLOBAL_RUNTIME_UNAVAILABLE));
+
+        mockMvc.perform(post("/api/v1/skills/" + skillId + "/global")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0}")
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("admin", MANAGE_PERMISSION))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("SKILL_GLOBAL_RUNTIME_UNAVAILABLE"));
     }
 
     /**
