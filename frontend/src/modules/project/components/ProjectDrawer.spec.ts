@@ -97,6 +97,67 @@ describe('ProjectDrawer', () => {
     expect(wrapper.text()).toContain('已归档')
   })
 
+  it('edits active project metadata and updates the drawer title after saving', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+
+    await wrapper.get('[data-testid="drawer-edit-project"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('新的项目名称')
+    await wrapper.get('[data-testid="drawer-project-description-input"]').setValue('新的项目描述')
+    await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="project-drawer"]').text()).toContain('新的项目名称'))
+
+    expect(wrapper.find('[data-testid="drawer-edit-project"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('新的项目描述')
+    expect(wrapper.find('[data-testid="drawer-project-name-input"]').exists()).toBe(false)
+  })
+
+  it('keeps the editor open with the draft when project metadata save fails', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await new Promise((resolve) => window.setTimeout(resolve, 0))
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-edit-project"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('待重试的项目名称')
+    await wrapper.get('[data-testid="drawer-project-description-input"]').setValue('待重试的项目描述')
+
+    mockApiControl.failNext('/projects/project-nexum', new ApiError(409, 'PROJECT_UPDATE_FAILED', '项目名称已存在'))
+    await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('项目名称已存在'))
+
+    expect(wrapper.get('[data-testid="drawer-project-name-input"]').element).toHaveProperty('value', '待重试的项目名称')
+    expect(wrapper.get('[data-testid="drawer-project-description-input"]').element).toHaveProperty('value', '待重试的项目描述')
+  })
+
+  it('does not send a second update while the first save is pending', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-edit-project"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('慢请求项目')
+    mockApiControl.setDelay(40)
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+
+    const firstSave = wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
+    await firstSave
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-project-name-input"]').exists()).toBe(false))
+
+    expect(requestSpy.mock.calls.filter(([request]) => request.method === 'PUT' && request.path === '/projects/project-nexum')).toHaveLength(1)
+  })
+
+  it('keeps archived project metadata read-only', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    await wrapper.get('[data-tab="settings"]').trigger('click')
+    await wrapper.get('[data-testid="drawer-project-lifecycle"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="drawer-project-lifecycle"]').text()).toContain('恢复项目'))
+
+    expect(wrapper.find('[data-testid="drawer-edit-project"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="drawer-project-name-input"]').exists()).toBe(false)
+  })
+
   it('only exposes project deletion after archiving and closes after confirmation', async () => {
     const wrapper = mountDrawer()
     await flushPromises()

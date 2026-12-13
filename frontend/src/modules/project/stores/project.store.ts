@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, type ProjectInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
@@ -161,11 +161,35 @@ export const useProjectStore = defineStore('project', () => {
     return project
   }
 
+  /**
+   * 更新项目资料并增量同步列表与详情缓存。
+   * @param id 项目标识
+   * @param metadata 项目名称和描述
+   * @return 服务端返回的项目
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-13
+   */
+  async function updateProject(id: string, metadata: ProjectMetadataInput) {
+    const current = getProjectById(id)
+    if (!current) throw new Error('项目不存在，无法更新。')
+    const updated = await updateProjectRequest(id, {
+      ...metadata,
+      scenario: current.scenario,
+      type: current.type,
+      source: current.source,
+      textModelId: current.textModelId,
+      multimodalModelId: current.multimodalModelId,
+    })
+    mergeProject(updated)
+    if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
+    return updated
+  }
+
   async function provisionProject(input: ProjectProvisionInput) {
     const provision = await provisionProjectRequest(input)
     if (provision.project) projectState.value = [provision.project, ...projectState.value]
     return provision
   }
 
-  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject }
+  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject, updateProject }
 })
