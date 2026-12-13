@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
@@ -172,14 +172,7 @@ export const useProjectStore = defineStore('project', () => {
   async function updateProject(id: string, metadata: ProjectMetadataInput) {
     const current = getProjectById(id)
     if (!current) throw new Error('项目不存在，无法更新。')
-    const updated = await updateProjectRequest(id, {
-      ...metadata,
-      scenario: current.scenario,
-      type: current.type,
-      source: current.source,
-      textModelId: current.textModelId,
-      multimodalModelId: current.multimodalModelId,
-    })
+    const updated = await updateProjectMetadataRequest(id, metadata)
     mergeProject(updated)
     if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
     return updated

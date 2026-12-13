@@ -5,6 +5,7 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -517,6 +518,93 @@ class ProjectControllerTest {
         org.junit.jupiter.api.Assertions.assertTrue(workspaceRepository
                 .findByPlatformIdAndProjectIdOrderByIdDesc(PLATFORM_ID, project.getId())
                 .stream().allMatch(WorkspaceConfiguration::isArchived));
+    }
+
+    @Test
+    void shouldUpdateOnlyProjectMetadataWithoutRevalidatingExistingConfiguration() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-metadata-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-metadata-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "资料旧名称", "资料旧描述", ProjectType.BLANK, "",
+                textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "资料新名称",
+                                "description", "资料新描述")))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("资料新名称"))
+                .andExpect(jsonPath("$.data.description").value("资料新描述"))
+                .andExpect(jsonPath("$.data.source").value(""))
+                .andExpect(jsonPath("$.data.textModel.id").value(textModel.getId().toString()))
+                .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()));
+
+        ProjectConfiguration saved = projectRepository.findById(project.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals("资料新名称", saved.getName());
+        org.junit.jupiter.api.Assertions.assertEquals("资料新描述", saved.getDescription());
+        org.junit.jupiter.api.Assertions.assertEquals("", saved.getSource());
+        org.junit.jupiter.api.Assertions.assertEquals(textModel.getId(), saved.getTextModelId());
+        org.junit.jupiter.api.Assertions.assertEquals(multimodalModel.getId(), saved.getMultimodalModelId());
+    }
+
+    @Test
+    void shouldRejectInvalidOrConflictingProjectMetadata() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-metadata-validation-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-metadata-validation-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration existing = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "资料占用名称", "已有描述", ProjectType.BLANK, "",
+                textModel.getId(), multimodalModel.getId()));
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "资料待修改", "原始描述", ProjectType.BLANK, "",
+                textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "", "description", "不应保存")))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", existing.getName(), "description", "不应保存")))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+
+        org.junit.jupiter.api.Assertions.assertEquals("资料待修改", projectRepository.findById(project.getId()).orElseThrow().getName());
+        org.junit.jupiter.api.Assertions.assertEquals("原始描述", projectRepository.findById(project.getId()).orElseThrow().getDescription());
+    }
+
+    @Test
+    void shouldRejectMetadataUpdateForArchivedProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-metadata-archived-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-metadata-archived-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, "归档资料项目", "归档前描述", ProjectType.BLANK, "",
+                textModel.getId(), multimodalModel.getId()));
+        project.archive();
+        projectRepository.saveAndFlush(project);
+
+        mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "归档后名称", "description", "归档后描述")))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_ARCHIVED"));
     }
 
     @Test

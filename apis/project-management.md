@@ -21,6 +21,7 @@
 | `ProjectController` | `POST /api/v1/projects/{id}/archive` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects/{id}/restore` | 已覆盖 |
 | `ProjectController` | `PUT /api/v1/projects/{id}` | 已覆盖 |
+| `ProjectController` | `PATCH /api/v1/projects/{id}/metadata` | 已覆盖 |
 | `ProjectController` | `DELETE /api/v1/projects/{id}` | 已覆盖 |
 
 除删除项目的 `204 No Content` 外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文成功响应示例展示 `data` 内层。
@@ -100,7 +101,110 @@
 
 请求体与创建相同。模型校验失败时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
 
-### 3.5 删除项目
+### 3.5 编辑项目名称和描述
+
+#### 3.5.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 部分更新项目资料 |
+| 接口用途 | 只修改项目名称和描述，避免资料编辑受无关项目配置字段影响 |
+| 业务场景 | 项目设置页编辑器保存活动项目资料；服务端只更新名称和描述，保留来源、类型及模型绑定 |
+| 权限要求 | 已认证用户；项目必须属于当前平台且未归档 |
+| 幂等性 | 幂等；相同项目资料重复提交得到相同资源状态，不需要幂等键 |
+| 版本 | `/api/v1` |
+
+#### 3.5.2 请求定义
+
+```http
+PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
+```
+
+| 项目 | 内容 |
+| --- | --- |
+| Method | `PATCH` |
+| URL | `/api/v1/projects/{id}/metadata`；`id` 为项目 UUID |
+| Content-Type | `application/json` |
+| Accept | `application/json` |
+
+##### Path parameters
+
+| 参数名 | 类型 | 必填 | 格式/范围 | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `{id}` | string | 是 | UUID | `01JPROJECT000000000000000001` | 项目标识 |
+
+##### Query、Form 和 Cookie
+
+查询参数、表单参数和请求 Cookie：不适用。
+
+##### Request headers
+
+| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
+| --- | --- | --- | --- | --- | --- |
+| `Authorization` | 是 | `Bearer <token>` | `Bearer <ACCESS_TOKEN>` | 身份认证 | 返回 `401 UNAUTHORIZED` |
+| `Content-Type` | 是 | MIME type | `application/json` | 请求体编码 | 按 Spring 请求解析/校验规则返回 `400 VALIDATION_ERROR` |
+| `Accept` | 否 | MIME type | `application/json` | 期望响应格式 | 不影响业务处理 |
+
+##### requestBody
+
+请求体为 JSON 对象，只允许承载资料字段；未知字段按现有 Jackson 配置处理。名称去除首尾空白后不能为空且最长 128 个字符；描述可为空且最长 500 个字符。
+
+```json
+{
+  "name": "订单服务重构",
+  "description": "支付订单服务改造"
+}
+```
+
+| 字段路径 | 类型 | 必填 | 默认值 | 格式/范围 | 示例 | 业务说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `name` | string | 是 | 无 | 去空白后 1-128 个字符；同一平台未删除项目中唯一 | `订单服务重构` | 新项目名称 |
+| `description` | string/null | 否 | `""` | 最长 500 个字符 | `支付订单服务改造` | 新项目描述；缺省或 null 按空字符串保存 |
+
+本请求不接收 `source`、`type`、`scenario`、`textModelId` 或 `multimodalModelId`；这些字段保持原值。
+
+#### 3.5.3 响应定义
+
+| HTTP 状态码 | 业务含义 | 触发条件 | 调用方处理 |
+| --- | --- | --- | --- |
+| `200 OK` | 更新成功 | 名称和描述通过校验且项目处于活动状态 | 使用响应 `data` 覆盖本地项目资料 |
+| `400 Bad Request` | 参数错误 | 名称为空或字段超过长度限制 | 修正名称/描述后重试；保留用户草稿 |
+| `401 Unauthorized` | 未认证 | Authorization 缺失或失效 | 重新认证 |
+| `404 Not Found` | 项目不存在 | 项目不属于当前平台、已逻辑删除或不存在 | 刷新项目列表，不要重复提交 |
+| `409 Conflict` | 业务状态冲突 | 名称重复，或项目已归档 | 修改名称或先恢复项目 |
+| `500 Internal Server Error` | 服务端错误 | 服务内部异常 | 使用 trace ID 联系运维并按客户端策略重试 |
+
+响应 Header：成功或失败均由服务端返回 `X-Trace-Id`；响应 Cookie：不适用。
+
+成功响应的 `data` 是完整项目响应，至少包含 `id`、`name`、`description`、`source`、`textModel`、`multimodalModel` 和 `archived`。调用方必须以服务端返回值同步项目抽屉、详情缓存和列表。
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "01JPROJECT000000000000000001",
+    "name": "订单服务重构",
+    "description": "支付订单服务改造",
+    "source": "",
+    "archived": false
+  }
+}
+```
+
+错误响应遵循统一错误契约，包含稳定 `errorCode`、安全的 `message`、`traceId` 和 `details`；常见错误码为 `VALIDATION_ERROR`、`UNAUTHORIZED`、`NOT_FOUND`、`CONFLICT`、`PROJECT_ARCHIVED` 和 `INTERNAL_ERROR`。
+
+#### 3.5.4 curl 示例
+
+```bash
+curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"name":"订单服务重构","description":"支付订单服务改造"}'
+```
+
+### 3.6 删除项目
 
 `DELETE /api/v1/projects/{id}`
 
@@ -129,19 +233,19 @@ curl --request DELETE 'http://localhost:8080/api/v1/projects/<PROJECT_ID>' \
   --header 'Accept: application/json'
 ```
 
-### 3.6 归档项目
+### 3.7 归档项目
 
 `POST /api/v1/projects/{id}/archive`
 
 成功返回 `200`，项目 `archived` 为 `true`，并在同一事务内将该项目下全部工作区标记为已归档。归档后的项目和工作区仍可查询，但不能编辑、创建、删除、执行任务或进入会话。
 
-### 3.7 恢复项目
+### 3.8 恢复项目
 
 `POST /api/v1/projects/{id}/restore`
 
 成功返回 `200`，仅将项目 `archived` 恢复为 `false`，不会自动恢复工作区。工作区仍保持已归档状态，必须通过工作区恢复接口逐个恢复。
 
-### 3.8 归档/恢复工作区
+### 3.9 归档/恢复工作区
 
 `POST /api/v1/workspaces/{workspaceId}/archive`
 

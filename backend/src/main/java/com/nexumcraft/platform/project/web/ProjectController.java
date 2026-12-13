@@ -15,6 +15,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -115,6 +116,24 @@ public class ProjectController {
             @PathVariable UUID id,
             @Valid @RequestBody ProjectRequest request) {
         return ApiResponse.success(service.update(actor, id, request));
+    }
+
+    /**
+     * 部分更新项目名称和描述。
+     *
+     * @param actor 当前操作者
+     * @param id 项目标识
+     * @param request 项目资料请求
+     * @return 更新后的项目
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-13
+     */
+    @PatchMapping("/{id}/metadata")
+    public ApiResponse<ProjectResponse> updateMetadata(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @Valid @RequestBody ProjectMetadataRequest request) {
+        return ApiResponse.success(service.updateMetadata(actor, id, request));
     }
 
     @DeleteMapping("/{id}")

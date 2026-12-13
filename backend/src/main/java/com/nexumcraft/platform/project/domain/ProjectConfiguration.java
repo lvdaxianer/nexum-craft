@@ -104,6 +104,19 @@ public class ProjectConfiguration extends BasePlatformEntity {
         this.multimodalModelId = multimodalModelId;
     }
 
+    /**
+     * 只更新项目名称和描述，保留项目配置及模型绑定。
+     *
+     * @param name 项目名称
+     * @param description 项目描述
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-13
+     */
+    public void updateMetadata(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
+
     public String getName() { return name; }
     public String getDescription() { return description; }
     public ProjectScenario getScenario() { return scenario; }

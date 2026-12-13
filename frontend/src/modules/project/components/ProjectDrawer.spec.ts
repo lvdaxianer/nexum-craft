@@ -122,7 +122,7 @@ describe('ProjectDrawer', () => {
     await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('待重试的项目名称')
     await wrapper.get('[data-testid="drawer-project-description-input"]').setValue('待重试的项目描述')
 
-    mockApiControl.failNext('/projects/project-nexum', new ApiError(409, 'PROJECT_UPDATE_FAILED', '项目名称已存在'))
+    mockApiControl.failNext('/projects/project-nexum/metadata', new ApiError(409, 'PROJECT_UPDATE_FAILED', '项目名称已存在'))
     await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('项目名称已存在'))
 
@@ -144,7 +144,7 @@ describe('ProjectDrawer', () => {
     await firstSave
     await vi.waitFor(() => expect(wrapper.find('[data-testid="drawer-project-name-input"]').exists()).toBe(false))
 
-    expect(requestSpy.mock.calls.filter(([request]) => request.method === 'PUT' && request.path === '/projects/project-nexum')).toHaveLength(1)
+    expect(requestSpy.mock.calls.filter(([request]) => request.method === 'PATCH' && request.path === '/projects/project-nexum/metadata')).toHaveLength(1)
   })
 
   it('keeps archived project metadata read-only', async () => {
