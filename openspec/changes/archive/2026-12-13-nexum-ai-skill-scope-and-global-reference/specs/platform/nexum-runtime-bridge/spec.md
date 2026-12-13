@@ -41,4 +41,3 @@
 
 - **WHEN** 平台取消 Skill 广场的全局引用
 - **THEN** Runtime 按 Skill 名称注销 Global Registry 中的对应 Skill，不删除平台对象存储中的 Skill 包
-

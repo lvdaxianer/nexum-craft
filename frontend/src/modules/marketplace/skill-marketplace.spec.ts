@@ -4,7 +4,9 @@ import { apiClient } from '@/api'
 import { createPageResult } from '@/api/pagination'
 import {
   deleteSkillResourceRequest,
+  cancelGlobalSkillResourceRequest,
   listSkillResourcesRequest,
+  referenceGlobalSkillResourceRequest,
   reviewSkillResourceRequest,
   setSkillResourceEnabledRequest,
   setSkillResourcePublicationRequest,
@@ -82,6 +84,17 @@ describe('skill marketplace API', () => {
     expect(form.get('file')).toBe(file)
     expect(post.mock.calls.map(([path]) => path)).toEqual(['/skills', '/skills/42/review', '/skills/42/enabled', '/skills/42/publication'])
     expect(remove).toHaveBeenCalledWith('/skills/42', { query: { version: 10 } })
+  })
+
+  it('references and cancels a Skill in the Runtime global registry', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(backendSkill)
+    const remove = vi.spyOn(apiClient, 'delete').mockResolvedValue(backendSkill)
+
+    await referenceGlobalSkillResourceRequest('42', { version: 10 })
+    await cancelGlobalSkillResourceRequest('42', 11)
+
+    expect(post).toHaveBeenCalledWith('/skills/42/global', { version: 10 })
+    expect(remove).toHaveBeenCalledWith('/skills/42/global', { query: { version: 11 } })
   })
 })
 

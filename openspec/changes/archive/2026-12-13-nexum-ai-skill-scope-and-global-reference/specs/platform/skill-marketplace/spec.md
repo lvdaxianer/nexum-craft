@@ -78,4 +78,3 @@
 
 - **WHEN** 管理员查询已审核 Skill 列表
 - **THEN** 每个逻辑 Skill 摘要包含 `globalReferenced` 状态，前端可据此显示“引用全局”或“取消全局”
-

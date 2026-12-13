@@ -22,6 +22,8 @@ export interface SkillResource {
   publicationStatus: SkillPublicationStatus
   current: boolean
   resourceLockVersion: number
+  /** Runtime Global Registry 引用状态；旧接口响应可能没有该字段。 */
+  globalReferenced?: boolean
 }
 
 export interface SkillVersion {
@@ -75,5 +77,9 @@ export interface SkillVersionListQuery {
 }
 
 export interface SkillCurrentVersionInput {
+  version: number
+}
+
+export interface SkillGlobalReferenceInput {
   version: number
 }

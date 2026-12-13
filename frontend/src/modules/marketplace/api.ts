@@ -1,7 +1,7 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { ModelFormValues, ModelRecord, ModelType } from './stores/marketplace.store'
-import type { SkillCurrentVersionInput, SkillEnabledInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput, SkillVersion, SkillVersionListQuery } from './skill.types'
+import type { SkillCurrentVersionInput, SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput, SkillVersion, SkillVersionListQuery } from './skill.types'
 
 export interface BackendSkillResource extends Omit<SkillResource, 'id' | 'tags'> {
   id: string
@@ -43,7 +43,7 @@ function parseTags(tags: string): string[] {
 }
 
 function normalizeSkill(skill: BackendSkillResource): SkillResource {
-  return { ...skill, id: String(skill.id), tags: parseTags(skill.tags) }
+  return { ...skill, id: String(skill.id), tags: parseTags(skill.tags), globalReferenced: Boolean(skill.globalReferenced) }
 }
 
 function normalizeSkillPage(response: PageResult<BackendSkillResource>): PageResult<SkillResource> {
@@ -99,6 +99,28 @@ export function setSkillResourceEnabledRequest(id: string, input: SkillEnabledIn
 
 export function setSkillResourcePublicationRequest(id: string, input: SkillPublicationInput): Promise<SkillResource> {
   return apiClient.post<BackendSkillResource, SkillPublicationInput>(`/skills/${id}/publication`, input).then(normalizeSkill)
+}
+
+/**
+ * 将当前 Skill 注册到 Runtime Global Registry。
+ *
+ * @param id Skill 资源标识
+ * @param input 资源锁版本
+ * @returns 更新后的 Skill 资源
+ */
+export function referenceGlobalSkillResourceRequest(id: string, input: SkillGlobalReferenceInput): Promise<SkillResource> {
+  return apiClient.post<BackendSkillResource, SkillGlobalReferenceInput>(`/skills/${id}/global`, input).then(normalizeSkill)
+}
+
+/**
+ * 取消 Skill 的 Runtime Global Registry 引用。
+ *
+ * @param id Skill 资源标识
+ * @param version 资源锁版本
+ * @returns 更新后的 Skill 资源
+ */
+export function cancelGlobalSkillResourceRequest(id: string, version: number): Promise<SkillResource> {
+  return apiClient.delete<BackendSkillResource>(`/skills/${id}/global`, { query: { version } }).then(normalizeSkill)
 }
 
 export function deleteSkillResourceRequest(id: string, version: number): Promise<null> {

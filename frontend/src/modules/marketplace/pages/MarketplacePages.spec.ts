@@ -101,6 +101,32 @@ describe('marketplace pages', () => {
     expect(wrapper.get('[data-testid="skill-card-skill-off"]').get('[data-testid="skill-publication-status"]').text()).toContain('未发布')
   })
 
+  it('shows global reference only for the current enabled reviewed Skill', async () => {
+    const eligible = buildSkill({ id: 'skill-global', name: '可全局引用', reviewStatus: 'APPROVED', enabled: true, current: true })
+    const disabled = buildSkill({ id: 'skill-global-disabled', name: '已停用', reviewStatus: 'APPROVED', enabled: false, current: true })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockImplementation(async (query = {}) => (
+      query.reviewStatus === 'PENDING'
+        ? { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }
+        : { items: [eligible, disabled], page: 1, pageSize: 20, total: 2, totalPages: 1 }
+    ))
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-card-skill-global"]').get('[data-testid="skill-toggle-global-button"]').text()).toContain('引用全局')
+    expect(wrapper.get('[data-testid="skill-card-skill-global-disabled"]').find('[data-testid="skill-toggle-global-button"]').exists()).toBe(false)
+  })
+
+  it('shows Runtime global status independently from publication status', async () => {
+    const referenced = buildSkill({ id: 'skill-global-status', reviewStatus: 'APPROVED', enabled: true, globalReferenced: true, publicationStatus: 'OFFLINE' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [referenced], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    const card = wrapper.get('[data-testid="skill-card-skill-global-status"]')
+    expect(card.get('[data-testid="skill-global-status"]').text()).toContain('Runtime 全局')
+    expect(card.get('[data-testid="skill-publication-status"]').text()).toContain('未发布')
+  })
+
   it('renders one card for duplicate versions of the same logical Skill', async () => {
     const v1 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 1, current: false })
     const v2 = buildSkill({ id: 'skill-duplicate', name: '同名助手', version: 2, current: true, reviewStatus: 'APPROVED' })

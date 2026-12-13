@@ -69,4 +69,3 @@
 #### Scenario: Repeating cancellation
 - **WHEN** 未引用全局的 Skill 再次执行取消全局
 - **THEN** 系统返回未引用状态，不产生额外 Runtime 副作用
-

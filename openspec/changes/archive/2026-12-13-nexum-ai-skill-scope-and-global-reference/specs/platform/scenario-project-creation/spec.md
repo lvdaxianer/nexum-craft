@@ -30,4 +30,3 @@
 
 - **WHEN** 快照 Skill 包含越过目标目录的 ZIP 条目
 - **THEN** 系统返回 `SKILL_PROVISION_FAILED` 且不写出工作区边界
-

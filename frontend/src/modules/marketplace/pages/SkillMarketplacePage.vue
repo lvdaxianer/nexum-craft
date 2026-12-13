@@ -143,6 +143,32 @@ async function togglePublication(id: string): Promise<void> {
   }
 }
 
+/**
+ * 处理 Runtime Global Registry 引用或取消引用。
+ *
+ * @param id Skill 资源标识
+ */
+async function toggleGlobal(id: string): Promise<void> {
+  const target = store.findSkill(id)
+  if (!target || target.reviewStatus !== 'APPROVED' || !target.enabled || !target.current) return
+  const referenced = Boolean(target.globalReferenced)
+  try {
+    await ElMessageBox.confirm(
+      referenced ? '取消后，Runtime 不再把该 Skill 作为全局能力提供。' : '引用后，Runtime 会把该 Skill 注册为全局能力；发布状态不影响此次引用。',
+      referenced ? '确认取消全局引用？' : '确认引用全局 Skill？',
+      { type: 'warning', confirmButtonText: referenced ? '确认取消' : '确认引用', cancelButtonText: '取消' },
+    )
+  } catch { return }
+  try {
+    const version = target.resourceLockVersion ?? target.lockVersion
+    if (referenced) await store.cancelSkillGlobalReference(id, version)
+    else await store.referenceSkillGlobally(id, { version })
+    ElMessage.success(referenced ? '已取消全局引用。' : 'Skill 已引用到 Runtime 全局。')
+  } catch (error) {
+    showError(error, referenced ? '取消全局引用失败，请重试。' : '引用全局失败，请重试。')
+  }
+}
+
 async function deleteSkill(id: string): Promise<void> {
   const target = store.findSkill(id)
   if (!target) return
@@ -200,7 +226,7 @@ async function switchCurrentVersion(version: number): Promise<void> {
       <div>
         <span class="resource-kicker">SKILL MARKETPLACE</span>
         <h2>Skill 资源</h2>
-        <p>上传 Skill 后先进入待审核，审核通过后才能启用或发布。</p>
+        <p>上传 Skill 后先进入待审核；审核通过并启用后可独立引用到 Runtime 全局，发布状态不受影响。</p>
       </div>
       <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">上传 Skill</ElButton>
     </div>
@@ -214,7 +240,7 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="store.loadSkills('REVIEWED')">重试</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" variant="card" />
         <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" description="暂无已审核 Skill" />
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deleteSkill" /></div>
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in reviewedSkillIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @delete="deleteSkill" /></div>
       </ElTabPane>
       <ElTabPane label="待审核" name="PENDING">
         <div class="tab-toolbar">
