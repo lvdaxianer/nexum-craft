@@ -117,7 +117,9 @@ public class ProjectProvisioningService {
         Path temporaryWorkspace = root.resolve(".pending-" + provisioning.getId()).normalize();
         WorkspaceConfiguration workspace = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
                 platformId, project.getId(), project.getName(), request.type(),
-                request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT ? "main" : "无 Git 分支",
+                request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT
+                        ? (request.branch().isBlank() ? "main" : request.branch().trim())
+                        : "无 Git 分支",
                 temporaryWorkspace.toString(), List.of()));
         Path workspaceDirectory = boundary.workspaceDirectory(
                 project.getId().toString(), workspace.getId().toString());
@@ -253,7 +255,7 @@ public class ProjectProvisioningService {
 
     private String fingerprint(ProjectProvisionRequest request) {
         String value = String.join("|", request.name().trim(), request.description().trim(),
-                request.scenario().value(), request.type().value(), request.source().trim(),
+                request.scenario().value(), request.type().value(), request.source().trim(), request.branch().trim(),
                 request.textModelId().toString(), request.multimodalModelId().toString(),
                 String.valueOf(request.templateId()), String.valueOf(request.templateVersion()),
                 String.valueOf(request.promptId()),

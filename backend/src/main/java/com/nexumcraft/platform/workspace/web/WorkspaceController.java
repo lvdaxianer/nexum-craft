@@ -117,6 +117,20 @@ public class WorkspaceController {
         return ApiResponse.success(service.get(actor, id));
     }
 
+    /**
+     * 查询 Git 工作区远程分支。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 远程分支列表及可用性提示
+     */
+    @GetMapping("/{id}/branches")
+    public ApiResponse<WorkspaceBranchResponse> branches(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.branches(actor, id));
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<WorkspaceResponse>> create(
             @AuthenticationPrincipal AuthenticatedUser actor,

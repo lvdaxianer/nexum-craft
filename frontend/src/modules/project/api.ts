@@ -21,6 +21,7 @@ export interface ProjectProvisionInput {
   scenario: ProjectScenario
   type: ProjectType
   source: string
+  branch?: string
   textModelId: string
   multimodalModelId: string
   idempotencyKey?: string

@@ -198,12 +198,18 @@ class WorkspaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(workspaceId));
 
+        mockMvc.perform(get("/api/v1/workspaces/{id}/branches", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("WORKSPACE_GIT_ONLY"));
+
         mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspaceId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"主线开发副本\"}")
+                        .content("{\"name\":\"主线开发副本\",\"branch\":\"develop\"}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.name").value("主线开发副本"));
+                .andExpect(jsonPath("$.data.name").value("主线开发副本"))
+                .andExpect(jsonPath("$.data.branch").value("无 Git 分支"));
 
         mockMvc.perform(delete("/api/v1/workspaces/{id}", workspaceId)
                         .header("Authorization", bearer(token)))
@@ -211,6 +217,49 @@ class WorkspaceControllerTest {
         mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldListRemoteBranchesForGitWorkspace() throws Exception {
+        String token = login("admin");
+        ProjectConfiguration project = saveGitProject("Git 分支项目", PLATFORM_ID);
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, project.getId(), "Git 主工作区"));
+        Path gitRoot = Path.of(workspace.path("data").path("path").asText()).resolve("git");
+        runGit(gitRoot, "init");
+        Files.writeString(gitRoot.resolve("README.md"), "branch test\n");
+        runGit(gitRoot, "add", "README.md");
+        runGit(gitRoot, "-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-m", "init");
+        runGit(gitRoot, "branch", "-M", "main");
+        runGit(gitRoot, "update-ref", "refs/remotes/origin/main", "HEAD");
+        runGit(gitRoot, "update-ref", "refs/remotes/origin/develop", "HEAD");
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/branches", workspace.path("data").path("id").asText())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.available").value(true))
+                .andExpect(jsonPath("$.data.currentBranch").value("main"))
+                .andExpect(jsonPath("$.data.branches").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        "origin/main", "origin/develop")))
+                .andExpect(jsonPath("$.data.branches").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("HEAD")))));
+
+        mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspace.path("data").path("id").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"无效分支副本\",\"branch\":\"origin/missing\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("WORKSPACE_BRANCH_INVALID"));
+
+        String cloneResponse = mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspace.path("data").path("id").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Git 分支副本\",\"branch\":\"origin/develop\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.branch").value("origin/develop"))
+                .andReturn().getResponse().getContentAsString();
+        Path cloneGitRoot = Path.of(objectMapper.readTree(cloneResponse).path("data").path("path").asText()).resolve("git");
+        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(cloneGitRoot.resolve("README.md")),
+                "Git Fork should let the session model clone source code into the new workspace");
     }
 
     @Test
@@ -523,6 +572,32 @@ class WorkspaceControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    private void runGit(Path directory, String... arguments) throws Exception {
+        List<String> command = new java.util.ArrayList<>();
+        command.add("git");
+        command.add("-C");
+        command.add(directory.toString());
+        command.addAll(List.of(arguments));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        if (process.waitFor() != 0) throw new IllegalStateException("git test command failed");
+    }
+
+    private ProjectConfiguration saveGitProject(String name, String platformId) {
+        ModelConfiguration text = modelRepository.saveAndFlush(new ModelConfiguration(
+                platformId, new ModelConfigurationDraft(
+                        "text-" + name, ModelServiceSource.COMPANY_GATEWAY, "text-" + name,
+                        ModelType.TEXT_GENERATION, 65536, List.of(ModelCapability.TEXT_INPUT),
+                        "文本模型", true, "http://localhost:9000/v1", ""), "[]", null));
+        ModelConfiguration multimodal = modelRepository.saveAndFlush(new ModelConfiguration(
+                platformId, new ModelConfigurationDraft(
+                        "vision-" + name, ModelServiceSource.COMPANY_GATEWAY, "vision-" + name,
+                        ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
+                        "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
+        return projectRepository.saveAndFlush(new ProjectConfiguration(
+                platformId, name, "Git 工作区测试项目", ProjectType.GIT, "https://git.example.com/team/app.git",
+                text.getId(), multimodal.getId()));
     }
 
     private ProjectConfiguration saveProject(String name, String platformId) {

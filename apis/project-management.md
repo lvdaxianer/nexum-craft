@@ -81,6 +81,7 @@
   "scenario": "custom",
   "type": "git",
   "source": "https://git.example.com/group/orders.git",
+  "branch": "main",
   "textModelId": "<TEXT_MODEL_ID>",
   "multimodalModelId": "<MULTIMODAL_MODEL_ID>",
   "idempotencyKey": "project-create-20261211-001",
@@ -88,6 +89,8 @@
   "templateVersion": 2
 }
 ```
+
+`branch` 仅对 `type=git` 生效，缺省时首个工作区使用 `main`；`folder` 和 `blank` 项目忽略该字段，并将工作区分支固定为 `无 Git 分支`。项目创建完成后，Git 源码由进入首个会话的模型通过受控工具克隆到工作区并切换到该分支。
 
 服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合也会固化同样的项目快照。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
 

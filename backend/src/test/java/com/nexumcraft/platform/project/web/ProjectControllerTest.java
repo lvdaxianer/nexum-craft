@@ -449,6 +449,7 @@ class ProjectControllerTest {
                 "scenario", "qa",
                 "type", "blank",
                 "source", "",
+                "branch", "ignored-for-blank",
                 "textModelId", textModel.getId(),
                 "multimodalModelId", multimodalModel.getId(),
                 "idempotencyKey", "qa-create-001"));
@@ -466,6 +467,35 @@ class ProjectControllerTest {
                 "/projects/" + provision.path("data").path("projectId").asText()
                         + "/workspaces/" + provision.path("data").path("workspaceId").asText() + "/session",
                 provision.path("data").path("sessionRoute").asText());
+    }
+
+    @Test
+    void shouldPersistSelectedGitBranchForProvisionedWorkspace() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel(
+                "vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        org.mockito.Mockito.when(nexumSessionGateway.getOrCreate(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NexumSessionResult("git-session-1", 0L));
+
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "分支初始化项目",
+                "description", "Git 分支初始化测试",
+                "scenario", "delivery",
+                "type", "git",
+                "source", "https://git.example.com/team/app.git",
+                "branch", "release/stable",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "idempotencyKey", "git-branch-create-001"));
+        String response = mockMvc.perform(post("/api/v1/projects/provision")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID workspaceId = UUID.fromString(objectMapper.readTree(response).path("data").path("workspaceId").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("release/stable", workspaceRepository.findById(workspaceId).orElseThrow().getBranch());
     }
 
     /**

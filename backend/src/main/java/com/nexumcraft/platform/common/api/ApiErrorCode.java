@@ -57,6 +57,10 @@ public enum ApiErrorCode {
             "PROJECT_ARCHIVE_REQUIRED", "请先归档项目后再删除"),
     /** 工作区已归档，不允许进入或执行写操作。 */
     WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
+    /** 只有 Git 工作区支持远程分支。 */
+    WORKSPACE_GIT_ONLY(HttpStatus.BAD_REQUEST, "WORKSPACE_GIT_ONLY", "只有 Git 工作区支持分支操作"),
+    /** Fork 请求中的 Git 分支不存在或不可用。 */
+    WORKSPACE_BRANCH_INVALID(HttpStatus.BAD_REQUEST, "WORKSPACE_BRANCH_INVALID", "Git 分支不存在或不可用"),
     /** 工作区恢复失败，保留可重试的恢复中状态。 */
     WORKSPACE_RECOVERY_FAILED(HttpStatus.SERVICE_UNAVAILABLE,
             "WORKSPACE_RECOVERY_FAILED", "工作区恢复失败，请稍后重试"),

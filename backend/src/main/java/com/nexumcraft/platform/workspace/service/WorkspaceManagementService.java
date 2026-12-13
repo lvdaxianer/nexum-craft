@@ -15,6 +15,7 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceCloneRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceBranchResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotRequest;
@@ -45,6 +46,7 @@ public class WorkspaceManagementService {
     private final WorkspaceSnapshotRepository snapshotRepository;
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
+    private final GitBranchService gitBranchService;
     private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     public WorkspaceManagementService(
@@ -54,7 +56,8 @@ public class WorkspaceManagementService {
             WorkspaceTaskRepository taskRepository,
             WorkspaceSnapshotRepository snapshotRepository,
             WorkspaceAuditService auditService,
-            WorkspaceAccessPolicy accessPolicy) {
+            WorkspaceAccessPolicy accessPolicy,
+            GitBranchService gitBranchService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -62,6 +65,7 @@ public class WorkspaceManagementService {
         this.snapshotRepository = snapshotRepository;
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
+        this.gitBranchService = gitBranchService;
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +79,28 @@ public class WorkspaceManagementService {
     @Transactional(readOnly = true)
     public WorkspaceResponse get(AuthenticatedUser actor, UUID id) {
         return toResponse(findWorkspace(id));
+    }
+
+    /**
+     * 查询 Git 工作区的远程分支，并在 Git 尚未准备好时返回当前分支降级结果。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @return 分支列表及可用性提示
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-13
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceBranchResponse branches(AuthenticatedUser actor, UUID id) {
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(id);
+        ProjectConfiguration project = accessPolicy.requireActiveProject(workspace.getProjectId());
+        if (project.getType() != com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_GIT_ONLY);
+        }
+        Path gitRoot = new WorkspacePathBoundary(platformRoot().ensureUsable().toString())
+                .gitDirectory(project.getId().toString(), workspace.getId().toString());
+        GitBranchService.Result result = gitBranchService.list(gitRoot, workspace.getBranch());
+        return new WorkspaceBranchResponse(result.branches(), result.currentBranch(), result.available(), result.warning());
     }
 
     @Transactional
@@ -103,14 +129,26 @@ public class WorkspaceManagementService {
         ProjectConfiguration project = accessPolicy.requireActiveProject(source.getProjectId());
         String name = request.name().trim();
         ensureUniqueName(project.getId(), name);
+        String targetBranch = branch(project, request.branch());
+        if (project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            Path sourceGitRoot = new WorkspacePathBoundary(platformRoot().ensureUsable().toString())
+                    .gitDirectory(project.getId().toString(), source.getId().toString());
+            if (!gitBranchService.isAvailable(sourceGitRoot, targetBranch, source.getBranch())) {
+                throw new WorkspaceException(ApiErrorCode.WORKSPACE_BRANCH_INVALID);
+            }
+        }
         WorkspaceConfiguration copy = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
-                platformId(), project.getId(), name, source.getType(), source.getBranch(),
+                platformId(), project.getId(), name, source.getType(), targetBranch,
                 "", source.getTags()));
         Path targetPath = workspacePath(copy);
         copy.assignPath(targetPath.toString());
         workspaceRepository.saveAndFlush(copy);
         createWorkspaceLayout(targetPath, copy.getType());
-        copyDirectory(Path.of(source.getPath()), targetPath);
+        if (project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            copyGitWorkspaceResources(Path.of(source.getPath()), targetPath);
+        } else {
+            copyDirectory(Path.of(source.getPath()), targetPath);
+        }
         WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
                 platformId(), copy.getId(), INITIALIZE_TASK_KEY, "初始化克隆工作区"));
         auditService.record(actor, CLONED, copy.getId(), "sourceWorkspaceId=" + id);
@@ -311,6 +349,13 @@ public class WorkspaceManagementService {
             }
         } catch (IOException exception) {
             throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void copyGitWorkspaceResources(Path source, Path target) {
+        for (String relativePath : List.of("references", "artifacts", WorkspaceDirectoryCatalog.OTHER)) {
+            Path sourcePath = source.resolve(relativePath);
+            if (Files.exists(sourcePath)) copyDirectory(sourcePath, target.resolve(relativePath));
         }
     }
 

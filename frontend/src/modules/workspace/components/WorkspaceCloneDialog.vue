@@ -1,26 +1,35 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
-import { ElButton, ElDialog, ElInput } from 'element-plus'
+import { ElButton, ElDialog, ElInput, ElOption, ElSelect } from 'element-plus'
 
 interface Props {
   open: boolean
   workspaceName: string
+  projectType: 'git' | 'folder' | 'blank'
+  currentBranch: string
+  branches: string[]
+  branchesLoading: boolean
+  branchError: string
   submitting: boolean
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ close: []; confirm: [name: string] }>()
-const form = reactive({ name: '' })
+const emit = defineEmits<{ close: []; confirm: [payload: { name: string; branch?: string }]; retryBranches: [] }>()
+const form = reactive({ name: '', branch: '' })
 
 watch(
   () => props.open,
   (open) => {
-    if (open) form.name = `${props.workspaceName} 副本`
+    if (open) {
+      form.name = `${props.workspaceName} 副本`
+      form.branch = props.currentBranch
+    }
   },
+  { immediate: true },
 )
 
 function confirm() {
-  if (form.name.trim()) emit('confirm', form.name.trim())
+  if (form.name.trim()) emit('confirm', { name: form.name.trim(), branch: props.projectType === 'git' ? form.branch.trim() : undefined })
 }
 </script>
 
@@ -46,9 +55,19 @@ function confirm() {
       <span>新工作区名称</span>
       <ElInput v-model="form.name" autofocus />
     </label>
+    <label v-if="projectType === 'git'" class="clone-dialog__field">
+      <span>Fork 分支</span>
+      <ElSelect v-model="form.branch" data-testid="clone-branch-select" :loading="branchesLoading" :disabled="branchesLoading || !branches.length">
+        <ElOption v-for="branch in branches" :key="branch" :value="branch" :label="branch" />
+      </ElSelect>
+      <span v-if="branchError" class="clone-dialog__warning" role="status">
+        {{ branchError }} 可使用当前分支继续，或
+        <button type="button" class="clone-dialog__retry" @click="emit('retryBranches')">重试</button>。
+      </span>
+    </label>
     <div class="clone-dialog__actions">
       <ElButton @click="emit('close')">取消</ElButton>
-      <ElButton type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? '正在克隆…' : '确认克隆' }}</ElButton>
+      <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? '正在准备会话…' : '确认 Fork' }}</ElButton>
     </div>
   </ElDialog>
 </template>
@@ -119,6 +138,29 @@ function confirm() {
 .clone-dialog__field :deep(.el-input__wrapper) {
   min-height: 2.7rem;
   background: var(--color-surface-inset);
+}
+
+.clone-dialog__field :deep(.el-select__wrapper) {
+  min-height: 2.7rem;
+  background: var(--color-surface-inset);
+}
+
+.clone-dialog__warning {
+  color: var(--color-warning);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.clone-dialog__retry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
 }
 
 .clone-dialog__actions {

@@ -25,6 +25,7 @@ const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
+const BRANCHES_PATH = /^\/workspaces\/([^/]+)\/branches$/
 const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
 const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/(archive|restore)$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
@@ -409,7 +410,7 @@ function handleProjectMetadataUpdate(request: ApiRequest, database: MockDatabase
  * @return 初始化结果
  */
 function provisionProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'> & { branch?: string }>(request)
   const project = createProject({ ...request, body: { ...body, scenario: body.scenario || 'delivery' } }, database)
   const workspaceId = createId('workspace')
   const workspacePath = `/data/nexum/${project.id}/${workspaceId}`
@@ -419,7 +420,7 @@ function provisionProject(request: ApiRequest, database: MockDatabase) {
     projectId: project.id,
     projectName: project.name,
     type: project.type,
-    branch: project.type === 'git' ? 'main' : '无 Git 分支',
+    branch: project.type === 'git' ? body.branch?.trim() || 'main' : '无 Git 分支',
     path: workspacePath,
     status: 'ready',
     tags: [project.scenario === 'qa' ? '长期问答' : '首个交付轮次'],
@@ -527,8 +528,8 @@ function handleWorkspaceDetail(request: ApiRequest, database: MockDatabase) {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function cloneWorkspace(source: WorkspaceRecord, name: string): WorkspaceRecord {
-  return { ...source, id: createId('workspace'), name, branch: source.type === 'git' ? `workspace/${name.replaceAll(' ', '-').toLowerCase()}` : source.branch, path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
+function cloneWorkspace(source: WorkspaceRecord, name: string, branch?: string): WorkspaceRecord {
+  return { ...source, id: createId('workspace'), name, branch: source.type === 'git' ? branch || source.branch : '无 Git 分支', path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
 }
 
 /**
@@ -542,11 +543,19 @@ function cloneWorkspace(source: WorkspaceRecord, name: string): WorkspaceRecord 
 function handleClone(request: ApiRequest, database: MockDatabase) {
   const sourceId = getPathMatch(request.path, CLONE_PATH)?.[1]
   const source = ensureWorkspaceWritable(database, sourceId || '')
-  const name = readBody<{ name?: string }>(request).name?.trim()
+  const body = readBody<{ name?: string; branch?: string }>(request)
+  const name = body.name?.trim()
   if (!source || !name) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
-  const workspace = cloneWorkspace(source, name)
+  const workspace = cloneWorkspace(source, name, body.branch?.trim())
   database.workspaces.unshift(workspace)
   return clone(workspace)
+}
+
+function handleWorkspaceBranches(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, BRANCHES_PATH)?.[1] || ''
+  const workspace = ensureWorkspaceWritable(database, workspaceId)
+  if (workspace.type !== 'git') throw new ApiError(400, 'WORKSPACE_GIT_ONLY', '只有 Git 工作区支持分支列表')
+  return { branches: [workspace.branch, 'develop', 'release/stable'].filter((branch, index, list) => list.indexOf(branch) === index), currentBranch: workspace.branch, available: true, warning: null }
 }
 
 /**
@@ -1053,6 +1062,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: handleListWorkspaces },
     { method: 'GET', pattern: WORKSPACE_ID_PATH, handler: handleWorkspaceDetail },
+    { method: 'GET', pattern: BRANCHES_PATH, handler: handleWorkspaceBranches },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
