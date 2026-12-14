@@ -1,0 +1,17 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
+
+describe('WorkspaceContextMenu', () => {
+  it('keeps the menu inside the viewport when opened near the lower-right edge', () => {
+    const wrapper = mount(WorkspaceContextMenu, {
+      props: { open: true, x: Number.MAX_SAFE_INTEGER, y: Number.MAX_SAFE_INTEGER, workspaceName: '主线开发' },
+    })
+    const style = wrapper.get('[data-testid="workspace-context-menu"]').attributes('style') || ''
+    const expectedLeft = Math.max(8, window.innerWidth - 176 - 8)
+    const expectedTop = Math.max(8, window.innerHeight - 52 - 8)
+
+    expect(style).toContain(`left: ${expectedLeft}px`)
+    expect(style).toContain(`top: ${expectedTop}px`)
+  })
+})

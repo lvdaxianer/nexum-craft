@@ -40,7 +40,7 @@ describe('WorkspaceCloneDialog', () => {
     })
 
     expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Git 分支')
+    expect(wrapper.text()).toContain('不会执行 Git Clone 或切换分支')
   })
 
   it('allows retrying a failed branch lookup', async () => {

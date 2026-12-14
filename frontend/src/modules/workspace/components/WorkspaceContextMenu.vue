@@ -19,8 +19,10 @@ const VIEWPORT_GAP = 8
 const menuStyle = computed(() => {
   const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
   const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight
-  const left = Math.min(Math.max(props.x, VIEWPORT_GAP), viewportWidth - MENU_WIDTH - VIEWPORT_GAP)
-  const top = Math.min(Math.max(props.y, VIEWPORT_GAP), viewportHeight - MENU_HEIGHT - VIEWPORT_GAP)
+  const maxLeft = Math.max(VIEWPORT_GAP, viewportWidth - MENU_WIDTH - VIEWPORT_GAP)
+  const maxTop = Math.max(VIEWPORT_GAP, viewportHeight - MENU_HEIGHT - VIEWPORT_GAP)
+  const left = Math.min(Math.max(props.x, VIEWPORT_GAP), maxLeft)
+  const top = Math.min(Math.max(props.y, VIEWPORT_GAP), maxTop)
   return { left: `${left}px`, top: `${top}px` }
 })
 

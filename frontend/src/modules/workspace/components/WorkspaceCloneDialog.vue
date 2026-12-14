@@ -66,6 +66,9 @@ function confirm() {
         <button type="button" class="clone-dialog__retry" @click="emit('retryBranches')">重试</button>。
       </span>
     </label>
+    <p v-if="projectType !== 'git'" class="clone-dialog__mode-hint" role="status">
+      当前工作区不使用 Git 分支，本次只复制工作区内容，不会执行 Git Clone 或切换分支。
+    </p>
     <p v-if="error" class="clone-dialog__error" role="alert">{{ error }}</p>
     <div class="clone-dialog__actions">
       <ElButton @click="emit('close')">取消</ElButton>
@@ -159,6 +162,17 @@ function confirm() {
   color: var(--color-danger);
   font-size: 0.74rem;
   line-height: 1.45;
+}
+
+.clone-dialog__mode-hint {
+  margin: 1rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.5;
 }
 
 .clone-dialog__retry {

@@ -33,6 +33,7 @@ export function useWorkspaceClone() {
   const branchesLoading = shallowRef(false)
   const branchError = shallowRef('')
   const cloneError = shallowRef('')
+  let requestSerial = 0
   const source = computed(() => sourceId.value ? workspaceStore.getWorkspaceById(sourceId.value) : undefined)
   const context = computed(() => {
     const workspace = source.value
@@ -41,27 +42,31 @@ export function useWorkspaceClone() {
   })
 
   async function open(id: string): Promise<void> {
+    const requestId = ++requestSerial
     sourceId.value = id
     resetState()
     const workspace = workspaceStore.getWorkspaceById(id)
     if (!workspace) return
     if (!projectStore.getProjectById(workspace.projectId)) await projectStore.loadProjectDetail(workspace.projectId)
+    if (requestId !== requestSerial) return
     currentBranch.value = workspace.branch
-    if (context.value.mode === 'git') await loadBranches(id, workspace.branch)
+    if (context.value.mode === 'git') await loadBranches(id, workspace.branch, requestId)
   }
 
-  async function loadBranches(id: string, fallback: string): Promise<void> {
+  async function loadBranches(id: string, fallback: string, requestId = requestSerial): Promise<void> {
     branchesLoading.value = true
     try {
       const result = await listWorkspaceBranchesRequest(id)
+      if (requestId !== requestSerial) return
       currentBranch.value = result.currentBranch || fallback
       branches.value = Array.from(new Set([currentBranch.value, ...result.branches].filter(Boolean)))
       branchError.value = result.available ? (result.warning || '') : (result.warning || '远程分支列表暂不可用。')
     } catch (error) {
+      if (requestId !== requestSerial) return
       branches.value = fallback ? [fallback] : []
       branchError.value = error instanceof Error ? error.message : '远程分支列表加载失败。'
     } finally {
-      branchesLoading.value = false
+      if (requestId === requestSerial) branchesLoading.value = false
     }
   }
 
@@ -84,22 +89,28 @@ export function useWorkspaceClone() {
   }
 
   async function createClone(workspace: WorkspaceRecord, payload: WorkspaceClonePayload): Promise<WorkspaceRecord> {
-    const selectedBranch = context.value.mode === 'git' ? payload.branch?.trim() : undefined
+    const cloneContext = context.value
+    const selectedBranch = cloneContext.mode === 'git' ? payload.branch?.trim() : undefined
     const clone = await workspaceStore.cloneWorkspace(workspace.id, payload.name, selectedBranch)
-    if (context.value.mode === 'git' && selectedBranch) {
-      saveSourcePreparation(clone.id, { source: context.value.source, branch: selectedBranch })
+    if (cloneContext.mode === 'git' && selectedBranch) {
+      saveSourcePreparation(clone.id, { source: cloneContext.source, branch: selectedBranch })
     }
     sourceId.value = null
     return clone
   }
 
   function close(): void {
-    if (!isCloning.value) sourceId.value = null
+    if (!isCloning.value) {
+      requestSerial += 1
+      sourceId.value = null
+      resetState()
+    }
   }
 
   function resetState(): void {
     branches.value = []
     currentBranch.value = ''
+    branchesLoading.value = false
     branchError.value = ''
     cloneError.value = ''
   }

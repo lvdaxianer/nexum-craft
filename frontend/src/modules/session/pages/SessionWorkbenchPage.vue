@@ -43,7 +43,8 @@ const sessionError = shallowRef('')
 const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
-const sourcePreparationSending = shallowRef(false)
+const sourcePreparationSending = shallowRef<string | null>(null)
+let sessionRequestSerial = 0
 const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
@@ -106,29 +107,39 @@ const resourceSlots = [
 ]
 
 async function loadSession(): Promise<void> {
-  if (!workspaceId.value || sessionLoading.value) return
+  const targetWorkspaceId = workspaceId.value
+  if (!targetWorkspaceId) return
+  const requestId = ++sessionRequestSerial
   sessionLoading.value = true
   sessionError.value = ''
   try {
-    sessionBinding.value = await getSessionBindingRequest(workspaceId.value)
-    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
-    await sendInitialSourcePreparation()
+    const binding = await getSessionBindingRequest(targetWorkspaceId)
+    if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
+    sessionBinding.value = binding
+    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(targetWorkspaceId) : null
+    await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
   } catch (error) {
-    sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
+    if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
+      sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
+    }
   } finally {
-    sessionLoading.value = false
+    if (requestId === sessionRequestSerial) sessionLoading.value = false
   }
 }
 
-async function sendInitialSourcePreparation(): Promise<void> {
-  if (!useApiSession || !sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || sourcePreparationSending.value) return
-  sourcePreparationSending.value = true
+async function sendInitialSourcePreparation(
+  targetWorkspaceId: string,
+  binding: SessionBindingRecord,
+  requestId: number,
+): Promise<void> {
+  if (!useApiSession || binding.status === 'ARCHIVED' || sourcePreparationSending.value === targetWorkspaceId) return
+  const adapter = sessionAdapter.value
+  if (!adapter || requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
+  sourcePreparationSending.value = targetWorkspaceId
   try {
-    if (sessionAdapter.value) {
-      await sendStoredSourcePreparation(workspaceId.value, sessionBinding.value.sessionId, (input) => sessionAdapter.value!.sendMessage(input))
-    }
+    await sendStoredSourcePreparation(targetWorkspaceId, binding.sessionId, (input) => adapter.sendMessage(input))
   } finally {
-    sourcePreparationSending.value = false
+    if (sourcePreparationSending.value === targetWorkspaceId) sourcePreparationSending.value = null
   }
 }
 
@@ -185,8 +196,19 @@ async function restoreSession(): Promise<void> {
   }
 }
 
-onMounted(() => {
+watch(workspaceId, (id, previousId) => {
+  if (!id) return
+  if (id !== previousId) {
+    sessionBinding.value = null
+    sessionAdapter.value = null
+    sessionError.value = ''
+    closeWorkspaceContextMenu()
+    closeCloneRequest()
+  }
   void loadSession()
+}, { immediate: true })
+
+onMounted(() => {
   window.addEventListener('pointerdown', handleWindowPointerDown)
   window.addEventListener('keydown', handleWindowKeydown)
 })

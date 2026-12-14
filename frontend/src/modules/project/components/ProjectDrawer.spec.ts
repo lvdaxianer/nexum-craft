@@ -63,6 +63,17 @@ describe('ProjectDrawer', () => {
     expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(true)
   })
 
+  it('shows a workspace-only clone mode when the project has no Git source', async () => {
+    const wrapper = mountDrawer('project-payment')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="drawer-clone-workspace-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('不会执行 Git Clone 或切换分支')
+  })
+
   it('archives an active workspace and restores it from the archived view', async () => {
     const wrapper = mountDrawer()
     await flushPromises()
