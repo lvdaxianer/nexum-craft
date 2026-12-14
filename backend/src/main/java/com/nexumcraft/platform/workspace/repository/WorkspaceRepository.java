@@ -25,5 +25,33 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
     @Query("select w from WorkspaceConfiguration w where w.platformId = :platformId and w.id = :id")
     Optional<WorkspaceConfiguration> findByPlatformIdAndIdForUpdate(String platformId, UUID id);
 
+    /**
+     * 锁定项目下工作区以串行化名称冲突检查。
+     *
+     * @param platformId 平台标识
+     * @param projectId 项目标识
+     * @return 项目下的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w from WorkspaceConfiguration w where w.platformId = :platformId and w.projectId = :projectId")
+    List<WorkspaceConfiguration> findByPlatformIdAndProjectIdForUpdate(
+            String platformId, UUID projectId);
+
     boolean existsByPlatformIdAndProjectIdAndNameIgnoreCase(String platformId, UUID projectId, String name);
+
+    /**
+     * 检查项目内除指定工作区外是否存在同名工作区。
+     *
+     * @param platformId 平台标识
+     * @param projectId 项目标识
+     * @param name 待检查名称
+     * @param id 要排除的工作区标识
+     * @return 存在同名工作区时返回 true
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    boolean existsByPlatformIdAndProjectIdAndNameIgnoreCaseAndIdNot(
+            String platformId, UUID projectId, String name, UUID id);
 }

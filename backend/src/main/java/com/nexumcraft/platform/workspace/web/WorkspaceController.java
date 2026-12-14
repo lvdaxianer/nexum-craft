@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -115,6 +116,24 @@ public class WorkspaceController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
         return ApiResponse.success(service.get(actor, id));
+    }
+
+    /**
+     * 修改工作区名称。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @param request 重命名请求
+     * @return 修改后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @PatchMapping("/{id}/name")
+    public ApiResponse<WorkspaceResponse> rename(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @Valid @RequestBody WorkspaceRenameRequest request) {
+        return ApiResponse.success(service.rename(actor, id, request));
     }
 
     /**

@@ -15,12 +15,19 @@
 
 除明确的 `204 No Content` 删除响应外，JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；本文工作区、Coding 和快照示例展示 `data` 内层。
 
+### 1.1 Controller / route 覆盖表
+
+| Controller | 对外端点 | 覆盖状态 |
+| --- | --- | --- |
+| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `PATCH /api/v1/workspaces/{id}/name` |
+
 ## 2. 路由覆盖
 
 | 方法 | 路由 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/workspaces?projectId={id}` | 查询全部或指定项目工作区 |
 | GET | `/api/v1/workspaces/{id}` | 查询工作区详情 |
+| PATCH | `/api/v1/workspaces/{id}/name` | 修改工作区名称 |
 | GET | `/api/v1/workspaces/{id}/branches` | Git 工作区查询远程分支 |
 | POST | `/api/v1/workspaces` | 创建工作区并创建初始化任务 |
 | POST | `/api/v1/workspaces/{id}/clone` | 按分支 Fork 工作区配置 |
@@ -108,6 +115,164 @@ Git Fork 只由程序复制 `references/`、`artifacts/` 和 `other/` 等平台�
   }
 }
 ```
+
+### 3.3 修改工作区名称
+
+#### 3.3.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 修改工作区名称 |
+| 接口用途 | 只更新指定工作区的名称，不修改 Git 分支、文件和会话内容 |
+| 业务场景 | 用户在工作区标签右键菜单选择“重命名”后提交；工作区必须属于当前平台且未归档 |
+| 权限要求 | Bearer Access Token；工作区及所属项目必须属于当前平台且处于活动状态 |
+| 幂等性 | 幂等；相同工作区重复提交相同名称不会产生额外资源；不使用 `Idempotency-Key` |
+| 版本 | `/api/v1` |
+
+#### 3.3.2 请求定义
+
+```http
+PATCH /api/v1/workspaces/{id}/name
+```
+
+| 项目 | 内容 |
+| --- | --- |
+| Method | `PATCH` |
+| URL | `/api/v1/workspaces/{id}/name`；`id` 为工作区 UUID |
+| Content-Type | `application/json` |
+| Accept | `application/json` |
+
+##### Path parameters
+
+| 参数名 | 类型 | 必填 | 格式/范围 | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | string | 是 | UUID | `01a2736c-c0d5-7000-bd8f-cf052fdd28f2` | 目标工作区标识 |
+
+##### Query parameters
+
+不适用。
+
+##### Request headers
+
+| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
+| --- | --- | --- | --- | --- | --- |
+| `Authorization` | 是 | `Bearer <token>` | `Bearer <ACCESS_TOKEN>` | 身份认证 | 返回 `401 UNAUTHORIZED` |
+| `Content-Type` | 是 | MIME type | `application/json` | 请求体编码 | 按 Spring 请求处理返回 `400` 或 `415` |
+| `Accept` | 否 | MIME type | `application/json` | 期望 JSON 响应 | 不适用时按客户端默认处理 |
+
+##### Request cookies
+
+请求 Cookie：不适用。认证使用 `Authorization` 请求头。
+
+##### requestBody
+
+请求体必须是 JSON 对象，`name` 必填，去除首尾空白后不能为空，最长 128 个字符；服务端按同一平台、同一项目和名称不区分大小写检查唯一性，未知字段不参与更新。
+
+```json
+{
+  "name": "支付流程验证-开发"
+}
+```
+
+| 字段路径 | 类型 | 必填 | 默认值 | 格式/范围/枚举 | 示例 | 业务说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `name` | string | 是 | 无 | 去除首尾空白后非空，最长 128 字符；同项目内不区分大小写唯一 | `支付流程验证-开发` | 工作区新名称 |
+
+#### 3.3.3 响应定义
+
+##### Response overview
+
+| HTTP 状态码 | 业务含义 | 触发条件 | 调用方处理 |
+| --- | --- | --- | --- |
+| `200 OK` | 修改成功 | 名称合法且工作区可访问 | 使用 `data` 中的完整工作区资源更新本地状态 |
+| `400 Bad Request` | 参数错误 | 名称为空、超长或 JSON 无效 | 修正名称后重试 |
+| `401 Unauthorized` | 未认证 | Access Token 缺失或失效 | 重新认证 |
+| `404 Not Found` | 资源不存在 | 工作区或所属项目不属于当前平台 | 不要依据响应推断跨平台资源存在 |
+| `409 Conflict` | 名称冲突或状态冲突 | 同一项目已有相同名称，或工作区/项目已归档 | 修改为其它名称，或先恢复资源 |
+| `500 Internal Server Error` | 服务端错误 | 未预期的持久化或内部异常 | 使用响应中的 trace ID 排障，按客户端重试策略处理 |
+
+##### Response headers
+
+| Header | 出现条件 | 示例 | 用途 |
+| --- | --- | --- | --- |
+| `Content-Type` | JSON 响应 | `application/json` | 响应媒体类型 |
+| `X-Trace-Id` | 所有响应 | `trace_example_001` | 请求排障关联 ID |
+
+##### Response cookies
+
+响应 Cookie：不适用。
+
+##### Success response
+
+外层响应遵循 [`code/message/data envelope`](./response-contract.md)，`data` 返回完整工作区对象：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "01a2736c-c0d5-7000-bd8f-cf052fdd28f2",
+    "name": "支付流程验证-开发",
+    "projectId": "01a2736c-c04a-7000-98f8-c2006d00a7cc",
+    "projectName": "订单服务重构",
+    "type": "git",
+    "branch": "develop",
+    "path": "/data/nexum/test-platform/projects/01a2736c/01a2736c",
+    "status": "ready",
+    "tags": ["开发"],
+    "updatedAt": "2026-12-14T08:00:00Z",
+    "agentTask": null,
+    "archived": false
+  }
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | nullable | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `code` | string | 必有 | 否 | `OK` | 业务结果码 |
+| `message` | string | 必有 | 否 | `操作成功` | 面向调用方的消息 |
+| `data.id` | string | 必有 | 否 | UUID | 工作区标识 |
+| `data.name` | string | 必有 | 否 | `支付流程验证-开发` | 服务端保存的新名称 |
+| `data.projectId` | string | 必有 | 否 | UUID | 所属项目标识 |
+| `data.projectName` | string | 必有 | 否 | `订单服务重构` | 所属项目名称 |
+| `data.type` | string | 必有 | 否 | `git` | 工作区类型 |
+| `data.branch` | string | 必有 | 否 | `develop` | 当前分支摘要 |
+| `data.path` | string | 必有 | 否 | `/data/...` | 服务端工作区路径 |
+| `data.status` | string | 必有 | 否 | `ready` | 工作区状态 |
+| `data.tags` | array<string> | 必有 | 否 | `["开发"]` | 工作区标签 |
+| `data.updatedAt` | string | 必有 | 否 | ISO 8601 | 最后更新时间 |
+| `data.agentTask` | object/null | 必有 | 是 | `null` | 初始化任务摘要 |
+| `data.archived` | boolean | 必有 | 否 | `false` | 是否已归档 |
+
+##### Error response
+
+```json
+{
+  "errorCode": "CONFLICT",
+  "message": "请求冲突",
+  "traceId": "trace_example_002",
+  "details": {"field": "name"}
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | 示例 | 说明 |
+| --- | --- | --- | --- | --- |
+| `errorCode` | string | 必有 | `CONFLICT` | 稳定机器可读错误码 |
+| `message` | string | 必有 | `请求冲突` | 安全且可读的错误消息 |
+| `traceId` | string | 必有 | `trace_example_002` | 排障关联 ID |
+| `details` | object | 按实现 | `{ "field": "name" }` | 仅包含安全的结构化错误详情 |
+
+#### 3.3.4 Complete example
+
+```bash
+curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/name' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"name":"支付流程验证-开发"}'
+```
+
+客户端收到 `200` 后应按 `data.id` 合并 `data.name`，不要刷新整个工作区列表；收到 `400` 或 `409` 时保留输入并提示用户修正名称。
 
 ## 4. 任务与快照状态
 

@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -217,6 +218,111 @@ class WorkspaceControllerTest {
         mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound());
+    }
+
+    /**
+     * 验证专用重命名接口返回更新后的工作区名称。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Test
+    void shouldRenameWorkspaceThroughDedicatedEndpoint() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "原工作区");
+
+        mockMvc.perform(patch("/api/v1/workspaces/{id}/name", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"重命名工作区\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(workspaceId))
+                .andExpect(jsonPath("$.data.name").value("重命名工作区"));
+    }
+
+    /**
+     * 验证空白名称被服务端参数校验拒绝。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Test
+    void shouldRejectBlankWorkspaceNameWhenRenaming() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "原工作区");
+
+        mockMvc.perform(patch("/api/v1/workspaces/{id}/name", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"   \"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证同项目重复名称被服务端冲突校验拒绝。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Test
+    void shouldRejectDuplicateWorkspaceNameWhenRenaming() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        createWorkspaceId(token, projectId, "已占用名称");
+        String workspaceId = createWorkspaceId(token, projectId, "原工作区");
+
+        mockMvc.perform(patch("/api/v1/workspaces/{id}/name", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"已占用名称\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("原工作区"));
+    }
+
+    /**
+     * 验证不存在的工作区不会泄露资源详情。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Test
+    void shouldNotExposeMissingWorkspaceWhenRenaming() throws Exception {
+        String token = login("admin");
+
+        mockMvc.perform(patch("/api/v1/workspaces/{id}/name", TestIds.id(999998L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"新名称\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    /**
+     * 创建工作区并提取其标识供重命名测试使用。
+     *
+     * @param token Access Token
+     * @param projectId 项目标识
+     * @param name 工作区名称
+     * @return 工作区标识
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    private String createWorkspaceId(String token, UUID projectId, String name) throws Exception {
+        return objectMapper.readTree(createWorkspace(token, projectId, name))
+                .path("data").path("id").asText();
     }
 
     @Test
