@@ -3,7 +3,10 @@ import { ApiClient, ApiError } from './client'
 import { HttpApiTransport } from './http-transport'
 
 describe('HttpApiTransport', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('builds JSON requests with credentials and query parameters', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
@@ -124,6 +127,54 @@ describe('HttpApiTransport', () => {
         status: 400,
         code: 'MODEL_PROBE_FAILED',
         message: '服务地址不可达',
+      } satisfies Partial<ApiError>))
+  })
+
+  it('aborts a request that exceeds the transport deadline and exposes a timeout error', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const request = new HttpApiTransport().request({ method: 'PATCH', path: '/workspaces/workspace-1/name' })
+    const rejection = expect(request).rejects.toEqual(expect.objectContaining({
+      status: 408,
+      code: 'REQUEST_TIMEOUT',
+      message: '请求超时，请稍后重试。',
+    } satisfies Partial<ApiError>))
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    await rejection
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toHaveProperty('aborted', true)
+  })
+
+  it('preserves a caller cancellation instead of misclassifying it as a timeout', async () => {
+    const abortError = new DOMException('Aborted by caller', 'AbortError')
+    const controller = new AbortController()
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(abortError), { once: true })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const request = new HttpApiTransport().request({
+      method: 'PATCH',
+      path: '/workspaces/workspace-1/name',
+      signal: controller.signal,
+    })
+    controller.abort()
+
+    await expect(request).rejects.toBe(abortError)
+  })
+
+  it('maps a network failure to a retryable Chinese API error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    await expect(new HttpApiTransport().request({ method: 'PATCH', path: '/workspaces/workspace-1/name' }))
+      .rejects.toEqual(expect.objectContaining({
+        status: 0,
+        code: 'NETWORK_ERROR',
+        message: '无法连接服务，请检查服务是否运行后重试。',
       } satisfies Partial<ApiError>))
   })
 })
