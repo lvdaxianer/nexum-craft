@@ -8,9 +8,8 @@ import WorkspaceCard from '../components/WorkspaceCard.vue'
 import WorkspaceDrawer from '../components/WorkspaceDrawer.vue'
 import WorkspaceCloneDialog from '../components/WorkspaceCloneDialog.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
-import { listWorkspaceBranchesRequest } from '../api'
-import { saveSourcePreparation } from '@/modules/session/source-preparation'
 import { useWorkspaceStore } from '../stores/workspace.store'
+import { useWorkspaceClone } from '../useWorkspaceClone'
 import { ElButton } from 'element-plus'
 
 const store = useWorkspaceStore()
@@ -18,14 +17,9 @@ const router = useRouter()
 const projectStore = useProjectStore()
 const { workspaceState } = storeToRefs(store)
 const { projectState } = storeToRefs(projectStore)
-const cloneSourceId = shallowRef<string | null>(null)
 const detailWorkspaceId = shallowRef<string | null>(null)
-const isCloning = shallowRef(false)
-const cloneBranches = shallowRef<string[]>([])
-const cloneCurrentBranch = shallowRef('')
-const cloneBranchesLoading = shallowRef(false)
-const cloneBranchError = shallowRef('')
-const cloneSource = computed(() => (cloneSourceId.value ? store.getWorkspaceById(cloneSourceId.value) : undefined))
+const cloneFlow = useWorkspaceClone()
+const { branches: cloneBranches, branchesLoading: cloneBranchesLoading, branchError: cloneBranchError, cloneError, confirm: confirmCloneRequest, currentBranch: cloneCurrentBranch, dialogProjectType, isCloning, open: openCloneRequest, close: closeCloneRequest, retryBranches: retryCloneBranchesRequest, source: cloneSource } = cloneFlow
 
 interface WorkspaceProjectGroup {
   projectId: string
@@ -53,54 +47,18 @@ onMounted(() => {
   void projectStore.loadProjects()
 })
 
-function openClone(id: string) {
-  cloneSourceId.value = id
-  const source = store.getWorkspaceById(id)
-  cloneCurrentBranch.value = source?.branch || ''
-  cloneBranches.value = source?.type === 'git' && source.branch ? [source.branch] : []
-  cloneBranchError.value = ''
-  if (source?.type === 'git') void loadCloneBranches(id, source.branch)
-}
+function openClone(id: string): void { void openCloneRequest(id) }
 
-async function loadCloneBranches(id: string, fallback: string): Promise<void> {
-  cloneBranchesLoading.value = true
-  try {
-    const result = await listWorkspaceBranchesRequest(id)
-    cloneCurrentBranch.value = result.currentBranch || fallback
-    cloneBranches.value = Array.from(new Set([cloneCurrentBranch.value, ...result.branches].filter(Boolean)))
-    cloneBranchError.value = result.available ? (result.warning || '') : (result.warning || '远程分支列表暂不可用。')
-  } catch (error) {
-    cloneBranches.value = fallback ? [fallback] : []
-    cloneBranchError.value = error instanceof Error ? error.message : '远程分支列表加载失败。'
-  } finally {
-    cloneBranchesLoading.value = false
-  }
-}
+function closeClone(): void { closeCloneRequest() }
 
-function closeClone() {
-  if (!isCloning.value) cloneSourceId.value = null
-}
-
-function retryCloneBranches(): void {
-  if (cloneSourceId.value && cloneSource.value?.type === 'git') {
-    void loadCloneBranches(cloneSourceId.value, cloneCurrentBranch.value)
-  }
-}
+function retryCloneBranches(): void { void retryCloneBranchesRequest() }
 
 async function confirmClone(payload: { name: string; branch?: string }) {
-  if (!cloneSourceId.value) return
-  isCloning.value = true
   try {
-    const source = cloneSource.value
-    const clone = await store.cloneWorkspace(cloneSourceId.value, payload.name, payload.branch)
-    if (source?.type === 'git' && source.projectId && payload.branch) {
-      const project = projectStore.getProjectById(source.projectId)
-      if (project?.source) saveSourcePreparation(clone.id, { source: project.source, branch: payload.branch })
-    }
-    cloneSourceId.value = null
-    await router.push(`/workspaces/${clone.id}/session`)
-  } finally {
-    isCloning.value = false
+    const clone = await confirmCloneRequest(payload)
+    if (clone) await router.push(`/workspaces/${clone.id}/session`)
+  } catch {
+    // 克隆错误由共享流程保留在当前表单状态中。
   }
 }
 </script>
@@ -158,11 +116,11 @@ async function confirmClone(payload: { name: string; branch?: string }) {
     <WorkspaceCloneDialog
       :open="Boolean(cloneSource)"
       :workspace-name="cloneSource?.name || ''"
-      :project-type="cloneSource?.type || 'blank'"
+      :project-type="dialogProjectType"
       :current-branch="cloneCurrentBranch"
       :branches="cloneBranches"
       :branches-loading="cloneBranchesLoading"
-      :branch-error="cloneBranchError"
+      :branch-error="cloneBranchError || cloneError"
       :submitting="isCloning"
       @close="closeClone"
       @retry-branches="retryCloneBranches"

@@ -263,6 +263,30 @@ class WorkspaceControllerTest {
     }
 
     @Test
+    void shouldCloneGitWorkspaceAsLocalCopyWhenProjectSourceIsMissing() throws Exception {
+        String token = login("admin");
+        ProjectConfiguration project = saveGitProject("无来源 Git 项目", PLATFORM_ID);
+        project.updateFields(project.getName(), project.getDescription(), ProjectType.GIT, "",
+                project.getTextModelId(), project.getMultimodalModelId());
+        projectRepository.saveAndFlush(project);
+        JsonNode workspace = objectMapper.readTree(createWorkspace(token, project.getId(), "本地代码工作区"));
+        Path sourcePath = Path.of(workspace.path("data").path("path").asText());
+        Files.writeString(sourcePath.resolve("git").resolve("README.md"), "local source\n");
+
+        String cloneResponse = mockMvc.perform(post("/api/v1/workspaces/{id}/clone", workspace.path("data").path("id").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"本地代码副本\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.branch").value("无 Git 分支"))
+                .andReturn().getResponse().getContentAsString();
+
+        Path cloneGitRoot = Path.of(objectMapper.readTree(cloneResponse).path("data").path("path").asText()).resolve("git");
+        org.junit.jupiter.api.Assertions.assertEquals("local source\n",
+                Files.readString(cloneGitRoot.resolve("README.md")));
+    }
+
+    @Test
     void shouldPersistTaskTransitionsAndRestoreSnapshot() throws Exception {
         String token = login("admin");
         UUID projectId = projectRepository.findAll().getFirst().getId();

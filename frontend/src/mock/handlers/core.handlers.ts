@@ -528,8 +528,8 @@ function handleWorkspaceDetail(request: ApiRequest, database: MockDatabase) {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-function cloneWorkspace(source: WorkspaceRecord, name: string, branch?: string): WorkspaceRecord {
-  return { ...source, id: createId('workspace'), name, branch: source.type === 'git' ? branch || source.branch : '无 Git 分支', path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
+function cloneWorkspace(source: WorkspaceRecord, name: string, branch: string | undefined, hasGitSource: boolean): WorkspaceRecord {
+  return { ...source, id: createId('workspace'), name, branch: hasGitSource ? branch || source.branch : '无 Git 分支', path: `${source.path}-clone`, status: 'ready', tags: ['克隆', ...source.tags.filter((tag) => tag !== 'Agent 运行中')], updatedAt: '刚刚', agentTask: undefined }
 }
 
 /**
@@ -546,7 +546,9 @@ function handleClone(request: ApiRequest, database: MockDatabase) {
   const body = readBody<{ name?: string; branch?: string }>(request)
   const name = body.name?.trim()
   if (!source || !name) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
-  const workspace = cloneWorkspace(source, name, body.branch?.trim())
+  const project = database.projects.find((item) => item.id === source.projectId)
+  const hasGitSource = source.type === 'git' && project?.type === 'git' && Boolean(project.source.trim())
+  const workspace = cloneWorkspace(source, name, body.branch?.trim(), hasGitSource)
   database.workspaces.unshift(workspace)
   return clone(workspace)
 }

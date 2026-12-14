@@ -129,8 +129,9 @@ public class WorkspaceManagementService {
         ProjectConfiguration project = accessPolicy.requireActiveProject(source.getProjectId());
         String name = request.name().trim();
         ensureUniqueName(project.getId(), name);
+        boolean hasGitSource = hasGitSource(project);
         String targetBranch = branch(project, request.branch());
-        if (project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+        if (hasGitSource) {
             Path sourceGitRoot = new WorkspacePathBoundary(platformRoot().ensureUsable().toString())
                     .gitDirectory(project.getId().toString(), source.getId().toString());
             if (!gitBranchService.isAvailable(sourceGitRoot, targetBranch, source.getBranch())) {
@@ -144,7 +145,7 @@ public class WorkspaceManagementService {
         copy.assignPath(targetPath.toString());
         workspaceRepository.saveAndFlush(copy);
         createWorkspaceLayout(targetPath, copy.getType());
-        if (project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+        if (hasGitSource) {
             copyGitWorkspaceResources(Path.of(source.getPath()), targetPath);
         } else {
             copyDirectory(Path.of(source.getPath()), targetPath);
@@ -300,9 +301,21 @@ public class WorkspaceManagementService {
     }
 
     private String branch(ProjectConfiguration project, String requestedBranch) {
-        return project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT
+        return hasGitSource(project)
                 ? (requestedBranch == null || requestedBranch.isBlank() ? "main" : requestedBranch.trim())
                 : "无 Git 分支";
+    }
+
+    /**
+     * 判断项目是否具备可用于会话来源准备的 Git 地址。
+     * @param project 项目配置
+     * @return 存在 Git 类型且来源地址非空时返回 true
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    private boolean hasGitSource(ProjectConfiguration project) {
+        return project.getType() == com.nexumcraft.platform.project.domain.ProjectType.GIT
+                && project.getSource() != null && !project.getSource().isBlank();
     }
 
     private Path workspacePath(WorkspaceConfiguration workspace) {
