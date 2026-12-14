@@ -4,6 +4,7 @@ import { ElMessageBox } from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import ProjectDrawer from './ProjectDrawer.vue'
 
 const pushMock = vi.hoisted(() => vi.fn())
@@ -61,6 +62,15 @@ describe('ProjectDrawer', () => {
 
     expect(wrapper.text()).toContain('克隆工作区')
     expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(true)
+  })
+
+  it('reflects a store rename in the project workspace row', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+
+    await useWorkspaceStore().renameWorkspace('workspace-main', '项目抽屉新名称')
+
+    expect(wrapper.find('.workspace-row').text()).toContain('项目抽屉新名称')
   })
 
   it('shows a workspace-only clone mode when the project has no Git source', async () => {

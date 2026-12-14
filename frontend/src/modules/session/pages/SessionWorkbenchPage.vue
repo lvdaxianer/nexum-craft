@@ -12,6 +12,7 @@ import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
 import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneDialog.vue'
 import WorkspaceContextMenu from '@/modules/workspace/components/WorkspaceContextMenu.vue'
+import WorkspaceRenameDialog from '@/modules/workspace/components/WorkspaceRenameDialog.vue'
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { ElButton, ElMessageBox } from 'element-plus'
@@ -54,6 +55,10 @@ const TERMINAL_MIN_WIDTH = 352
 const resourceOpen = shallowRef(false)
 const workspaceDrawerOpen = shallowRef(false)
 const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
+const renameWorkspaceId = shallowRef<string | null>(null)
+const renameSubmitting = shallowRef(false)
+const renameError = shallowRef('')
+const currentWorkspace = computed(() => workspaceStore.getWorkspaceById(workspaceId.value))
 const contextMenuWorkspaceName = computed(() => {
   const workspace = contextMenu.value ? workspaceStore.getWorkspaceById(contextMenu.value.workspaceId) : undefined
   return workspace?.name ?? '工作区'
@@ -151,6 +156,35 @@ function closeWorkspaceContextMenu(): void {
   contextMenu.value = null
 }
 
+function openRenameFromWorkspaceContextMenu(): void {
+  const workspaceIdToRename = contextMenu.value?.workspaceId
+  closeWorkspaceContextMenu()
+  if (!workspaceIdToRename) return
+  renameWorkspaceId.value = workspaceIdToRename
+  renameError.value = ''
+}
+
+function closeRenameDialog(): void {
+  if (renameSubmitting.value) return
+  renameWorkspaceId.value = null
+  renameError.value = ''
+}
+
+async function confirmRename(name: string): Promise<void> {
+  const workspaceIdToRename = renameWorkspaceId.value
+  if (!workspaceIdToRename || renameSubmitting.value) return
+  renameSubmitting.value = true
+  renameError.value = ''
+  try {
+    await workspaceStore.renameWorkspace(workspaceIdToRename, name)
+    renameWorkspaceId.value = null
+  } catch (error) {
+    renameError.value = error instanceof Error ? error.message : '工作区重命名失败，请重试。'
+  } finally {
+    renameSubmitting.value = false
+  }
+}
+
 async function cloneFromWorkspaceContextMenu(): Promise<void> {
   const workspaceIdToClone = contextMenu.value?.workspaceId
   closeWorkspaceContextMenu()
@@ -204,6 +238,7 @@ watch(workspaceId, (id, previousId) => {
     sessionError.value = ''
     closeWorkspaceContextMenu()
     closeCloneRequest()
+    closeRenameDialog()
   }
   void loadSession()
 }, { immediate: true })
@@ -243,7 +278,7 @@ async function archiveSession(): Promise<void> {
   <div v-if="workspaceId" class="session-workbench">
     <header class="session-topbar" aria-label="会话信息">
       <RouterLink class="session-topbar__back" to="/projects">← 返回项目</RouterLink>
-      <h1>云端会话</h1>
+      <h1 data-testid="session-title">云端会话 · {{ currentWorkspace?.name || '未知工作区' }}</h1>
       <span class="session-topbar__badge">工作区 {{ workspaceId }}</span>
       <span class="session-topbar__spacer" />
       <span class="session-topbar__meta">
@@ -290,8 +325,18 @@ async function archiveSession(): Promise<void> {
       :x="contextMenu.x"
       :y="contextMenu.y"
       :workspace-name="contextMenuWorkspaceName"
+      @rename="openRenameFromWorkspaceContextMenu"
       @clone="cloneFromWorkspaceContextMenu"
       @close="closeWorkspaceContextMenu"
+    />
+
+    <WorkspaceRenameDialog
+      :open="Boolean(renameWorkspaceId)"
+      :workspace-id="renameWorkspaceId || ''"
+      :submitting="renameSubmitting"
+      :error="renameError"
+      @close="closeRenameDialog"
+      @confirm="confirmRename"
     />
 
     <WorkspaceCloneDialog

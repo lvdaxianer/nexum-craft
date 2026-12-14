@@ -9,11 +9,12 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ clone: []; close: [] }>()
+const emit = defineEmits<{ clone: []; rename: []; close: [] }>()
+const renameButton = ref<HTMLButtonElement | null>(null)
 const cloneButton = ref<HTMLButtonElement | null>(null)
 
 const MENU_WIDTH = 176
-const MENU_HEIGHT = 52
+const MENU_HEIGHT = 92
 const VIEWPORT_GAP = 8
 
 const menuStyle = computed(() => {
@@ -27,7 +28,7 @@ const menuStyle = computed(() => {
 })
 
 watch(() => props.open, (open) => {
-  if (open) void nextTick(() => cloneButton.value?.focus())
+  if (open) void nextTick(() => renameButton.value?.focus())
 })
 </script>
 
@@ -40,6 +41,15 @@ watch(() => props.open, (open) => {
     data-testid="workspace-context-menu"
     @pointerdown.stop
   >
+    <button
+      ref="renameButton"
+      class="workspace-context-menu__item"
+      type="button"
+      role="menuitem"
+      :aria-label="`重命名工作区：${workspaceName}`"
+      data-testid="workspace-context-rename"
+      @click="emit('rename')"
+    >重命名</button>
     <button
       ref="cloneButton"
       class="workspace-context-menu__item"
