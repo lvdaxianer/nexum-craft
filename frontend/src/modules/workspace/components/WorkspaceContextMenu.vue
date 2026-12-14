@@ -13,8 +13,8 @@ const emit = defineEmits<{ clone: []; rename: []; close: [] }>()
 const renameButton = ref<HTMLButtonElement | null>(null)
 const cloneButton = ref<HTMLButtonElement | null>(null)
 
-const MENU_WIDTH = 176
-const MENU_HEIGHT = 92
+const MENU_WIDTH = 200
+const MENU_HEIGHT = 96
 const VIEWPORT_GAP = 8
 
 const menuStyle = computed(() => {
