@@ -36,7 +36,17 @@
 
 ### Requirement: Global registration uses a Runtime-readable source
 
-系统 SHALL 将当前 Skill ZIP 安全物化为 Runtime 可访问的绝对目录，并使用 Skill 名称和目录向 nexum-ai 注册 Global Skill；平台对象存储 Key 不得直接作为 Runtime 路径。
+系统 SHALL 将当前 Skill ZIP 安全物化为 Runtime 可访问的绝对目录，并把直接包含 `SKILL.md` 的绝对目录传给 nexum-ai 注册 Global Skill；平台对象存储 Key 和包含 Skill 顶层目录的上一级容器不得直接作为 Runtime 路径。
+
+#### Scenario: Wrapped Skill package registers its package directory
+
+- **WHEN** 当前 Skill ZIP 使用合法的单顶层目录结构，例如 `commit/SKILL.md`
+- **THEN** 平台保留 `commit/SKILL.md` 的物化结构，并向 Runtime 传入 `.../commit` 目录，而不是传入不直接包含 `SKILL.md` 的上级目录
+
+#### Scenario: Flat Skill package registers the materialized root
+
+- **WHEN** 当前 Skill ZIP 直接包含 `SKILL.md`
+- **THEN** 平台向 Runtime 传入物化根目录，该目录直接包含 `SKILL.md`
 
 #### Scenario: Successful registration materializes the current package
 
