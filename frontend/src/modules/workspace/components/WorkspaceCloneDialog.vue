@@ -10,6 +10,7 @@ interface Props {
   branches: string[]
   branchesLoading: boolean
   branchError: string
+  error?: string
   submitting: boolean
 }
 
@@ -65,6 +66,7 @@ function confirm() {
         <button type="button" class="clone-dialog__retry" @click="emit('retryBranches')">重试</button>。
       </span>
     </label>
+    <p v-if="error" class="clone-dialog__error" role="alert">{{ error }}</p>
     <div class="clone-dialog__actions">
       <ElButton @click="emit('close')">取消</ElButton>
       <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? '正在准备会话…' : '确认 Fork' }}</ElButton>
@@ -149,6 +151,13 @@ function confirm() {
   color: var(--color-warning);
   font-size: 0.7rem;
   font-weight: 500;
+  line-height: 1.45;
+}
+
+.clone-dialog__error {
+  margin: 1rem 0 0;
+  color: var(--color-danger);
+  font-size: 0.74rem;
   line-height: 1.45;
 }
 

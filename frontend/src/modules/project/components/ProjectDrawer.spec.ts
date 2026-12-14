@@ -52,6 +52,17 @@ describe('ProjectDrawer', () => {
     expect(pushMock).toHaveBeenCalledWith(expect.stringMatching(/^\/workspaces\/.+\/session$/))
   })
 
+  it('opens the shared clone dialog from an active workspace row', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="drawer-clone-workspace-main"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('克隆工作区')
+    expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(true)
+  })
+
   it('archives an active workspace and restores it from the archived view', async () => {
     const wrapper = mountDrawer()
     await flushPromises()

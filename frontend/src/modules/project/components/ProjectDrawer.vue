@@ -6,7 +6,9 @@ import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceCreateForm from '@/modules/workspace/components/WorkspaceCreateForm.vue'
+import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneDialog.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../constants'
 import { useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore, workspaceStatusLabels } from '@/modules/workspace/stores/workspace.store'
@@ -25,6 +27,21 @@ const emit = defineEmits<{ close: []; deleted: [id: string] }>()
 const router = useRouter()
 const projectStore = useProjectStore()
 const workspaceStore = useWorkspaceStore()
+const cloneFlow = useWorkspaceClone()
+const {
+  branches: cloneBranches,
+  branchesLoading: cloneBranchesLoading,
+  branchError: cloneBranchError,
+  cloneError,
+  confirm: confirmCloneRequest,
+  currentBranch: cloneCurrentBranch,
+  dialogProjectType,
+  isCloning,
+  open: openCloneRequest,
+  close: closeCloneRequest,
+  retryBranches: retryCloneBranchesRequest,
+  source: cloneSource,
+} = cloneFlow
 
 const activeTab = shallowRef<DrawerTab>(props.initialTab)
 const createOpen = shallowRef(false)
@@ -191,6 +208,30 @@ function enterWorkspace(workspace: WorkspaceRecord): void {
   void router.push(`/workspaces/${workspace.id}/session`)
 }
 
+function openClone(workspace: WorkspaceRecord): void {
+  void openCloneRequest(workspace.id)
+}
+
+function closeClone(): void {
+  closeCloneRequest()
+}
+
+function retryCloneBranches(): void {
+  void retryCloneBranchesRequest()
+}
+
+async function confirmClone(payload: { name: string; branch?: string }): Promise<void> {
+  try {
+    const clone = await confirmCloneRequest(payload)
+    if (clone) {
+      emit('close')
+      await router.push(`/workspaces/${clone.id}/session`)
+    }
+  } catch {
+    // 克隆错误由共享流程保留在当前表单状态中。
+  }
+}
+
 function requestDelete(workspace: WorkspaceRecord): void {
   if (projectArchived.value) return
   actionError.value = ''
@@ -276,6 +317,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
           </template>
           <template v-else>
             <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">进入</ElButton>
+            <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">克隆会话</ElButton>
             <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">详情</ElButton>
             <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">归档</ElButton>
           </template>
@@ -373,6 +415,21 @@ function handleCreated(workspace: WorkspaceRecord): void {
       :z-index="42"
       @close="detailWorkspaceId = null"
       @deleted="detailWorkspaceId = null"
+    />
+
+    <WorkspaceCloneDialog
+      :open="Boolean(cloneSource)"
+      :workspace-name="cloneSource?.name || ''"
+      :project-type="dialogProjectType"
+      :current-branch="cloneCurrentBranch"
+      :branches="cloneBranches"
+      :branches-loading="cloneBranchesLoading"
+      :branch-error="cloneBranchError"
+      :error="cloneError"
+      :submitting="isCloning"
+      @close="closeClone"
+      @confirm="confirmClone"
+      @retry-branches="retryCloneBranches"
     />
   </AppDrawer>
 </template>

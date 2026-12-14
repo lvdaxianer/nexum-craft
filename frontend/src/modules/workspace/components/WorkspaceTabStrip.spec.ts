@@ -35,6 +35,7 @@ describe('WorkspaceTabStrip', () => {
     expect(tabIds).toContain('workspace-tab-workspace-main')
     expect(tabIds).toContain('workspace-tab-workspace-auth')
     expect(strip.get('[data-testid="workspace-tab-workspace-main"]').attributes('aria-current')).toBe('page')
+    expect(strip.get('[data-testid="workspace-tab-workspace-main"]').text()).toContain('develop')
     expect(strip.text()).not.toContain('空白实验')
     expect(strip.text()).toMatch(/\/3$/)
   })
@@ -58,5 +59,17 @@ describe('WorkspaceTabStrip', () => {
     await wrapper.get('[data-testid="workspace-tab-workspace-auth"]').trigger('click')
 
     expect(pushMock).toHaveBeenCalledWith('/workspaces/workspace-auth/session')
+  })
+
+  it('prevents the browser menu on a workspace tab and emits its position', async () => {
+    const wrapper = mountStrip()
+    await vi.waitFor(() => expect(wrapper.findAll('.ws-tab').length).toBe(3))
+
+    const event = new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 80 })
+    const prevented = vi.spyOn(event, 'preventDefault')
+    await wrapper.get('[data-testid="workspace-tab-workspace-main"]').element.dispatchEvent(event)
+
+    expect(prevented).toHaveBeenCalled()
+    expect(wrapper.emitted('contextmenu')).toEqual([[{ workspaceId: 'workspace-main', x: 120, y: 80 }]])
   })
 })

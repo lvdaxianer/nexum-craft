@@ -112,6 +112,23 @@ describe('SessionWorkbenchPage', () => {
     expect(archive).not.toHaveBeenCalled()
   })
 
+  it('opens the clone action only from a workspace tab context menu', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-tab-workspace-main"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="workspace-tab-workspace-main"]').trigger('contextmenu', { clientX: 120, clientY: 80 })
+    expect(wrapper.get('[data-testid="workspace-context-menu"]').text()).toContain('克隆会话')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="workspace-context-menu"]').exists()).toBe(false)
+  })
+
   it('resizes the terminal drawer by dragging its edge and persists the width', async () => {
     window.localStorage.clear()
     const wrapper = mount(SessionWorkbenchPage, {
