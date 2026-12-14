@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -55,8 +56,10 @@ public class GlobalSkillSourceProvisioner {
         try {
             Files.createDirectories(temporary);
             extract(objectKey, temporary);
+            Path sourceRoot = resolveSourceRoot(temporary);
+            Path relativeSourceRoot = temporary.relativize(sourceRoot);
             replaceTarget(temporary, target);
-            return target;
+            return target.resolve(relativeSourceRoot);
         } catch (ProjectException exception) {
             deleteQuietly(temporary);
             throw exception;
@@ -99,6 +102,23 @@ public class GlobalSkillSourceProvisioner {
                 zip.closeEntry();
             }
         }
+    }
+
+    /**
+     * 解析 Runtime 必须直接读取的 Skill 源目录，保留单目录包的原始层级。
+     */
+    private Path resolveSourceRoot(Path target) {
+        if (Files.isRegularFile(target.resolve("SKILL.md"))) return target;
+        try (var children = Files.list(target)) {
+            List<Path> entries = children.toList();
+            if (entries.size() == 1 && Files.isDirectory(entries.get(0))
+                    && Files.isRegularFile(entries.get(0).resolve("SKILL.md"))) {
+                return entries.get(0);
+            }
+        } catch (IOException exception) {
+            throw new ProjectException(ApiErrorCode.SKILL_PROVISION_FAILED);
+        }
+        throw new ProjectException(ApiErrorCode.SKILL_PROVISION_FAILED);
     }
 
     /**

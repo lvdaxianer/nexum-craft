@@ -28,7 +28,7 @@ class GlobalSkillSourceProvisionerTest {
     Path root;
 
     @Test
-    void materializesPackageUnderDeterministicGlobalRoot() throws Exception {
+    void returnsWrappedPackageDirectoryAsRuntimeSourceRoot() throws Exception {
         SkillFileStorage storage = mock(SkillFileStorage.class);
         when(storage.open("skills/review.zip")).thenReturn(download(zip("review/SKILL.md", "# review")));
         GlobalSkillSourceProvisioner provisioner = new GlobalSkillSourceProvisioner(storage, root);
@@ -36,8 +36,35 @@ class GlobalSkillSourceProvisionerTest {
         Path target = provisioner.provision("platform/a", UUID.fromString("00000000-0000-0000-0000-000000000001"),
                 2L, "skills/review.zip");
 
-        assertThat(target).isEqualTo(root.resolve("platform-a/00000000-0000-0000-0000-000000000001/v2"));
-        assertThat(Files.readString(target.resolve("review/SKILL.md"))).isEqualTo("# review");
+        assertThat(target).isEqualTo(root.resolve("platform-a/00000000-0000-0000-0000-000000000001/v2/review"));
+        assertThat(Files.readString(target.resolve("SKILL.md"))).isEqualTo("# review");
+    }
+
+    @Test
+    void returnsMaterializedRootForFlatPackage() throws Exception {
+        SkillFileStorage storage = mock(SkillFileStorage.class);
+        when(storage.open("skills/review.zip")).thenReturn(download(zip("SKILL.md", "# review")));
+        GlobalSkillSourceProvisioner provisioner = new GlobalSkillSourceProvisioner(storage, root);
+
+        Path target = provisioner.provision("platform-a", UUID.randomUUID(), 1L, "skills/review.zip");
+
+        assertThat(target.resolve("SKILL.md")).exists();
+    }
+
+    @Test
+    void rejectsPackageWithMultipleTopLevelSkillDirectories() throws Exception {
+        SkillFileStorage storage = mock(SkillFileStorage.class);
+        when(storage.open("skills/ambiguous.zip")).thenReturn(download(zip(
+                "first/SKILL.md", "# first", "second/SKILL.md", "# second")));
+        GlobalSkillSourceProvisioner provisioner = new GlobalSkillSourceProvisioner(storage, root);
+        UUID skillId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+        assertThatThrownBy(() -> provisioner.provision("platform-a", skillId, 1L,
+                "skills/ambiguous.zip"))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.SKILL_PROVISION_FAILED);
+        assertThat(root.resolve("platform-a/00000000-0000-0000-0000-000000000002/v1")).doesNotExist();
     }
 
     @Test
@@ -58,12 +85,14 @@ class GlobalSkillSourceProvisionerTest {
                 "application/zip", () -> { });
     }
 
-    private byte[] zip(String name, String content) throws Exception {
+    private byte[] zip(String... entries) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
-            zip.putNextEntry(new ZipEntry(name));
-            zip.write(content.getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
+            for (int index = 0; index < entries.length; index += 2) {
+                zip.putNextEntry(new ZipEntry(entries[index]));
+                zip.write(entries[index + 1].getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
         }
         return output.toByteArray();
     }
