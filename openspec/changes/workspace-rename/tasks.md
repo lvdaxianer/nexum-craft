@@ -6,7 +6,7 @@
 
 ## 2. 前端数据链路
 
-- [ ] 2.1 以失败测试定义工作区重命名 API 与 store 按 ID 合并成功响应、保留错误状态的行为，并接入真实 API、Pinia action 和 Mock handler；验证 API/store/Mock 测试通过
+- [x] 2.1 以失败测试定义工作区重命名 API 与 store 按 ID 合并成功响应、保留错误状态的行为，并接入真实 API、Pinia action 和 Mock handler；验证 API/store/Mock 测试通过
 
 ## 3. 前端交互
 

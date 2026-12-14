@@ -95,4 +95,12 @@ describe('mock api', () => {
     expect(retried.agentTask?.status).toBe('queued')
     expect(retried.agentTask?.progress).toBe(0)
   })
+
+  it('renames one workspace through the dedicated API and keeps its identity', async () => {
+    const renamed = await apiClient.patch<WorkspaceRecord>('/workspaces/workspace-main/name', { name: '重命名后的工作区' })
+    const detail = await apiClient.get<WorkspaceRecord>('/workspaces/workspace-main')
+
+    expect(renamed).toMatchObject({ id: 'workspace-main', name: '重命名后的工作区' })
+    expect(detail).toMatchObject({ id: 'workspace-main', name: '重命名后的工作区' })
+  })
 })

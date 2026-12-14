@@ -25,6 +25,7 @@ const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
+const RENAME_PATH = /^\/workspaces\/([^/]+)\/name$/
 const BRANCHES_PATH = /^\/workspaces\/([^/]+)\/branches$/
 const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
 const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/(archive|restore)$/
@@ -517,6 +518,28 @@ function handleWorkspaceDetail(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
   const workspace = database.workspaces.find((item) => item.id === workspaceId)
   if (!workspace) throw new ApiError(404, 'NOT_FOUND', '工作区不存在')
+  return clone(workspace)
+}
+
+/**
+ * 处理工作区名称修改请求。
+ * @param request 重命名请求
+ * @param database Mock 数据库
+ * @return 修改后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function handleWorkspaceRename(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, RENAME_PATH)?.[1] || ''
+  const workspace = ensureWorkspaceWritable(database, workspaceId)
+  const name = readBody<{ name?: string }>(request).name?.trim()
+  if (!name || name.length > 128) throw new ApiError(400, 'VALIDATION_ERROR', '工作区名称不能为空且不能超过 128 个字符')
+  const duplicate = database.workspaces.some((item) => item.id !== workspace.id
+    && item.projectId === workspace.projectId
+    && item.name.toLowerCase() === name.toLowerCase())
+  if (duplicate) throw new ApiError(409, 'CONFLICT', '工作区名称已存在')
+  workspace.name = name
+  workspace.updatedAt = '刚刚'
   return clone(workspace)
 }
 
@@ -1064,6 +1087,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: handleListWorkspaces },
     { method: 'GET', pattern: WORKSPACE_ID_PATH, handler: handleWorkspaceDetail },
+    { method: 'PATCH', pattern: RENAME_PATH, handler: handleWorkspaceRename },
     { method: 'GET', pattern: BRANCHES_PATH, handler: handleWorkspaceBranches },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },

@@ -81,4 +81,25 @@ describe('workspace long task lifecycle', () => {
     await expect(store.loadWorkspaceDetail('workspace-main')).resolves.toMatchObject({ id: 'workspace-main' })
     expect(store.getWorkspaceDetailState('workspace-main').error).toBe('')
   })
+
+  it('merges a renamed workspace by id and clears a previous error', async () => {
+    const store = useWorkspaceStore()
+
+    await expect(store.renameWorkspace('workspace-main', '重命名后的工作区')).resolves.toMatchObject({
+      id: 'workspace-main',
+      name: '重命名后的工作区',
+    })
+    expect(store.getWorkspaceById('workspace-main')?.name).toBe('重命名后的工作区')
+    expect(store.getWorkspaceById('workspace-auth')?.name).not.toBe('重命名后的工作区')
+    expect(store.errorMessage).toBe('')
+  })
+
+  it('keeps the workspace name unchanged and exposes a retryable rename error', async () => {
+    const store = useWorkspaceStore()
+    mockApiControl.failNext('/workspaces/workspace-main/name', new ApiError(409, 'CONFLICT', '工作区名称已存在'))
+
+    await expect(store.renameWorkspace('workspace-main', '重复名称')).rejects.toThrow('工作区名称已存在')
+    expect(store.getWorkspaceById('workspace-main')?.name).toBe('主线开发')
+    expect(store.errorMessage).toContain('工作区名称已存在')
+  })
 })
