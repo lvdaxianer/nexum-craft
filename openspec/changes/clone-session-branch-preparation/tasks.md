@@ -6,8 +6,7 @@
 
 ## 2. 项目抽屉与会话右键入口
 
-- [ ] 2.1 在项目抽屉活动工作区行复用克隆弹窗和共享流程，增加“克隆会话”入口并覆盖加载、成功导航、失败恢复；验证 ProjectDrawer 聚焦测试。
-- [ ] 2.2 在工作区标签上实现仅作用于标签的自定义右键菜单，支持“克隆会话”、点击外部、Escape、边缘定位和键盘可达；验证 WorkspaceTabStrip/SessionWorkbenchPage 聚焦测试。
+- [x] 2.1 在项目抽屉活动工作区行和工作区标签上复用共享克隆流程；抽屉提供“克隆会话”，标签提供仅作用于标签的自定义右键菜单，并显示当前分支；验证 ProjectDrawer、WorkspaceTabStrip、SessionWorkbenchPage 聚焦测试。
 
 ## 3. 会话 AI 准备与集成验证
 

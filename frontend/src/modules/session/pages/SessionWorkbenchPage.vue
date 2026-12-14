@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
@@ -10,13 +10,32 @@ import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
+import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneDialog.vue'
+import WorkspaceContextMenu from '@/modules/workspace/components/WorkspaceContextMenu.vue'
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
+import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 import { sendStoredSourcePreparation } from '../source-preparation'
 
 const route = useRoute()
+const router = useRouter()
 const workspaceStore = useWorkspaceStore()
+const cloneFlow = useWorkspaceClone()
+const {
+  branches: cloneBranches,
+  branchesLoading: cloneBranchesLoading,
+  branchError: cloneBranchError,
+  cloneError,
+  confirm: confirmCloneRequest,
+  currentBranch: cloneCurrentBranch,
+  dialogProjectType,
+  isCloning,
+  open: openCloneRequest,
+  close: closeCloneRequest,
+  retryBranches: retryCloneBranchesRequest,
+  source: cloneSource,
+} = cloneFlow
 const workspaceId = computed(() => String(route.params.id ?? ''))
 const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
@@ -33,6 +52,11 @@ const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
 const resourceOpen = shallowRef(false)
 const workspaceDrawerOpen = shallowRef(false)
+const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
+const contextMenuWorkspaceName = computed(() => {
+  const workspace = contextMenu.value ? workspaceStore.getWorkspaceById(contextMenu.value.workspaceId) : undefined
+  return workspace?.name ?? '工作区'
+})
 
 function openWorkspaceDrawer(): void {
   if (!workspaceStore.workspaceState.length) void workspaceStore.loadWorkspaces()
@@ -108,6 +132,45 @@ async function sendInitialSourcePreparation(): Promise<void> {
   }
 }
 
+function openWorkspaceContextMenu(payload: { workspaceId: string; x: number; y: number }): void {
+  contextMenu.value = payload
+}
+
+function closeWorkspaceContextMenu(): void {
+  contextMenu.value = null
+}
+
+async function cloneFromWorkspaceContextMenu(): Promise<void> {
+  const workspaceIdToClone = contextMenu.value?.workspaceId
+  closeWorkspaceContextMenu()
+  if (workspaceIdToClone) await openCloneRequest(workspaceIdToClone)
+}
+
+function handleWindowPointerDown(): void {
+  closeWorkspaceContextMenu()
+}
+
+function handleWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeWorkspaceContextMenu()
+}
+
+function closeClone(): void {
+  closeCloneRequest()
+}
+
+function retryCloneBranches(): void {
+  void retryCloneBranchesRequest()
+}
+
+async function confirmClone(payload: { name: string; branch?: string }): Promise<void> {
+  try {
+    const clone = await confirmCloneRequest(payload)
+    if (clone) await router.push(`/workspaces/${clone.id}/session`)
+  } catch {
+    // 克隆错误由共享流程保留在当前表单状态中。
+  }
+}
+
 async function restoreSession(): Promise<void> {
   if (restoreLoading.value) return
   restoreLoading.value = true
@@ -122,7 +185,16 @@ async function restoreSession(): Promise<void> {
   }
 }
 
-onMounted(() => { void loadSession() })
+onMounted(() => {
+  void loadSession()
+  window.addEventListener('pointerdown', handleWindowPointerDown)
+  window.addEventListener('keydown', handleWindowKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', handleWindowPointerDown)
+  window.removeEventListener('keydown', handleWindowKeydown)
+})
 
 async function archiveSession(): Promise<void> {
   if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
@@ -188,7 +260,32 @@ async function archiveSession(): Promise<void> {
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
 
-    <WorkspaceTabStrip :workspace-id="workspaceId" />
+    <WorkspaceTabStrip :workspace-id="workspaceId" @contextmenu="openWorkspaceContextMenu" />
+
+    <WorkspaceContextMenu
+      v-if="contextMenu"
+      :open="true"
+      :x="contextMenu.x"
+      :y="contextMenu.y"
+      :workspace-name="contextMenuWorkspaceName"
+      @clone="cloneFromWorkspaceContextMenu"
+      @close="closeWorkspaceContextMenu"
+    />
+
+    <WorkspaceCloneDialog
+      :open="Boolean(cloneSource)"
+      :workspace-name="cloneSource?.name || ''"
+      :project-type="dialogProjectType"
+      :current-branch="cloneCurrentBranch"
+      :branches="cloneBranches"
+      :branches-loading="cloneBranchesLoading"
+      :branch-error="cloneBranchError"
+      :error="cloneError"
+      :submitting="isCloning"
+      @close="closeClone"
+      @confirm="confirmClone"
+      @retry-branches="retryCloneBranches"
+    />
 
     <section class="session-layout" aria-label="云端工作台">
       <div class="chat-column">
