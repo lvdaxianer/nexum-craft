@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ElMessageBox } from 'element-plus'
+import { ApiError } from '@/api'
+import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
@@ -28,6 +30,8 @@ describe('SessionWorkbenchPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     window.localStorage.clear()
+    resetMockApi()
+    mockApiControl.setDelay(0)
   })
 
   it('opens a recoverable cloud session for the workspace', () => {
@@ -127,6 +131,51 @@ describe('SessionWorkbenchPage', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await wrapper.vm.$nextTick()
     expect(wrapper.find('[data-testid="workspace-context-menu"]').exists()).toBe(false)
+  })
+
+  it('renames a workspace from its context menu and updates the session surfaces', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-tab-workspace-main"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="workspace-tab-workspace-main"]').trigger('contextmenu', { clientX: 120, clientY: 80 })
+    await wrapper.get('[data-testid="workspace-context-rename"]').trigger('click')
+    expect(wrapper.find('[data-testid="workspace-rename-dialog"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="workspace-rename-dialog"] input').setValue('交付准备')
+    await wrapper.get('[data-testid="rename-confirm"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-rename-dialog"]').exists()).toBe(false))
+
+    expect(wrapper.get('[data-testid="session-title"]').text()).toContain('交付准备')
+    expect(wrapper.get('[data-testid="workspace-tab-workspace-main"]').text()).toContain('交付准备')
+    expect(wrapper.find('[data-testid="workspace-rename-dialog"]').exists()).toBe(false)
+  })
+
+  it('keeps the draft after a rename failure and allows retrying', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-tab-workspace-main"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="workspace-tab-workspace-main"]').trigger('contextmenu', { clientX: 120, clientY: 80 })
+    await wrapper.get('[data-testid="workspace-context-rename"]').trigger('click')
+    await wrapper.get('[data-testid="workspace-rename-dialog"] input').setValue('待重试名称')
+    mockApiControl.failNext('/workspaces/workspace-main/name', new ApiError(409, 'CONFLICT', '工作区名称已存在'))
+
+    await wrapper.get('[data-testid="rename-confirm"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('工作区名称已存在'))
+    expect(wrapper.get('[data-testid="workspace-rename-dialog"] input').element).toHaveProperty('value', '待重试名称')
+
+    await wrapper.get('[data-testid="rename-confirm"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-rename-dialog"]').exists()).toBe(false))
+    expect(wrapper.get('[data-testid="session-title"]').text()).toContain('待重试名称')
   })
 
   it('resizes the terminal drawer by dragging its edge and persists the width', async () => {
