@@ -8,12 +8,22 @@
 
 ### Requirement: Fork sessions receive a platform-generated source task
 
-系统 SHALL 在 Fork 工作区和会话准备完成后发送一条平台生成的初始消息，明确源项目、目标工作区和用户选择的分支；普通非 Git Fork 不得生成 Git Clone/Checkout 指令。
+系统 SHALL 在存在非空 Git 来源地址的 Fork 工作区及其新会话准备完成后发送一条平台生成的初始消息，明确源项目、目标工作区和用户选择的分支；消息 SHALL 只发送一次，普通非 Git Fork 以及 Git 地址为空的副本不得生成 Git Clone/Checkout 指令。
 
 #### Scenario: Start a Git Fork session
 
-- **WHEN** Git 工作区 Fork 成功创建目标工作区和会话
+- **WHEN** Git 工作区 Fork 成功创建目标工作区和会话，且项目存在非空 Git 来源地址
 - **THEN** 系统向该会话发送包含来源和目标分支的初始 Clone/Checkout 任务，用户进入会话后可以看到任务及其结果
+
+#### Scenario: Resume a Git Fork session
+
+- **WHEN** 用户刷新或再次进入已经消费过初始准备任务的目标会话
+- **THEN** 系统不重复发送同一条来源准备消息
+
+#### Scenario: Start a Git Fork without a source address
+
+- **WHEN** Git 工作区 Fork 成功但项目没有 Git 来源地址
+- **THEN** 系统不发送 Git Clone/Checkout 指令，目标会话保留为无 Git 来源的工作区副本
 
 #### Scenario: Start a non-Git Fork session
 
