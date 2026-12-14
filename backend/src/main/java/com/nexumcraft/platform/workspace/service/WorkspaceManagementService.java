@@ -17,6 +17,7 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceCloneRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceBranchResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceRequest;
+import com.nexumcraft.platform.workspace.web.WorkspaceRenameRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotResponse;
@@ -35,6 +36,7 @@ public class WorkspaceManagementService {
     private static final String INITIALIZE_TASK_KEY = "workspace-initialize";
     private static final String CREATED = "WORKSPACE_CREATED";
     private static final String CLONED = "WORKSPACE_CLONED";
+    private static final String RENAMED = "WORKSPACE_RENAMED";
     private static final String DELETED = "WORKSPACE_DELETED";
     private static final String SNAPSHOT_CREATED = "WORKSPACE_SNAPSHOT_CREATED";
     private static final String SNAPSHOT_RESTORED = "WORKSPACE_SNAPSHOT_RESTORED";
@@ -79,6 +81,28 @@ public class WorkspaceManagementService {
     @Transactional(readOnly = true)
     public WorkspaceResponse get(AuthenticatedUser actor, UUID id) {
         return toResponse(findWorkspace(id));
+    }
+
+    /**
+     * 修改工作区名称并记录审计事件。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @param request 重命名请求
+     * @return 修改后的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    @Transactional
+    public WorkspaceResponse rename(AuthenticatedUser actor, UUID id, WorkspaceRenameRequest request) {
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(id);
+        workspaceRepository.findByPlatformIdAndProjectIdForUpdate(platformId(), workspace.getProjectId());
+        String name = request.name().trim();
+        ensureUniqueName(workspace.getProjectId(), name, id);
+        workspace.rename(name);
+        WorkspaceConfiguration saved = workspaceRepository.saveAndFlush(workspace);
+        auditService.record(actor, RENAMED, id, "projectId=" + saved.getProjectId());
+        return toResponse(saved);
     }
 
     /**
@@ -296,6 +320,13 @@ public class WorkspaceManagementService {
 
     private void ensureUniqueName(UUID projectId, String name) {
         if (workspaceRepository.existsByPlatformIdAndProjectIdAndNameIgnoreCase(platformId(), projectId, name)) {
+            throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("field", "name"));
+        }
+    }
+
+    private void ensureUniqueName(UUID projectId, String name, UUID excludedId) {
+        if (workspaceRepository.existsByPlatformIdAndProjectIdAndNameIgnoreCaseAndIdNot(
+                platformId(), projectId, name, excludedId)) {
             throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("field", "name"));
         }
     }

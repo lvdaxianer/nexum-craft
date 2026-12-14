@@ -70,6 +70,17 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.status = nextStatus;
     }
 
+    /**
+     * 修改工作区名称。
+     *
+     * @param nextName 规范化后的新名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-14
+     */
+    public void rename(String nextName) {
+        this.name = nextName;
+    }
+
     public void assignPath(String path) {
         this.path = path;
     }
