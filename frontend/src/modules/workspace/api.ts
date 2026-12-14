@@ -226,6 +226,18 @@ export function cloneWorkspaceRequest(workspaceId: string, name: string, branch?
 }
 
 /**
+ * 修改工作区名称。
+ * @param workspaceId 工作区标识
+ * @param name 新名称
+ * @return 修改后的工作区
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+export function renameWorkspaceRequest(workspaceId: string, name: string): Promise<WorkspaceRecord> {
+  return apiClient.patch<BackendWorkspaceRecord, { name: string }>(`/workspaces/${workspaceId}/name`, { name }).then(normalizeWorkspace)
+}
+
+/**
  * 取消工作区任务。
  *
  * @param workspaceId 工作区标识

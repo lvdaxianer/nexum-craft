@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, getWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
+import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, getWorkspaceRequest, renameWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
 
 export type WorkspaceStatus = 'ready' | 'running' | 'paused'
@@ -314,6 +314,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return clone
   }
 
+  /**
+   * 修改工作区名称并合并服务端返回的单条记录。
+   * @param id 工作区标识
+   * @param name 新名称
+   * @returns 修改后的工作区
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-14
+   */
+  async function renameWorkspace(id: string, name: string) {
+    try {
+      const updated = await renameWorkspaceRequest(id, name)
+      replaceWorkspace(updated)
+      errorMessage.value = ''
+      return updated
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '工作区重命名失败，请重试。'
+      throw error
+    }
+  }
+
   async function createWorkspace(input: WorkspaceInput) {
     const workspace = await createWorkspaceRequest(input)
     workspaceState.value = [workspace, ...workspaceState.value]
@@ -368,5 +388,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  return { archiveWorkspace, cancelTask, cloneWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getProjectWorkspaceState, getSnapshots, getWorkspaceById, getWorkspaceDetailState, getWorkspacesByProject, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaceDetail, loadWorkspaces, loadWorkspacesByProject, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
+  return { archiveWorkspace, cancelTask, cloneWorkspace, renameWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getProjectWorkspaceState, getSnapshots, getWorkspaceById, getWorkspaceDetailState, getWorkspacesByProject, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaceDetail, loadWorkspaces, loadWorkspacesByProject, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
 })
