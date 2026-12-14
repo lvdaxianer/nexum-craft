@@ -12,6 +12,16 @@ describe('source preparation message', () => {
     expect(buildSourcePreparationMessage({ source: '', branch: '无 Git 分支' })).toBe('')
   })
 
+  it('does not send a Git instruction when the cloned workspace has no source address', async () => {
+    saveSourcePreparation('workspace-local-copy', { source: '  ', branch: 'develop' })
+    const sendMessage = vi.fn().mockResolvedValue(undefined)
+
+    await expect(sendStoredSourcePreparation('workspace-local-copy', 'session-local-copy', sendMessage)).resolves.toBe(false)
+
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(readSourcePreparation('workspace-local-copy')).toBeNull()
+  })
+
   it('sends the pending preparation once and clears it after success', async () => {
     saveSourcePreparation('workspace-1', { source: 'https://git.example.com/team/app.git', branch: 'origin/develop' })
     const sendMessage = vi.fn().mockResolvedValue(undefined)
@@ -23,6 +33,9 @@ describe('source preparation message', () => {
       text: '请将 Git 仓库 https://git.example.com/team/app.git 克隆到当前工作区，并切换到 origin/develop 分支。完成后报告执行结果。',
     })
     expect(readSourcePreparation('workspace-1')).toBeNull()
+
+    await expect(sendStoredSourcePreparation('workspace-1', 'session-1', sendMessage)).resolves.toBe(false)
+    expect(sendMessage).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the pending preparation when sending fails', async () => {
