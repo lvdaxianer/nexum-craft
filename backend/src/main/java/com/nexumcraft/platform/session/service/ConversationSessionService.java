@@ -1,0 +1,281 @@
+package com.nexumcraft.platform.session.service;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.session.domain.ConversationSession;
+import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
+import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
+import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
+import com.nexumcraft.platform.session.repository.ConversationSessionTagRepository;
+import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
+import com.nexumcraft.platform.session.repository.ConversationTagRepository;
+import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
+import com.nexumcraft.platform.session.web.ConversationSessionPageResponse;
+import com.nexumcraft.platform.session.web.ConversationSessionResponse;
+import com.nexumcraft.platform.session.web.ConversationSessionUpdateRequest;
+import com.nexumcraft.platform.session.web.ConversationTagResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 提供快速会话元数据的创建、查询、标题和归档生命周期。 */
+@Service
+public class ConversationSessionService {
+    private static final Logger LOG = LoggerFactory.getLogger(ConversationSessionService.class);
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final ConversationSessionRepository sessionRepository;
+    private final ConversationSessionWorkspaceRepository workspaceRepository;
+    private final ConversationTagRepository tagRepository;
+    private final ConversationSessionTagRepository sessionTagRepository;
+    private final ConversationSessionRuntimeProvisioner runtimeProvisioner;
+
+    public ConversationSessionService(
+            ConversationSessionRepository sessionRepository,
+            ConversationSessionWorkspaceRepository workspaceRepository,
+            ConversationTagRepository tagRepository,
+            ConversationSessionTagRepository sessionTagRepository,
+            ConversationSessionRuntimeProvisioner runtimeProvisioner) {
+        this.sessionRepository = sessionRepository;
+        this.workspaceRepository = workspaceRepository;
+        this.tagRepository = tagRepository;
+        this.sessionTagRepository = sessionTagRepository;
+        this.runtimeProvisioner = runtimeProvisioner;
+    }
+
+    /** 创建会话并把 Runtime 失败转换为可重试的补偿路径。 */
+    @Transactional
+    public ConversationSessionResponse create(
+            AuthenticatedUser actor, ConversationSessionCreateRequest request, String idempotencyKey) {
+        String key = requireIdempotencyKey(idempotencyKey);
+        String fingerprint = fingerprint(request);
+        Optional<ConversationSession> existing = findExisting(actor, key, fingerprint);
+        if (existing.isPresent()) return toResponse(existing.get());
+        ConversationSessionWorkspace workspace = createWorkspace(actor, request);
+        return provisionAndSave(actor, request, key, fingerprint, workspace);
+    }
+
+    private Optional<ConversationSession> findExisting(
+            AuthenticatedUser actor, String key, String fingerprint) {
+        return sessionRepository
+                .findByPlatformIdAndOwnerIdAndIdempotencyKey(actor.platformId(), actor.id(), key)
+                .map(existing -> verifyFingerprint(existing, fingerprint));
+    }
+
+    private ConversationSession verifyFingerprint(
+            ConversationSession existing, String fingerprint) {
+        if (!Objects.equals(existing.getRequestFingerprint(), fingerprint)) {
+            throw new ConversationSessionException(ApiErrorCode.IDEMPOTENCY_CONFLICT,
+                    Map.of("operation", "CREATE_SESSION"));
+        }
+        return existing;
+    }
+
+    private ConversationSessionWorkspace createWorkspace(
+            AuthenticatedUser actor, ConversationSessionCreateRequest request) {
+        ConversationSessionWorkspace workspace = new ConversationSessionWorkspace(
+                actor.platformId(), actor.id(), request.name(), request.type(), request.branch(),
+                "_pending/" + UUID.randomUUID(), List.of());
+        return workspaceRepository.saveAndFlush(workspace);
+    }
+
+    private ConversationSessionResponse provisionAndSave(
+            AuthenticatedUser actor, ConversationSessionCreateRequest request,
+            String key, String fingerprint, ConversationSessionWorkspace workspace) {
+        ConversationSessionRuntimeProvisioner.ProvisionedSession provisioned;
+        try {
+            provisioned = runtimeProvisioner.provision(actor, workspace, request);
+            requireProvisioned(provisioned);
+        } catch (RuntimeException exception) {
+            cleanupAfterFailure(actor, workspace, null);
+            throw exception;
+        }
+        try {
+            ConversationSession session = sessionRepository.saveAndFlush(new ConversationSession(
+                    actor.platformId(), actor.id(), workspace.getId(), provisioned.runtimeSessionId(),
+                    key, fingerprint));
+            return toResponse(session);
+        } catch (RuntimeException exception) {
+            cleanupAfterFailure(actor, workspace, provisioned.runtimeSessionId());
+            throw exception;
+        }
+    }
+
+    /** 查询当前用户拥有的分页会话列表。 */
+    @Transactional(readOnly = true)
+    public ConversationSessionPageResponse list(
+            AuthenticatedUser actor, String query, UUID tagId, ConversationSessionStatus status,
+            int page, int size, String sort, String direction) {
+        validatePage(page, size, direction);
+        String normalizedQuery = normalizeQuery(query);
+        UUID verifiedTagId = verifyTag(actor, tagId).orElse(null);
+        ConversationSessionStatus effectiveStatus = status == null
+                ? ConversationSessionStatus.ACTIVE : status;
+        Page<ConversationSession> sessions = fetchPage(
+                actor, effectiveStatus, normalizedQuery, verifiedTagId, page, size, sort);
+        return new ConversationSessionPageResponse(
+                sessions.getContent().stream().map(this::toResponse).toList(),
+                sessions.getNumber(), sessions.getSize(), sessions.getTotalElements(),
+                sessions.getTotalPages(), sessions.hasNext());
+    }
+
+    private Page<ConversationSession> fetchPage(
+            AuthenticatedUser actor, ConversationSessionStatus status, String query, UUID tagId,
+            int page, int size, String sort) {
+        PageRequest pageable = PageRequest.of(page, size);
+        String sortField = normalizeSort(sort);
+        if ("createdAt".equals(sortField)) {
+            return sessionRepository.findPageByCreatedAt(
+                    actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+        }
+        if ("lastMessageAt".equals(sortField)) {
+            return sessionRepository.findPageByLastMessageAt(
+                    actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+        }
+        return sessionRepository.findPageByUpdatedAt(
+                actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationSessionResponse get(AuthenticatedUser actor, UUID id) {
+        return toResponse(required(actor, id));
+    }
+
+    @Transactional
+    public ConversationSessionResponse rename(
+            AuthenticatedUser actor, UUID id, ConversationSessionUpdateRequest request) {
+        ConversationSession session = required(actor, id);
+        session.rename(requireTitle(request.title()));
+        return toResponse(sessionRepository.saveAndFlush(session));
+    }
+
+    @Transactional
+    public ConversationSessionResponse archive(AuthenticatedUser actor, UUID id) {
+        ConversationSession session = required(actor, id);
+        session.archive();
+        return toResponse(sessionRepository.saveAndFlush(session));
+    }
+
+    @Transactional
+    public ConversationSessionResponse restore(AuthenticatedUser actor, UUID id) {
+        ConversationSession session = required(actor, id);
+        session.restore();
+        return toResponse(sessionRepository.saveAndFlush(session));
+    }
+
+    private ConversationSession required(AuthenticatedUser actor, UUID id) {
+        return sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+                .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private Optional<UUID> verifyTag(AuthenticatedUser actor, UUID tagId) {
+        if (tagId == null) return Optional.empty();
+        tagRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), tagId)
+                .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
+        return Optional.of(tagId);
+    }
+
+    private void validatePage(int page, int size, String direction) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw validation("page/size", "分页范围无效");
+        }
+        if (direction != null && !direction.isBlank() && !"desc".equalsIgnoreCase(direction)) {
+            throw validation("direction", "仅支持 desc");
+        }
+    }
+
+    private String normalizeQuery(String query) {
+        return query == null ? "" : query.trim();
+    }
+
+    private ConversationSessionResponse toResponse(ConversationSession session) {
+        List<ConversationTagResponse> tags = List.of();
+        if (session.getId() != null) {
+            var tagIds = sessionTagRepository.findTagIdsBySessionId(session.getId());
+            if (tagIds != null && !tagIds.isEmpty()) {
+                tags = tagRepository.findByPlatformIdAndOwnerIdAndIdIn(
+                                session.getPlatformId(), session.getOwnerId(), tagIds).stream()
+                        .map(ConversationTagResponse::from).toList();
+            }
+        }
+        return new ConversationSessionResponse(
+                session.getId(), session.getTitle(),
+                session.getTitleSource() == null ? null : session.getTitleSource().name(),
+                session.getStatus() == null ? null : session.getStatus().name(),
+                session.getWorkspaceId(), session.getForkedFromId(), session.getLastMessageAt(),
+                session.getUpdatedAt(), "", tags);
+    }
+
+    private void cleanupAfterFailure(
+            AuthenticatedUser actor, ConversationSessionWorkspace workspace, String runtimeSessionId) {
+        try {
+            runtimeProvisioner.cleanup(actor, workspace, runtimeSessionId);
+        } catch (RuntimeException cleanupFailure) {
+            LOG.warn("quick session compensation failed workspaceId={}", workspace.getId(), cleanupFailure);
+        }
+        try {
+            workspaceRepository.delete(workspace);
+        } catch (RuntimeException cleanupFailure) {
+            LOG.warn("quick session metadata compensation failed workspaceId={}", workspace.getId(), cleanupFailure);
+        }
+    }
+
+    private String requireIdempotencyKey(String value) {
+        String key = value == null ? "" : value.trim();
+        if (key.isEmpty() || key.length() > 128) {
+            throw validation("Idempotency-Key", "幂等键不能为空且长度不能超过 128 个字符");
+        }
+        return key;
+    }
+
+    private String requireTitle(String value) {
+        if (value == null || value.isBlank() || value.trim().length() > 255) {
+            throw validation("title", "标题不能为空且长度不能超过 255 个字符");
+        }
+        return value.trim();
+    }
+
+    private void requireProvisioned(
+            ConversationSessionRuntimeProvisioner.ProvisionedSession provisioned) {
+        if (provisioned == null || provisioned.runtimeSessionId() == null
+                || provisioned.runtimeSessionId().isBlank()) {
+            throw new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
+                    Map.of("reason", "Runtime 未返回会话标识"));
+        }
+    }
+
+    private String normalizeSort(String sort) {
+        if (sort == null || sort.isBlank()) return "updatedAt";
+        return switch (sort.trim()) {
+            case "updatedAt", "createdAt", "lastMessageAt" -> sort.trim();
+            default -> throw validation("sort", "不支持的排序字段");
+        };
+    }
+
+    private ConversationSessionException validation(String field, String message) {
+        return new ConversationSessionException(ApiErrorCode.VALIDATION_ERROR,
+                Map.of("field", field, "reason", message));
+    }
+
+    private String fingerprint(ConversationSessionCreateRequest request) {
+        String value = String.join("|", request.name(), request.type().name(), request.branch());
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 不可用", exception);
+        }
+    }
+}

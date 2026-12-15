@@ -1,0 +1,89 @@
+package com.nexumcraft.platform.session.web;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.auth.service.AuthService;
+import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
+import com.nexumcraft.platform.common.web.GlobalExceptionHandler;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
+import com.nexumcraft.platform.session.service.ConversationSessionService;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 验证快速会话 Controller 的 HTTP 路由、幂等头和分页契约。 */
+@WebMvcTest(ConversationSessionController.class)
+@AutoConfigureMockMvc(addFilters = false)
+@ActiveProfiles("test")
+@Import(GlobalExceptionHandler.class)
+class ConversationSessionControllerContractTest {
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private ConversationSessionService service;
+
+    @MockBean
+    private AuthService authService;
+
+    @MockBean
+    private PlatformProperties platformProperties;
+
+    @MockBean
+    private SecurityErrorResponseWriter securityErrorResponseWriter;
+
+    @Test
+    void createsSessionWithRequiredIdempotencyHeader() throws Exception {
+        ConversationSessionResponse response = new ConversationSessionResponse(
+                TestIds.id(31L), "新会话", "DEFAULT", "ACTIVE", TestIds.id(32L), null,
+                null, null, null, List.of());
+        when(service.create(any(), any(), eq("create-1"))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/sessions")
+                        .header("Idempotency-Key", "create-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"blank\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(TestIds.id(31L).toString()))
+                .andExpect(jsonPath("$.data.title").value("新会话"));
+
+        verify(service).create(any(), any(), eq("create-1"));
+    }
+
+    @Test
+    void forwardsStatusAndPaginationQueryParameters() throws Exception {
+        when(service.list(any(), eq("bug"), eq(null), eq(ConversationSessionStatus.ARCHIVED),
+                eq(1), eq(10), eq("createdAt"), eq("desc")))
+                .thenReturn(new ConversationSessionPageResponse(List.of(), 1, 10, 0, 0, false));
+
+        mockMvc.perform(get("/api/v1/sessions")
+                        .queryParam("q", "bug")
+                        .queryParam("status", "ARCHIVED")
+                        .queryParam("page", "1")
+                        .queryParam("size", "10")
+                        .queryParam("sort", "createdAt")
+                        .queryParam("direction", "desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(10));
+
+        verify(service).list(any(), eq("bug"), eq(null), eq(ConversationSessionStatus.ARCHIVED),
+                eq(1), eq(10), eq("createdAt"), eq("desc"));
+    }
+}

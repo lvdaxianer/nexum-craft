@@ -14,6 +14,7 @@ import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
+import com.nexumcraft.platform.session.service.ConversationSessionException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -126,6 +127,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ProjectException.class)
     public ResponseEntity<ApiErrorResponse> handleProjectException(ProjectException exception) {
         LOG.warn("[项目拒绝] project request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理快速会话元数据业务异常。 */
+    @ExceptionHandler(ConversationSessionException.class)
+    public ResponseEntity<ApiErrorResponse> handleConversationSessionException(
+            ConversationSessionException exception) {
+        LOG.warn("[会话拒绝] conversation session request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }

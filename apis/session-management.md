@@ -1,0 +1,183 @@
+# 会话模式 REST API
+
+## 1. 模块概览与覆盖范围
+
+| 项目 | 内容 |
+| --- | --- |
+| 业务模块 | 会话管理（`session-management`） |
+| 文档路径 | `apis/session-management.md` |
+| 模块职责 | 管理独立快速会话、临时工作区元数据、标签、归档和恢复；Runtime 聊天代理由后续会话桥接接口提供 |
+| 基础 URL / 版本 | `/api/v1` |
+| 认证与隔离 | 所有端点要求已认证 Bearer Access Token；服务端按当前用户 `id` 和平台 `platformId` 做资源归属校验 |
+
+### 1.1 Controller / route 覆盖表
+
+| Controller | 对外端点 | 覆盖状态 |
+| --- | --- | --- |
+| `ConversationSessionController` | `POST/GET /api/v1/sessions`、`GET/PATCH /api/v1/sessions/{id}`、`POST /archive`、`POST /restore` | 已覆盖 |
+| `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | 已覆盖 |
+| `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | 已覆盖 |
+
+除删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
+
+## 2. 公共约定
+
+- `Authorization: Bearer <ACCESS_TOKEN>` 必填；请求 Cookie：不适用。
+- JSON 请求使用 `Content-Type: application/json`，响应使用 `application/json`。
+- UUID 为资源标识；时间使用 UTC ISO-8601 字符串。
+- `POST /sessions` 必须携带 `Idempotency-Key`，长度 1–128。相同用户、平台和 key 的相同请求返回原会话；相同 key 携带不同请求返回 `409 IDEMPOTENCY_CONFLICT`。
+- 所有列表分页从 `page=0` 开始，`size` 默认 20、最大 100；排序字段为 `updatedAt`、`createdAt` 或 `lastMessageAt`，当前仅支持 `direction=desc`，同一时间使用 UUID 稳定排序。
+
+## 3. 快速会话
+
+### 3.1 创建快速会话
+
+`POST /api/v1/sessions`
+
+创建一个标题为“新会话”的平台会话元数据和独立临时工作区。Runtime 创建由会话 Runtime provisioner 执行；若 Runtime 失败，服务端清理目标工作区元数据并返回可重试错误。
+
+请求体可省略；省略字段使用 `name=快速会话工作区`、`type=blank`、`branch=main`。
+
+```http
+POST /api/v1/sessions HTTP/1.1
+Authorization: Bearer <ACCESS_TOKEN>
+Idempotency-Key: quick-session-20261215-001
+Content-Type: application/json
+Accept: application/json
+
+{"name":"代码排查","type":"blank","branch":"main"}
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `name` | string | 否 | 去首尾空白后最多 128 字符 |
+| `type` | string | 否 | `git`、`folder`、`blank`；默认 `blank` |
+| `branch` | string | 否 | 最多 128 字符；默认 `main` |
+
+成功 `201`：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "<SESSION_ID>",
+    "title": "新会话",
+    "titleSource": "DEFAULT",
+    "status": "ACTIVE",
+    "workspaceId": "<WORKSPACE_ID>",
+    "forkedFromId": null,
+    "lastMessageAt": null,
+    "updatedAt": "2026-12-15T14:00:00Z",
+    "messageSummary": "",
+    "tags": []
+  }
+}
+```
+
+`400 VALIDATION_ERROR` 表示请求体或幂等键非法；`401 UNAUTHORIZED` 表示未认证；`409 IDEMPOTENCY_CONFLICT` 表示 key 对应不同请求；`503 DELIVERY_NEXUM_UNAVAILABLE` 表示 Runtime 不可用且可重试。响应 Cookie：不适用。
+
+### 3.2 查询会话列表
+
+`GET /api/v1/sessions?q=&tagId=&status=&page=0&size=20&sort=updatedAt&direction=desc`
+
+默认只返回当前用户的 `ACTIVE` 会话。归档管理页使用 `status=ARCHIVED`；`q` 匹配标题，`tagId` 必须属于当前用户。
+
+成功 `200`：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "items": [],
+    "page": 0,
+    "size": 20,
+    "totalElements": 0,
+    "totalPages": 0,
+    "hasNext": false
+  }
+}
+```
+
+分页参数越界或排序值非法返回 `400 VALIDATION_ERROR`；未知标签或未认证返回 `404 NOT_FOUND` 或 `401 UNAUTHORIZED`。响应 Cookie：不适用。
+
+### 3.3 查询会话详情
+
+`GET /api/v1/sessions/{id}`
+
+路径参数 `{id}` 为会话 UUID。成功返回与创建接口相同的会话对象；资源不存在、跨用户或跨平台访问统一返回 `404 NOT_FOUND`，避免泄露资源存在性。
+
+### 3.4 手动重命名
+
+`PATCH /api/v1/sessions/{id}`
+
+请求体：`{"title":"新的会话标题"}`。`title` 去首尾空白后不能为空且最多 255 字符。成功 `200`，并将 `titleSource` 设为 `MANUAL`；后续自动标题不得覆盖该值。
+
+### 3.5 归档和恢复
+
+- `POST /api/v1/sessions/{id}/archive`：成功 `200`，状态改为 `ARCHIVED`。
+- `POST /api/v1/sessions/{id}/restore`：成功 `200`，状态改为 `ACTIVE`。
+
+归档不删除 Runtime 历史或标签；普通列表默认排除归档会话，归档管理页用 `status=ARCHIVED` 查询。详情、更新或状态操作涉及不存在/非本人资源时返回 `404 NOT_FOUND`。Runtime 写入拒绝属于后续会话桥接接口的状态校验。
+
+## 4. 标签管理与绑定
+
+### 4.1 标签列表和创建
+
+- `GET /api/v1/session-tags`：返回当前用户标签数组，按名称升序。
+- `POST /api/v1/session-tags`：创建标签，成功 `201`。
+
+请求体：
+
+```json
+{"name":"重点","color":"#13a866"}
+```
+
+`name` 必填且最多 64 字符，同一用户名称大小写不敏感唯一；`color` 必填且最多 32 字符。重复名称返回 `409 CONFLICT`。
+
+### 4.2 重命名和删除标签
+
+- `PATCH /api/v1/session-tags/{id}`：使用同一请求体修改名称和颜色，成功 `200`。
+- `DELETE /api/v1/session-tags/{id}`：成功 `204 No Content`。
+
+删除只先解除所有会话关联，再删除标签；不会删除会话或消息历史。
+
+### 4.3 给会话添加或移除标签
+
+- `PUT /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}`：成功 `204`。
+- `DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}`：成功 `204`。
+
+请求体、查询参数和 Cookie：不适用。会话和标签必须都属于当前用户，否则返回 `404 NOT_FOUND`；重复绑定保持幂等，不会创建重复关联。
+
+## 5. 完整错误响应
+
+```json
+{
+  "errorCode": "VALIDATION_ERROR",
+  "message": "参数校验失败",
+  "traceId": "<TRACE_ID>",
+  "details": {"field": "title", "reason": "标题不能为空且长度不能超过 255 个字符"}
+}
+```
+
+常见错误：`400 VALIDATION_ERROR`、`401 UNAUTHORIZED`、`404 NOT_FOUND`、`409 CONFLICT`、`409 IDEMPOTENCY_CONFLICT`、`503 DELIVERY_NEXUM_UNAVAILABLE`。未知内部错误使用 `500 INTERNAL_ERROR`；调用方应保存 `traceId`，不要依赖中文 `message` 做分支判断。
+
+## 6. curl 示例
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/sessions' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Idempotency-Key: quick-session-20261215-001' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"name":"代码排查","type":"blank","branch":"main"}'
+```
+
+查询活动会话：
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/sessions?status=ACTIVE&page=0&size=20&sort=updatedAt&direction=desc' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```

@@ -3,7 +3,7 @@
 ## 1. 会话资源与临时工作区基础
 
 - [x] 1.1 **会话领域与数据库迁移**：新增 `conversation_sessions`、`conversation_session_workspaces`、`conversation_tags`、`conversation_session_tags`；补齐 UUID、归属、状态、标题来源、Fork 来源、版本和分页索引；保持现有项目工作区表不变；覆盖 H2/PostgreSQL 迁移测试和实体约束测试。
-- [ ] 1.2 **会话元数据服务与 API**：实现快速会话创建、分页列表、详情、标题更新、标签 CRUD/绑定、归档/恢复；使用当前认证用户做所有权校验，实现创建幂等和失败补偿；完成 Controller/API 契约测试和 `apis/session-management.md`。
+- [x] 1.2 **会话元数据服务与 API**：实现快速会话创建、分页列表、详情、标题更新、标签 CRUD/绑定、归档/恢复；使用当前认证用户做所有权校验，实现创建幂等和失败补偿；完成 Controller/API 契约测试和 `apis/session-management.md`。
 
 ## 2. Runtime 会话与 Fork 边界
 
