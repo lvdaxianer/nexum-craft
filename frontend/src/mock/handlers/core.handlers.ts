@@ -53,6 +53,13 @@ const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
 const PLATFORM_ROOT_STATUS_PATH = /^\/platform\/root-status$/
 const PLATFORM_SETTINGS_PATH = /^\/platform\/settings$/
 const QUICK_SESSION_PATH = /^\/sessions$/
+const QUICK_SESSION_ID_PATH = /^\/sessions\/([^/]+)$/
+const QUICK_SESSION_ARCHIVE_PATH = /^\/sessions\/([^/]+)\/archive$/
+const QUICK_SESSION_RESTORE_PATH = /^\/sessions\/([^/]+)\/restore$/
+const QUICK_SESSION_FORK_PATH = /^\/sessions\/([^/]+)\/fork$/
+const SESSION_TAG_PATH = /^\/session-tags$/
+const SESSION_TAG_ID_PATH = /^\/session-tags\/([^/]+)$/
+const SESSION_TAG_ATTACH_PATH = /^\/session-tags\/sessions\/([^/]+)\/tags\/([^/]+)$/
 const QUICK_SESSION_DEFAULT_PAGE = 0
 const QUICK_SESSION_MIN_SIZE = 1
 const QUICK_SESSION_DEFAULT_SIZE = 20
@@ -1154,6 +1161,205 @@ function paginateQuickSessions(sessions: MockQuickSession[], page: number, size:
 }
 
 /**
+ * 获取可变的快速会话记录。
+ * @param database Mock 数据库
+ * @param id 会话标识
+ * @return 可变会话记录
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function ensureQuickSession(database: MockDatabase, id: string): MockQuickSession {
+  const session = database.quickSessions.find((item) => item.id === id)
+  if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', '会话不存在')
+  return session
+}
+
+/**
+ * 创建默认标题的快速会话 Mock 记录。
+ * @param request 创建请求
+ * @param database Mock 数据库
+ * @return 新会话记录
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleCreateQuickSession(request: ApiRequest, database: MockDatabase) {
+  const input = readBody<{ name?: string; type?: string }>(request)
+  const now = new Date().toISOString()
+  const session: MockQuickSession = {
+    id: createId('quick-session'),
+    title: input.name?.trim() || '新会话',
+    titleSource: input.name?.trim() ? 'MANUAL' : 'DEFAULT',
+    status: 'ACTIVE',
+    workspaceId: createId(`quick-workspace-${input.type || 'blank'}`),
+    forkedFromId: null,
+    lastMessageAt: null,
+    updatedAt: now,
+    messageSummary: '',
+    tags: [],
+  }
+  database.quickSessions.unshift(session)
+  return clone(session)
+}
+
+/**
+ * 返回快速会话详情。
+ * @param request 详情请求
+ * @param database Mock 数据库
+ * @return 会话记录
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleGetQuickSession(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, QUICK_SESSION_ID_PATH)?.[1] ?? ''
+  return clone(ensureQuickSession(database, id))
+}
+
+/**
+ * 保存快速会话手动名称。
+ * @param request 更新请求
+ * @param database Mock 数据库
+ * @return 更新后的会话
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleRenameQuickSession(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, QUICK_SESSION_ID_PATH)?.[1] ?? ''
+  const session = ensureQuickSession(database, id)
+  const title = String(readBody<{ title?: string }>(request).title ?? '').trim()
+  if (!title) throw new ApiError(400, 'VALIDATION_ERROR', '会话名称不能为空')
+  session.title = title
+  session.titleSource = 'MANUAL'
+  session.updatedAt = new Date().toISOString()
+  return clone(session)
+}
+
+/**
+ * 更新快速会话的归档状态。
+ * @param request 状态请求
+ * @param database Mock 数据库
+ * @param status 目标状态
+ * @return 更新后的会话
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleQuickSessionStatus(request: ApiRequest, database: MockDatabase, status: 'ACTIVE' | 'ARCHIVED') {
+  const pattern = status === 'ARCHIVED' ? QUICK_SESSION_ARCHIVE_PATH : QUICK_SESSION_RESTORE_PATH
+  const id = getPathMatch(request.path, pattern)?.[1] ?? ''
+  const session = ensureQuickSession(database, id)
+  session.status = status
+  session.updatedAt = new Date().toISOString()
+  return clone(session)
+}
+
+/**
+ * Fork 快速会话并保留原会话的完整展示上下文。
+ * @param request Fork 请求
+ * @param database Mock 数据库
+ * @return Fork 后的会话
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleForkQuickSession(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, QUICK_SESSION_FORK_PATH)?.[1] ?? ''
+  const source = ensureQuickSession(database, id)
+  const forked: MockQuickSession = {
+    ...clone(source),
+    id: createId('quick-session'),
+    workspaceId: createId('quick-workspace-fork'),
+    forkedFromId: source.id,
+    status: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+    tags: clone(source.tags),
+  }
+  database.quickSessions.unshift(forked)
+  return clone(forked)
+}
+
+/**
+ * 返回用户会话标签。
+ * @param _request 标签列表请求
+ * @param database Mock 数据库
+ * @return 标签列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleListSessionTags(_request: ApiRequest, database: MockDatabase) {
+  return clone(database.sessionTags)
+}
+
+/**
+ * 创建会话标签。
+ * @param request 创建请求
+ * @param database Mock 数据库
+ * @return 新标签
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleCreateSessionTag(request: ApiRequest, database: MockDatabase) {
+  const input = readBody<MockSessionTag>(request)
+  const tag = { id: createId('tag'), name: String(input.name ?? '').trim(), color: input.color || '#18a058' }
+  if (!tag.name) throw new ApiError(400, 'VALIDATION_ERROR', '标签名称不能为空')
+  database.sessionTags.push(tag)
+  return clone(tag)
+}
+
+/**
+ * 更新会话标签。
+ * @param request 更新请求
+ * @param database Mock 数据库
+ * @return 更新后的标签
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleUpdateSessionTag(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, SESSION_TAG_ID_PATH)?.[1] ?? ''
+  const tag = database.sessionTags.find((item) => item.id === id)
+  if (!tag) throw new ApiError(404, 'TAG_NOT_FOUND', '标签不存在')
+  const input = readBody<MockSessionTag>(request)
+  tag.name = String(input.name ?? tag.name).trim()
+  tag.color = input.color || tag.color
+  database.quickSessions.forEach((session) => {
+    session.tags = session.tags.map((item) => item.id === id ? clone(tag) : item)
+  })
+  return clone(tag)
+}
+
+/**
+ * 删除会话标签并解除所有绑定。
+ * @param request 删除请求
+ * @param database Mock 数据库
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleDeleteSessionTag(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, SESSION_TAG_ID_PATH)?.[1] ?? ''
+  database.sessionTags = database.sessionTags.filter((tag) => tag.id !== id)
+  database.quickSessions.forEach((session) => {
+    session.tags = session.tags.filter((tag) => tag.id !== id)
+  })
+  return null
+}
+
+/**
+ * 绑定或解除会话标签。
+ * @param request 绑定请求
+ * @param database Mock 数据库
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleSessionTagBinding(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, SESSION_TAG_ATTACH_PATH)
+  const session = ensureQuickSession(database, match?.[1] ?? '')
+  const tag = database.sessionTags.find((item) => item.id === match?.[2])
+  if (!tag) throw new ApiError(404, 'TAG_NOT_FOUND', '标签不存在')
+  if (request.method === 'PUT' && !session.tags.some((item) => item.id === tag.id)) session.tags.push(clone(tag))
+  if (request.method === 'DELETE') session.tags = session.tags.filter((item) => item.id !== tag.id)
+  return null
+}
+
+/**
  * 创建核心页面使用的 Mock 路由处理器集合。
  * @return Mock 路由处理器集合
  * @author lvdaxianer@yeah.net
@@ -1175,6 +1381,18 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: PLATFORM_SETTINGS_PATH, handler: getPlatformSettings },
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
     { method: 'GET', pattern: QUICK_SESSION_PATH, handler: handleListQuickSessions },
+    { method: 'POST', pattern: QUICK_SESSION_PATH, handler: handleCreateQuickSession },
+    { method: 'GET', pattern: QUICK_SESSION_ID_PATH, handler: handleGetQuickSession },
+    { method: 'PATCH', pattern: QUICK_SESSION_ID_PATH, handler: handleRenameQuickSession },
+    { method: 'POST', pattern: QUICK_SESSION_ARCHIVE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ARCHIVED') },
+    { method: 'POST', pattern: QUICK_SESSION_RESTORE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ACTIVE') },
+    { method: 'POST', pattern: QUICK_SESSION_FORK_PATH, handler: handleForkQuickSession },
+    { method: 'GET', pattern: SESSION_TAG_PATH, handler: handleListSessionTags },
+    { method: 'POST', pattern: SESSION_TAG_PATH, handler: handleCreateSessionTag },
+    { method: 'PATCH', pattern: SESSION_TAG_ID_PATH, handler: handleUpdateSessionTag },
+    { method: 'DELETE', pattern: SESSION_TAG_ID_PATH, handler: handleDeleteSessionTag },
+    { method: 'PUT', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
+    { method: 'DELETE', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },

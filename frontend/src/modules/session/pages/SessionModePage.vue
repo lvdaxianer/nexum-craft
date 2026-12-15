@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import { ElMessage } from 'element-plus'
+import { computed, onMounted, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import SessionChatPane from '../components/SessionChatPane.vue'
+import SessionListPane from '../components/SessionListPane.vue'
+import SessionTagRail from '../components/SessionTagRail.vue'
+import type { QuickSessionListQuery } from '../quick-session-api'
+import { useSessionStore } from '../stores/session.store'
+
+const route = useRoute()
+const router = useRouter()
+const sessionStore = useSessionStore()
+const creating = shallowRef(false)
+
+const archived = computed(() => route.name === 'session-archive')
+const selectedTagId = computed(() => String(route.query.tag ?? ''))
+const searchQuery = computed(() => String(route.query.q ?? ''))
+const activeSessionId = computed(() => String(route.query.session ?? sessionStore.items[0]?.id ?? ''))
+const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
+
+/**
+ * 从路由查询参数生成可复用的会话列表查询。
+ * @return 会话列表查询
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function currentListQuery(): QuickSessionListQuery {
+  return {
+    page: page.value,
+    query: searchQuery.value || undefined,
+    tagId: selectedTagId.value || undefined,
+    status: archived.value ? 'ARCHIVED' : 'ACTIVE',
+  }
+}
+
+/**
+ * 将筛选状态写回 URL，保证刷新与前进后退可以恢复页面。
+ * @param next 要更新的查询参数
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function updateQuery(next: Record<string, string | undefined>): void {
+  const query = { ...route.query, ...next }
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined || query[key] === '') delete query[key]
+  })
+  void router.push({ name: archived.value ? 'session-archive' : 'sessions', query })
+}
+
+/**
+ * 加载标签和当前路由对应的会话页。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function loadPage(): Promise<void> {
+  await Promise.all([sessionStore.loadTags(), sessionStore.loadSessions(currentListQuery())])
+}
+
+/**
+ * 选择一个会话并让聊天列跟随 URL。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function selectSession(id: string): void {
+  updateQuery({ session: id })
+}
+
+/**
+ * 切换标签筛选并回到第一页。
+ * @param id 标签标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function selectTag(id: string): void {
+  updateQuery({ tag: id || undefined, page: undefined })
+}
+
+/**
+ * 提交关键词筛选并回到第一页。
+ * @param query 搜索关键词
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function searchSessions(query: string): void {
+  updateQuery({ q: query || undefined, page: undefined })
+}
+
+/**
+ * 创建默认标题的新会话，并在服务端成功后立即进入聊天窗口。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function createSession(): Promise<void> {
+  if (creating.value) return
+  creating.value = true
+  try {
+    const session = await sessionStore.createSession({})
+    await router.push({ name: 'sessions', query: { session: session.id } })
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '创建会话失败，请重试。')
+  } finally {
+    creating.value = false
+  }
+}
+
+/**
+ * Fork 会话并把新副本作为当前会话打开。
+ * @param id 源会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function forkSession(id: string): Promise<void> {
+  try {
+    const forked = await sessionStore.forkSession(id)
+    await router.push({ name: 'sessions', query: { session: forked.id } })
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : 'Fork 会话失败，请重试。')
+  }
+}
+
+/**
+ * 归档当前会话并在成功后关闭聊天上下文。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function archiveSession(id: string): Promise<void> {
+  try {
+    await sessionStore.archiveSession(id)
+    if (activeSessionId.value === id) updateQuery({ session: undefined })
+    ElMessage.success('会话已归档')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '归档会话失败，请重试。')
+  }
+}
+
+/**
+ * 恢复归档会话并回到活动会话列表。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function restoreSession(id: string): Promise<void> {
+  try {
+    await sessionStore.restoreSession(id)
+    if (archived.value) await router.push({ name: 'sessions', query: { session: id } })
+    ElMessage.success('会话已恢复')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '恢复会话失败，请重试。')
+  }
+}
+
+/**
+ * 手动重命名会话。
+ * @param id 会话标识
+ * @param title 新标题
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function renameSession(id: string, title: string): Promise<void> {
+  try {
+    await sessionStore.renameSession(id, title)
+    ElMessage.success('会话名称已更新')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '重命名会话失败，请重试。')
+  }
+}
+
+watch(() => [route.name, route.query.tag, route.query.q, route.query.page], loadPage)
+onMounted(loadPage)
+</script>
+
+<template>
+  <main class="session-mode-page" data-testid="session-mode-page">
+    <div class="session-mode-page__intro">
+      <div>
+        <span class="eyebrow">QUICK SESSION MODE</span>
+        <p>独立于项目的快速会话，随时归档、标记或 Fork。</p>
+      </div>
+      <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
+    </div>
+
+    <div class="session-mode-page__columns">
+      <SessionTagRail :selected-tag-id="selectedTagId" @select="selectTag" />
+      <SessionListPane
+        :active-session-id="activeSessionId"
+        :archived="archived"
+        :search-query="searchQuery"
+        :create-pending="creating"
+        @create="createSession"
+        @select="selectSession"
+        @search="searchSessions"
+        @archive="archiveSession"
+        @restore="restoreSession"
+        @fork="forkSession"
+        @rename="renameSession"
+      />
+      <SessionChatPane :session-id="activeSessionId" :read-only="archived" />
+    </div>
+  </main>
+</template>
+
+<style lang="scss" scoped>
+.session-mode-page {
+  display: flex;
+  min-height: calc(100vh - 5rem);
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.session-mode-page__intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0.2rem;
+}
+
+.eyebrow { color: var(--color-accent); font-size: 0.64rem; font-weight: 900; letter-spacing: 0.14em; }
+.session-mode-page__intro p { margin: 0.25rem 0 0; color: var(--color-text-muted); font-size: 0.75rem; }
+.session-mode-page__route { color: var(--color-text-muted); font-size: 0.68rem; font-weight: 850; letter-spacing: 0.1em; }
+
+.session-mode-page__columns {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(10rem, 14rem) minmax(18rem, 24rem) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.session-mode-page__columns > * { min-height: 0; }
+
+@media (max-width: 56rem) {
+  .session-mode-page__columns { grid-template-columns: minmax(9rem, 12rem) minmax(16rem, 21rem) minmax(20rem, 1fr); }
+}
+
+@media (max-width: 40rem) {
+  .session-mode-page { min-height: calc(100vh - 4rem); }
+  .session-mode-page__intro { padding-inline: 0.1rem; }
+  .session-mode-page__columns { display: block; overflow: auto; }
+  .session-mode-page__columns > * { display: none; min-height: 30rem; }
+  .session-mode-page__columns > :deep(.session-tag-rail) { display: flex; min-height: 30rem; }
+}
+</style>
