@@ -43,7 +43,7 @@ function mountPage(router = createTestRouter()) {
         SessionListPane: {
           name: 'SessionListPane',
           props: ['activeSessionId', 'archived', 'createPending'],
-          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button></section>',
+          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button><button data-testid="clear-filters" @click="$emit(\'clear-filters\')">清除筛选</button></section>',
         },
         SessionChatPane: {
           name: 'SessionChatPane',
@@ -76,6 +76,18 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionTagRail' }).props('selectedTagId')).toBe('tag-product')
     expect(wrapper.findComponent({ name: 'SessionListPane' }).props('archived')).toBe(false)
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('sessionId')).toBe('quick-session-1')
+  })
+
+  it('clears URL filters while keeping the selected session context', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?tag=tag-product&q=接口&page=2&session=quick-session-1')
+    await router.isReady()
+
+    const wrapper = mountPage(router)
+    await wrapper.get('[data-testid="clear-filters"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/sessions?session=quick-session-1')
   })
 
   it('creates a session and enters it immediately', async () => {

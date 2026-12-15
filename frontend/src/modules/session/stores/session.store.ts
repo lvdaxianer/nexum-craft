@@ -35,6 +35,9 @@ export const useSessionStore = defineStore('quick-session', () => {
   const items = computed(() => listState.value.items)
   const loading = computed(() => listState.value.loading)
   const errorMessage = computed(() => listState.value.error)
+  const tags = computed(() => tagStore.tags)
+  const tagError = computed(() => tagStore.tagError)
+  const tagLoading = computed(() => tagStore.tagLoading)
 
   /**
    * 按会话标识和字段内容复用未变化的行对象。
@@ -146,8 +149,8 @@ export const useSessionStore = defineStore('quick-session', () => {
     loadTags: tagStore.loadTags,
     loading,
     pendingActions,
-    tags: tagStore.tags,
-    tagError: tagStore.tagError,
-    tagLoading: tagStore.tagLoading,
+    tags,
+    tagError,
+    tagLoading,
   }
 })

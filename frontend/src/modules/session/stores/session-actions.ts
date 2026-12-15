@@ -202,10 +202,11 @@ export function createSessionActions(options: SessionActionOptions) {
    * @date 2026-12-15
    */
   async function attachTag(sessionId: string, tagId: string): Promise<void> {
-    await attachSessionTagRequest(sessionId, tagId)
-    const tag = tagStore.getTagById(tagId)
-    const session = findSession(sessionId)
-    if (tag && session && !session.tags.some((item) => item.id === tagId)) replaceSession({ ...session, tags: [...session.tags, tag] })
+    await runTagAction(sessionId, tagId, () => attachSessionTagRequest(sessionId, tagId), () => {
+      const tag = tagStore.getTagById(tagId)
+      const session = findSession(sessionId)
+      if (tag && session && !session.tags.some((item) => item.id === tagId)) replaceSession({ ...session, tags: [...session.tags, tag] })
+    })
   }
 
   /**
@@ -217,9 +218,37 @@ export function createSessionActions(options: SessionActionOptions) {
    * @date 2026-12-15
    */
   async function detachTag(sessionId: string, tagId: string): Promise<void> {
-    await detachSessionTagRequest(sessionId, tagId)
-    const session = findSession(sessionId)
-    if (session) replaceSession({ ...session, tags: session.tags.filter((tag) => tag.id !== tagId) })
+    await runTagAction(sessionId, tagId, () => detachSessionTagRequest(sessionId, tagId), () => {
+      const session = findSession(sessionId)
+      if (session) replaceSession({ ...session, tags: session.tags.filter((tag) => tag.id !== tagId) })
+    })
+  }
+
+  /**
+   * 执行一个带防重复状态的会话标签动作。
+   * @param sessionId 会话标识
+   * @param tagId 标签标识
+   * @param request 远程请求
+   * @param commit 成功后的本地更新
+   * @return 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  async function runTagAction(
+    sessionId: string,
+    tagId: string,
+    request: () => Promise<void>,
+    commit: () => void,
+  ): Promise<void> {
+    const actionId = `${sessionId}:tag:${tagId}`
+    if (pendingActions.value[actionId]) throw new Error('标签操作正在进行，请稍候。')
+    setPending(actionId, true)
+    try {
+      await request()
+      commit()
+    } finally {
+      setPending(actionId, false)
+    }
   }
 
   /**
