@@ -211,7 +211,7 @@ async function renameSession(id: string, title: string): Promise<void> {
               </span>
             </span>
           </button>
-          <div class="session-row__actions">
+          <div class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
             <button v-if="!props.archived" type="button" title="重命名" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
             <button v-if="!props.archived" type="button" title="Fork 会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
             <button v-if="!props.archived" type="button" title="管理标签" :aria-expanded="tagMenuSessionId === session.id" :aria-label="`管理${session.title}的标签`" :data-testid="`manage-tags-${session.id}`" @click.stop="toggleTagMenu(session.id)">#</button>
@@ -368,10 +368,17 @@ h1 {
 }
 
 .session-list-pane__body {
+  display: flex;
   min-height: 0;
   flex: 1;
+  flex-direction: column;
   overflow: auto;
   padding: 0.35rem 0.6rem 0.8rem;
+}
+
+.session-list-pane__body > :deep(.list-empty) {
+  flex: 1;
+  align-content: center;
 }
 
 .session-list { display: grid; gap: 0.25rem; }
@@ -495,8 +502,8 @@ h1 {
 }
 
 .session-row:hover .session-row__actions,
-.session-row.is-active .session-row__actions,
-.session-row:focus-within .session-row__actions { opacity: 1; }
+.session-row:focus-within .session-row__actions,
+.session-row__actions.is-menu-open { opacity: 1; }
 
 .session-row__actions button { width: 1.55rem; height: 1.55rem; border-radius: var(--radius-sm); font-size: 0.72rem; }
 .session-row__actions button:hover { background: var(--color-fill); color: var(--color-text-primary); }

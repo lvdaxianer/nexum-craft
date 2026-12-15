@@ -146,6 +146,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
         @click="emit('select', '')"
       >
         <span class="tag-rail-item__all-icon" aria-hidden="true"></span>
+        <span class="tag-rail-item__short-text">全部</span>
         <span class="tag-rail-item__mobile-text">全部会话</span>
       </button>
     </ElTooltip>
@@ -189,6 +190,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
               @click="emit('select', tag.id)"
             >
               <span class="tag-dot__circle" :style="{ backgroundColor: tag.color }" aria-hidden="true"></span>
+              <span class="tag-dot__label" :style="props.selectedTagId === tag.id ? { color: tag.color } : undefined">{{ tag.name }}</span>
             </button>
           </template>
           <div class="tag-actions" @mouseenter="cancelHideTagActions" @mouseleave="scheduleHideTagActions">
@@ -217,6 +219,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
       <ElTooltip content="归档会话" placement="right" :show-after="180">
         <RouterLink class="tag-rail-item tag-rail-item--archive" :class="{ 'is-active': isArchiveActive }" to="/sessions/archive" aria-label="归档会话">
           <span aria-hidden="true">□</span>
+          <span class="tag-rail-item__short-text">归档</span>
           <span class="tag-rail-item__mobile-text">归档会话</span>
         </RouterLink>
       </ElTooltip>
@@ -280,11 +283,15 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 
 .tag-rail-item {
   display: flex;
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 100%;
+  max-width: 4.1rem;
+  min-height: 2.85rem;
   flex: 0 0 auto;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.2rem;
+  padding: 0.32rem 0.2rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -294,6 +301,12 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
   font-size: 1rem;
   text-decoration: none;
   transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.tag-rail-item__short-text {
+  font-size: 0.56rem;
+  font-weight: 650;
+  line-height: 1.1;
 }
 
 .tag-rail-item:hover,
@@ -373,15 +386,21 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 }
 
 .tag-dot {
-  display: grid;
-  width: 2.35rem;
-  height: 2.35rem;
-  place-items: center;
+  display: flex;
+  width: 100%;
+  max-width: 4.1rem;
+  min-height: 2.85rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  padding: 0.32rem 0.2rem;
   border: 1.5px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+  font: inherit;
+  transition: border-color 150ms ease, background 150ms ease;
 }
 
 .tag-dot:hover,
@@ -391,14 +410,26 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 }
 
 .tag-dot__circle {
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 0.78rem;
+  height: 0.78rem;
+  flex: 0 0 auto;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(15, 23, 18, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.25);
 }
 
-.tag-dot.is-active {
-  transform: scale(1.04);
+.tag-dot__label {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.58rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-dot.is-active .tag-dot__label {
+  font-weight: 800;
 }
 
 .tag-rail-tag__mobile-name {
@@ -485,11 +516,17 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 
   .tag-rail-item {
     width: 100%;
-    height: auto;
+    min-height: 0;
+    flex-direction: row;
     justify-content: flex-start;
     gap: 0.65rem;
     padding: 0.65rem 0.75rem;
     font-size: 0.82rem;
+  }
+
+  .tag-rail-item__short-text,
+  .tag-dot__label {
+    display: none;
   }
 
   .tag-rail-item__mobile-text {
@@ -519,7 +556,14 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 
   .tag-dot {
     width: 1.9rem;
+    min-height: 1.9rem;
     height: 1.9rem;
+    padding: 0;
+  }
+
+  .tag-dot__circle {
+    width: 1.05rem;
+    height: 1.05rem;
   }
 
   .tag-rail-tag__mobile-name {

@@ -311,7 +311,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: grid;
   min-height: 0;
   flex: 1;
-  grid-template-columns: 4.25rem 16.5rem minmax(0, 1fr);
+  grid-template-columns: 4.75rem 16.5rem minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -324,7 +324,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .session-mobile-nav { display: none; }
 
 @media (max-width: 72rem) {
-  .session-mode-page__columns { grid-template-columns: 4rem 14.5rem minmax(0, 1fr); }
+  .session-mode-page__columns { grid-template-columns: 4.5rem 14.5rem minmax(0, 1fr); }
 }
 
 @media (max-width: 40rem) {

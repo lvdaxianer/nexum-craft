@@ -141,13 +141,20 @@ onBeforeUnmount(() => { requestSerial += 1 })
 h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .read-only-badge { padding: 0.35rem 0.55rem; border-radius: var(--radius-pill); background: var(--color-fill-subtle); color: var(--color-text-muted); font-size: 0.68rem; font-weight: 750; }
 
-.session-chat-pane__body { min-height: 0; flex: 1; padding: 0.85rem; }
-.session-chat-pane__body :deep(.agent-chat-surface) { min-height: 0; height: 100%; }
+.session-chat-pane__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 0.85rem;
+}
+.session-chat-pane__body :deep(.agent-chat-surface) { min-height: 0; flex: 1; }
 
 .session-chat-pane__state,
 .session-chat-pane__archived {
   display: grid;
-  min-height: 16rem;
+  min-height: 12rem;
+  flex: 1;
   place-items: center;
   align-content: center;
   gap: 0.6rem;
