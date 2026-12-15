@@ -152,7 +152,6 @@ async function renameSession(id: string, title: string): Promise<void> {
       inputValidator: (value) => value.trim() ? true : '会话名称不能为空',
     })
     emit('rename', id, result.value.trim())
-    ElMessage.success('会话名称已更新')
   } catch (error) {
     if (error instanceof Error) ElMessage.error(error.message)
   }

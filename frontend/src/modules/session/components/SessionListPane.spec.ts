@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '../stores/session.store'
 import SessionListPane from './SessionListPane.vue'
 
@@ -56,6 +57,26 @@ describe('SessionListPane', () => {
     expect(wrapper.get('[data-testid="clear-filters"]').text()).toContain('清除筛选')
     await wrapper.get('[data-testid="clear-filters"]').trigger('click')
     expect(wrapper.emitted('clear-filters')).toHaveLength(1)
+  })
+
+  it('does not show success before the parent confirms a rename was persisted', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    const prompt = vi.spyOn(ElMessageBox, 'prompt').mockResolvedValue({ value: '新标题' } as never)
+    const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }) as never)
+    const wrapper = mount(SessionListPane, {
+      props: { activeSessionId: 'session-1', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.get('[aria-label="重命名接口梳理"]').trigger('click')
+
+    expect(prompt).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('rename')).toEqual([['session-1', '新标题']])
+    expect(success).not.toHaveBeenCalled()
+    prompt.mockRestore()
+    success.mockRestore()
   })
 
   it('lets a session attach a tag from the list row', async () => {
