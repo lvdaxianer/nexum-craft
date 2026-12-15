@@ -132,8 +132,8 @@ onBeforeUnmount(() => { requestSerial += 1 })
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 4.8rem;
-  padding: 1rem 1.35rem;
+  min-height: 4.15rem;
+  padding: 0.75rem 1.15rem;
   border-bottom: 1px solid var(--color-border);
 }
 

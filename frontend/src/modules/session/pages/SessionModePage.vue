@@ -110,6 +110,15 @@ function clearFilters(): void {
 }
 
 /**
+ * 切换会话列表分页并保留当前筛选条件。
+ * @param nextPage 目标页码
+ * @return 无返回值
+ */
+function changePage(nextPage: number): void {
+  updateQuery({ page: nextPage > 1 ? String(nextPage) : undefined })
+}
+
+/**
  * 切换窄屏下当前可见的会话面板。
  * @param pane 要显示的面板
  * @return 无返回值
@@ -255,10 +264,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         :search-query="searchQuery"
         :has-filters="hasFilters"
         :create-pending="creating"
+        :selected-tag-id="selectedTagId"
         @create="createSession"
         @select="selectSession"
         @search="searchSessions"
         @clear-filters="clearFilters"
+        @clear-tag="selectTag('')"
+        @page-change="changePage"
         @archive="archiveSession"
         @restore="restoreSession"
         @fork="forkSession"
@@ -281,19 +293,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.15rem 0.2rem;
+  gap: 0.75rem;
+  padding: 0.05rem 0.2rem;
 }
 
-.eyebrow { color: var(--color-accent); font-size: 0.64rem; font-weight: 900; letter-spacing: 0.14em; }
-.session-mode-page__intro p { margin: 0.25rem 0 0; color: var(--color-text-muted); font-size: 0.75rem; }
-.session-mode-page__route { color: var(--color-text-muted); font-size: 0.68rem; font-weight: 850; letter-spacing: 0.1em; }
+.session-mode-page__intro > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.eyebrow { color: var(--color-accent); font-size: 0.62rem; font-weight: 900; letter-spacing: 0.14em; white-space: nowrap; }
+.session-mode-page__intro p { margin: 0; color: var(--color-text-muted); font-size: 0.72rem; }
+.session-mode-page__route { color: var(--color-text-muted); font-size: 0.64rem; font-weight: 850; letter-spacing: 0.1em; }
 
 .session-mode-page__columns {
   display: grid;
   min-height: 0;
   flex: 1;
-  grid-template-columns: minmax(10rem, 14rem) minmax(18rem, 24rem) minmax(0, 1fr);
+  grid-template-columns: 4.25rem 16.5rem minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -305,8 +323,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
 .session-mobile-nav { display: none; }
 
-@media (max-width: 56rem) {
-  .session-mode-page__columns { grid-template-columns: minmax(9rem, 12rem) minmax(16rem, 21rem) minmax(20rem, 1fr); }
+@media (max-width: 72rem) {
+  .session-mode-page__columns { grid-template-columns: 4rem 14.5rem minmax(0, 1fr); }
 }
 
 @media (max-width: 40rem) {

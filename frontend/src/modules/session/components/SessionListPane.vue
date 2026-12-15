@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElPagination } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 
 interface Props {
@@ -11,9 +12,10 @@ interface Props {
   searchQuery: string
   hasFilters: boolean
   createPending: boolean
+  selectedTagId?: string
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { selectedTagId: '' })
 const emit = defineEmits<{
   select: [sessionId: string]
   search: [query: string]
@@ -23,6 +25,8 @@ const emit = defineEmits<{
   fork: [sessionId: string]
   rename: [sessionId: string, title: string]
   'clear-filters': []
+  'clear-tag': []
+  'page-change': [page: number]
 }>()
 const sessionStore = useSessionStore()
 const searchInput = shallowRef(props.searchQuery)
@@ -30,6 +34,15 @@ const tagMenuSessionId = shallowRef('')
 
 const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
 const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
+const selectedTag = computed(() => sessionStore.tags.find((tag) => tag.id === props.selectedTagId))
+
+function tagChipStyle(tag: SessionTagRecord): Record<string, string> {
+  const color = tag.color || 'var(--color-text-secondary)'
+  return {
+    color,
+    backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`,
+  }
+}
 
 watch(() => props.searchQuery, (value) => {
   searchInput.value = value
@@ -147,14 +160,20 @@ async function renameSession(id: string, title: string): Promise<void> {
 </script>
 
 <template>
-  <section class="session-list-pane" data-testid="session-list-pane" aria-label="会话列表">
+  <section class="session-list-pane" data-testid="session-list-pane" aria-label="会话列表" :aria-busy="sessionStore.loading">
     <header class="session-list-pane__header">
-      <div>
-        <span class="eyebrow">SESSIONS</span>
-        <h1>{{ props.archived ? '归档会话' : '会话模式' }}</h1>
-        <p>{{ props.archived ? '已归档的独立上下文' : '快速开始一个不属于项目的工作会话' }}</p>
+      <div class="session-list-pane__heading">
+        <div>
+          <span class="eyebrow">SESSIONS</span>
+          <h1>{{ props.archived ? '归档会话' : '会话模式' }}</h1>
+        </div>
+        <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? '创建中…' : '＋ 新会话' }}</button>
       </div>
-      <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? '创建中…' : '＋ 新会话' }}</button>
+      <button v-if="selectedTag" class="active-tag-chip" type="button" :style="tagChipStyle(selectedTag)" :aria-label="`清除标签筛选 ${selectedTag.name}`" data-testid="active-tag-chip" @click="emit('clear-tag')">
+        <span :style="{ backgroundColor: selectedTag.color || 'var(--color-text-secondary)' }" aria-hidden="true"></span>
+        <span>{{ selectedTag.name }}</span>
+        <span aria-hidden="true">×</span>
+      </button>
     </header>
 
     <form class="session-search" role="search" @submit.prevent="submitSearch">
@@ -187,17 +206,17 @@ async function renameSession(id: string, title: string): Promise<void> {
             <span class="session-row__body">
               <strong>{{ session.title }}</strong>
               <span>{{ session.messageSummary || '尚未发送消息' }}</span>
-              <span class="session-row__tags">
-                <small v-for="tag in session.tags" :key="tag.id" :style="{ color: tag.color }">#{{ tag.name }}</small>
+              <span v-if="session.tags.length" class="session-row__tags">
+                <small v-for="tag in session.tags" :key="tag.id" :style="tagChipStyle(tag)">{{ tag.name }}</small>
               </span>
             </span>
           </button>
           <div class="session-row__actions">
-            <button v-if="!props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
-            <button v-if="!props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
-            <button v-if="!props.archived" type="button" :aria-expanded="tagMenuSessionId === session.id" :aria-label="`管理${session.title}的标签`" :data-testid="`manage-tags-${session.id}`" @click.stop="toggleTagMenu(session.id)">#</button>
-            <button v-if="props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`恢复${session.title}`" @click="emit('restore', session.id)">↗</button>
-            <button v-else type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`归档${session.title}`" @click="confirmArchive(session.id)">□</button>
+            <button v-if="!props.archived" type="button" title="重命名" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
+            <button v-if="!props.archived" type="button" title="Fork 会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
+            <button v-if="!props.archived" type="button" title="管理标签" :aria-expanded="tagMenuSessionId === session.id" :aria-label="`管理${session.title}的标签`" :data-testid="`manage-tags-${session.id}`" @click.stop="toggleTagMenu(session.id)">#</button>
+            <button v-if="props.archived" type="button" title="恢复会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`恢复${session.title}`" @click="emit('restore', session.id)">↗</button>
+            <button v-else type="button" title="归档会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`归档${session.title}`" @click="confirmArchive(session.id)">□</button>
           </div>
           <div v-if="tagMenuSessionId === session.id" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
             <strong>会话标签</strong>
@@ -214,11 +233,23 @@ async function renameSession(id: string, title: string): Promise<void> {
               <span>{{ tag.name }}</span>
               <span class="session-tags-menu__mark">{{ isTagAttached(session.id, tag.id) ? '✓' : '+' }}</span>
             </button>
-            <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">请先在左侧创建标签。</span>
+            <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">请先通过左侧 ＋ 创建标签。</span>
           </div>
         </article>
       </nav>
     </div>
+
+    <footer v-if="sessionStore.listState.totalPages > 1" class="session-list-pane__pagination">
+      <span>共 {{ sessionStore.listState.total }} 个会话</span>
+      <ElPagination
+        small
+        layout="prev, pager, next"
+        :current-page="sessionStore.listState.page"
+        :page-size="sessionStore.listState.pageSize"
+        :total="sessionStore.listState.total"
+        @current-change="(page: number) => emit('page-change', page)"
+      />
+    </footer>
   </section>
 </template>
 
@@ -231,44 +262,73 @@ async function renameSession(id: string, title: string): Promise<void> {
 }
 
 .session-list-pane__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.35rem 1.35rem 1rem;
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 0.95rem 0.85rem;
   border-bottom: 1px solid var(--color-border);
+}
+
+.session-list-pane__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .eyebrow {
   color: var(--color-accent);
-  font-size: 0.64rem;
+  font-size: 0.58rem;
   font-weight: 900;
   letter-spacing: 0.14em;
 }
 
 h1 {
-  margin: 0.25rem 0 0.2rem;
+  margin: 0.18rem 0 0;
   color: var(--color-text-primary);
-  font-size: 1.45rem;
+  font-size: 1.12rem;
+  letter-spacing: -0.01em;
 }
 
-.session-list-pane__header p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
+.active-tag-chip {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.active-tag-chip > span:first-child {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.active-tag-chip > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .create-button {
   flex: 0 0 auto;
-  padding: 0.65rem 0.8rem;
+  padding: 0.48rem 0.6rem;
   border: 0;
   border-radius: var(--radius-md);
   background: var(--color-accent);
   color: var(--color-on-accent);
   cursor: pointer;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.7rem;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .create-button:hover { background: var(--color-accent-strong); }
@@ -277,15 +337,16 @@ h1 {
 .session-search {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  margin: 0.9rem 1.35rem 0.5rem;
-  padding: 0.55rem 0.7rem;
+  gap: 0.45rem;
+  margin: 0.7rem 0.85rem 0.35rem;
+  padding: 0.45rem 0.6rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
   color: var(--color-text-muted);
 }
 
-.session-search:focus-within { border-color: var(--color-accent-line); box-shadow: 0 0 0 3px var(--color-accent-soft); }
+.session-search:focus-within { border-color: var(--color-accent-line); background: var(--color-surface); box-shadow: 0 0 0 3px var(--color-accent-soft); }
 
 .session-search input {
   min-width: 0;
@@ -295,7 +356,7 @@ h1 {
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
 .session-search button,
@@ -310,12 +371,13 @@ h1 {
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 0.5rem 0.8rem 1rem;
+  padding: 0.35rem 0.6rem 0.8rem;
 }
 
-.session-list { display: grid; gap: 0.35rem; }
+.session-list { display: grid; gap: 0.25rem; }
 
 .session-row {
+  position: relative;
   display: flex;
   align-items: stretch;
   border: 1px solid transparent;
@@ -333,8 +395,8 @@ h1 {
   min-width: 0;
   flex: 1;
   align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.78rem 0.4rem 0.78rem 0.65rem;
+  gap: 0.5rem;
+  padding: 0.62rem 0.45rem 0.62rem 0.5rem;
   border: 0;
   background: transparent;
   color: inherit;
@@ -344,10 +406,10 @@ h1 {
 }
 
 .session-row__status {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.42rem;
+  height: 0.42rem;
   flex: 0 0 auto;
-  margin-top: 0.35rem;
+  margin-top: 0.32rem;
   border-radius: 50%;
   background: var(--color-accent-strong);
 }
@@ -357,7 +419,7 @@ h1 {
 .session-row__body {
   display: grid;
   min-width: 0;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .session-row__body strong,
@@ -367,32 +429,30 @@ h1 {
   white-space: nowrap;
 }
 
-.session-row__body strong { color: var(--color-text-primary); font-size: 0.82rem; }
-.session-row__body > span { color: var(--color-text-muted); font-size: 0.7rem; }
-.session-row__tags { display: flex; gap: 0.4rem; }
-.session-row__tags small { font-size: 0.65rem; }
+.session-row__body strong { color: var(--color-text-primary); font-size: 0.78rem; }
+.session-row__body > span { color: var(--color-text-muted); font-size: 0.66rem; }
+.session-row__tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.session-row__tags small { padding: 0.05rem 0.32rem; border-radius: var(--radius-sm); font-size: 0.58rem; font-weight: 650; }
 
 .session-tags-menu {
   position: absolute;
   z-index: 2;
-  right: 0.45rem;
-  top: calc(100% - 0.2rem);
+  right: 0.35rem;
+  top: calc(100% - 0.15rem);
   display: grid;
-  min-width: 10rem;
+  min-width: 10.5rem;
   gap: 0.25rem;
-  padding: 0.55rem;
+  padding: 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-panel);
 }
 
-.session-row { position: relative; }
-
 .session-tags-menu > strong {
   padding: 0.2rem 0.35rem;
   color: var(--color-text-muted);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
 }
 
 .session-tags-menu button {
@@ -406,31 +466,57 @@ h1 {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   text-align: left;
 }
 
 .session-tags-menu button:hover,
 .session-tags-menu button.is-attached { background: var(--color-accent-soft); color: var(--color-text-primary); }
 .session-tags-menu button:disabled { cursor: wait; opacity: 0.55; }
-.session-tags-menu .tag-filter__dot { width: 0.45rem; height: 0.45rem; flex: 0 0 auto; border-radius: 50%; }
+.session-tags-menu .tag-filter__dot { width: 0.5rem; height: 0.5rem; flex: 0 0 auto; border-radius: 50%; }
 .session-tags-menu__mark { margin-left: auto; color: var(--color-accent); font-weight: 800; }
-.session-tags-menu__empty { padding: 0.35rem; color: var(--color-text-muted); font-size: 0.7rem; }
+.session-tags-menu__empty { padding: 0.35rem; color: var(--color-text-muted); font-size: 0.68rem; }
 
 .session-row__actions {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0.25rem;
   display: flex;
   align-items: center;
-  padding-right: 0.45rem;
+  gap: 0.05rem;
+  padding: 0.15rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0.25rem 0.6rem rgba(20, 32, 24, 0.08);
   opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 140ms ease;
 }
 
 .session-row:hover .session-row__actions,
 .session-row.is-active .session-row__actions,
-.session-row__actions:focus-within { opacity: 1; }
+.session-row:focus-within .session-row__actions { opacity: 1; }
 
-.session-row__actions button { width: 1.7rem; height: 1.7rem; border-radius: var(--radius-sm); }
+.session-row__actions button { width: 1.55rem; height: 1.55rem; border-radius: var(--radius-sm); font-size: 0.72rem; }
 .session-row__actions button:hover { background: var(--color-fill); color: var(--color-text-primary); }
 .session-row__actions button:disabled { cursor: wait; opacity: 0.45; }
+
+.session-list-pane__pagination {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.85rem;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.64rem;
+}
+
+.session-list-pane__pagination :deep(.el-pagination) {
+  justify-content: center;
+  --el-pagination-font-size: 0.68rem;
+  --el-pagination-button-width: 1.65rem;
+  --el-pagination-button-height: 1.65rem;
+}
 
 .session-list-pane__error {
   display: grid;
@@ -444,7 +530,7 @@ h1 {
 .session-list-pane__error button { width: fit-content; padding: 0.4rem 0.6rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); cursor: pointer; font: inherit; }
 
 @media (max-width: 56rem) {
-  .session-list-pane__header { padding-inline: 1rem; }
-  .session-search { margin-inline: 1rem; }
+  .session-list-pane__header { padding-inline: 0.85rem; }
+  .session-search { margin-inline: 0.75rem; }
 }
 </style>

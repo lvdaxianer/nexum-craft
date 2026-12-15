@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { reactive, shallowRef } from 'vue'
+import { ElPopover, ElTooltip } from 'element-plus'
+import { onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 interface NavChild {
@@ -76,9 +77,19 @@ const navSections: NavSection[] = [
   },
 ]
 
-const collapsed = shallowRef(false)
+const collapsed = shallowRef(true)
+const activeFlyout = shallowRef<string | null>(null)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
 const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true, 审计记录: true })
+let hoverTimer: ReturnType<typeof setTimeout> | undefined
+let closeTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearFlyoutTimers(): void {
+  if (hoverTimer) clearTimeout(hoverTimer)
+  if (closeTimer) clearTimeout(closeTimer)
+  hoverTimer = undefined
+  closeTimer = undefined
+}
 
 function isPathActive(path: string) {
   const current = route?.path ?? ''
@@ -89,10 +100,26 @@ function isMenuActive(item: NavItem) {
   return Boolean(item.children?.some((child) => isPathActive(child.path)))
 }
 
+function scheduleFlyout(label: string): void {
+  if (!collapsed.value) return
+  if (closeTimer) clearTimeout(closeTimer)
+  hoverTimer = setTimeout(() => { activeFlyout.value = label }, 160)
+}
+
+function scheduleCloseFlyout(): void {
+  if (hoverTimer) clearTimeout(hoverTimer)
+  closeTimer = setTimeout(() => { activeFlyout.value = null }, 140)
+}
+
+function toggleFlyout(label: string): void {
+  if (!collapsed.value) return
+  clearFlyoutTimers()
+  activeFlyout.value = activeFlyout.value === label ? null : label
+}
+
 function onParentClick(item: NavItem) {
   if (collapsed.value) {
-    const first = item.children?.[0]
-    if (first) void router?.push(first.path)
+    toggleFlyout(item.label)
     return
   }
   expandedMenus[item.label] = !expandedMenus[item.label]
@@ -100,15 +127,30 @@ function onParentClick(item: NavItem) {
 
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
+  closeFlyout()
+}
+
+function closeFlyout() {
+  clearFlyoutTimers()
+  activeFlyout.value = null
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeFlyout()
 }
 
 function closeOnMobile() {
+  closeFlyout()
   emit('close')
 }
+
+watch(() => route?.fullPath, closeFlyout)
+watch(collapsed, (value) => { if (!value) closeFlyout() })
+onBeforeUnmount(clearFlyoutTimers)
 </script>
 
 <template>
-  <aside class="app-sidebar" :class="{ 'app-sidebar--open': open, 'app-sidebar--collapsed': collapsed }" aria-label="平台导航">
+  <aside class="app-sidebar" :class="{ 'app-sidebar--open': open, 'app-sidebar--collapsed': collapsed }" aria-label="平台导航" @keydown="handleKeydown">
     <div class="app-sidebar__brand">
       <span class="app-sidebar__mark" aria-hidden="true">云</span>
       <div class="app-sidebar__brand-text">
@@ -131,31 +173,67 @@ function closeOnMobile() {
 
         <div v-show="expandedSections[section.id]" class="nav-section__items">
           <template v-for="item in section.items" :key="item.label">
-            <RouterLink
-              v-if="!item.children"
-              class="nav-item"
-              :class="{ 'nav-item--exact': item.path === '/' }"
-              :to="item.path || '/'"
-              :title="collapsed ? item.label : undefined"
-              @click="closeOnMobile"
-            >
-              <span class="nav-item__symbol" aria-hidden="true">{{ item.symbol }}</span>
-              <span class="nav-item__label">{{ item.label }}</span>
-            </RouterLink>
-
-            <div v-else class="nav-group">
-              <button
-                class="nav-item nav-group__toggle"
-                :class="{ 'is-active': isMenuActive(item) }"
-                type="button"
-                :aria-expanded="!collapsed && expandedMenus[item.label]"
-                :title="collapsed ? item.label : undefined"
-                @click="onParentClick(item)"
+            <ElTooltip v-if="!item.children" :content="item.label" placement="right" :show-after="180" :disabled="!collapsed">
+              <RouterLink
+                class="nav-item"
+                :class="{ 'nav-item--exact': item.path === '/' }"
+                :to="item.path || '/'"
+                :aria-label="collapsed ? item.label : undefined"
+                @click="closeOnMobile"
               >
                 <span class="nav-item__symbol" aria-hidden="true">{{ item.symbol }}</span>
                 <span class="nav-item__label">{{ item.label }}</span>
-                <span class="nav-group__chevron" aria-hidden="true">{{ expandedMenus[item.label] ? '−' : '+' }}</span>
-              </button>
+              </RouterLink>
+            </ElTooltip>
+
+            <div
+              v-else
+              class="nav-group"
+              @mouseenter="scheduleFlyout(item.label)"
+              @mouseleave="scheduleCloseFlyout"
+            >
+              <ElPopover
+                :visible="collapsed && activeFlyout === item.label"
+                placement="right-start"
+                :width="208"
+                :show-arrow="false"
+                :persistent="false"
+                popper-class="sidebar-flyout-popover"
+                role="menu"
+                @update:visible="(visible: boolean) => { if (!visible) closeFlyout() }"
+              >
+                <template #reference>
+                  <button
+                    class="nav-item nav-group__toggle"
+                    :class="{ 'is-active': isMenuActive(item) }"
+                    type="button"
+                    :aria-label="collapsed ? `${item.label}菜单` : undefined"
+                    :aria-expanded="collapsed ? activeFlyout === item.label : expandedMenus[item.label]"
+                    :aria-haspopup="collapsed ? 'menu' : undefined"
+                    @click="onParentClick(item)"
+                    @focus="collapsed && scheduleFlyout(item.label)"
+                  >
+                    <span class="nav-item__symbol" aria-hidden="true">{{ item.symbol }}</span>
+                    <span class="nav-item__label">{{ item.label }}</span>
+                    <span class="nav-group__chevron" aria-hidden="true">{{ expandedMenus[item.label] ? '−' : '+' }}</span>
+                  </button>
+                </template>
+                <div class="nav-flyout" @mouseenter="scheduleFlyout(item.label)" @mouseleave="scheduleCloseFlyout">
+                  <div class="nav-flyout__title">{{ item.label }}</div>
+                  <RouterLink
+                    v-for="child in item.children"
+                    :key="child.path"
+                    class="nav-flyout__link"
+                    role="menuitem"
+                    :to="child.path"
+                    @click="closeFlyout"
+                  >
+                    <span class="nav-child__dot" aria-hidden="true"></span>
+                    <span>{{ child.label }}</span>
+                  </RouterLink>
+                </div>
+              </ElPopover>
+
               <div v-show="!collapsed && expandedMenus[item.label]" class="nav-group__children">
                 <RouterLink
                   v-for="child in item.children"
@@ -175,18 +253,24 @@ function closeOnMobile() {
     </nav>
 
     <div class="app-sidebar__footer">
-      <button class="sidebar-collapse" type="button" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="toggleCollapsed">
-        <span aria-hidden="true">{{ collapsed ? '»' : '«' }}</span>
-        <span class="nav-item__label">收起导航</span>
-      </button>
-      <div class="workspace-status" :title="collapsed ? '平台运行正常' : undefined">
-        <span class="workspace-status__dot" aria-hidden="true"></span>
-        <span class="nav-item__label">平台运行正常</span>
-      </div>
-      <RouterLink class="sidebar-settings" to="/settings" :title="collapsed ? '平台设置' : undefined" @click="closeOnMobile">
-        <span class="nav-item__symbol" aria-hidden="true">07</span>
-        <span class="nav-item__label">平台设置</span>
-      </RouterLink>
+      <ElTooltip :content="collapsed ? '固定展开导航' : '收起导航'" placement="right" :show-after="180" :disabled="!collapsed">
+        <button class="sidebar-collapse" type="button" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="toggleCollapsed">
+          <span aria-hidden="true">{{ collapsed ? '»' : '«' }}</span>
+          <span class="nav-item__label">收起导航</span>
+        </button>
+      </ElTooltip>
+      <ElTooltip content="平台运行正常" placement="right" :show-after="180" :disabled="!collapsed">
+        <div class="workspace-status">
+          <span class="workspace-status__dot" aria-hidden="true"></span>
+          <span class="nav-item__label">平台运行正常</span>
+        </div>
+      </ElTooltip>
+      <ElTooltip content="平台设置" placement="right" :show-after="180" :disabled="!collapsed">
+        <RouterLink class="sidebar-settings" to="/settings" aria-label="平台设置" @click="closeOnMobile">
+          <span class="nav-item__symbol" aria-hidden="true">07</span>
+          <span class="nav-item__label">平台设置</span>
+        </RouterLink>
+      </ElTooltip>
     </div>
   </aside>
 </template>
@@ -453,13 +537,13 @@ function closeOnMobile() {
 /* 桌面端收起态：仅显示图标 */
 @media (min-width: 56.01rem) {
   .app-sidebar--collapsed {
-    width: 4.6rem;
-    flex-basis: 4.6rem;
+    width: 4.5rem;
+    flex-basis: 4.5rem;
   }
 
   .app-sidebar--collapsed .app-sidebar__brand {
     justify-content: center;
-    padding: 0 0 1.4rem;
+    padding: 0 0 1.2rem;
   }
 
   .app-sidebar--collapsed .app-sidebar__brand-text,
@@ -474,13 +558,25 @@ function closeOnMobile() {
   .app-sidebar--collapsed .sidebar-settings,
   .app-sidebar--collapsed .sidebar-collapse {
     justify-content: center;
-    margin: 0.12rem 0.55rem;
-    padding: 0.62rem 0;
+    width: calc(100% - 0.9rem);
+    margin: 0.14rem 0.45rem;
+    padding: 0.5rem 0;
+  }
+
+  .app-sidebar--collapsed .nav-item.router-link-active:not(.nav-item--exact)::before,
+  .app-sidebar--collapsed .nav-item.router-link-exact-active::before,
+  .app-sidebar--collapsed .sidebar-settings.router-link-active::before {
+    left: -0.45rem;
+  }
+
+  .app-sidebar--collapsed .nav-group__toggle[aria-expanded='true'] {
+    background: var(--color-accent-soft);
+    color: var(--color-text-primary);
   }
 
   .app-sidebar--collapsed .workspace-status {
     justify-content: center;
-    padding: 0.3rem 0;
+    padding: 0.35rem 0;
   }
 }
 
@@ -499,5 +595,61 @@ function closeOnMobile() {
     transform: translateX(0);
     box-shadow: 1.5rem 0 4rem rgba(0, 0, 0, 0.45);
   }
+}
+</style>
+
+<style lang="scss">
+.sidebar-flyout-popover.el-popover.el-popper {
+  min-width: 12.5rem;
+  padding: 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+
+.nav-flyout {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.nav-flyout__title {
+  padding: 0.45rem 0.6rem 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 0.2rem;
+  color: var(--color-text-muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.nav-flyout__link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.2rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  text-decoration: none;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.nav-flyout__link:hover,
+.nav-flyout__link:focus-visible {
+  outline: 0;
+  background: var(--color-fill-subtle);
+  color: var(--color-text-primary);
+}
+
+.nav-flyout__link.router-link-active {
+  background: var(--color-accent-soft);
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.nav-flyout__link.router-link-active .nav-child__dot {
+  background: var(--color-accent);
 }
 </style>

@@ -1,117 +1,268 @@
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElColorPicker, ElDialog, ElInput, ElMessage, ElMessageBox, ElPopover, ElTooltip } from 'element-plus'
+import { computed, onBeforeUnmount, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
+import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 
 interface Props {
   selectedTagId: string
 }
 
+const DEFAULT_TAG_COLOR = '#16a34a'
+const PRESET_TAG_COLORS = ['#16a34a', '#0d9488', '#2f6fde', '#7c3aed', '#db2777', '#ea580c', '#c47d0e', '#d6453d']
+
 const props = defineProps<Props>()
 const emit = defineEmits<{ select: [tagId: string] }>()
+const route = useRoute()
 const sessionStore = useSessionStore()
+const isArchiveActive = computed(() => route?.name === 'session-archive')
+
+const editorOpen = shallowRef(false)
+const editingTagId = shallowRef<string | null>(null)
+const draftName = shallowRef('')
+const draftColor = shallowRef(DEFAULT_TAG_COLOR)
+const saving = shallowRef(false)
+const editorError = shallowRef('')
+const openActionsTagId = shallowRef<string | null>(null)
+let actionsTimer: ReturnType<typeof setTimeout> | undefined
+
+const dialogTitle = computed(() => editingTagId.value ? '编辑标签' : '新建标签')
 
 /**
- * 创建一个会话标签并立即加入标签列。
- * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-15
+ * 生成标签圆点按钮的选中态配色，兼容任意合法 CSS 颜色。
+ * @param tag 会话标签
+ * @return 行内样式
  */
-async function createTag(): Promise<void> {
-  try {
-    const result = await ElMessageBox.prompt('为会话分组输入一个名称。', '新建标签', {
-      confirmButtonText: '创建',
-      cancelButtonText: '取消',
-      inputPlaceholder: '例如：产品需求',
-      inputValidator: (value) => value.trim() ? true : '标签名称不能为空',
-    })
-    await sessionStore.createTag({ name: result.value.trim(), color: '#18a058' })
-    ElMessage.success('标签已创建')
-  } catch (error) {
-    if (error instanceof Error) ElMessage.error(error.message)
+function tagButtonStyle(tag: SessionTagRecord): Record<string, string> {
+  const active = props.selectedTagId === tag.id
+  return {
+    borderColor: active ? tag.color : 'transparent',
+    backgroundColor: active ? `color-mix(in srgb, ${tag.color} 15%, transparent)` : 'transparent',
   }
 }
 
 /**
- * 修改标签名称并保持会话列表中的标签引用同步。
- * @param id 标签标识
- * @param name 当前名称
+ * 打开新建标签弹窗并填入默认颜色。
  * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-15
  */
-async function renameTag(id: string, name: string): Promise<void> {
+function openCreateDialog(): void {
+  editingTagId.value = null
+  draftName.value = ''
+  draftColor.value = DEFAULT_TAG_COLOR
+  editorError.value = ''
+  editorOpen.value = true
+}
+
+/**
+ * 打开标签编辑弹窗，可修改名称和颜色。
+ * @param tag 待编辑标签
+ * @return 无返回值
+ */
+function openEditDialog(tag: SessionTagRecord): void {
+  closeTagActions()
+  editingTagId.value = tag.id
+  draftName.value = tag.name
+  draftColor.value = tag.color || DEFAULT_TAG_COLOR
+  editorError.value = ''
+  editorOpen.value = true
+}
+
+/**
+ * 提交标签创建或更新；失败时保留弹窗输入并展示可重试错误。
+ * @return 无返回值
+ */
+async function saveTag(): Promise<void> {
+  const name = draftName.value.trim()
+  if (saving.value || !name) return
+  saving.value = true
+  editorError.value = ''
   try {
-    const result = await ElMessageBox.prompt('修改标签名称。', '重命名标签', {
-      confirmButtonText: '保存',
-      cancelButtonText: '取消',
-      inputValue: name,
-      inputValidator: (value) => value.trim() ? true : '标签名称不能为空',
-    })
-    await sessionStore.updateTag(id, { name: result.value.trim(), color: sessionStore.tags.find((tag) => tag.id === id)?.color ?? '#18a058' })
-    ElMessage.success('标签已更新')
+    const input = { name, color: draftColor.value || DEFAULT_TAG_COLOR }
+    if (editingTagId.value) await sessionStore.updateTag(editingTagId.value, input)
+    else await sessionStore.createTag(input)
+    editorOpen.value = false
+    ElMessage.success(editingTagId.value ? '标签已更新' : '标签已创建')
   } catch (error) {
-    if (error instanceof Error) ElMessage.error(error.message)
+    editorError.value = error instanceof Error ? error.message : '保存标签失败，请重试。'
+  } finally {
+    saving.value = false
   }
 }
 
 /**
  * 删除标签前要求确认，避免误删筛选入口。
- * @param id 标签标识
- * @param name 标签名称
+ * @param tag 待删除标签
  * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-15
  */
-async function deleteTag(id: string, name: string): Promise<void> {
+async function deleteTag(tag: SessionTagRecord): Promise<void> {
+  closeTagActions()
   try {
-    await ElMessageBox.confirm(`删除“${name}”后，会话仍会保留但不再带有该标签。`, '删除标签', {
+    await ElMessageBox.confirm(`删除“${tag.name}”后，会话仍会保留但不再带有该标签。`, '删除标签', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',
     })
-    await sessionStore.deleteTag(id)
-    if (props.selectedTagId === id) emit('select', '')
+    await sessionStore.deleteTag(tag.id)
+    if (props.selectedTagId === tag.id) emit('select', '')
     ElMessage.success('标签已删除')
   } catch (error) {
     if (error instanceof Error) ElMessage.error(error.message)
   }
 }
+
+function showTagActions(id: string): void {
+  if (actionsTimer) clearTimeout(actionsTimer)
+  openActionsTagId.value = id
+}
+
+function scheduleHideTagActions(): void {
+  if (actionsTimer) clearTimeout(actionsTimer)
+  actionsTimer = setTimeout(() => { openActionsTagId.value = null }, 160)
+}
+
+function cancelHideTagActions(): void {
+  if (actionsTimer) clearTimeout(actionsTimer)
+}
+
+function closeTagActions(): void {
+  if (actionsTimer) clearTimeout(actionsTimer)
+  openActionsTagId.value = null
+}
+
+onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 </script>
 
 <template>
   <aside class="session-tag-rail" data-testid="session-tag-rail" aria-label="会话标签">
-    <div class="session-tag-rail__heading">
-      <div>
-        <span class="eyebrow">FILTER</span>
-        <h2>标签</h2>
-      </div>
-      <button class="icon-button" type="button" aria-label="新建标签" @click="createTag">＋</button>
+    <ElTooltip content="全部会话" placement="right" :show-after="180">
+      <button
+        class="tag-rail-item tag-rail-item--all"
+        :class="{ 'is-active': !props.selectedTagId }"
+        type="button"
+        aria-label="全部会话"
+        :aria-pressed="!props.selectedTagId"
+        data-testid="filter-all-sessions"
+        @click="emit('select', '')"
+      >
+        <span class="tag-rail-item__all-icon" aria-hidden="true"></span>
+        <span class="tag-rail-item__mobile-text">全部会话</span>
+      </button>
+    </ElTooltip>
+
+    <div class="session-tag-rail__divider" aria-hidden="true"></div>
+
+    <div v-if="sessionStore.tagError" class="session-tag-rail__alert" role="alert">
+      <ElTooltip :content="`${sessionStore.tagError}，点击重试`" placement="right">
+        <button class="tag-rail-item tag-rail-item--error" type="button" aria-label="标签加载失败，点击重试" @click="sessionStore.loadTags">!</button>
+      </ElTooltip>
     </div>
 
-    <div v-if="sessionStore.tagLoading" class="session-tag-rail__status" role="status">正在加载标签…</div>
-    <div v-else-if="sessionStore.tagError" class="session-tag-rail__status session-tag-rail__status--error" role="alert">
-      <span>{{ sessionStore.tagError }}</span>
-      <button type="button" @click="sessionStore.loadTags">重试</button>
-    </div>
     <nav v-else class="session-tag-rail__list" aria-label="标签筛选">
-      <button class="tag-filter" :class="{ 'is-active': !props.selectedTagId }" type="button" @click="emit('select', '')">
-        <span class="tag-filter__dot tag-filter__dot--all"></span>
-        <span>全部会话</span>
-      </button>
-      <div v-for="tag in sessionStore.tags" :key="tag.id" class="tag-filter-row">
-        <button class="tag-filter" :class="{ 'is-active': props.selectedTagId === tag.id }" type="button" @click="emit('select', tag.id)">
-          <span class="tag-filter__dot" :style="{ backgroundColor: tag.color }"></span>
-          <span class="tag-filter__name">{{ tag.name }}</span>
-        </button>
-        <button class="tag-filter-row__action" type="button" :aria-label="`重命名${tag.name}`" @click="renameTag(tag.id, tag.name)">⋯</button>
-        <button class="tag-filter-row__delete" type="button" :aria-label="`删除${tag.name}`" @click="deleteTag(tag.id, tag.name)">×</button>
+      <div v-if="sessionStore.tagLoading && !sessionStore.tags.length" class="session-tag-rail__loading" role="status">加载中…</div>
+      <div
+        v-for="tag in sessionStore.tags"
+        :key="tag.id"
+        class="tag-rail-tag"
+        @mouseenter="showTagActions(tag.id)"
+        @mouseleave="scheduleHideTagActions"
+      >
+        <ElPopover
+          :visible="openActionsTagId === tag.id"
+          placement="right-start"
+          :width="208"
+          :show-arrow="false"
+          :persistent="false"
+          popper-class="tag-actions-popover"
+          @update:visible="(visible: boolean) => { if (!visible) closeTagActions() }"
+        >
+          <template #reference>
+            <button
+              class="tag-dot"
+              type="button"
+              :style="tagButtonStyle(tag)"
+              :aria-label="tag.name"
+              :aria-pressed="props.selectedTagId === tag.id"
+              :data-testid="`filter-tag-${tag.id}`"
+              @focus="showTagActions(tag.id)"
+              @blur="scheduleHideTagActions"
+              @click="emit('select', tag.id)"
+            >
+              <span class="tag-dot__circle" :style="{ backgroundColor: tag.color }" aria-hidden="true"></span>
+            </button>
+          </template>
+          <div class="tag-actions" @mouseenter="cancelHideTagActions" @mouseleave="scheduleHideTagActions">
+            <div class="tag-actions__head">
+              <span :style="{ backgroundColor: tag.color }" aria-hidden="true"></span>
+              <strong>{{ tag.name }}</strong>
+            </div>
+            <div class="tag-actions__buttons">
+              <button type="button" :data-testid="`edit-tag-${tag.id}`" @click="openEditDialog(tag)">改色 / 重命名</button>
+              <button type="button" class="tag-actions__danger" :data-testid="`delete-tag-${tag.id}`" @click="deleteTag(tag)">删除</button>
+            </div>
+          </div>
+        </ElPopover>
+        <span class="tag-rail-tag__mobile-name">{{ tag.name }}</span>
       </div>
     </nav>
 
-    <RouterLink class="archive-link" :class="{ 'is-active': $route.name === 'session-archive' }" to="/sessions/archive">
-      <span aria-hidden="true">□</span>
-      <span>归档会话</span>
-    </RouterLink>
+    <div class="session-tag-rail__footer">
+      <ElTooltip content="新建标签" placement="right" :show-after="180">
+        <button class="tag-rail-item tag-rail-item--add" data-testid="create-tag" type="button" aria-label="新建标签" @click="openCreateDialog">
+          <span aria-hidden="true">＋</span>
+          <span class="tag-rail-item__mobile-text">新建标签</span>
+        </button>
+      </ElTooltip>
+      <div class="session-tag-rail__divider" aria-hidden="true"></div>
+      <ElTooltip content="归档会话" placement="right" :show-after="180">
+        <RouterLink class="tag-rail-item tag-rail-item--archive" :class="{ 'is-active': isArchiveActive }" to="/sessions/archive" aria-label="归档会话">
+          <span aria-hidden="true">□</span>
+          <span class="tag-rail-item__mobile-text">归档会话</span>
+        </RouterLink>
+      </ElTooltip>
+    </div>
+
+    <ElDialog
+      v-model="editorOpen"
+      :title="dialogTitle"
+      width="min(24rem, 92vw)"
+      class="tag-editor-dialog"
+      :close-on-click-modal="!saving"
+      :close-on-press-escape="!saving"
+      :show-close="!saving"
+    >
+      <form class="tag-editor" @submit.prevent="saveTag">
+        <label for="tag-editor-name">标签名称</label>
+        <ElInput id="tag-editor-name" v-model="draftName" maxlength="24" placeholder="例如：产品需求" :disabled="saving" data-testid="tag-name-input" />
+        <label>标签颜色</label>
+        <div class="tag-editor__colors">
+          <button
+            v-for="color in PRESET_TAG_COLORS"
+            :key="color"
+            class="tag-editor__swatch"
+            :class="{ 'is-active': draftColor.toLowerCase() === color }"
+            type="button"
+            :style="{ backgroundColor: color }"
+            :aria-label="`选择颜色 ${color}`"
+            :aria-pressed="draftColor.toLowerCase() === color"
+            :disabled="saving"
+            @click="draftColor = color"
+          ></button>
+          <ElColorPicker v-model="draftColor" :disabled="saving" />
+        </div>
+        <div class="tag-editor__preview" aria-live="polite">
+          <span :style="{ backgroundColor: draftColor }" aria-hidden="true"></span>
+          <span>{{ draftName.trim() || '标签预览' }}</span>
+        </div>
+        <p v-if="editorError" class="tag-editor__error" role="alert">{{ editorError }}</p>
+      </form>
+      <template #footer>
+        <ElButton :disabled="saving" @click="editorOpen = false">取消</ElButton>
+        <ElButton type="primary" :loading="saving" :disabled="saving || !draftName.trim()" data-testid="save-tag" @click="saveTag">
+          {{ saving ? '保存中…' : '保存' }}
+        </ElButton>
+      </template>
+    </ElDialog>
   </aside>
 </template>
 
@@ -120,154 +271,339 @@ async function deleteTag(id: string, name: string): Promise<void> {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem 0.9rem;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.9rem 0.4rem;
   border-right: 1px solid var(--color-border);
   background: var(--color-sidebar);
 }
 
-.session-tag-rail__heading,
-.tag-filter-row,
-.archive-link {
+.tag-rail-item {
   display: flex;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex: 0 0 auto;
   align-items: center;
-}
-
-.session-tag-rail__heading {
-  justify-content: space-between;
-  padding: 0 0.35rem;
-}
-
-.eyebrow {
-  color: var(--color-accent);
-  font-size: 0.64rem;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-}
-
-h2 {
-  margin: 0.25rem 0 0;
-  color: var(--color-text-primary);
-  font-size: 1.1rem;
-}
-
-.icon-button,
-.tag-filter-row__action,
-.tag-filter-row__delete {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.icon-button {
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-md);
-  color: var(--color-accent);
-  font-size: 1.25rem;
-}
-
-.icon-button:hover,
-.icon-button:focus-visible {
-  background: var(--color-accent-soft);
-}
-
-.session-tag-rail__list {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.tag-filter-row {
-  gap: 0.1rem;
-}
-
-.tag-filter {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.65rem 0.7rem;
-  border: 0;
+  justify-content: center;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 0.8rem;
-  text-align: left;
+  font-size: 1rem;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.tag-filter:hover,
-.tag-filter.is-active {
-  background: var(--color-accent-soft);
+.tag-rail-item:hover,
+.tag-rail-item:focus-visible {
+  background: var(--color-fill-subtle);
   color: var(--color-text-primary);
-  font-weight: 750;
+  outline: 0;
 }
 
-.tag-filter__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tag-rail-item.is-active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
-.tag-filter__dot {
-  width: 0.55rem;
-  height: 0.55rem;
+.tag-rail-item__all-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--color-sidebar);
+  background: currentcolor;
+}
+
+.tag-rail-item__mobile-text {
+  display: none;
+}
+
+.tag-rail-item--add {
+  color: var(--color-accent);
+  font-size: 1.2rem;
+}
+
+.tag-rail-item--add:hover,
+.tag-rail-item--add:focus-visible {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.tag-rail-item--error {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-weight: 900;
+}
+
+.session-tag-rail__divider {
+  width: 1.65rem;
+  height: 1px;
+  flex: 0 0 auto;
+  background: var(--color-border);
+}
+
+.session-tag-rail__list {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-y: auto;
+  padding: 0.1rem 0;
+  scrollbar-width: none;
+}
+
+.session-tag-rail__loading,
+.session-tag-rail__alert {
+  color: var(--color-text-muted);
+  font-size: 0.64rem;
+  text-align: center;
+}
+
+.tag-rail-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tag-dot {
+  display: grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  place-items: center;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+
+.tag-dot:hover,
+.tag-dot:focus-visible {
+  background: var(--color-fill-subtle);
+  outline: 0;
+}
+
+.tag-dot__circle {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(15, 23, 18, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.tag-dot.is-active {
+  transform: scale(1.04);
+}
+
+.tag-rail-tag__mobile-name {
+  display: none;
+}
+
+.session-tag-rail__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tag-editor {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.tag-editor label {
+  margin-top: 0.25rem;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.tag-editor__colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0;
+}
+
+.tag-editor__swatch {
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+  cursor: pointer;
+}
+
+.tag-editor__swatch.is-active {
+  border-color: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.tag-editor__preview {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  color: var(--color-text-primary);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.tag-editor__preview > span:first-child {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+}
+
+.tag-editor__error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.tag-editor-dialog :deep(.el-button--primary) {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+@media (max-width: 40rem) {
+  .session-tag-rail {
+    align-items: stretch;
+    padding: 0.9rem;
+  }
+
+  .tag-rail-item {
+    width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.82rem;
+  }
+
+  .tag-rail-item__mobile-text {
+    display: inline;
+  }
+
+  .session-tag-rail__divider {
+    width: 100%;
+  }
+
+  .session-tag-rail__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    align-content: start;
+    align-items: stretch;
+    overflow: visible;
+  }
+
+  .tag-rail-tag {
+    flex-direction: row;
+    gap: 0.5rem;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .tag-dot {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+
+  .tag-rail-tag__mobile-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .session-tag-rail__footer {
+    align-items: stretch;
+  }
+}
+</style>
+
+<style lang="scss">
+.tag-actions-popover.el-popover.el-popper {
+  padding: 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+
+.tag-actions {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.tag-actions__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem;
+}
+
+.tag-actions__head > span {
+  width: 0.7rem;
+  height: 0.7rem;
   flex: 0 0 auto;
   border-radius: 50%;
 }
 
-.tag-filter__dot--all {
-  border: 2px solid var(--color-accent);
-  background: transparent;
+.tag-actions__head strong {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tag-filter-row__action,
-.tag-filter-row__delete {
-  width: 1.6rem;
-  height: 1.6rem;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
+.tag-actions__buttons {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem;
 }
 
-.tag-filter-row__action:hover,
-.tag-filter-row__delete:hover {
+.tag-actions__buttons button {
+  padding: 0.42rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-subtle);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+
+.tag-actions__buttons button:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.tag-actions__buttons .tag-actions__danger {
+  background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
-.session-tag-rail__status {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  color: var(--color-text-muted);
-  font-size: 0.74rem;
-  line-height: 1.5;
-}
-
-.session-tag-rail__status--error button {
-  width: fit-content;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 750;
-}
-
-.archive-link {
-  gap: 0.65rem;
-  margin-top: auto;
-  padding: 0.7rem;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  font-size: 0.8rem;
-  text-decoration: none;
-}
-
-.archive-link:hover,
-.archive-link.is-active {
-  background: var(--color-fill-subtle);
-  color: var(--color-text-primary);
+.tag-actions__buttons .tag-actions__danger:hover {
+  background: var(--color-danger-line);
+  color: var(--color-danger);
 }
 </style>
