@@ -2,16 +2,16 @@
 
 ## Architecture
 
-平台新增 `ConversationSession`、`ConversationTag` 和关联表，快速会话工作区使用 `SESSION` 来源标记并允许 `project_id` 为空。现有项目工作区保持 `PROJECT` 来源和原有 API；共享的目录、终端、聊天协议和 Runtime 适配器通过新的会话边界复用。
+平台新增 `ConversationSession`、`ConversationSessionWorkspace`、`ConversationTag` 和关联表。快速会话工作区使用独立的临时工作区表和路径边界，不写入现有项目 `workspaces` 表；共享的目录注册、聊天协议和 Runtime 适配器通过新的会话边界复用，项目工作区 API 保持不变。
 
 Spring 侧负责会话归属、标签、归档状态、分页和补偿清理；Nexum Runtime 负责 Session、消息历史和事件流。浏览器只通过 Spring 的 `/api/v1/sessions/{id}/nexum/**` 代理访问聊天协议。
 
 ## Data model
 
 - `conversation_sessions`: `id`, `platform_id`, `owner_id`, `workspace_id`, `runtime_session_id`, `title`, `title_source`, `status`, `forked_from_id`, `last_message_at`, `version`, timestamps。
+- `conversation_session_workspaces`: `id`, `platform_id`, `owner_id`, `name`, `workspace_type`, `branch`, `root_path`, `tags`, `status`, `archived`, `version`, timestamps。
 - `conversation_tags`: `id`, `platform_id`, `owner_id`, `name`, `color`, timestamps；同一用户下名称大小写不敏感唯一。
 - `conversation_session_tags`: 会话和标签关联，使用组合唯一约束。
-- `workspaces`: 增加 `origin`（`PROJECT`/`SESSION`）和允许会话工作区使用空 `project_id` 的约束；项目查询显式限定 `origin=PROJECT`。
 
 会话和标签接口使用 UUID 资源标识，分页、搜索、标签和排序使用 query 参数。创建/Fork 的 body 只携带资源输入和幂等键。
 

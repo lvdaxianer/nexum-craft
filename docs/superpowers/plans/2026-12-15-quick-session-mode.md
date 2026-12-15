@@ -15,22 +15,19 @@
 **Files:**
 
 - Create: `backend/src/main/resources/db/migration/V33__quick_session_mode.sql`
-- Create: `backend/src/main/resources/db/migration-postgresql/V33__quick_session_mode.sql`
-- Create: `backend/src/main/resources/db/migration-h2/V33__quick_session_mode.sql`
 - Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationSession.java`
 - Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationSessionStatus.java`
 - Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationSessionTitleSource.java`
 - Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationTag.java`
-- Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/WorkspaceOrigin.java`
-- Modify: `backend/src/main/java/com/nexumcraft/platform/workspace/domain/WorkspaceConfiguration.java`
-- Modify: workspace repositories and project/workspace list queries to exclude `SESSION` origin by default
+- Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationSessionWorkspace.java`
+- Create: `backend/src/main/java/com/nexumcraft/platform/session/domain/ConversationSessionWorkspaceStatus.java`
 - Create: `backend/src/test/java/com/nexumcraft/platform/session/repository/ConversationSessionSchemaTest.java`
 - Create: `backend/src/test/java/com/nexumcraft/platform/session/domain/ConversationSessionTest.java`
 
-- [ ] Write failing schema tests for session tables, tag uniqueness, workspace origin and project query exclusion.
+- [ ] Write failing schema tests for session tables, session-workspace isolation and tag uniqueness.
 - [ ] Run `mvn -q -Dtest=ConversationSessionSchemaTest,ConversationSessionTest test` and confirm failure before migration/domain implementation.
 - [ ] Add the Flyway migrations and domain enums/entities with UUID-safe constraints, version columns and Chinese Javadocs.
-- [ ] Update repository query boundaries without changing existing project-mode API behavior.
+- [ ] Keep existing project-workspace repositories and query boundaries unchanged; isolate session workspaces in their own repository.
 - [ ] Run focused tests, then `mvn -q -Dtest=ConversationSessionSchemaTest,ConversationSessionTest,WorkspaceRepositoryTest test`.
 - [ ] Perform task audit and commit with `Refs: OpenSpec quick-session-mode task 1.1`.
 
