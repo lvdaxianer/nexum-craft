@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import type { QuickSessionRecord } from '../quick-session-api'
 import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
@@ -196,6 +197,62 @@ describe('SessionModePage', () => {
 
     expect(sessionStore.forkSession).toHaveBeenCalledWith('quick-session-1')
     expect(router.currentRoute.value.query.session).toBe('quick-session-1')
+  })
+
+  it('shows one success notification only after rename persistence succeeds', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions')
+    await router.isReady()
+    const pinia = createPinia()
+    const sessionStore = useSessionStore(pinia)
+    vi.spyOn(sessionStore, 'renameSession').mockResolvedValue({ ...sessionFixture, title: '新标题', titleSource: 'MANUAL' })
+    const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }) as never)
+    const wrapper = mount(SessionModePage, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SessionTagRail: true,
+          SessionListPane: { template: '<button data-testid="rename-session" @click="$emit(\'rename\', \'session-1\', \'新标题\')">重命名</button>' },
+          SessionChatPane: true,
+        },
+      },
+    })
+
+    await wrapper.get('[data-testid="rename-session"]').trigger('click')
+    await flushPromises()
+
+    expect(success).toHaveBeenCalledOnce()
+    expect(success).toHaveBeenCalledWith('会话名称已更新')
+    success.mockRestore()
+  })
+
+  it('does not show success when rename persistence fails', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions')
+    await router.isReady()
+    const pinia = createPinia()
+    const sessionStore = useSessionStore(pinia)
+    vi.spyOn(sessionStore, 'renameSession').mockRejectedValue(new Error('重命名失败'))
+    const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }) as never)
+    const error = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }) as never)
+    const wrapper = mount(SessionModePage, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SessionTagRail: true,
+          SessionListPane: { template: '<button data-testid="rename-session" @click="$emit(\'rename\', \'session-1\', \'新标题\')">重命名</button>' },
+          SessionChatPane: true,
+        },
+      },
+    })
+
+    await wrapper.get('[data-testid="rename-session"]').trigger('click')
+    await flushPromises()
+
+    expect(success).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith('重命名失败')
+    success.mockRestore()
+    error.mockRestore()
   })
 })
 
