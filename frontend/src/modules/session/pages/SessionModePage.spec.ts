@@ -43,7 +43,7 @@ function mountPage(router = createTestRouter()) {
         SessionListPane: {
           name: 'SessionListPane',
           props: ['activeSessionId', 'archived', 'createPending'],
-          template: '<section data-testid="session-list-pane">会话列表列</section>',
+          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button></section>',
         },
         SessionChatPane: {
           name: 'SessionChatPane',
@@ -115,4 +115,91 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionListPane' }).props('archived')).toBe(true)
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('readOnly')).toBe(true)
   })
+
+  it('disables repeated create clicks while the request is still pending', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions')
+    await router.isReady()
+    const pinia = createPinia()
+    const sessionStore = useSessionStore(pinia)
+    let resolveCreate!: (value: QuickSessionRecord) => void
+    vi.spyOn(sessionStore, 'createSession').mockReturnValue(new Promise((resolve) => { resolveCreate = resolve }))
+
+    const wrapper = mountPageWithPinia(router, pinia)
+    const createButton = wrapper.get('[data-testid="create-session"]')
+    await createButton.trigger('click')
+    await createButton.trigger('click')
+
+    expect(sessionStore.createSession).toHaveBeenCalledTimes(1)
+    expect(createButton.attributes('disabled')).toBeDefined()
+
+    resolveCreate(sessionFixture)
+    await flushPromises()
+    expect(router.currentRoute.value.query.session).toBe('created-session')
+  })
+
+  it('switches mobile panes and Escape returns to the session list', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions')
+    await router.isReady()
+    const wrapper = mountPage(router)
+
+    expect(wrapper.get('[data-testid="mobile-pane-list"]').classes()).toContain('is-active')
+    await wrapper.get('[data-testid="mobile-pane-chat"]').trigger('click')
+    expect(wrapper.get('[data-testid="mobile-pane-chat"]').classes()).toContain('is-active')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="mobile-pane-list"]').classes()).toContain('is-active')
+  })
+
+  it('opens the forked session after a successful fork action', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const pinia = createPinia()
+    const forked = { ...sessionFixture, id: 'forked-session', forkedFromId: 'quick-session-1' }
+    const sessionStore = useSessionStore(pinia)
+    vi.spyOn(sessionStore, 'forkSession').mockResolvedValue(forked)
+    const wrapper = mountPageWithPinia(router, pinia)
+
+    wrapper.findComponent({ name: 'SessionListPane' }).vm.$emit('fork', 'quick-session-1')
+    await flushPromises()
+
+    expect(sessionStore.forkSession).toHaveBeenCalledWith('quick-session-1')
+    expect(router.currentRoute.value.query.session).toBe('forked-session')
+  })
+
+  it('keeps the current session when Fork fails', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const pinia = createPinia()
+    const sessionStore = useSessionStore(pinia)
+    vi.spyOn(sessionStore, 'forkSession').mockRejectedValue(new Error('Fork 暂时不可用'))
+    const wrapper = mountPageWithPinia(router, pinia)
+
+    wrapper.findComponent({ name: 'SessionListPane' }).vm.$emit('fork', 'quick-session-1')
+    await flushPromises()
+
+    expect(sessionStore.forkSession).toHaveBeenCalledWith('quick-session-1')
+    expect(router.currentRoute.value.query.session).toBe('quick-session-1')
+  })
 })
+
+function mountPageWithPinia(router: ReturnType<typeof createTestRouter>, pinia: ReturnType<typeof createPinia>) {
+  return mount(SessionModePage, {
+    global: {
+      plugins: [pinia, router],
+      stubs: {
+        SessionTagRail: { name: 'SessionTagRail', template: '<aside data-testid="session-tag-rail">标签列</aside>' },
+        SessionListPane: {
+          name: 'SessionListPane',
+          props: ['createPending'],
+          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button></section>',
+        },
+        SessionChatPane: { name: 'SessionChatPane', template: '<main data-testid="session-chat-pane">聊天列</main>' },
+      },
+    },
+  })
+}
