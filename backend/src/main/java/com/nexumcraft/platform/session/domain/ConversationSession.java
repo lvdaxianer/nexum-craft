@@ -1,0 +1,148 @@
+package com.nexumcraft.platform.session.domain;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+/** 快速会话的业务元数据聚合。 */
+@Entity
+@Table(name = "conversation_sessions")
+public class ConversationSession extends BasePlatformEntity {
+    public static final String DEFAULT_TITLE = "新会话";
+
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
+
+    @Column(name = "workspace_id", nullable = false)
+    private UUID workspaceId;
+
+    @Column(name = "runtime_session_id", nullable = false, length = 128)
+    private String runtimeSessionId;
+
+    @Column(nullable = false, length = 255)
+    private String title;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "title_source", nullable = false, length = 32)
+    private ConversationSessionTitleSource titleSource;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private ConversationSessionStatus status;
+
+    @Column(name = "forked_from_id")
+    private UUID forkedFromId;
+
+    @Column(name = "last_message_at")
+    private Instant lastMessageAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    protected ConversationSession() {
+    }
+
+    /**
+     * 创建一个新的快速会话元数据。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 创建者标识
+     * @param workspaceId 临时工作区标识
+     * @param runtimeSessionId Runtime 会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public ConversationSession(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId) {
+        super(platformId);
+        this.ownerId = ownerId;
+        this.workspaceId = workspaceId;
+        this.runtimeSessionId = runtimeSessionId;
+        this.title = DEFAULT_TITLE;
+        this.titleSource = ConversationSessionTitleSource.DEFAULT;
+        this.status = ConversationSessionStatus.ACTIVE;
+        this.version = 0L;
+    }
+
+    /**
+     * 创建 Fork 会话元数据。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 创建者标识
+     * @param workspaceId 临时工作区标识
+     * @param runtimeSessionId Runtime 会话标识
+     * @param forkedFromId 来源会话标识
+     * @return 新的 Fork 会话
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public static ConversationSession fork(
+            String platformId, UUID ownerId, UUID workspaceId,
+            String runtimeSessionId, UUID forkedFromId) {
+        ConversationSession session = new ConversationSession(
+                platformId, ownerId, workspaceId, runtimeSessionId);
+        session.forkedFromId = forkedFromId;
+        return session;
+    }
+
+    /**
+     * 手动修改标题，并锁定自动标题行为。
+     *
+     * @param nextTitle 非空标题
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public void rename(String nextTitle) {
+        this.title = nextTitle;
+        this.titleSource = ConversationSessionTitleSource.MANUAL;
+    }
+
+    /**
+     * 应用 Runtime 生成的标题；手工标题不会被覆盖。
+     *
+     * @param generatedTitle Runtime 生成的标题
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public void applyGeneratedTitle(String generatedTitle) {
+        if (titleSource == ConversationSessionTitleSource.MANUAL
+                || generatedTitle == null || generatedTitle.isBlank()) return;
+        this.title = generatedTitle;
+        this.titleSource = ConversationSessionTitleSource.GENERATED;
+    }
+
+    public void archive() { this.status = ConversationSessionStatus.ARCHIVED; }
+    public void restore() { this.status = ConversationSessionStatus.ACTIVE; }
+    public boolean isArchived() { return status == ConversationSessionStatus.ARCHIVED; }
+
+    /**
+     * 记录最近一条消息的时间。
+     *
+     * @param timestamp 消息时间
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public void recordMessageAt(Instant timestamp) {
+        if (timestamp != null && (lastMessageAt == null || timestamp.isAfter(lastMessageAt))) {
+            lastMessageAt = timestamp;
+        }
+    }
+
+    public UUID getOwnerId() { return ownerId; }
+    public UUID getWorkspaceId() { return workspaceId; }
+    public String getRuntimeSessionId() { return runtimeSessionId; }
+    public String getTitle() { return title; }
+    public ConversationSessionTitleSource getTitleSource() { return titleSource; }
+    public ConversationSessionStatus getStatus() { return status; }
+    public UUID getForkedFromId() { return forkedFromId; }
+    public Instant getLastMessageAt() { return lastMessageAt; }
+    public Long getVersion() { return version; }
+}
