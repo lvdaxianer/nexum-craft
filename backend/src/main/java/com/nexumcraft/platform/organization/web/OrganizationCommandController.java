@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -57,6 +58,110 @@ public class OrganizationCommandController {
             @Valid @RequestBody CreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(commandService.createUser(actor, request)));
+    }
+
+    /**
+     * 创建部门。
+     *
+     * @param actor 当前管理员
+     * @param request 创建请求
+     * @return 新部门摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @PostMapping("/departments")
+    public ResponseEntity<ApiResponse<DepartmentResponse>> createDepartment(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody CreateDepartmentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(commandService.createDepartment(actor, request)));
+    }
+
+    /**
+     * 更新部门。
+     *
+     * @param actor 当前管理员
+     * @param departmentId 部门主键
+     * @param request 更新请求
+     * @return 部门摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @PutMapping("/departments/{departmentId}")
+    public ApiResponse<DepartmentResponse> updateDepartment(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID departmentId,
+            @Valid @RequestBody UpdateDepartmentRequest request) {
+        return ApiResponse.success(commandService.updateDepartment(actor, departmentId, request));
+    }
+
+    /**
+     * 逻辑删除部门。
+     *
+     * @param actor 当前管理员
+     * @param departmentId 部门主键
+     * @return 空响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @DeleteMapping("/departments/{departmentId}")
+    public ApiResponse<Void> deleteDepartment(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID departmentId) {
+        commandService.deleteDepartment(actor, departmentId);
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 创建角色。
+     *
+     * @param actor 当前管理员
+     * @param request 创建请求
+     * @return 新角色摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @PostMapping("/roles")
+    public ResponseEntity<ApiResponse<RoleResponse>> createRole(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody CreateRoleRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(commandService.createRole(actor, request)));
+    }
+
+    /**
+     * 更新角色。
+     *
+     * @param actor 当前管理员
+     * @param roleId 角色主键
+     * @param request 更新请求
+     * @return 角色摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @PutMapping("/roles/{roleId}")
+    public ApiResponse<RoleResponse> updateRole(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID roleId,
+            @Valid @RequestBody UpdateRoleRequest request) {
+        return ApiResponse.success(commandService.updateRole(actor, roleId, request));
+    }
+
+    /**
+     * 逻辑删除角色。
+     *
+     * @param actor 当前管理员
+     * @param roleId 角色主键
+     * @return 空响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @DeleteMapping("/roles/{roleId}")
+    public ApiResponse<Void> deleteRole(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID roleId) {
+        commandService.deleteRole(actor, roleId);
+        return ApiResponse.success(null);
     }
 
     /**

@@ -16,7 +16,7 @@ interface BackendOrganizationUser {
   id: string
   name: string
   username: string
-  departmentId: string
+  departmentId: string | null
   departmentName: string
   roleName: string
   roleNames: string[]
@@ -34,6 +34,33 @@ interface BackendOrganizationRole {
   permissionCount: number
   memberCount: number
   accent: string
+}
+
+export interface DepartmentInput {
+  parentId?: string | null
+  name: string
+  sortOrder: number
+}
+
+export interface RoleInput {
+  code: string
+  name: string
+  description?: string
+}
+
+export interface UserInput {
+  username: string
+  password: string
+  displayName: string
+  departmentId?: string | null
+  roleIds?: string[]
+}
+
+export interface PermissionRecord {
+  id: string
+  code: string
+  name: string
+  description: string
 }
 
 /**
@@ -59,6 +86,7 @@ export function normalizeDepartmentPage(response: PageResult<BackendDepartment>)
   return normalizePage(response, (department) => ({
     id: String(department.id),
     name: department.name,
+    parentId: department.parentId ? String(department.parentId) : null,
     leadName: department.leadName,
     memberCount: department.memberCount,
     children: department.children.map(String),
@@ -77,7 +105,7 @@ export function normalizeOrganizationUserPage(response: PageResult<BackendOrgani
     id: String(user.id),
     name: user.name,
     username: user.username,
-    departmentId: String(user.departmentId),
+    departmentId: user.departmentId ? String(user.departmentId) : '',
     departmentName: user.departmentName,
     roleName: user.roleName,
     status: user.status,
@@ -95,12 +123,25 @@ export function normalizeOrganizationUserPage(response: PageResult<BackendOrgani
 export function normalizeOrganizationRolePage(response: PageResult<BackendOrganizationRole>): PageResult<OrganizationRole> {
   return normalizePage(response, (role) => ({
     id: String(role.id),
+    code: role.code,
     name: role.name,
     scope: role.scope,
     permissionCount: role.permissionCount,
     memberCount: role.memberCount,
     accent: role.accent,
   }))
+}
+
+function normalizeDepartment(response: BackendDepartment): Department {
+  return normalizeDepartmentPage({ ...emptyPage(response), items: [response] }).items[0]
+}
+
+function normalizeRole(response: BackendOrganizationRole): OrganizationRole {
+  return normalizeOrganizationRolePage({ ...emptyPage(response), items: [response] }).items[0]
+}
+
+function emptyPage<T>(item: T): PageResult<T> {
+  return { items: [item], page: 1, pageSize: 1, total: 1, totalPages: 1 }
 }
 
 /**
@@ -128,7 +169,7 @@ export function getDepartments(page: number, pageSize: number) {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-export function getOrganizationUsers(departmentId: string, page: number, pageSize: number) {
+export function getOrganizationUsers(departmentId: string | undefined, page: number, pageSize: number) {
   return apiClient
     .get<PageResult<BackendOrganizationUser>>('/organization/users', { query: { departmentId, page, pageSize } })
     .then(normalizeOrganizationUserPage)
@@ -147,4 +188,59 @@ export function getOrganizationRoles(page: number, pageSize: number) {
   return apiClient
     .get<PageResult<BackendOrganizationRole>>('/organization/roles', { query: { page, pageSize } })
     .then(normalizeOrganizationRolePage)
+}
+
+/** 创建部门。 */
+export function createDepartment(input: DepartmentInput) {
+  return apiClient.post<BackendDepartment, DepartmentInput>('/admin/departments', input).then(normalizeDepartment)
+}
+
+/** 更新部门。 */
+export function updateDepartment(id: string, input: DepartmentInput) {
+  return apiClient.put<BackendDepartment, DepartmentInput>(`/admin/departments/${encodeURIComponent(id)}`, input).then(normalizeDepartment)
+}
+
+/** 逻辑删除部门。 */
+export function deleteDepartment(id: string) {
+  return apiClient.delete<null>(`/admin/departments/${encodeURIComponent(id)}`).then(() => undefined)
+}
+
+/** 创建角色。 */
+export function createRole(input: RoleInput) {
+  return apiClient.post<BackendOrganizationRole, RoleInput>('/admin/roles', input).then(normalizeRole)
+}
+
+/** 更新角色。 */
+export function updateRole(id: string, input: RoleInput) {
+  return apiClient.put<BackendOrganizationRole, RoleInput>(`/admin/roles/${encodeURIComponent(id)}`, input).then(normalizeRole)
+}
+
+/** 逻辑删除角色。 */
+export function deleteRole(id: string) {
+  return apiClient.delete<null>(`/admin/roles/${encodeURIComponent(id)}`).then(() => undefined)
+}
+
+/** 创建用户。 */
+export function createOrganizationUser(input: UserInput) {
+  return apiClient.post<BackendOrganizationUser, UserInput>('/admin/users', input).then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+}
+
+/** 更新用户状态。 */
+export function changeOrganizationUserStatus(id: string, status: 'ENABLED' | 'DISABLED') {
+  return apiClient.patch<BackendOrganizationUser, { status: 'ENABLED' | 'DISABLED' }>(`/admin/users/${encodeURIComponent(id)}/status`, { status }).then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+}
+
+/** 为用户分配角色。 */
+export function assignOrganizationUserRole(userId: string, roleId: string) {
+  return apiClient.put<BackendOrganizationUser>(`/admin/users/${encodeURIComponent(userId)}/roles/${encodeURIComponent(roleId)}`).then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+}
+
+/** 替换角色权限。 */
+export function replaceRolePermissions(roleId: string, permissionIds: string[]) {
+  return apiClient.put<{ roleId: string; permissionIds: string[] }, { permissionIds: string[] }>(`/admin/roles/${encodeURIComponent(roleId)}/permissions`, { permissionIds })
+}
+
+/** 查询权限目录。 */
+export function getOrganizationPermissions(page = 1, pageSize = 100) {
+  return apiClient.get<PageResult<PermissionRecord>>('/organization/permissions', { query: { page, pageSize } })
 }

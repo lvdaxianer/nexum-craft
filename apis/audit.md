@@ -16,6 +16,8 @@
 | --- | --- | --- | --- |
 | `TokenUsageIngestionController` | `POST /api/internal/nexum/token-usage` | [接收 Token 用量事件](#2-接收-token-用量事件) | 已覆盖 |
 | `TokenUsageQueryController` | `GET /api/v1/audit/token-usage` | [查询 Token 排行榜](#3-查询-token-排行榜) | 已覆盖 |
+| `AuditLogQueryController` | `GET /api/v1/audit/logs` | [查询操作审计记录](#4-查询操作审计记录) | 已覆盖 |
+| `AuditLogQueryController` | `GET /api/v1/audit/logs/{id}` | [查询审计详情](#5-查询审计详情) | 已覆盖 |
 
 ## 2. 接收 Token 用量事件
 
@@ -229,5 +231,35 @@ GET /api/v1/audit/token-usage
 ```bash
 curl --request GET \
   'https://platform.example/api/v1/audit/token-usage?period=MONTH&date=2026-12-06&page=1&pageSize=20' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
+
+## 4. 查询操作审计记录
+
+```http
+GET /api/v1/audit/logs?keyword=项目&page=1&pageSize=20&result=SUCCESS
+```
+
+| 参数 | 类型 | 必填 | 默认值/范围 | 说明 |
+| --- | --- | --- | --- | --- |
+| `keyword` | string | 否 | 空，最多 128 字符 | 匹配操作者、动作、对象、对象标识和详情 |
+| `result` | string | 否 | 空 | `SUCCESS` 或 `FAILURE` |
+| `page` | integer | 否 | `1`，`>=1` | 页码 |
+| `pageSize` | integer | 否 | `20`，`1-100` | 单页上限 |
+
+接口要求 `platform:user:manage`，只返回当前平台记录，并按创建时间倒序稳定分页。敏感详情中的 password、token、secret 和 apiKey 值会替换为 `[REDACTED]`。
+
+## 5. 查询审计详情
+
+```http
+GET /api/v1/audit/logs/00000000-0000-0000-0000-000000000010
+```
+
+成功返回单条审计记录，字段与列表项一致。记录不存在或不属于当前平台时返回 `404 NOT_FOUND`；未认证返回 `401 UNAUTHORIZED`；无管理权限返回 `403 FORBIDDEN`。
+
+```bash
+curl --request GET 'https://platform.example/api/v1/audit/logs?page=1&pageSize=20&result=SUCCESS' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+curl --request GET 'https://platform.example/api/v1/audit/logs/00000000-0000-0000-0000-000000000010' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```

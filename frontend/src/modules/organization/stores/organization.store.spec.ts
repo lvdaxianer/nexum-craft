@@ -13,6 +13,7 @@ describe('organization store list lifecycle', () => {
 
   it('keeps user rows mounted while a paginated refresh is pending', async () => {
     const store = useOrganizationStore()
+    await store.loadOrganization()
     const firstUserId = store.userState[0].id
     mockApiControl.setDelay(40)
 

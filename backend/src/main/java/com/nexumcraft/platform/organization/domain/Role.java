@@ -1,5 +1,8 @@
 package com.nexumcraft.platform.organization.domain;
 
+import java.time.Instant;
+import java.util.UUID;
+
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,6 +28,15 @@ public class Role extends BasePlatformEntity {
 
     @Column(name = "built_in", nullable = false)
     private boolean builtIn;
+
+    @Column(nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
 
     /**
      * 提供给 JPA 的无参构造函数。
@@ -52,6 +64,7 @@ public class Role extends BasePlatformEntity {
         this.name = name;
         this.description = description;
         this.builtIn = builtIn;
+        this.deleted = false;
     }
 
     /**
@@ -96,5 +109,24 @@ public class Role extends BasePlatformEntity {
      */
     public boolean isBuiltIn() {
         return builtIn;
+    }
+
+    /** 更新角色可编辑字段。 */
+    public void update(String code, String name, String description) {
+        this.code = code;
+        this.name = name;
+        this.description = description;
+    }
+
+    /** 标记角色为逻辑删除。 */
+    public void softDelete(Instant deletedAt, UUID deletedBy) {
+        this.deleted = true;
+        this.deletedAt = deletedAt;
+        this.deletedBy = deletedBy;
+    }
+
+    /** 返回逻辑删除状态。 */
+    public boolean isDeleted() {
+        return deleted;
     }
 }

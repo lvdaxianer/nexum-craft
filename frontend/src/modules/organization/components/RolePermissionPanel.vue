@@ -4,6 +4,7 @@ import { ElButton } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 
 const store = useOrganizationStore()
+const emit = defineEmits<{ configure: [roleId: string] }>()
 </script>
 
 <template>
@@ -15,7 +16,7 @@ const store = useOrganizationStore()
         <span>{{ role.scope }} · {{ role.permissionCount }} 项权限</span>
         <small>{{ role.memberCount }} 位成员</small>
       </div>
-      <ElButton class="role-card__action" text :aria-label="`配置${role.name}`">配置</ElButton>
+      <ElButton class="role-card__action" text :aria-label="`配置${role.name}`" @click="emit('configure', role.id)">配置</ElButton>
     </article>
   </div>
   <ListSkeleton v-else-if="store.isRefreshing" variant="card" :count="4" />

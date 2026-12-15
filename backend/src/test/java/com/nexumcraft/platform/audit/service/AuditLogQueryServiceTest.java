@@ -1,0 +1,82 @@
+package com.nexumcraft.platform.audit.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.repository.AuditLogRepository;
+import com.nexumcraft.platform.audit.web.AuditLogQuery;
+import com.nexumcraft.platform.audit.web.AuditLogResponse;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+
+/**
+ * 验证审计查询服务的分页、平台隔离和详情脱敏契约。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+class AuditLogQueryServiceTest {
+    private static final String PLATFORM_ID = "company-demo";
+
+    /**
+     * 验证查询只返回当前平台的有界分页，并映射关键审计字段。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Test
+    void shouldReturnBoundedPlatformPageWithSafeDetails() {
+        AuditLogRepository repository = mock(AuditLogRepository.class);
+        PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
+        PlatformProperties properties = mock(PlatformProperties.class);
+        AuditLog entry = mockEntry("完成工作区创建", "trace-1");
+        when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
+        when(repository.search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entry), Pageable.ofSize(1), 1));
+
+        AuditLogQueryService service = new AuditLogQueryService(repository, userRepository, properties);
+        PageResponse<AuditLogResponse> response = service.findPage(
+                new AuditLogQuery("工作区", "SUCCESS", 1, 1));
+
+        assertThat(response.total()).isEqualTo(1);
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().getFirst().details()).doesNotContain("secret-token");
+        assertThat(response.items().getFirst().details()).contains("[REDACTED]");
+        verify(repository).search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"), any(Pageable.class));
+    }
+
+    /**
+     * 构造包含敏感详情的审计记录，验证查询层不会直接暴露令牌。
+     *
+     * @param details 详情文本
+     * @param traceId 链路标识
+     * @return 审计记录桩
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private AuditLog mockEntry(String details, String traceId) {
+        AuditLog entry = mock(AuditLog.class);
+        when(entry.getId()).thenReturn(UUID.randomUUID());
+        when(entry.getCreatedAt()).thenReturn(Instant.parse("2026-12-15T08:00:00Z"));
+        when(entry.getActorUserId()).thenReturn(UUID.randomUUID());
+        when(entry.getAction()).thenReturn("WORKSPACE_CREATED");
+        when(entry.getTargetType()).thenReturn("WORKSPACE");
+        when(entry.getTargetId()).thenReturn("workspace-1");
+        when(entry.getResult()).thenReturn("SUCCESS");
+        when(entry.getTraceId()).thenReturn(traceId);
+        when(entry.getDetails()).thenReturn("{\"token\":\"secret-token\",\"message\":\"" + details + "\"}");
+        return entry;
+    }
+}

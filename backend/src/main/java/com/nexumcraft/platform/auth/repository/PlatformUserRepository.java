@@ -66,6 +66,20 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, UUID
             String platformId, Collection<UUID> departmentIds, Pageable pageable);
 
     /**
+     * 按平台批量读取用户，供审计和组织响应补齐名称。
+     *
+     * @param platformId 平台标识
+     * @param ids 用户主键集合
+     * @return 平台用户
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    List<PlatformUser> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
+
+    /** 统计平台指定部门的直接成员数量。 */
+    long countByPlatformIdAndDepartmentId(String platformId, UUID departmentId);
+
+    /**
      * 统计平台部门的直接成员数量。
      *
      * @param platformId 平台标识

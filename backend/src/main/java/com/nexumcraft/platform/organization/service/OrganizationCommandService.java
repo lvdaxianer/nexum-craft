@@ -26,8 +26,14 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.web.CreateUserRequest;
+import com.nexumcraft.platform.organization.web.CreateDepartmentRequest;
+import com.nexumcraft.platform.organization.web.CreateRoleRequest;
+import com.nexumcraft.platform.organization.web.DepartmentResponse;
 import com.nexumcraft.platform.organization.web.RolePermissionResponse;
 import com.nexumcraft.platform.organization.web.RolePermissionUpdateRequest;
+import com.nexumcraft.platform.organization.web.RoleResponse;
+import com.nexumcraft.platform.organization.web.UpdateDepartmentRequest;
+import com.nexumcraft.platform.organization.web.UpdateRoleRequest;
 import com.nexumcraft.platform.organization.web.UserResponse;
 import com.nexumcraft.platform.organization.web.UserStatusRequest;
 import java.time.Clock;
@@ -104,6 +110,128 @@ public class OrganizationCommandService {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.clock = clock;
+    }
+
+    /**
+     * 创建部门并记录审计事件。
+     * @param actor 当前操作者
+     * @param request 创建请求
+     * @return 部门摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public DepartmentResponse createDepartment(
+            AuthenticatedUser actor, CreateDepartmentRequest request) {
+        String platformId = platformId();
+        validateDepartmentName(platformId, request.name(), null);
+        validateParent(platformId, request.parentId(), null);
+        Department department = departmentRepository.saveAndFlush(new Department(
+                platformId, request.parentId(), request.name(), request.sortOrder()));
+        audit(actor, "DEPARTMENT_CREATED", "DEPARTMENT", department.getId(), "SUCCESS", "{}");
+        return departmentResponse(department);
+    }
+
+    /**
+     * 更新部门并阻止形成循环层级。
+     * @param actor 当前操作者
+     * @param departmentId 部门主键
+     * @param request 更新请求
+     * @return 部门摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public DepartmentResponse updateDepartment(
+            AuthenticatedUser actor, UUID departmentId, UpdateDepartmentRequest request) {
+        String platformId = platformId();
+        Department department = findDepartment(platformId, departmentId);
+        validateDepartmentName(platformId, request.name(), departmentId);
+        validateParent(platformId, request.parentId(), departmentId);
+        department.update(request.parentId(), request.name(), request.sortOrder());
+        departmentRepository.saveAndFlush(department);
+        audit(actor, "DEPARTMENT_UPDATED", "DEPARTMENT", departmentId, "SUCCESS", "{}");
+        return departmentResponse(department);
+    }
+
+    /**
+     * 逻辑删除没有成员和子部门的部门。
+     * @param actor 当前操作者
+     * @param departmentId 部门主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public void deleteDepartment(AuthenticatedUser actor, UUID departmentId) {
+        String platformId = platformId();
+        Department department = findDepartment(platformId, departmentId);
+        if (departmentRepository.existsByPlatformIdAndParentIdAndDeletedFalse(platformId, departmentId)
+                || userRepository.countByPlatformIdAndDepartmentId(platformId, departmentId) > 0) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_DELETE_BLOCKED);
+        }
+        department.softDelete(clock.instant(), actor.id());
+        departmentRepository.saveAndFlush(department);
+        audit(actor, "DEPARTMENT_DELETED", "DEPARTMENT", departmentId, "SUCCESS", "{}");
+    }
+
+    /**
+     * 创建平台角色并记录审计事件。
+     * @param actor 当前操作者
+     * @param request 创建请求
+     * @return 角色摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public RoleResponse createRole(AuthenticatedUser actor, CreateRoleRequest request) {
+        String platformId = platformId();
+        ensureRoleCodeAvailable(platformId, request.code(), null);
+        Role role = roleRepository.saveAndFlush(new Role(
+                platformId, request.code(), request.name(), request.description(), false));
+        audit(actor, "ROLE_CREATED", "ROLE", role.getId(), "SUCCESS", "{}");
+        return roleResponse(role);
+    }
+
+    /**
+     * 更新平台角色基础资料。
+     * @param actor 当前操作者
+     * @param roleId 角色主键
+     * @param request 更新请求
+     * @return 角色摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public RoleResponse updateRole(AuthenticatedUser actor, UUID roleId, UpdateRoleRequest request) {
+        String platformId = platformId();
+        Role role = findRole(platformId, roleId);
+        ensureRoleCodeAvailable(platformId, request.code(), roleId);
+        role.update(request.code(), request.name(), request.description());
+        roleRepository.saveAndFlush(role);
+        audit(actor, "ROLE_UPDATED", "ROLE", roleId, "SUCCESS", "{}");
+        return roleResponse(role);
+    }
+
+    /**
+     * 逻辑删除未被使用的非内置角色并保留关联历史。
+     * @param actor 当前操作者
+     * @param roleId 角色主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Transactional
+    public void deleteRole(AuthenticatedUser actor, UUID roleId) {
+        String platformId = platformId();
+        Role role = findRole(platformId, roleId);
+        if (role.isBuiltIn()) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_BUILT_IN_PROTECTED);
+        }
+        if (userRoleRepository.countByPlatformIdAndRoleId(platformId, roleId) > 0) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_DELETE_BLOCKED);
+        }
+        role.softDelete(clock.instant(), actor.id());
+        roleRepository.saveAndFlush(role);
+        audit(actor, "ROLE_DELETED", "ROLE", roleId, "SUCCESS", "{}");
     }
 
     /**
@@ -225,6 +353,54 @@ public class OrganizationCommandService {
 
     private String platformId() {
         return platformProperties.getPlatformId();
+    }
+
+    private void validateDepartmentName(String platformId, String name, UUID ignoredId) {
+        boolean duplicate = departmentRepository.findByPlatformIdAndName(platformId, name).stream()
+                .anyMatch(item -> !item.getId().equals(ignoredId));
+        if (duplicate) {
+            throw new OrganizationException(ApiErrorCode.CONFLICT);
+        }
+    }
+
+    private void validateParent(String platformId, UUID parentId, UUID departmentId) {
+        if (parentId == null) {
+            return;
+        }
+        if (parentId.equals(departmentId)) {
+            throw new OrganizationException(ApiErrorCode.CONFLICT);
+        }
+        Department parent = departmentRepository.findByPlatformIdAndId(platformId, parentId)
+                .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
+        Set<UUID> visited = new HashSet<>();
+        while (parent != null && visited.add(parent.getId())) {
+            if (parent.getId().equals(departmentId)) {
+                throw new OrganizationException(ApiErrorCode.CONFLICT);
+            }
+            parent = parent.getParentId() == null ? null
+                    : departmentRepository.findByPlatformIdAndId(platformId, parent.getParentId())
+                            .orElse(null);
+        }
+    }
+
+    private void ensureRoleCodeAvailable(String platformId, String code, UUID ignoredId) {
+        boolean duplicate = roleRepository.findByPlatformIdAndCode(platformId, code)
+                .map(item -> !item.getId().equals(ignoredId)).orElse(false);
+        if (duplicate) {
+            throw new OrganizationException(ApiErrorCode.CONFLICT);
+        }
+    }
+
+    private DepartmentResponse departmentResponse(Department department) {
+        return new DepartmentResponse(
+                department.getId(), department.getName(), department.getParentId(),
+                department.getSortOrder(), "", 0, List.of());
+    }
+
+    private RoleResponse roleResponse(Role role) {
+        return new RoleResponse(
+                role.getId(), role.getCode(), role.getName(), role.getDescription(),
+                role.isBuiltIn(), "", 0, 0, "");
     }
 
     private PlatformUser findUser(String platformId, UUID userId) {

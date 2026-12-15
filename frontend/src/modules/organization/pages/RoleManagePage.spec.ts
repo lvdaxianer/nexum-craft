@@ -1,6 +1,6 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import RoleManagePage from './RoleManagePage.vue'
 
@@ -14,7 +14,7 @@ describe('RoleManagePage', () => {
     const wrapper = mount(RoleManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('平台管理员'))
 
     expect(wrapper.get('h1').text()).toBe('角色管理')
     expect(wrapper.text()).toContain('角色与权限')

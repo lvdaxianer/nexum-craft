@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -411,6 +412,67 @@ class OrganizationCommandEndpointTest {
                 .findByPlatformIdAndRoleId(PLATFORM_ID, targetRoleId))
                 .extracting(RolePermission::getPermissionId)
                 .containsExactlyInAnyOrder(manageUsersPermissionId, readProjectsPermissionId);
+    }
+
+    /** 验证部门和角色生命周期接口使用当前平台范围并执行逻辑删除。 */
+    @Test
+    void shouldManageDepartmentAndRoleLifecycle() throws Exception {
+        String token = login("operator");
+        String departmentBody = "{\"parentId\":\"" + departmentId
+                + "\",\"name\":\"审计组\",\"sortOrder\":2}";
+        String departmentResponse = mockMvc.perform(post("/api/v1/admin/departments")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(departmentBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.name").value("审计组"))
+                .andReturn().getResponse().getContentAsString();
+        UUID createdDepartmentId = UUID.fromString(objectMapper.readTree(departmentResponse)
+                .path("data").path("id").asText());
+
+        mockMvc.perform(put("/api/v1/admin/departments/{id}", createdDepartmentId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"parentId\":null,\"name\":\"审计中心\",\"sortOrder\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("审计中心"));
+        mockMvc.perform(delete("/api/v1/admin/departments/{id}", createdDepartmentId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(departmentRepository
+                .findByPlatformIdAndId(PLATFORM_ID, createdDepartmentId)).isEmpty();
+
+        String roleResponse = mockMvc.perform(post("/api/v1/admin/roles")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"auditor\",\"name\":\"审计成员\","
+                                + "\"description\":\"审计查询\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.code").value("auditor"))
+                .andReturn().getResponse().getContentAsString();
+        UUID createdRoleId = UUID.fromString(objectMapper.readTree(roleResponse)
+                .path("data").path("id").asText());
+        mockMvc.perform(delete("/api/v1/admin/roles/{id}", createdRoleId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(roleRepository
+                .findByPlatformIdAndIdIn(PLATFORM_ID, java.util.List.of(createdRoleId))).isEmpty();
+    }
+
+    /** 验证审计查询只允许具备平台用户管理权限的主体访问。 */
+    @Test
+    void shouldProtectAuditQueryWithOrganizationPermission() throws Exception {
+        String memberToken = login("member");
+        mockMvc.perform(get("/api/v1/audit/logs")
+                        .header("Authorization", bearer(memberToken)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+
+        String operatorToken = login("operator");
+        mockMvc.perform(get("/api/v1/audit/logs")
+                        .header("Authorization", bearer(operatorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray());
     }
 
     /**

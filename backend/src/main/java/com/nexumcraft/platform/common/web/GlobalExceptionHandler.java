@@ -14,6 +14,7 @@ import com.nexumcraft.platform.skill.domain.SkillErrorCode;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
+import com.nexumcraft.platform.audit.service.AuditLogException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -84,6 +85,20 @@ public class GlobalExceptionHandler {
         LOG.warn("[Token用量拒绝] token usage request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /**
+     * 处理审计查询业务异常。
+     *
+     * @param exception 审计业务异常
+     * @return 统一错误响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @ExceptionHandler(AuditLogException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuditLogException(AuditLogException exception) {
+        LOG.warn("[审计拒绝] audit request rejected errorCode={}", exception.getErrorCode().code());
+        return response(exception.getErrorCode(), Map.of());
     }
 
     /**
