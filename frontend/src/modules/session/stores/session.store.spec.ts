@@ -1,0 +1,83 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as sessionApi from '../quick-session-api'
+import { useSessionStore } from './session.store'
+
+const basePage = {
+  page: 1,
+  pageSize: 20,
+  total: 2,
+  totalPages: 1,
+  hasNext: false,
+}
+
+const session = (id: string, title: string) => ({
+  id,
+  title,
+  titleSource: 'DEFAULT' as const,
+  status: 'ACTIVE' as const,
+  workspaceId: `workspace-${id}`,
+  forkedFromId: null,
+  lastMessageAt: null,
+  updatedAt: `2026-12-15T00:00:0${id}Z`,
+  messageSummary: '',
+  tags: [],
+})
+
+describe('quick session store', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+  })
+
+  it('keeps stable row references when a page refresh only changes one session', async () => {
+    vi.spyOn(sessionApi, 'listSessionsRequest').mockResolvedValue({
+      ...basePage,
+      items: [session('one', '一个会话'), session('two', '两个会话')],
+    })
+    const store = useSessionStore()
+    await store.loadSessions({ page: 1 })
+    const unchanged = store.listState.items.find((item) => item.id === 'one')
+
+    vi.spyOn(sessionApi, 'listSessionsRequest').mockResolvedValue({
+      ...basePage,
+      items: [session('one', '一个会话'), session('two', '两个会话（已更新）')],
+    })
+    await store.loadSessions({ page: 1 })
+
+    expect(store.listState.items.find((item) => item.id === 'one')).toBe(unchanged)
+    expect(store.items.find((item) => item.id === 'two')?.title).toBe('两个会话（已更新）')
+  })
+
+  it('ignores an older list response after the query changes', async () => {
+    let resolveFirst!: (value: typeof basePage & { items: ReturnType<typeof session>[] }) => void
+    const first = new Promise<typeof basePage & { items: ReturnType<typeof session>[] }>((resolve) => { resolveFirst = resolve })
+    vi.spyOn(sessionApi, 'listSessionsRequest')
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({ ...basePage, items: [session('new', '新查询')] })
+    const store = useSessionStore()
+
+    const oldRequest = store.loadSessions({ query: '旧查询' })
+    await store.loadSessions({ query: '新查询' })
+    resolveFirst({ ...basePage, items: [session('old', '旧查询结果')] })
+    await oldRequest
+
+    expect(store.items.map((item) => item.id)).toEqual(['new'])
+    expect(store.errorMessage).toBe('')
+  })
+
+  it('updates only sessions using a renamed tag', async () => {
+    const tagged = { ...session('tagged', '带标签会话'), tags: [{ id: 'tag-1', name: '旧标签', color: '#111111' }] }
+    const untouched = session('untouched', '无关会话')
+    vi.spyOn(sessionApi, 'listSessionsRequest').mockResolvedValue({ ...basePage, items: [tagged, untouched] })
+    vi.spyOn(sessionApi, 'updateSessionTagRequest').mockResolvedValue({ id: 'tag-1', name: '新标签', color: '#222222' })
+    const store = useSessionStore()
+    await store.loadSessions({ page: 1 })
+    const untouchedReference = store.getSessionById('untouched')
+
+    await store.updateTag('tag-1', { name: '新标签', color: '#222222' })
+
+    expect(store.getSessionById('tagged')?.tags[0]).toMatchObject({ name: '新标签', color: '#222222' })
+    expect(store.getSessionById('untouched')).toBe(untouchedReference)
+  })
+})

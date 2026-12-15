@@ -1,0 +1,153 @@
+import { computed, markRaw, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import {
+  DEFAULT_SESSION_PAGE,
+  DEFAULT_SESSION_PAGE_SIZE,
+  listSessionsRequest,
+  type QuickSessionListQuery,
+  type QuickSessionPage,
+  type QuickSessionRecord,
+} from '../quick-session-api'
+import { createSessionActions } from './session-actions'
+import { useSessionTagStore } from './session-tag.store'
+
+export interface SessionListState extends QuickSessionPage {
+  loading: boolean
+  error: string
+}
+
+const emptyPage: QuickSessionPage = {
+  items: [],
+  page: DEFAULT_SESSION_PAGE,
+  pageSize: DEFAULT_SESSION_PAGE_SIZE,
+  total: 0,
+  totalPages: 0,
+  hasNext: false,
+}
+
+export const useSessionStore = defineStore('quick-session', () => {
+  const listState = shallowRef<SessionListState>({ ...emptyPage, loading: false, error: '' })
+  const pendingActions = shallowRef<Record<string, boolean>>({})
+  const activeQuery = shallowRef<QuickSessionListQuery>({ page: DEFAULT_SESSION_PAGE, pageSize: DEFAULT_SESSION_PAGE_SIZE, status: 'ACTIVE' })
+  const tagStore = useSessionTagStore()
+  let listRequestSerial = 0
+
+  const items = computed(() => listState.value.items)
+  const loading = computed(() => listState.value.loading)
+  const errorMessage = computed(() => listState.value.error)
+
+  /**
+   * 按会话标识和字段内容复用未变化的行对象。
+   * @param current 当前列表
+   * @param incoming 服务端列表
+   * @return 合并后的列表
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  function mergeSessionItems(current: QuickSessionRecord[], incoming: QuickSessionRecord[]): QuickSessionRecord[] {
+    const currentById = new Map(current.map((item) => [item.id, item]))
+    return incoming.map((item) => {
+      const previous = currentById.get(item.id)
+      return previous && isSameSession(previous, item) ? previous : markRaw(item)
+    })
+  }
+
+  /**
+   * 比较会话的展示字段和标签字段。
+   * @param previous 旧会话
+   * @param next 新会话
+   * @return 是否没有可见变化
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  function isSameSession(previous: QuickSessionRecord, next: QuickSessionRecord): boolean {
+    const sameTags = previous.tags.length === next.tags.length
+      && previous.tags.every((tag, index) => tag.id === next.tags[index]?.id
+        && tag.name === next.tags[index]?.name && tag.color === next.tags[index]?.color)
+    return sameTags && previous.title === next.title
+      && previous.titleSource === next.titleSource && previous.status === next.status
+      && previous.workspaceId === next.workspaceId && previous.forkedFromId === next.forkedFromId
+      && previous.lastMessageAt === next.lastMessageAt && previous.updatedAt === next.updatedAt
+      && previous.messageSummary === next.messageSummary
+  }
+
+  /**
+   * 按稳定 ID 合并列表并忽略过期请求结果。
+   * @param query 列表筛选和分页参数
+   * @return 请求是否成为当前列表结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  async function loadSessions(query: QuickSessionListQuery = {}): Promise<boolean> {
+    const requestId = ++listRequestSerial
+    const nextQuery = { ...activeQuery.value, ...query, page: query.page ?? DEFAULT_SESSION_PAGE }
+    activeQuery.value = nextQuery
+    listState.value = { ...listState.value, loading: true, error: '' }
+    try {
+      const page = await listSessionsRequest(nextQuery)
+      if (requestId !== listRequestSerial) return false
+      commitSessionPage(page)
+      return true
+    } catch (error) {
+      if (requestId !== listRequestSerial) return false
+      setSessionListError(error)
+      return false
+    }
+  }
+
+  /**
+   * 提交当前请求返回的会话页。
+   * @param page 会话分页结果
+   * @return 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  function commitSessionPage(page: QuickSessionPage): void {
+    listState.value = { ...page, items: mergeSessionItems(listState.value.items, page.items), loading: false, error: '' }
+  }
+
+  /**
+   * 保留旧列表并记录可重试的加载错误。
+   * @param error 请求异常
+   * @return 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  function setSessionListError(error: unknown): void {
+    listState.value = {
+      ...listState.value,
+      loading: false,
+      error: error instanceof Error ? error.message : '会话列表加载失败，请重试。',
+    }
+  }
+
+  /**
+   * 从当前分页结果读取会话。
+   * @param id 会话标识
+   * @return 会话或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-15
+   */
+  function getSessionById(id: string): QuickSessionRecord | undefined {
+    return listState.value.items.find((item) => item.id === id)
+  }
+
+  const sessionActions = createSessionActions({ listState, activeQuery, pendingActions, tagStore })
+
+  return {
+    ...sessionActions,
+    activeQuery,
+    createTag: tagStore.createTag,
+    errorMessage,
+    getSessionById,
+    items,
+    listState,
+    loadSessions,
+    loadTags: tagStore.loadTags,
+    loading,
+    pendingActions,
+    tags: tagStore.tags,
+    tagError: tagStore.tagError,
+    tagLoading: tagStore.tagLoading,
+  }
+})

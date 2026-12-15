@@ -5,6 +5,11 @@ import AppSidebar from '@/components/navigation/AppSidebar.vue'
 import router from './index'
 
 describe('scenario template navigation', () => {
+  it('resolves the independent session mode routes', () => {
+    expect(router.resolve('/sessions').name).toBe('sessions')
+    expect(router.resolve('/sessions/archive').name).toBe('session-archive')
+  })
+
   it('resolves the scenario template management route', () => {
     expect(router.resolve('/marketplace/scenario-template').name).toBe('marketplace-scenario-template')
   })
