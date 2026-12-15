@@ -52,6 +52,31 @@ const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
 const PLATFORM_ROOT_STATUS_PATH = /^\/platform\/root-status$/
 const PLATFORM_SETTINGS_PATH = /^\/platform\/settings$/
+const QUICK_SESSION_PATH = /^\/sessions$/
+const QUICK_SESSION_DEFAULT_PAGE = 0
+const QUICK_SESSION_MIN_SIZE = 1
+const QUICK_SESSION_DEFAULT_SIZE = 20
+const QUICK_SESSION_MAX_SIZE = 100
+
+interface MockSessionTag {
+  id: string
+  name: string
+  color: string
+}
+
+interface MockQuickSession {
+  id: string
+  title: string
+  titleSource: 'DEFAULT' | 'AUTO' | 'MANUAL'
+  status: 'ACTIVE' | 'ARCHIVED'
+  workspaceId: string
+  forkedFromId: string | null
+  lastMessageAt: string | null
+  updatedAt: string
+  messageSummary: string
+  tags: MockSessionTag[]
+}
+
 export interface MockDatabase {
   dashboardProjects: DashboardProject[]
   dashboardActivities: DashboardActivity[]
@@ -65,6 +90,8 @@ export interface MockDatabase {
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
   platformSettings: PlatformSettingsRecord
+  quickSessions: MockQuickSession[]
+  sessionTags: MockSessionTag[]
   sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
   syncStatuses: Record<string, WorkspaceSyncStatusRecord[]>
   versions: Record<string, WorkspaceVersionSummary[]>
@@ -278,6 +305,20 @@ export function createMockDatabase(): MockDatabase {
       memoryQuota: 64,
       storageQuota: 500,
     },
+    quickSessions: [
+      {
+        id: 'quick-session-1', title: '快速会话：接口梳理', titleSource: 'DEFAULT', status: 'ACTIVE',
+        workspaceId: 'quick-workspace-1', forkedFromId: null, lastMessageAt: '2026-12-15T08:30:00Z',
+        updatedAt: '2026-12-15T08:30:00Z', messageSummary: '整理会话模式的接口边界',
+        tags: [{ id: 'tag-product', name: '产品', color: '#18a058' }],
+      },
+      {
+        id: 'quick-session-2', title: '归档的调研', titleSource: 'MANUAL', status: 'ARCHIVED',
+        workspaceId: 'quick-workspace-2', forkedFromId: null, lastMessageAt: null,
+        updatedAt: '2026-12-14T08:30:00Z', messageSummary: '', tags: [],
+      },
+    ],
+    sessionTags: [{ id: 'tag-product', name: '产品', color: '#18a058' }],
     sessionStatuses: {},
     syncStatuses,
     versions,
@@ -1057,6 +1098,62 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
 }
 
 /**
+ * 返回快速会话分页数据，模拟后端的零基页码契约。
+ * @param request 会话列表请求
+ * @param database Mock 数据库
+ * @return 会话分页结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleListQuickSessions(request: ApiRequest, database: MockDatabase) {
+  const query = String(request.query?.q ?? '').trim().toLowerCase()
+  const tagId = String(request.query?.tagId ?? '')
+  const status = String(request.query?.status ?? 'ACTIVE')
+  const page = Math.max(QUICK_SESSION_DEFAULT_PAGE, Number(request.query?.page ?? QUICK_SESSION_DEFAULT_PAGE))
+  const size = Math.min(QUICK_SESSION_MAX_SIZE, Math.max(QUICK_SESSION_MIN_SIZE, Number(request.query?.size ?? QUICK_SESSION_DEFAULT_SIZE)))
+  const filtered = filterQuickSessions(database.quickSessions, { query, tagId, status })
+  return paginateQuickSessions(filtered, page, size)
+}
+
+/**
+ * 按查询条件筛选快速会话。
+ * @param sessions 快速会话列表
+ * @param filters 查询条件
+ * @return 筛选后的会话列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function filterQuickSessions(sessions: MockQuickSession[], filters: { query: string; tagId: string; status: string }) {
+  return sessions.filter((session) => {
+    const matchesStatus = session.status === filters.status
+    const matchesQuery = !filters.query || [session.title, session.messageSummary].some((value) => value.toLowerCase().includes(filters.query))
+    const matchesTag = !filters.tagId || session.tags.some((tag) => tag.id === filters.tagId)
+    return matchesStatus && matchesQuery && matchesTag
+  })
+}
+
+/**
+ * 将快速会话列表裁剪为后端分页结构。
+ * @param sessions 筛选后的会话列表
+ * @param page 零基页码
+ * @param size 分页大小
+ * @return 后端分页结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function paginateQuickSessions(sessions: MockQuickSession[], page: number, size: number) {
+  const start = page * size
+  return {
+    items: clone(sessions.slice(start, start + size)),
+    page,
+    size,
+    totalElements: sessions.length,
+    totalPages: sessions.length ? Math.ceil(sessions.length / size) : 0,
+    hasNext: start + size < sessions.length,
+  }
+}
+
+/**
  * 创建核心页面使用的 Mock 路由处理器集合。
  * @return Mock 路由处理器集合
  * @author lvdaxianer@yeah.net
@@ -1077,6 +1174,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: PLATFORM_ROOT_STATUS_PATH, handler: getPlatformRootStatus },
     { method: 'GET', pattern: PLATFORM_SETTINGS_PATH, handler: getPlatformSettings },
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
+    { method: 'GET', pattern: QUICK_SESSION_PATH, handler: handleListQuickSessions },
     { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },

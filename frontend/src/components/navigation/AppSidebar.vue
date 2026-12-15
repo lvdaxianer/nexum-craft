@@ -37,6 +37,7 @@ const navSections: NavSection[] = [
     items: [
       { label: '工作台', path: '/', symbol: '01' },
       { label: '项目', path: '/projects', symbol: '02' },
+      { label: '会话', path: '/sessions', symbol: '03' },
     ],
   },
   {
@@ -45,7 +46,7 @@ const navSections: NavSection[] = [
     items: [
       {
         label: '组织管理',
-        symbol: '03',
+        symbol: '04',
         children: [
           { label: '部门架构', path: '/organization/departments' },
           { label: '人员管理', path: '/organization/users' },
@@ -54,7 +55,7 @@ const navSections: NavSection[] = [
       },
       {
         label: '资源广场',
-        symbol: '04',
+        symbol: '05',
         children: [
           { label: 'Skill 广场', path: '/marketplace/skill' },
           { label: 'MCP 广场', path: '/marketplace/mcp' },
@@ -65,7 +66,7 @@ const navSections: NavSection[] = [
       },
       {
         label: '审计记录',
-        symbol: '05',
+        symbol: '06',
         children: [
           { label: '操作记录', path: '/audit' },
           { label: 'Token 排行榜', path: '/audit/token-usage' },
@@ -183,7 +184,7 @@ function closeOnMobile() {
         <span class="nav-item__label">平台运行正常</span>
       </div>
       <RouterLink class="sidebar-settings" to="/settings" :title="collapsed ? '平台设置' : undefined" @click="closeOnMobile">
-        <span class="nav-item__symbol" aria-hidden="true">06</span>
+        <span class="nav-item__symbol" aria-hidden="true">07</span>
         <span class="nav-item__label">平台设置</span>
       </RouterLink>
     </div>

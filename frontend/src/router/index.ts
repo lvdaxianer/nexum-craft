@@ -47,6 +47,8 @@ const router = createRouter({
         { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目' } },
         { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目' } },
         { path: 'projects/:id', redirect: (to) => ({ path: '/projects', query: { drawer: String(to.params.id) } }) },
+        { path: 'sessions', name: 'sessions', component: FeaturePlaceholderPage, meta: { title: '会话模式' } },
+        { path: 'sessions/archive', name: 'session-archive', component: FeaturePlaceholderPage, meta: { title: '归档会话' } },
         { path: 'projects/:projectId/workspaces/:id/session', name: 'project-session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
         { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },

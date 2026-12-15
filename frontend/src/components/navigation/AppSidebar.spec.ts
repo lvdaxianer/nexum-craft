@@ -44,4 +44,14 @@ describe('AppSidebar', () => {
     const tokenLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('Token 排行榜'))
     expect(tokenLink?.props('to')).toBe('/audit/token-usage')
   })
+
+  it('exposes session mode as an independent top-level entry', () => {
+    const wrapper = mount(AppSidebar, {
+      props: { open: true },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+
+    const sessionLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('会话'))
+    expect(sessionLink?.props('to')).toBe('/sessions')
+  })
 })
