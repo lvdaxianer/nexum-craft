@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SessionChatPane from '../components/SessionChatPane.vue'
 import SessionListPane from '../components/SessionListPane.vue'
@@ -12,6 +12,8 @@ const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
 const creating = shallowRef(false)
+type MobilePane = 'tags' | 'list' | 'chat'
+const mobilePane = shallowRef<MobilePane>('list')
 
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
@@ -67,6 +69,7 @@ async function loadPage(): Promise<void> {
  * @date 2026-12-15
  */
 function selectSession(id: string): void {
+  mobilePane.value = 'chat'
   updateQuery({ session: id })
 }
 
@@ -78,6 +81,7 @@ function selectSession(id: string): void {
  * @date 2026-12-15
  */
 function selectTag(id: string): void {
+  mobilePane.value = 'list'
   updateQuery({ tag: id || undefined, page: undefined })
 }
 
@@ -89,7 +93,30 @@ function selectTag(id: string): void {
  * @date 2026-12-15
  */
 function searchSessions(query: string): void {
+  mobilePane.value = 'list'
   updateQuery({ q: query || undefined, page: undefined })
+}
+
+/**
+ * 切换窄屏下当前可见的会话面板。
+ * @param pane 要显示的面板
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function selectMobilePane(pane: MobilePane): void {
+  mobilePane.value = pane
+}
+
+/**
+ * 用 Escape 从标签或聊天面板返回会话列表。
+ * @param event 键盘事件
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && mobilePane.value !== 'list') mobilePane.value = 'list'
 }
 
 /**
@@ -103,6 +130,7 @@ async function createSession(): Promise<void> {
   creating.value = true
   try {
     const session = await sessionStore.createSession({})
+    mobilePane.value = 'chat'
     await router.push({ name: 'sessions', query: { session: session.id } })
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '创建会话失败，请重试。')
@@ -179,7 +207,15 @@ async function renameSession(id: string, title: string): Promise<void> {
 }
 
 watch(() => [route.name, route.query.tag, route.query.q, route.query.page], loadPage)
-onMounted(loadPage)
+watch(() => route.query.session, (sessionId) => {
+  if (sessionId) mobilePane.value = 'chat'
+})
+onMounted(() => {
+  if (route.query.session) mobilePane.value = 'chat'
+  window.addEventListener('keydown', handleKeydown)
+  void loadPage()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <template>
@@ -192,9 +228,16 @@ onMounted(loadPage)
       <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
     </div>
 
+    <nav class="session-mobile-nav" aria-label="会话面板">
+      <button data-testid="mobile-pane-tags" :class="{ 'is-active': mobilePane === 'tags' }" type="button" @click="selectMobilePane('tags')">标签</button>
+      <button data-testid="mobile-pane-list" :class="{ 'is-active': mobilePane === 'list' }" type="button" @click="selectMobilePane('list')">会话</button>
+      <button data-testid="mobile-pane-chat" :class="{ 'is-active': mobilePane === 'chat' }" type="button" @click="selectMobilePane('chat')">聊天</button>
+    </nav>
+
     <div class="session-mode-page__columns">
-      <SessionTagRail :selected-tag-id="selectedTagId" @select="selectTag" />
+      <SessionTagRail :class="{ 'is-mobile-visible': mobilePane === 'tags' }" :selected-tag-id="selectedTagId" @select="selectTag" />
       <SessionListPane
+        :class="{ 'is-mobile-visible': mobilePane === 'list' }"
         :active-session-id="activeSessionId"
         :archived="archived"
         :search-query="searchQuery"
@@ -207,7 +250,7 @@ onMounted(loadPage)
         @fork="forkSession"
         @rename="renameSession"
       />
-      <SessionChatPane :session-id="activeSessionId" :read-only="archived" />
+      <SessionChatPane :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
     </div>
   </main>
 </template>
@@ -246,6 +289,8 @@ onMounted(loadPage)
 
 .session-mode-page__columns > * { min-height: 0; }
 
+.session-mobile-nav { display: none; }
+
 @media (max-width: 56rem) {
   .session-mode-page__columns { grid-template-columns: minmax(9rem, 12rem) minmax(16rem, 21rem) minmax(20rem, 1fr); }
 }
@@ -253,8 +298,11 @@ onMounted(loadPage)
 @media (max-width: 40rem) {
   .session-mode-page { min-height: calc(100vh - 4rem); }
   .session-mode-page__intro { padding-inline: 0.1rem; }
+  .session-mobile-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; padding: 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+  .session-mobile-nav button { padding: 0.6rem 0.4rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; font-size: 0.75rem; font-weight: 750; }
+  .session-mobile-nav button.is-active { background: var(--color-accent-soft); color: var(--color-accent); }
   .session-mode-page__columns { display: block; overflow: auto; }
   .session-mode-page__columns > * { display: none; min-height: 30rem; }
-  .session-mode-page__columns > :deep(.session-tag-rail) { display: flex; min-height: 30rem; }
+  .session-mode-page__columns > *.is-mobile-visible { display: flex; }
 }
 </style>
