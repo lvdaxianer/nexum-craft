@@ -18,5 +18,5 @@
 
 ## 4. 集成验证与收尾
 
-- [ ] 4.1 **规范与回归**：运行 `openspec validate quick-session-mode --strict`、后端全量测试、前端 typecheck/unit/build，完成 plan-implementation consistency audit、code-review-spec、frontend-interaction-guidelines 和 backend-reliability-guidelines 审查。
+- [x] 4.1 **规范与回归**：运行 `openspec validate quick-session-mode --strict`、后端全量测试、前端 typecheck/unit/build，完成 plan-implementation consistency audit、code-review-spec、frontend-interaction-guidelines 和 backend-reliability-guidelines 审查。
 - [ ] 4.2 **按任务审计、提交、合并与归档**：每个任务在独立分支完成 RED/GREEN、审查和 per-task audit 后使用中文 Conventional Commit 提交；合并回 `develop`，完成最终审计并归档 OpenSpec change。
