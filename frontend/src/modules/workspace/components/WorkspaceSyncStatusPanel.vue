@@ -8,6 +8,7 @@ import type { WorkspaceSyncStatusRecord } from '../api'
 interface Props { workspaceId: string }
 
 const props = defineProps<Props>()
+const emit = defineEmits<{ openVersions: [] }>()
 const { statuses, initialLoading, isRefreshing, errorMessage, retryingScope, loadStatus, retryScope } = useWorkspaceSyncStatus(props.workspaceId)
 
 const statusLabels = {
@@ -77,7 +78,7 @@ function formatLastSyncedAt(value: string | null): string {
       <ElButton link type="danger" :disabled="isRefreshing" @click="loadStatus">重试加载</ElButton>
     </p>
     <div class="sync-status-panel__footer">
-      <RouterLink class="sync-status-panel__versions" :to="`/workspaces/${workspaceId}/versions`" data-testid="workspace-version-entry">版本管理 →</RouterLink>
+      <button class="sync-status-panel__versions" type="button" data-testid="workspace-version-entry" @click="emit('openVersions')">版本管理 →</button>
       <span class="sync-status-panel__polling">页面可见时每 10 秒自动刷新</span>
       <ElButton link :loading="isRefreshing" :disabled="isRefreshing" data-testid="sync-status-refresh" @click="loadStatus">刷新</ElButton>
     </div>
@@ -105,7 +106,7 @@ function formatLastSyncedAt(value: string | null): string {
 .sync-status-card button { flex: 0 0 auto; }
 .sync-status-panel__error { margin: 0; color: var(--color-danger); font-size: 0.7rem; }
 .sync-status-panel__footer { display: flex; align-items: center; gap: 0.75rem; }
-.sync-status-panel__versions { flex: 0 0 auto; color: var(--color-accent); font-size: 0.65rem; font-weight: 800; text-decoration: none; }
+.sync-status-panel__versions { flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.65rem; font-weight: 800; text-decoration: none; }
 .sync-status-panel__versions:hover { text-decoration: underline; }
 .sync-status-panel__polling { color: var(--color-text-muted); font-size: 0.62rem; }
 .sync-status-panel__footer .sync-status-panel__polling { flex: 1; }

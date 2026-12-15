@@ -34,8 +34,18 @@ describe('WorkspaceSyncStatusPanel', () => {
     expect(wrapper.get('[data-testid="sync-status-references"]').text()).toContain('已同步')
     expect(wrapper.get('[data-testid="sync-status-artifacts"]').text()).toContain('同步失败')
     expect(wrapper.get('[data-testid="sync-retry-artifacts"]').text()).toContain('重试')
-    expect(wrapper.get('[data-testid="workspace-version-entry"]').attributes('href')).toBe('/workspaces/workspace-main/versions')
+    expect(wrapper.get('[data-testid="workspace-version-entry"]').element.tagName).toBe('BUTTON')
     expect(wrapper.text()).toContain('内容已持久化到独立存储')
+    wrapper.unmount()
+  })
+
+  it('requests the version drawer without navigating away', async () => {
+    const wrapper = await waitForInitialLoad()
+
+    await wrapper.get('[data-testid="workspace-version-entry"]').trigger('click')
+
+    expect(wrapper.emitted('openVersions')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="workspace-version-entry"]').element.tagName).toBe('BUTTON')
     wrapper.unmount()
   })
 

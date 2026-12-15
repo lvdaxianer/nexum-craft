@@ -75,6 +75,26 @@ describe('SessionWorkbenchPage', () => {
     expect(wrapper.get('.terminal-panel').attributes('style') ?? '').not.toContain('display: none')
   })
 
+  it('opens the version drawer above resources and returns to resources on close', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await wrapper.get('[data-testid="toggle-resources"]').trigger('click')
+    await wrapper.get('[data-testid="workspace-version-entry"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="resource-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="workspace-version-drawer"] .app-drawer__close').trigger('click')
+
+    expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="resource-drawer"]').exists()).toBe(true)
+  })
+
   it('shows a read-only archived state with a restore action instead of a composer', async () => {
     vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({ ...archivedBinding })
     const restore = vi.spyOn(sessionApi, 'restoreSessionRequest').mockResolvedValue({ ...archivedBinding, status: 'ACTIVE' })

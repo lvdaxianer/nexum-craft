@@ -72,6 +72,18 @@ describe('WorkspaceVersionTimeline', () => {
     expect(wrapper.get('[data-testid="workspace-version-v1"]').text()).toContain('基线')
     expect(wrapper.get('[data-testid="workspace-version-v1-delete"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="workspace-version-page-meta"]').text()).toContain('2/5')
+    expect(wrapper.find('.workspace-version-timeline__back').exists()).toBe(true)
+  })
+
+  it('hides page navigation when embedded in a right-side drawer', async () => {
+    const wrapper = mount(WorkspaceVersionTimeline, {
+      props: { workspaceId: 'workspace-main', embedded: true },
+      global: { stubs: { RouterLink: true, WorkspaceDiffPanel: true } },
+    })
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-version-list"]').exists()).toBe(true))
+
+    expect(wrapper.find('.workspace-version-timeline__back').exists()).toBe(false)
   })
 
   it('keeps the label on create failure and submits after retry', async () => {

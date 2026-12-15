@@ -14,6 +14,7 @@ import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneD
 import WorkspaceContextMenu from '@/modules/workspace/components/WorkspaceContextMenu.vue'
 import WorkspaceRenameDialog from '@/modules/workspace/components/WorkspaceRenameDialog.vue'
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
+import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVersionDrawer.vue'
 import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
@@ -52,8 +53,10 @@ const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
 const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
+const VERSION_DRAWER_Z_INDEX = 46
 const resourceOpen = shallowRef(false)
 const workspaceDrawerOpen = shallowRef(false)
+const versionDrawerOpen = shallowRef(false)
 const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
 const renameWorkspaceId = shallowRef<string | null>(null)
 const renameSubmitting = shallowRef(false)
@@ -68,6 +71,30 @@ function openWorkspaceDrawer(): void {
   if (!workspaceStore.workspaceState.length) void workspaceStore.loadWorkspaces()
   workspaceDrawerOpen.value = true
   resourceOpen.value = false
+  versionDrawerOpen.value = false
+}
+
+/**
+ * 关闭工作区详情抽屉及其可能打开的版本抽屉。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function closeWorkspaceDrawer(): void {
+  workspaceDrawerOpen.value = false
+  versionDrawerOpen.value = false
+}
+
+/**
+ * 打开当前会话工作区的版本管理抽屉。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function openVersionDrawer(): void {
+  versionDrawerOpen.value = true
 }
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
 const terminalMounted = shallowRef(rightOpen.value)
@@ -393,7 +420,7 @@ async function archiveSession(): Promise<void> {
             <span class="resource-item__state" aria-hidden="true"></span>
           </li>
         </ul>
-        <WorkspaceSyncStatusPanel :workspace-id="workspaceId" />
+        <WorkspaceSyncStatusPanel :workspace-id="workspaceId" @open-versions="openVersionDrawer" />
         <button class="resource-link" type="button" data-testid="open-workspace-drawer" @click="openWorkspaceDrawer">查看工作区详情 →</button>
         <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
       </AppDrawer>
@@ -402,8 +429,15 @@ async function archiveSession(): Promise<void> {
         v-if="workspaceDrawerOpen"
         :workspace-id="workspaceId"
         :z-index="46"
-        @close="workspaceDrawerOpen = false"
-        @deleted="workspaceDrawerOpen = false"
+        @close="closeWorkspaceDrawer"
+        @deleted="closeWorkspaceDrawer"
+      />
+
+      <WorkspaceVersionDrawer
+        v-if="versionDrawerOpen"
+        :workspace-id="workspaceId"
+        :z-index="VERSION_DRAWER_Z_INDEX"
+        @close="versionDrawerOpen = false"
       />
 
       <Transition name="terminal-drawer">
