@@ -43,12 +43,14 @@ function closeSidebar() {
 .platform-layout__body {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
 }
 
 .platform-layout__main {
   width: min(100%, 110rem);
+  min-height: 0;
   flex: 1;
   margin: 0 auto;
   padding: clamp(0.75rem, 1.5vw, 1rem) clamp(0.75rem, 2vw, 1.25rem);

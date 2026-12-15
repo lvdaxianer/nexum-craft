@@ -284,7 +284,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 <style lang="scss" scoped>
 .session-mode-page {
   display: flex;
-  min-height: calc(100vh - 5rem);
+  height: calc(100vh - 6.75rem);
+  height: calc(100dvh - 6.75rem);
+  min-height: 32rem;
   flex-direction: column;
   gap: 0.65rem;
 }
@@ -328,13 +330,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 @media (max-width: 40rem) {
-  .session-mode-page { min-height: calc(100vh - 4rem); }
+  .session-mode-page { height: calc(100vh - 5.75rem); height: calc(100dvh - 5.75rem); min-height: 28rem; }
   .session-mode-page__intro { padding-inline: 0.1rem; }
   .session-mobile-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; padding: 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
   .session-mobile-nav button { padding: 0.6rem 0.4rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; font-size: 0.75rem; font-weight: 750; }
   .session-mobile-nav button.is-active { background: var(--color-accent-soft); color: var(--color-accent); }
-  .session-mode-page__columns { display: block; overflow: auto; }
-  .session-mode-page__columns > * { display: none; min-height: 30rem; }
+  .session-mode-page__columns { display: flex; flex-direction: column; overflow: hidden; }
+  .session-mode-page__columns > * { display: none; min-height: 0; flex: 1; }
   .session-mode-page__columns > *.is-mobile-visible { display: flex; }
 }
 </style>

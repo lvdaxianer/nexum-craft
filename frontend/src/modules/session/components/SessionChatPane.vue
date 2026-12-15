@@ -123,6 +123,7 @@ onBeforeUnmount(() => { requestSerial += 1 })
 .session-chat-pane {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   background: var(--color-surface);
 }

@@ -58,6 +58,15 @@ watchEffect(() => {
   min-height: 0;
 }
 
+.agent-chat-surface :deep(.nexum-chat-user-bubble) {
+  padding: 7px 12px;
+  line-height: 1.6;
+}
+
+.agent-chat-surface :deep(.nexum-chat-user-bubble p) {
+  margin: 0;
+}
+
 .agent-chat-surface :deep(.nexum-chat-composer) {
   padding: 6px 12px 8px;
 }
