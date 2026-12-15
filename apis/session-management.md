@@ -17,6 +17,7 @@
 | `ConversationSessionController` | `POST/GET /api/v1/sessions`、`GET/PATCH /api/v1/sessions/{id}`、`POST /archive`、`POST /restore`、`POST /fork` | 已覆盖 |
 | `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | 已覆盖 |
 | `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | 已覆盖 |
+| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | 已覆盖 |
 
 除删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
 
@@ -129,6 +130,14 @@ Accept: application/json
 Fork 只允许活动会话。服务端复制临时工作区内容，调用 Runtime Fork 复制完整消息历史，再复制源会话标签；请求必须携带新的 `Idempotency-Key`。重复请求返回同一个 Fork 会话，相同幂等键指向不同源会话返回 `409 IDEMPOTENCY_CONFLICT`。
 
 请求体为空；成功返回 `201`，响应对象中的 `forkedFromId` 指向源会话。工作区复制、Runtime Fork 或平台保存失败时，服务端清理目标副本并保留源会话不变。
+
+### 3.7 会话同源 Chat/SSE 代理
+
+`ANY /api/v1/sessions/{sessionId}/nexum/**`
+
+浏览器只访问 Spring 同源路径；服务端校验当前用户归属、平台会话状态和 Runtime Session ID 白名单后，使用服务端 Runtime 凭据转发请求。`GET` 历史、状态和 SSE 事件会保留 `Last-Event-ID`，事件中的最大 `sequence` 会保存为会话 checkpoint。
+
+归档会话仍允许历史读取和事件订阅，但拒绝 prompt、终端、文件和其他非 `GET/HEAD` 写操作，返回 `409 DELIVERY_INVALID_STATE`；跨用户、错误 Runtime Session ID 或不在白名单内的路径同样被拒绝。
 
 ## 4. 标签管理与绑定
 

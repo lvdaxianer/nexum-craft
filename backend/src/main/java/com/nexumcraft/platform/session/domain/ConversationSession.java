@@ -52,6 +52,9 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
+    @Column(name = "last_event_sequence", nullable = false)
+    private long lastEventSequence;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -180,6 +183,11 @@ public class ConversationSession extends BasePlatformEntity {
         }
     }
 
+    /** 记录已向浏览器转发的最大 Runtime 事件序号。 */
+    public void recordEventSequence(long sequence) {
+        if (sequence > lastEventSequence) lastEventSequence = sequence;
+    }
+
     public UUID getOwnerId() { return ownerId; }
     public UUID getWorkspaceId() { return workspaceId; }
     public String getRuntimeSessionId() { return runtimeSessionId; }
@@ -191,5 +199,6 @@ public class ConversationSession extends BasePlatformEntity {
     public ConversationSessionStatus getStatus() { return status; }
     public UUID getForkedFromId() { return forkedFromId; }
     public Instant getLastMessageAt() { return lastMessageAt; }
+    public long getLastEventSequence() { return lastEventSequence; }
     public Long getVersion() { return version; }
 }

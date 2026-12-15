@@ -1,0 +1,127 @@
+package com.nexumcraft.platform.session.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.session.domain.ConversationSession;
+import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+class ConversationSessionNexumBridgeServiceTest {
+    private final AuthenticatedUser actor = new AuthenticatedUser(
+            TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+    private final ConversationSessionRepository repository = mock(ConversationSessionRepository.class);
+    private final ConversationSession session = mock(ConversationSession.class);
+    private final AtomicReference<String> lastEventId = new AtomicReference<>();
+    private HttpServer runtime;
+    private ConversationSessionNexumBridgeService service;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        runtime.createContext("/api/nexum/session/runtime-1/state", exchange -> {
+            lastEventId.set(exchange.getRequestHeaders().getFirst("Last-Event-ID"));
+            respond(exchange, "{\"state\":\"ready\"}", "application/json");
+        });
+        runtime.createContext("/api/nexum/session/runtime-1/events", exchange ->
+                respond(exchange, "data: {\"sequence\":7}\n\n", "text/event-stream"));
+        runtime.start();
+        when(session.getRuntimeSessionId()).thenReturn("runtime-1");
+        when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
+        when(repository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), TestIds.id(41L)))
+                .thenReturn(Optional.of(session));
+        service = new ConversationSessionNexumBridgeService(
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository,
+                HttpClient.newHttpClient(), "http://127.0.0.1:" + runtime.getAddress().getPort(),
+                "runtime-token");
+    }
+
+    @AfterEach
+    void tearDown() {
+        runtime.stop(0);
+    }
+
+    @Test
+    void forwardsAuthorizedStateAndLastEventId() throws Exception {
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/state");
+        request.addHeader("Last-Event-ID", "6");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/session/runtime-1/state", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("ready");
+        assertThat(lastEventId.get()).isEqualTo("6");
+    }
+
+    @Test
+    void archivesRejectResourceWritesButAllowHistoryCheckpointReads() throws Exception {
+        when(session.getStatus()).thenReturn(
+                com.nexumcraft.platform.session.domain.ConversationSessionStatus.ARCHIVED);
+        when(session.isArchived()).thenReturn(true);
+        MockHttpServletRequest request = request("POST", "/api/nexum/session/runtime-1/prompt");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/prompt", request, response))
+                .satisfies(error -> assertThat(error).extracting("errorCode")
+                        .isEqualTo(ApiErrorCode.DELIVERY_INVALID_STATE));
+    }
+
+    @Test
+    void recordsSseCheckpointForTheAuthorizedSession() throws Exception {
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/events");
+        request.addHeader("Accept", "text/event-stream");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
+
+        verify(session).recordEventSequence(7L);
+        verify(repository).saveAndFlush(session);
+        assertThat(response.getContentAsString()).contains("sequence");
+    }
+
+    @Test
+    void rejectsRuntimeSessionIdOutsideThePlatformWhitelist() {
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/other/state");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/other/state", request, response))
+                .satisfies(error -> assertThat(error).extracting("errorCode")
+                        .isEqualTo(ApiErrorCode.DELIVERY_INVALID_STATE));
+    }
+
+    private MockHttpServletRequest request(String method, String path) {
+        return new MockHttpServletRequest(null, method, path);
+    }
+
+    private void respond(HttpExchange exchange, String content, String contentType) throws IOException {
+        byte[] body = content.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.sendResponseHeaders(200, body.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(body);
+        }
+    }
+}
