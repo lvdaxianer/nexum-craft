@@ -1,0 +1,33 @@
+package com.nexumcraft.platform.session.repository;
+
+import com.nexumcraft.platform.session.domain.ConversationSession;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+/** 快速会话与标签的关联持久化接口。 */
+public interface ConversationSessionTagRepository extends Repository<ConversationSession, UUID> {
+    @Query(value = "SELECT tag_id FROM conversation_session_tags WHERE session_id = :sessionId",
+            nativeQuery = true)
+    Set<UUID> findTagIdsBySessionId(UUID sessionId);
+
+    @Modifying
+    @Query(value = "INSERT INTO conversation_session_tags(session_id, tag_id, created_at) "
+            + "VALUES (:sessionId, :tagId, CURRENT_TIMESTAMP)", nativeQuery = true)
+    int add(UUID sessionId, UUID tagId);
+
+    @Modifying
+    @Query(value = "DELETE FROM conversation_session_tags WHERE session_id = :sessionId AND tag_id = :tagId",
+            nativeQuery = true)
+    int remove(UUID sessionId, UUID tagId);
+
+    @Modifying
+    @Query(value = "DELETE FROM conversation_session_tags WHERE session_id = :sessionId", nativeQuery = true)
+    int deleteBySessionId(UUID sessionId);
+
+    @Modifying
+    @Query(value = "DELETE FROM conversation_session_tags WHERE tag_id = :tagId", nativeQuery = true)
+    int deleteByTagId(UUID tagId);
+}

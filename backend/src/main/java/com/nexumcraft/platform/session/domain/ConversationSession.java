@@ -26,6 +26,12 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "runtime_session_id", nullable = false, length = 128)
     private String runtimeSessionId;
 
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 128)
+    private String requestFingerprint;
+
     @Column(nullable = false, length = 255)
     private String title;
 
@@ -62,10 +68,30 @@ public class ConversationSession extends BasePlatformEntity {
      */
     public ConversationSession(
             String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId) {
+        this(platformId, ownerId, workspaceId, runtimeSessionId, null, null);
+    }
+
+    /**
+     * 创建带创建幂等索引的快速会话元数据。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 创建者标识
+     * @param workspaceId 临时工作区标识
+     * @param runtimeSessionId Runtime 会话标识
+     * @param idempotencyKey 创建幂等键
+     * @param requestFingerprint 请求指纹
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    public ConversationSession(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
+            String idempotencyKey, String requestFingerprint) {
         super(platformId);
         this.ownerId = ownerId;
         this.workspaceId = workspaceId;
         this.runtimeSessionId = runtimeSessionId;
+        this.idempotencyKey = idempotencyKey;
+        this.requestFingerprint = requestFingerprint;
         this.title = DEFAULT_TITLE;
         this.titleSource = ConversationSessionTitleSource.DEFAULT;
         this.status = ConversationSessionStatus.ACTIVE;
@@ -139,6 +165,8 @@ public class ConversationSession extends BasePlatformEntity {
     public UUID getOwnerId() { return ownerId; }
     public UUID getWorkspaceId() { return workspaceId; }
     public String getRuntimeSessionId() { return runtimeSessionId; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public String getRequestFingerprint() { return requestFingerprint; }
     public String getTitle() { return title; }
     public ConversationSessionTitleSource getTitleSource() { return titleSource; }
     public ConversationSessionStatus getStatus() { return status; }
