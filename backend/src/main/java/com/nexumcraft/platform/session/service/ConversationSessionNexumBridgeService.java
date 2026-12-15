@@ -11,15 +11,19 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,10 +69,12 @@ public class ConversationSessionNexumBridgeService {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         ConversationSession session = required(actor, sessionId);
         String path = normalizePath(nexumPath);
-        validatePath(session, path, request);
+        String forwardedPath = resolveForwardedPath(session, path, request);
+        String forwardedQuery = resolveForwardedQuery(session, request.getQueryString());
         byte[] body = request.getInputStream().readAllBytes();
         try {
-            HttpRequest downstream = buildRequest(path, request, body);
+            HttpRequest downstream = buildRequest(new ForwardedRequest(
+                    forwardedPath, forwardedQuery, request, body));
             if (isEventStream(path, request)) {
                 proxyEventStream(session, downstream, response);
             } else {
@@ -91,22 +97,85 @@ public class ConversationSessionNexumBridgeService {
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 
-    private void validatePath(ConversationSession session, String path, HttpServletRequest request) {
+    /**
+     * 校验并转换当前快速会话的 Runtime 请求路径。
+     * @param session 当前平台会话
+     * @param path 客户端请求路径
+     * @param request 原始 HTTP 请求
+     * @return 转换后的 Runtime 请求路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String resolveForwardedPath(
+            ConversationSession session, String path, HttpServletRequest request) {
         String method = request.getMethod().toUpperCase();
+        rejectArchivedWrite(session, method);
+        if (isRuntimeMetadataPath(path, method) || isPermissionPolicyPath(path)) return path;
+        return resolveSessionPath(session, path);
+    }
+
+    /**
+     * 拒绝归档会话的写操作。
+     * @param session 当前平台会话
+     * @param method 原始 HTTP 方法
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private void rejectArchivedWrite(ConversationSession session, String method) {
         if (session.isArchived() && !method.equals("GET") && !method.equals("HEAD")) {
             throw new ConversationSessionException(ApiErrorCode.DELIVERY_INVALID_STATE,
                     Map.of("reason", "会话已归档，只允许读取历史和事件"));
         }
+    }
+
+    /**
+     * 判断是否为允许公开读取的 Runtime 元数据路径。
+     * @param path 请求路径
+     * @param method HTTP 方法
+     * @return 是否为允许的元数据读取
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private boolean isRuntimeMetadataPath(String path, String method) {
         if ((path.equals("/api/nexum/capabilities") || path.equals("/api/nexum/model")
-                || path.equals("/api/nexum/skills")) && method.equals("GET")) return;
-        if (path.startsWith("/api/nexum/permission/policy")) {
-            String requested = request.getParameter("sessionID");
-            if (requested != null && !requested.equals(session.getRuntimeSessionId())) rejectPath();
-            return;
-        }
+                || path.equals("/api/nexum/skills")) && method.equals("GET")) return true;
+        return false;
+    }
+
+    /**
+     * 判断是否为权限策略路径。
+     * @param path 请求路径
+     * @return 是否为权限策略路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private boolean isPermissionPolicyPath(String path) {
+        return path.startsWith("/api/nexum/permission/policy");
+    }
+
+    /**
+     * 校验并转换带会话标识的 Runtime 请求路径。
+     * @param session 当前平台会话
+     * @param path 请求路径
+     * @return 转换后的 Runtime 请求路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String resolveSessionPath(ConversationSession session, String path) {
         Matcher matcher = SESSION_PATH.matcher(path);
-        if (matcher.matches() && matcher.group(1).equals(session.getRuntimeSessionId())) return;
+        if (!matcher.matches()) {
+            rejectPath();
+            return path;
+        }
+        String requested = matcher.group(1);
+        // Runtime ID 已经是下游认可的标识，继续保持兼容。
+        if (requested.equals(session.getRuntimeSessionId())) return path;
+        // 平台 ID 只有在当前用户已加载到会话实体后才允许转换。
+        if (requested.equals(String.valueOf(session.getId()))) {
+            return replaceSessionId(path, matcher, session.getRuntimeSessionId());
+        }
         rejectPath();
+        return path;
     }
 
     private void proxyEventStream(
@@ -156,9 +225,84 @@ public class ConversationSessionNexumBridgeService {
         }
     }
 
-    private HttpRequest buildRequest(String path, HttpServletRequest request, byte[] body) {
-        URI target = URI.create(runtimeUrl + path
-                + (request.getQueryString() == null ? "" : "?" + request.getQueryString()));
+    /**
+     * 将平台会话路径中的标识替换为 Runtime 会话标识。
+     * @param path 原始 Runtime 请求路径
+     * @param matcher 已验证的会话路径匹配结果
+     * @param runtimeSessionId Runtime 会话标识
+     * @return 替换后的请求路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String replaceSessionId(String path, Matcher matcher, String runtimeSessionId) {
+        return path.substring(0, matcher.start(1)) + runtimeSessionId
+                + path.substring(matcher.end(1));
+    }
+
+    /**
+     * 将权限策略 query 中的当前平台会话标识转换为 Runtime 标识。
+     * @param session 当前平台会话
+     * @param queryString 原始 query
+     * @return 转换后的 query
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String resolveForwardedQuery(ConversationSession session, String queryString) {
+        if (queryString == null || queryString.isBlank()) return queryString;
+        String platformSessionId = String.valueOf(session.getId());
+        String runtimeSessionId = session.getRuntimeSessionId();
+        return Arrays.stream(queryString.split("&", -1))
+                .map(part -> rewriteQueryPart(part, platformSessionId, runtimeSessionId))
+                .collect(Collectors.joining("&"));
+    }
+
+    /**
+     * 重写单个 query 参数并拒绝其他会话标识。
+     * @param part 原始 query 参数
+     * @param platformSessionId 当前平台会话标识
+     * @param runtimeSessionId 当前 Runtime 会话标识
+     * @return 重写后的 query 参数
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String rewriteQueryPart(
+            String part, String platformSessionId, String runtimeSessionId) {
+        String[] tokens = part.split("=", 2);
+        String name = decodeQueryComponent(tokens[0]);
+        if (!"sessionID".equals(name)) return part;
+        String value = tokens.length == 1 ? "" : decodeQueryComponent(tokens[1]);
+        if (!value.equals(platformSessionId) && !value.equals(runtimeSessionId)) rejectPath();
+        String encodedRuntimeId = URLEncoder.encode(runtimeSessionId, StandardCharsets.UTF_8);
+        return tokens[0] + "=" + encodedRuntimeId;
+    }
+
+    /**
+     * 解码 query 组件，格式错误时映射为稳定的白名单错误。
+     * @param encodedValue 已编码的 query 组件
+     * @return 解码后的 query 组件
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private String decodeQueryComponent(String encodedValue) {
+        try {
+            return URLDecoder.decode(encodedValue, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException exception) {
+            rejectPath();
+            return encodedValue;
+        }
+    }
+
+    /**
+     * 构造转发到 Runtime 的 HTTP 请求。
+     * @param forwardedRequest 已解析的转发请求
+     * @return Runtime HTTP 请求
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private HttpRequest buildRequest(ForwardedRequest forwardedRequest) {
+        HttpServletRequest request = forwardedRequest.source();
+        URI target = URI.create(runtimeUrl + forwardedRequest.path()
+                + (forwardedRequest.queryString() == null ? "" : "?" + forwardedRequest.queryString()));
         HttpRequest.Builder builder = HttpRequest.newBuilder(target)
                 .timeout(Duration.ofMinutes(10))
                 .header("Accept", valueOr(request.getHeader("Accept"), "application/json"));
@@ -168,7 +312,8 @@ public class ConversationSessionNexumBridgeService {
         if (request.getMethod().equalsIgnoreCase("GET") || request.getMethod().equalsIgnoreCase("HEAD")) {
             return builder.method(request.getMethod(), HttpRequest.BodyPublishers.noBody()).build();
         }
-        return builder.method(request.getMethod(), HttpRequest.BodyPublishers.ofByteArray(body)).build();
+        return builder.method(request.getMethod(),
+                HttpRequest.BodyPublishers.ofByteArray(forwardedRequest.body())).build();
     }
 
     private void copyHeader(HttpServletRequest request, HttpRequest.Builder builder, String name) {
@@ -210,5 +355,18 @@ public class ConversationSessionNexumBridgeService {
 
     private String valueOr(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    /**
+     * 表示已完成会话标识解析的 Runtime 转发请求。
+     * @param path Runtime 请求路径
+     * @param queryString Runtime 请求 query
+     * @param source 原始 HTTP 请求
+     * @param body 原始请求体
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    private record ForwardedRequest(
+            String path, String queryString, HttpServletRequest source, byte[] body) {
     }
 }
