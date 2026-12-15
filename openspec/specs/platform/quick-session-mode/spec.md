@@ -70,6 +70,16 @@
 - **WHEN** 用户提交非空的新标题
 - **THEN** 列表、右侧聊天标题和刷新后的详情都显示新标题
 
+#### Scenario: Rename success is reported once after persistence
+
+- **WHEN** 重命名请求成功保存新标题
+- **THEN** 用户只收到一条“会话名称已更新”成功提示，且提示出现在接口成功之后
+
+#### Scenario: Rename failure has no false success
+
+- **WHEN** 重命名请求失败
+- **THEN** 用户只收到错误提示，不收到“会话名称已更新”成功提示，且可以保留当前会话继续重试
+
 ### Requirement: Archived sessions are managed separately
 
 系统 SHALL 支持归档、独立归档管理和恢复；归档会话 SHALL 从普通会话列表排除，归档期间聊天和工作区写操作 SHALL 被拒绝，恢复成功后 SHALL 恢复可写状态。
