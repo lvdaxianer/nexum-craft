@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -9,6 +9,7 @@ interface Props {
   activeSessionId: string
   archived: boolean
   searchQuery: string
+  hasFilters: boolean
   createPending: boolean
 }
 
@@ -21,12 +22,18 @@ const emit = defineEmits<{
   restore: [sessionId: string]
   fork: [sessionId: string]
   rename: [sessionId: string, title: string]
+  'clear-filters': []
 }>()
 const sessionStore = useSessionStore()
 const searchInput = shallowRef(props.searchQuery)
+const tagMenuSessionId = shallowRef('')
 
 const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
 const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
+
+watch(() => props.searchQuery, (value) => {
+  searchInput.value = value
+})
 
 /**
  * 重新加载当前列表查询。
@@ -46,6 +53,46 @@ function retryList(): void {
  */
 function submitSearch(): void {
   emit('search', searchInput.value.trim())
+}
+
+/**
+ * 打开或关闭指定会话的标签管理菜单。
+ * @param sessionId 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function toggleTagMenu(sessionId: string): void {
+  tagMenuSessionId.value = tagMenuSessionId.value === sessionId ? '' : sessionId
+}
+
+/**
+ * 判断标签是否已绑定到会话。
+ * @param sessionId 会话标识
+ * @param tagId 标签标识
+ * @return 是否已绑定
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function isTagAttached(sessionId: string, tagId: string): boolean {
+  return Boolean(sessionStore.getSessionById(sessionId)?.tags.some((tag) => tag.id === tagId))
+}
+
+/**
+ * 添加或移除会话标签，并在失败时保留当前上下文。
+ * @param sessionId 会话标识
+ * @param tagId 标签标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function toggleSessionTag(sessionId: string, tagId: string): Promise<void> {
+  try {
+    if (isTagAttached(sessionId, tagId)) await sessionStore.detachTag(sessionId, tagId)
+    else await sessionStore.attachTag(sessionId, tagId)
+  } catch (error) {
+    if (error instanceof Error) ElMessage.error(error.message)
+  }
 }
 
 /**
@@ -123,8 +170,9 @@ async function renameSession(id: string, title: string): Promise<void> {
         <span>{{ sessionStore.errorMessage }}</span>
         <button type="button" @click="retryList">重新加载</button>
       </div>
-      <ListEmpty v-else-if="!sessionStore.items.length" :title="emptyTitle" :description="emptyDescription">
-        <button v-if="!props.archived" type="button" @click="emit('create')">创建第一个会话 →</button>
+      <ListEmpty v-else-if="!sessionStore.items.length" :title="props.hasFilters ? '没有匹配的会话' : emptyTitle" :description="props.hasFilters ? '尝试更换关键词或标签筛选。' : emptyDescription">
+        <button v-if="props.hasFilters" data-testid="clear-filters" type="button" @click="emit('clear-filters')">清除筛选</button>
+        <button v-else-if="!props.archived" type="button" @click="emit('create')">创建第一个会话 →</button>
       </ListEmpty>
       <nav v-else class="session-list" aria-label="会话">
         <article
@@ -145,10 +193,28 @@ async function renameSession(id: string, title: string): Promise<void> {
             </span>
           </button>
           <div class="session-row__actions">
-            <button type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
+            <button v-if="!props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
             <button v-if="!props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
+            <button v-if="!props.archived" type="button" :aria-expanded="tagMenuSessionId === session.id" :aria-label="`管理${session.title}的标签`" :data-testid="`manage-tags-${session.id}`" @click.stop="toggleTagMenu(session.id)">#</button>
             <button v-if="props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`恢复${session.title}`" @click="emit('restore', session.id)">↗</button>
             <button v-else type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`归档${session.title}`" @click="confirmArchive(session.id)">□</button>
+          </div>
+          <div v-if="tagMenuSessionId === session.id" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
+            <strong>会话标签</strong>
+            <button
+              v-for="tag in sessionStore.tags"
+              :key="tag.id"
+              type="button"
+              :data-testid="`toggle-tag-${session.id}-${tag.id}`"
+              :class="{ 'is-attached': isTagAttached(session.id, tag.id) }"
+              :disabled="sessionStore.pendingActions[`${session.id}:tag:${tag.id}`]"
+              @click="toggleSessionTag(session.id, tag.id)"
+            >
+              <span class="tag-filter__dot" :style="{ backgroundColor: tag.color }"></span>
+              <span>{{ tag.name }}</span>
+              <span class="session-tags-menu__mark">{{ isTagAttached(session.id, tag.id) ? '✓' : '+' }}</span>
+            </button>
+            <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">请先在左侧创建标签。</span>
           </div>
         </article>
       </nav>
@@ -305,6 +371,51 @@ h1 {
 .session-row__body > span { color: var(--color-text-muted); font-size: 0.7rem; }
 .session-row__tags { display: flex; gap: 0.4rem; }
 .session-row__tags small { font-size: 0.65rem; }
+
+.session-tags-menu {
+  position: absolute;
+  z-index: 2;
+  right: 0.45rem;
+  top: calc(100% - 0.2rem);
+  display: grid;
+  min-width: 10rem;
+  gap: 0.25rem;
+  padding: 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.session-row { position: relative; }
+
+.session-tags-menu > strong {
+  padding: 0.2rem 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+}
+
+.session-tags-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  text-align: left;
+}
+
+.session-tags-menu button:hover,
+.session-tags-menu button.is-attached { background: var(--color-accent-soft); color: var(--color-text-primary); }
+.session-tags-menu button:disabled { cursor: wait; opacity: 0.55; }
+.session-tags-menu .tag-filter__dot { width: 0.45rem; height: 0.45rem; flex: 0 0 auto; border-radius: 50%; }
+.session-tags-menu__mark { margin-left: auto; color: var(--color-accent); font-weight: 800; }
+.session-tags-menu__empty { padding: 0.35rem; color: var(--color-text-muted); font-size: 0.7rem; }
 
 .session-row__actions {
   display: flex;

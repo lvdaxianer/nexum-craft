@@ -18,6 +18,7 @@ const mobilePane = shallowRef<MobilePane>('list')
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
 const searchQuery = computed(() => String(route.query.q ?? ''))
+const hasFilters = computed(() => Boolean(selectedTagId.value || searchQuery.value))
 const activeSessionId = computed(() => String(route.query.session ?? sessionStore.items[0]?.id ?? ''))
 const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
 
@@ -95,6 +96,17 @@ function selectTag(id: string): void {
 function searchSessions(query: string): void {
   mobilePane.value = 'list'
   updateQuery({ q: query || undefined, page: undefined })
+}
+
+/**
+ * 清除关键字和标签筛选，回到当前会话列表第一页。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function clearFilters(): void {
+  mobilePane.value = 'list'
+  updateQuery({ tag: undefined, q: undefined, page: undefined })
 }
 
 /**
@@ -241,10 +253,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         :active-session-id="activeSessionId"
         :archived="archived"
         :search-query="searchQuery"
+        :has-filters="hasFilters"
         :create-pending="creating"
         @create="createSession"
         @select="selectSession"
         @search="searchSessions"
+        @clear-filters="clearFilters"
         @archive="archiveSession"
         @restore="restoreSession"
         @fork="forkSession"
