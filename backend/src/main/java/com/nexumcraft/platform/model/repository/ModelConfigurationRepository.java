@@ -1,10 +1,9 @@
 package com.nexumcraft.platform.model.repository;
 
-import java.util.UUID;
-
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelType;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -57,5 +56,8 @@ public interface ModelConfigurationRepository extends JpaRepository<ModelConfigu
      * @return 模型
      */
     Optional<ModelConfiguration> findByPlatformIdAndModelIgnoreCase(String platformId, String model);
+
+    Optional<ModelConfiguration> findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
+            String platformId, ModelType type);
 
 }

@@ -7,10 +7,17 @@ import jakarta.validation.constraints.Size;
 public record ConversationSessionCreateRequest(
         @Size(max = 128) String name,
         ProjectType type,
-        @Size(max = 128) String branch) {
+        @Size(max = 128) String branch,
+        @Size(max = 10000) String sessionPrompt) {
+    public ConversationSessionCreateRequest(String name, ProjectType type, String branch) {
+        this(name, type, branch, null);
+    }
+
     public ConversationSessionCreateRequest {
         name = name == null || name.isBlank() ? "快速会话工作区" : name.trim();
         type = type == null ? ProjectType.BLANK : type;
         branch = branch == null || branch.isBlank() ? "main" : branch.trim();
+        sessionPrompt = sessionPrompt == null || sessionPrompt.isBlank()
+                ? null : sessionPrompt.trim();
     }
 }

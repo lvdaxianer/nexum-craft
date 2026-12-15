@@ -61,16 +61,17 @@ public class ConversationSessionService {
             AuthenticatedUser actor, ConversationSessionCreateRequest request, String idempotencyKey) {
         String key = requireIdempotencyKey(idempotencyKey);
         String fingerprint = fingerprint(request);
-        Optional<ConversationSession> existing = findExisting(actor, key, fingerprint);
+        Optional<ConversationSession> existing = findExisting(actor, "CREATE", key, fingerprint);
         if (existing.isPresent()) return toResponse(existing.get());
         ConversationSessionWorkspace workspace = createWorkspace(actor, request);
         return provisionAndSave(actor, request, key, fingerprint, workspace);
     }
 
     private Optional<ConversationSession> findExisting(
-            AuthenticatedUser actor, String key, String fingerprint) {
+            AuthenticatedUser actor, String scope, String key, String fingerprint) {
         return sessionRepository
-                .findByPlatformIdAndOwnerIdAndIdempotencyKey(actor.platformId(), actor.id(), key)
+                .findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+                        actor.platformId(), actor.id(), scope, key)
                 .map(existing -> verifyFingerprint(existing, fingerprint));
     }
 
@@ -89,6 +90,67 @@ public class ConversationSessionService {
                 actor.platformId(), actor.id(), request.name(), request.type(), request.branch(),
                 "_pending/" + UUID.randomUUID(), List.of());
         return workspaceRepository.saveAndFlush(workspace);
+    }
+
+    /** Fork 活动会话并复制其 Runtime 历史、临时工作区和标签。 */
+    @Transactional
+    public ConversationSessionResponse fork(
+            AuthenticatedUser actor, UUID sourceId, String idempotencyKey) {
+        String key = requireIdempotencyKey(idempotencyKey);
+        String fingerprint = sourceId.toString();
+        Optional<ConversationSession> existing = findExisting(actor, "FORK", key, fingerprint);
+        if (existing.isPresent()) return toResponse(existing.get());
+        ConversationSession source = required(actor, sourceId);
+        if (source.isArchived()) {
+            throw new ConversationSessionException(ApiErrorCode.CONFLICT,
+                    Map.of("reason", "归档会话不可 Fork"));
+        }
+        ConversationSessionWorkspace sourceWorkspace = workspaceRequired(actor, source.getWorkspaceId());
+        ConversationSessionWorkspace targetWorkspace = workspaceRepository.saveAndFlush(
+                new ConversationSessionWorkspace(actor.platformId(), actor.id(),
+                        forkName(sourceWorkspace.getName()), sourceWorkspace.getType(),
+                        sourceWorkspace.getBranch(), "_pending/" + UUID.randomUUID(),
+                        sourceWorkspace.getTags()));
+        ConversationSessionRuntimeProvisioner.ProvisionedSession provisioned;
+        try {
+            provisioned = runtimeProvisioner.fork(
+                    actor, sourceWorkspace, targetWorkspace, source.getRuntimeSessionId());
+            requireProvisioned(provisioned);
+        } catch (RuntimeException exception) {
+            cleanupAfterFailure(actor, targetWorkspace, null);
+            throw exception;
+        }
+        try {
+            ConversationSession target = ConversationSession.fork(
+                    actor.platformId(), actor.id(), targetWorkspace.getId(),
+                    provisioned.runtimeSessionId(), sourceId, key, fingerprint);
+            ConversationSession saved = sessionRepository.saveAndFlush(target);
+            copyTags(sourceId, saved.getId());
+            return toResponse(saved);
+        } catch (RuntimeException exception) {
+            cleanupAfterFailure(actor, targetWorkspace, provisioned.runtimeSessionId());
+            throw exception;
+        }
+    }
+
+    private void copyTags(UUID sourceId, UUID targetId) {
+        var tagIds = sessionTagRepository.findTagIdsBySessionId(sourceId);
+        if (tagIds != null) {
+            tagIds.forEach(tagId -> sessionTagRepository.add(targetId, tagId));
+        }
+    }
+
+    private ConversationSessionWorkspace workspaceRequired(AuthenticatedUser actor, UUID id) {
+        return workspaceRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+                .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private String forkName(String name) {
+        String suffix = " (Fork)";
+        String normalized = name == null || name.isBlank() ? "快速会话工作区" : name.trim();
+        return normalized.length() + suffix.length() <= 128
+                ? normalized + suffix
+                : normalized.substring(0, 128 - suffix.length()) + suffix;
     }
 
     private ConversationSessionResponse provisionAndSave(
@@ -270,7 +332,8 @@ public class ConversationSessionService {
     }
 
     private String fingerprint(ConversationSessionCreateRequest request) {
-        String value = String.join("|", request.name(), request.type().name(), request.branch());
+        String value = String.join("|", request.name(), request.type().name(), request.branch(),
+                Objects.toString(request.sessionPrompt(), ""));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));

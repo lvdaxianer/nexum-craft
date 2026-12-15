@@ -13,6 +13,7 @@ import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.session.domain.ConversationSession;
 import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
+import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionTagRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
@@ -20,6 +21,7 @@ import com.nexumcraft.platform.session.repository.ConversationTagRepository;
 import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
 import com.nexumcraft.platform.session.web.ConversationSessionResponse;
 import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -47,9 +49,9 @@ class ConversationSessionServiceTest {
         when(existing.getPlatformId()).thenReturn(actor.platformId());
         when(existing.getIdempotencyKey()).thenReturn("create-1");
         when(existing.getRequestFingerprint()).thenReturn(
-                "87c2030dde5c22b42b77653528d5b51cd7cb14fde0cf1b3236c158529097bdad");
-        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyKey(
-                actor.platformId(), actor.id(), "create-1")).thenReturn(Optional.of(existing));
+                "ed038e25d15d566c342f973d635cbc7f3a93412f7a9cb105aca37295bf7e1aa0");
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+                actor.platformId(), actor.id(), "CREATE", "create-1")).thenReturn(Optional.of(existing));
         when(sessionTagRepository.findTagIdsBySessionId(sessionId)).thenReturn(Set.of());
 
         ConversationSessionResponse response = service.create(
@@ -65,8 +67,8 @@ class ConversationSessionServiceTest {
         ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
         UUID workspaceId = TestIds.id(12L);
         when(workspace.getId()).thenReturn(workspaceId);
-        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyKey(
-                actor.platformId(), actor.id(), "create-2")).thenReturn(Optional.empty());
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+                actor.platformId(), actor.id(), "CREATE", "create-2")).thenReturn(Optional.empty());
         when(workspaceRepository.saveAndFlush(any())).thenReturn(workspace);
         when(runtimeProvisioner.provision(any(), eq(workspace), any()))
                 .thenThrow(new ConversationSessionException(
@@ -89,5 +91,52 @@ class ConversationSessionServiceTest {
 
         assertThatThrownBy(() -> service.get(actor, sessionId))
                 .isInstanceOf(ConversationSessionException.class);
+    }
+
+    @Test
+    void forksRuntimeWorkspaceAndCopiesSourceTags() {
+        UUID sourceId = TestIds.id(14L);
+        UUID targetWorkspaceId = TestIds.id(15L);
+        UUID targetId = TestIds.id(16L);
+        ConversationSession source = mock(ConversationSession.class);
+        ConversationSessionWorkspace sourceWorkspace = mock(ConversationSessionWorkspace.class);
+        ConversationSessionWorkspace targetWorkspace = mock(ConversationSessionWorkspace.class);
+        ConversationSession saved = mock(ConversationSession.class);
+        when(source.getWorkspaceId()).thenReturn(TestIds.id(17L));
+        when(source.getRuntimeSessionId()).thenReturn("runtime-source");
+        when(source.isArchived()).thenReturn(false);
+        when(sourceWorkspace.getName()).thenReturn("源会话");
+        when(sourceWorkspace.getType()).thenReturn(com.nexumcraft.platform.project.domain.ProjectType.BLANK);
+        when(sourceWorkspace.getBranch()).thenReturn("main");
+        when(sourceWorkspace.getTags()).thenReturn(List.of());
+        when(targetWorkspace.getId()).thenReturn(targetWorkspaceId);
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sourceId))
+                .thenReturn(Optional.of(source));
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+                actor.platformId(), actor.id(), "FORK", "fork-1")).thenReturn(Optional.empty());
+        when(workspaceRepository.findByPlatformIdAndOwnerIdAndId(
+                actor.platformId(), actor.id(), TestIds.id(17L))).thenReturn(Optional.of(sourceWorkspace));
+        when(workspaceRepository.saveAndFlush(any(ConversationSessionWorkspace.class)))
+                .thenReturn(targetWorkspace);
+        when(runtimeProvisioner.fork(actor, sourceWorkspace, targetWorkspace, "runtime-source"))
+                .thenReturn(new ConversationSessionRuntimeProvisioner.ProvisionedSession("runtime-target"));
+        when(sessionRepository.saveAndFlush(any(ConversationSession.class))).thenReturn(saved);
+        when(saved.getId()).thenReturn(targetId);
+        when(saved.getPlatformId()).thenReturn(actor.platformId());
+        when(saved.getOwnerId()).thenReturn(actor.id());
+        when(saved.getWorkspaceId()).thenReturn(targetWorkspaceId);
+        when(saved.getStatus()).thenReturn(ConversationSessionStatus.ACTIVE);
+        when(saved.getTitle()).thenReturn("新会话");
+        when(saved.getTitleSource()).thenReturn(null);
+        when(sessionTagRepository.findTagIdsBySessionId(sourceId)).thenReturn(Set.of(TestIds.id(18L)));
+        when(sessionTagRepository.findTagIdsBySessionId(targetId)).thenReturn(Set.of(TestIds.id(18L)));
+        when(tagRepository.findByPlatformIdAndOwnerIdAndIdIn(
+                actor.platformId(), actor.id(), Set.of(TestIds.id(18L)))).thenReturn(List.of());
+
+        ConversationSessionResponse response = service.fork(actor, sourceId, "fork-1");
+
+        assertThat(response.id()).isEqualTo(targetId);
+        verify(runtimeProvisioner).fork(actor, sourceWorkspace, targetWorkspace, "runtime-source");
+        verify(sessionTagRepository).add(targetId, TestIds.id(18L));
     }
 }

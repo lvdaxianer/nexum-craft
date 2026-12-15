@@ -29,6 +29,11 @@ public final class WorkspacePathBoundary {
         return resolveIdentifier(projectId).resolve(safeIdentifier(workspaceId)).normalize();
     }
 
+    /** 返回独立会话的受控工作区目录。 */
+    public Path sessionDirectory(String sessionId) {
+        return platformRoot.resolve("_sessions").resolve(safeIdentifier(sessionId)).normalize();
+    }
+
     public Path referencesDirectory(String projectId, String workspaceId) {
         return workspaceDirectory(projectId, workspaceId).resolve("references").normalize();
     }

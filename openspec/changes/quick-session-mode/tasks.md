@@ -7,7 +7,7 @@
 
 ## 2. Runtime 会话与 Fork 边界
 
-- [ ] 2.1 **独立会话 Runtime Gateway**：扩展会话创建请求支持无项目临时工作区、默认模型和会话提示词；接入 Runtime Fork，复制消息历史并转译稳定错误；增加请求耗时 DEBUG、失败 WARN 和超时边界测试。
+- [x] 2.1 **独立会话 Runtime Gateway**：扩展会话创建请求支持无项目临时工作区、默认模型和会话提示词；接入 Runtime Fork，复制消息历史并转译稳定错误；增加请求耗时 DEBUG、失败 WARN 和超时边界测试。
 - [ ] 2.2 **会话同源代理**：新增会话范围的 Chat Protocol/SSE 代理，校验会话归属、状态和 Runtime Session ID；归档时拒绝所有资源写操作，保留历史读取和 Last-Event-ID checkpoint。
 
 ## 3. 会话模式前端

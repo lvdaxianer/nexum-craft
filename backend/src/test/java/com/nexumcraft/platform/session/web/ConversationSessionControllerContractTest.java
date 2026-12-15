@@ -86,4 +86,19 @@ class ConversationSessionControllerContractTest {
         verify(service).list(any(), eq("bug"), eq(null), eq(ConversationSessionStatus.ARCHIVED),
                 eq(1), eq(10), eq("createdAt"), eq("desc"));
     }
+
+    @Test
+    void forksSessionWithRequiredIdempotencyHeader() throws Exception {
+        ConversationSessionResponse response = new ConversationSessionResponse(
+                TestIds.id(41L), "新会话", "DEFAULT", "ACTIVE", TestIds.id(42L), TestIds.id(43L),
+                null, null, "", List.of());
+        when(service.fork(any(), eq(TestIds.id(43L)), eq("fork-1"))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/sessions/{id}/fork", TestIds.id(43L))
+                        .header("Idempotency-Key", "fork-1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.forkedFromId").value(TestIds.id(43L).toString()));
+
+        verify(service).fork(any(), eq(TestIds.id(43L)), eq("fork-1"));
+    }
 }

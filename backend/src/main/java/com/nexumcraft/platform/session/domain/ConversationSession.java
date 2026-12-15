@@ -29,6 +29,9 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
 
+    @Column(name = "idempotency_scope", nullable = false, length = 32)
+    private String idempotencyScope;
+
     @Column(name = "request_fingerprint", length = 128)
     private String requestFingerprint;
 
@@ -86,12 +89,20 @@ public class ConversationSession extends BasePlatformEntity {
     public ConversationSession(
             String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
             String idempotencyKey, String requestFingerprint) {
+        this(platformId, ownerId, workspaceId, runtimeSessionId,
+                idempotencyKey, requestFingerprint, "CREATE");
+    }
+
+    public ConversationSession(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
+            String idempotencyKey, String requestFingerprint, String idempotencyScope) {
         super(platformId);
         this.ownerId = ownerId;
         this.workspaceId = workspaceId;
         this.runtimeSessionId = runtimeSessionId;
         this.idempotencyKey = idempotencyKey;
         this.requestFingerprint = requestFingerprint;
+        this.idempotencyScope = idempotencyScope;
         this.title = DEFAULT_TITLE;
         this.titleSource = ConversationSessionTitleSource.DEFAULT;
         this.status = ConversationSessionStatus.ACTIVE;
@@ -113,8 +124,15 @@ public class ConversationSession extends BasePlatformEntity {
     public static ConversationSession fork(
             String platformId, UUID ownerId, UUID workspaceId,
             String runtimeSessionId, UUID forkedFromId) {
+        return fork(platformId, ownerId, workspaceId, runtimeSessionId, forkedFromId, null, null);
+    }
+
+    public static ConversationSession fork(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
+            UUID forkedFromId, String idempotencyKey, String requestFingerprint) {
         ConversationSession session = new ConversationSession(
-                platformId, ownerId, workspaceId, runtimeSessionId);
+                platformId, ownerId, workspaceId, runtimeSessionId,
+                idempotencyKey, requestFingerprint, "FORK");
         session.forkedFromId = forkedFromId;
         return session;
     }
@@ -166,6 +184,7 @@ public class ConversationSession extends BasePlatformEntity {
     public UUID getWorkspaceId() { return workspaceId; }
     public String getRuntimeSessionId() { return runtimeSessionId; }
     public String getIdempotencyKey() { return idempotencyKey; }
+    public String getIdempotencyScope() { return idempotencyScope; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public String getTitle() { return title; }
     public ConversationSessionTitleSource getTitleSource() { return titleSource; }

@@ -2,6 +2,7 @@ package com.nexumcraft.platform.session.service;
 
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.project.service.ProjectException;
+import java.nio.file.Path;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +17,16 @@ public class UnavailableNexumSessionGateway {
         return new NexumSessionGateway() {
             @Override
             public NexumSessionResult getOrCreate(NexumSessionRequest request) {
+                throw unavailable();
+            }
+
+            @Override
+            public NexumSessionResult fork(String sourceSessionId, Path targetDirectory, String targetName) {
+                throw unavailable();
+            }
+
+            @Override
+            public void delete(String sessionId) {
                 throw unavailable();
             }
 
