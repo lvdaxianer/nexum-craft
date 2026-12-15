@@ -14,6 +14,7 @@ import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
 import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
 import WorkspaceVersionPage from '@/modules/workspace/pages/WorkspaceVersionPage.vue'
 import SessionWorkbenchPage from '@/modules/session/pages/SessionWorkbenchPage.vue'
+import SessionModePage from '@/modules/session/pages/SessionModePage.vue'
 import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
 import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
 import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
@@ -47,8 +48,8 @@ const router = createRouter({
         { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目' } },
         { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目' } },
         { path: 'projects/:id', redirect: (to) => ({ path: '/projects', query: { drawer: String(to.params.id) } }) },
-        { path: 'sessions', name: 'sessions', component: FeaturePlaceholderPage, meta: { title: '会话模式' } },
-        { path: 'sessions/archive', name: 'session-archive', component: FeaturePlaceholderPage, meta: { title: '归档会话' } },
+        { path: 'sessions', name: 'sessions', component: SessionModePage, meta: { title: '会话模式' } },
+        { path: 'sessions/archive', name: 'session-archive', component: SessionModePage, meta: { title: '归档会话' } },
         { path: 'projects/:projectId/workspaces/:id/session', name: 'project-session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
         { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
         { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },

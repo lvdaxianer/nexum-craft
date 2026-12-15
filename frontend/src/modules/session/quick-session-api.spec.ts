@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
-import { listSessionsRequest } from './quick-session-api'
+import {
+  archiveQuickSessionRequest,
+  createQuickSessionRequest,
+  forkQuickSessionRequest,
+  listSessionsRequest,
+  restoreQuickSessionRequest,
+} from './quick-session-api'
 
 describe('quick session API', () => {
   const requestSpy = vi.spyOn(mockApiTransport, 'request')
@@ -30,5 +36,21 @@ describe('quick session API', () => {
         direction: 'desc',
       },
     }))
+  })
+
+  it('supports the create, archive, restore and fork lifecycle in the mock contract', async () => {
+    const created = await createQuickSessionRequest()
+    expect(created.title).toBe('新会话')
+    expect(created.status).toBe('ACTIVE')
+
+    const archived = await archiveQuickSessionRequest(created.id)
+    expect(archived.status).toBe('ARCHIVED')
+    const restored = await restoreQuickSessionRequest(created.id)
+    expect(restored.status).toBe('ACTIVE')
+
+    const forked = await forkQuickSessionRequest(created.id, 'fork-idempotency-key')
+    expect(forked.id).not.toBe(created.id)
+    expect(forked.forkedFromId).toBe(created.id)
+    expect(forked.status).toBe('ACTIVE')
   })
 })

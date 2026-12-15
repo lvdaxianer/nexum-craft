@@ -66,6 +66,29 @@ export function restoreSessionRequest(workspaceId: string): Promise<SessionBindi
 /** 创建工作区受控会话代理，Runtime 地址和令牌只存在于平台后端。 */
 export function createSessionNexumAdapter(workspaceId: string): ChatProtocolAdapter {
   const baseUrl = resolveNexumBaseUrl(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/session/nexum`)
+  return createSessionAdapter(baseUrl)
+}
+
+/**
+ * 创建快速会话使用的同源 Nexum adapter。
+ * @param sessionId 快速会话标识
+ * @return 已认证的 ChatSurface adapter
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+export function createQuickSessionNexumAdapter(sessionId: string): ChatProtocolAdapter {
+  const baseUrl = resolveNexumBaseUrl(`/api/v1/sessions/${encodeURIComponent(sessionId)}/nexum`)
+  return createSessionAdapter(baseUrl)
+}
+
+/**
+ * 创建平台会话 adapter，并把 prompt 绑定到服务端会话路由。
+ * @param baseUrl Nexum 会话代理地址
+ * @return 已认证的 ChatSurface adapter
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function createSessionAdapter(baseUrl: string): ChatProtocolAdapter {
   const authenticatedFetch = createAuthenticatedFetch()
   const client = Nexum.make({ baseUrl, fetch: authenticatedFetch })
   const adapter = createAuthenticatedChatAdapter(baseUrl)

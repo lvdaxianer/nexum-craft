@@ -1,0 +1,339 @@
+<script setup lang="ts">
+import { computed, shallowRef } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import ListEmpty from '@/components/feedback/ListEmpty.vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import { useSessionStore } from '../stores/session.store'
+
+interface Props {
+  activeSessionId: string
+  archived: boolean
+  searchQuery: string
+  createPending: boolean
+}
+
+const props = defineProps<Props>()
+const emit = defineEmits<{
+  select: [sessionId: string]
+  search: [query: string]
+  create: []
+  archive: [sessionId: string]
+  restore: [sessionId: string]
+  fork: [sessionId: string]
+  rename: [sessionId: string, title: string]
+}>()
+const sessionStore = useSessionStore()
+const searchInput = shallowRef(props.searchQuery)
+
+const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
+const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
+
+/**
+ * 重新加载当前列表查询。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function retryList(): void {
+  void sessionStore.loadSessions()
+}
+
+/**
+ * 提交搜索条件并重置到第一页。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function submitSearch(): void {
+  emit('search', searchInput.value.trim())
+}
+
+/**
+ * 请求归档前的确认。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function confirmArchive(id: string): Promise<void> {
+  try {
+    await ElMessageBox.confirm('归档后会话将停止接受新的消息，但完整历史仍会保留。', '归档会话', {
+      type: 'warning', confirmButtonText: '归档', cancelButtonText: '取消',
+    })
+    emit('archive', id)
+  } catch {
+    // 用户取消确认时保持当前列表。
+  }
+}
+
+/**
+ * Fork 会话并复制完整上下文。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function forkSession(id: string): Promise<void> {
+  emit('fork', id)
+}
+
+/**
+ * 手动修改会话名称，手动名称将覆盖自动命名。
+ * @param id 会话标识
+ * @param title 当前标题
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function renameSession(id: string, title: string): Promise<void> {
+  try {
+    const result = await ElMessageBox.prompt('手动名称会优先于首条消息自动命名。', '重命名会话', {
+      confirmButtonText: '保存', cancelButtonText: '取消', inputValue: title,
+      inputValidator: (value) => value.trim() ? true : '会话名称不能为空',
+    })
+    emit('rename', id, result.value.trim())
+    ElMessage.success('会话名称已更新')
+  } catch (error) {
+    if (error instanceof Error) ElMessage.error(error.message)
+  }
+}
+</script>
+
+<template>
+  <section class="session-list-pane" data-testid="session-list-pane" aria-label="会话列表">
+    <header class="session-list-pane__header">
+      <div>
+        <span class="eyebrow">SESSIONS</span>
+        <h1>{{ props.archived ? '归档会话' : '会话模式' }}</h1>
+        <p>{{ props.archived ? '已归档的独立上下文' : '快速开始一个不属于项目的工作会话' }}</p>
+      </div>
+      <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? '创建中…' : '＋ 新会话' }}</button>
+    </header>
+
+    <form class="session-search" role="search" @submit.prevent="submitSearch">
+      <span aria-hidden="true">⌕</span>
+      <input v-model="searchInput" aria-label="搜索会话" placeholder="搜索标题或最近消息" @change="submitSearch">
+      <button v-if="searchInput" type="button" aria-label="清空搜索" @click="searchInput = ''; submitSearch()">×</button>
+    </form>
+
+    <div class="session-list-pane__body">
+      <ListSkeleton v-if="sessionStore.loading && !sessionStore.items.length" variant="row" :count="5" />
+      <div v-else-if="sessionStore.errorMessage" class="session-list-pane__error" role="alert">
+        <strong>会话列表加载失败</strong>
+        <span>{{ sessionStore.errorMessage }}</span>
+        <button type="button" @click="retryList">重新加载</button>
+      </div>
+      <ListEmpty v-else-if="!sessionStore.items.length" :title="emptyTitle" :description="emptyDescription">
+        <button v-if="!props.archived" type="button" @click="emit('create')">创建第一个会话 →</button>
+      </ListEmpty>
+      <nav v-else class="session-list" aria-label="会话">
+        <article
+          v-for="session in sessionStore.items"
+          :key="session.id"
+          class="session-row"
+          :class="{ 'is-active': props.activeSessionId === session.id }"
+          :data-session-id="session.id"
+        >
+          <button class="session-row__select" type="button" @click="emit('select', session.id)">
+            <span class="session-row__status" :class="`is-${session.status.toLowerCase()}`"></span>
+            <span class="session-row__body">
+              <strong>{{ session.title }}</strong>
+              <span>{{ session.messageSummary || '尚未发送消息' }}</span>
+              <span class="session-row__tags">
+                <small v-for="tag in session.tags" :key="tag.id" :style="{ color: tag.color }">#{{ tag.name }}</small>
+              </span>
+            </span>
+          </button>
+          <div class="session-row__actions">
+            <button type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
+            <button v-if="!props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
+            <button v-if="props.archived" type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`恢复${session.title}`" @click="emit('restore', session.id)">↗</button>
+            <button v-else type="button" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`归档${session.title}`" @click="confirmArchive(session.id)">□</button>
+          </div>
+        </article>
+      </nav>
+    </div>
+  </section>
+</template>
+
+<style lang="scss" scoped>
+.session-list-pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--color-surface);
+}
+
+.session-list-pane__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.35rem 1.35rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.eyebrow {
+  color: var(--color-accent);
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+
+h1 {
+  margin: 0.25rem 0 0.2rem;
+  color: var(--color-text-primary);
+  font-size: 1.45rem;
+}
+
+.session-list-pane__header p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.create-button {
+  flex: 0 0 auto;
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.create-button:hover { background: var(--color-accent-strong); }
+.create-button:disabled { cursor: wait; opacity: 0.65; }
+
+.session-search {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.9rem 1.35rem 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.session-search:focus-within { border-color: var(--color-accent-line); box-shadow: 0 0 0 3px var(--color-accent-soft); }
+
+.session-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.session-search button,
+.session-row__actions button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.session-list-pane__body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 0.5rem 0.8rem 1rem;
+}
+
+.session-list { display: grid; gap: 0.35rem; }
+
+.session-row {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.session-row:hover,
+.session-row.is-active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+}
+
+.session-row__select {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.78rem 0.4rem 0.78rem 0.65rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.session-row__status {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: var(--color-accent-strong);
+}
+
+.session-row__status.is-archived { background: var(--color-text-muted); }
+
+.session-row__body {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.session-row__body strong,
+.session-row__body > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-row__body strong { color: var(--color-text-primary); font-size: 0.82rem; }
+.session-row__body > span { color: var(--color-text-muted); font-size: 0.7rem; }
+.session-row__tags { display: flex; gap: 0.4rem; }
+.session-row__tags small { font-size: 0.65rem; }
+
+.session-row__actions {
+  display: flex;
+  align-items: center;
+  padding-right: 0.45rem;
+  opacity: 0;
+}
+
+.session-row:hover .session-row__actions,
+.session-row.is-active .session-row__actions,
+.session-row__actions:focus-within { opacity: 1; }
+
+.session-row__actions button { width: 1.7rem; height: 1.7rem; border-radius: var(--radius-sm); }
+.session-row__actions button:hover { background: var(--color-fill); color: var(--color-text-primary); }
+.session-row__actions button:disabled { cursor: wait; opacity: 0.45; }
+
+.session-list-pane__error {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  color: var(--color-danger);
+  font-size: 0.76rem;
+}
+
+.session-list-pane__error span { color: var(--color-text-secondary); }
+.session-list-pane__error button { width: fit-content; padding: 0.4rem 0.6rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); cursor: pointer; font: inherit; }
+
+@media (max-width: 56rem) {
+  .session-list-pane__header { padding-inline: 1rem; }
+  .session-search { margin-inline: 1rem; }
+}
+</style>
