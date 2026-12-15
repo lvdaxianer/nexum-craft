@@ -25,6 +25,14 @@ public class UnavailableConversationSessionRuntimeProvisioner {
             }
 
             @Override
+            public ProvisionedSession fork(
+                    AuthenticatedUser actor, ConversationSessionWorkspace sourceWorkspace,
+                    ConversationSessionWorkspace targetWorkspace, String sourceRuntimeSessionId) {
+                throw new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
+                        Map.of("reason", "快速会话 Runtime Fork 桥接未配置"));
+            }
+
+            @Override
             public void cleanup(
                     AuthenticatedUser actor, ConversationSessionWorkspace workspace,
                     String runtimeSessionId) {

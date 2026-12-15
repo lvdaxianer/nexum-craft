@@ -1,0 +1,112 @@
+package com.nexumcraft.platform.session.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.model.domain.ModelConfiguration;
+import com.nexumcraft.platform.model.domain.ModelType;
+import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
+import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
+import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+
+class DefaultConversationSessionRuntimeProvisionerTest {
+    private final AuthenticatedUser actor = new AuthenticatedUser(
+            TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+    private final NexumSessionGateway gateway = mock(NexumSessionGateway.class);
+    private final ModelConfigurationRepository modelRepository = mock(ModelConfigurationRepository.class);
+
+    @Test
+    void provisionsAProjectlessSessionWithDefaultModelsAndPrompt(@TempDir Path root) {
+        PlatformProperties properties = properties(root);
+        ModelConfiguration text = model(TestIds.id(31L), ModelType.TEXT_GENERATION);
+        ModelConfiguration multimodal = model(TestIds.id(32L), ModelType.MULTIMODAL);
+        when(modelRepository.findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
+                "platform-1", ModelType.TEXT_GENERATION)).thenReturn(java.util.Optional.of(text));
+        when(modelRepository.findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
+                "platform-1", ModelType.MULTIMODAL)).thenReturn(java.util.Optional.of(multimodal));
+        when(gateway.getOrCreate(any())).thenReturn(new NexumSessionResult("runtime-1", 0L));
+        ConversationSessionWorkspace workspace = workspace(TestIds.id(33L), "快速会话");
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+        ConversationSessionRuntimeProvisioner.ProvisionedSession result = provisioner.provision(
+                actor, workspace, new ConversationSessionCreateRequest(
+                        "快速会话", ProjectType.BLANK, "main", "请先说明计划"));
+
+        assertThat(result.runtimeSessionId()).isEqualTo("runtime-1");
+        ArgumentCaptor<NexumSessionRequest> request = ArgumentCaptor.forClass(NexumSessionRequest.class);
+        verify(gateway).getOrCreate(request.capture());
+        assertThat(request.getValue().projectId()).isNull();
+        assertThat(request.getValue().textModelId()).isEqualTo(TestIds.id(31L));
+        assertThat(request.getValue().multimodalModelId()).isEqualTo(TestIds.id(32L));
+        assertThat(request.getValue().userPrompt()).isEqualTo("请先说明计划");
+        assertThat(request.getValue().workspaceDirectory()).isAbsolute();
+        assertThat(Files.isDirectory(request.getValue().workspaceDirectory())).isTrue();
+    }
+
+    @Test
+    void forksTheWorkspaceBeforeRequestingRuntimeHistoryCopy(@TempDir Path root) throws Exception {
+        PlatformProperties properties = properties(root);
+        Path source = root.resolve("source");
+        Files.createDirectories(source.resolve("references"));
+        Files.writeString(source.resolve("references/note.txt"), "history context");
+        when(gateway.fork(eq("runtime-source"), any(Path.class), any(String.class)))
+                .thenReturn(new NexumSessionResult("runtime-target", 0L));
+        ConversationSessionWorkspace sourceWorkspace = workspace(TestIds.id(34L), "源会话");
+        when(sourceWorkspace.getPath()).thenReturn(source.toString());
+        ConversationSessionWorkspace targetWorkspace = workspace(TestIds.id(35L), "Fork 会话");
+        when(targetWorkspace.getPath()).thenReturn(root.resolve("target").toString());
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+        ConversationSessionRuntimeProvisioner.ProvisionedSession result = provisioner.fork(
+                actor, sourceWorkspace, targetWorkspace, "runtime-source");
+
+        assertThat(result.runtimeSessionId()).isEqualTo("runtime-target");
+        Path target = new com.nexumcraft.platform.workspace.service.WorkspacePathBoundary(root.toString())
+                .sessionDirectory(TestIds.id(35L).toString());
+        assertThat(Files.readString(target.resolve("references/note.txt")))
+                .isEqualTo("history context");
+        verify(gateway).fork("runtime-source", target, "Fork 会话");
+    }
+
+    private PlatformProperties properties(Path root) {
+        PlatformProperties properties = new PlatformProperties();
+        properties.setRootDirectory(root.toString());
+        return properties;
+    }
+
+    private ConversationSessionWorkspace workspace(UUID id, String name) {
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(workspace.getId()).thenReturn(id);
+        when(workspace.getName()).thenReturn(name);
+        when(workspace.getType()).thenReturn(ProjectType.BLANK);
+        when(workspace.getBranch()).thenReturn("main");
+        when(workspace.getPath()).thenReturn("_pending/" + id);
+        return workspace;
+    }
+
+    private ModelConfiguration model(UUID id, ModelType type) {
+        ModelConfiguration model = mock(ModelConfiguration.class);
+        when(model.getId()).thenReturn(id);
+        when(model.getType()).thenReturn(type);
+        when(model.isEnabled()).thenReturn(true);
+        return model;
+    }
+}

@@ -83,4 +83,13 @@ public class ConversationSessionController {
             @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
         return ApiResponse.success(service.restore(actor, id));
     }
+
+    @PostMapping("/{id}/fork")
+    public ResponseEntity<ApiResponse<ConversationSessionResponse>> fork(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.fork(actor, id, idempotencyKey)));
+    }
 }

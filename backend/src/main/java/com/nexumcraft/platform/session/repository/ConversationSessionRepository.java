@@ -14,8 +14,8 @@ public interface ConversationSessionRepository extends JpaRepository<Conversatio
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
 
-    Optional<ConversationSession> findByPlatformIdAndOwnerIdAndIdempotencyKey(
-            String platformId, UUID ownerId, String idempotencyKey);
+    Optional<ConversationSession> findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+            String platformId, UUID ownerId, String idempotencyScope, String idempotencyKey);
 
     @Query(value = """
             SELECT s.*

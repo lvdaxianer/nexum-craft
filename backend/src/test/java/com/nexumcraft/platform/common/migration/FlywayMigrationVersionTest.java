@@ -31,6 +31,7 @@ class FlywayMigrationVersionTest {
     private static final String SKILL_GLOBAL_REFERENCE_MIGRATION_VERSION = "32";
     private static final String QUICK_SESSION_MIGRATION_VERSION = "33";
     private static final String QUICK_SESSION_IDEMPOTENCY_MIGRATION_VERSION = "34";
+    private static final String QUICK_SESSION_FORK_IDEMPOTENCY_MIGRATION_VERSION = "35";
     private static final String WORKSPACE_MIGRATION_FILENAME = "V13__workspace_persistence.sql";
     private static final String SKILL_MIGRATION_FILENAME = "V14__skill_marketplace_resources.sql";
     private static final String PROJECT_DELETE_MIGRATION_FILENAME = "V27__project_logical_delete.sql";
@@ -43,6 +44,8 @@ class FlywayMigrationVersionTest {
             "V33__quick_session_mode.sql";
     private static final String QUICK_SESSION_IDEMPOTENCY_MIGRATION_FILENAME =
             "V34__conversation_session_idempotency.sql";
+    private static final String QUICK_SESSION_FORK_IDEMPOTENCY_MIGRATION_FILENAME =
+            "V35__conversation_session_fork_idempotency.sql";
 
     /**
      * 确保迁移版本唯一，并保留工作区与 Skill 的既有版本号。
@@ -74,6 +77,8 @@ class FlywayMigrationVersionTest {
                 .containsExactly(QUICK_SESSION_MIGRATION_FILENAME);
         assertThat(migrationsByVersion.get(QUICK_SESSION_IDEMPOTENCY_MIGRATION_VERSION))
                 .containsExactly(QUICK_SESSION_IDEMPOTENCY_MIGRATION_FILENAME);
+        assertThat(migrationsByVersion.get(QUICK_SESSION_FORK_IDEMPOTENCY_MIGRATION_VERSION))
+                .containsExactly(QUICK_SESSION_FORK_IDEMPOTENCY_MIGRATION_FILENAME);
         assertThat(migrationsByVersion.values())
                 .allSatisfy(migrations -> assertThat(migrations).hasSize(1));
     }

@@ -1,8 +1,7 @@
 package com.nexumcraft.platform.session.service;
 
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,13 +12,17 @@ import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.project.service.ProjectException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,16 +32,29 @@ class HttpNexumSessionGatewayTest {
     private HttpServer runtime;
     private final AtomicReference<String> sessionRequestBody = new AtomicReference<>();
     private final AtomicReference<String> sessionUpdateRequestBody = new AtomicReference<>();
+    private final AtomicReference<String> forkRequestBody = new AtomicReference<>();
+    private final AtomicBoolean delayRuntimeResponse = new AtomicBoolean();
 
     @BeforeEach
     void setUp() throws IOException {
         runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         runtime.createContext("/api/nexum/session", exchange -> {
             sessionRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (delayRuntimeResponse.get()) {
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             respond(exchange);
         });
         runtime.createContext("/api/nexum/session/session-1", exchange -> {
             sessionUpdateRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        runtime.createContext("/api/nexum/session/session-1/fork", exchange -> {
+            forkRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             respond(exchange);
         });
         runtime.createContext("/api/nexum/plugins/token-usage/activate", this::respond);
@@ -140,6 +156,46 @@ class HttpNexumSessionGatewayTest {
         assertThat(sessionUpdateRequestBody.get()).contains("\"sessionPrompt\"");
         assertThat(sessionUpdateRequestBody.get()).contains("模板提示词");
         assertThat(sessionUpdateRequestBody.get()).doesNotContain("\"systemPrompt\"");
+    }
+
+    @Test
+    void createsProjectlessSessionWithoutFabricatingProjectContext() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), null, TestIds.id(2L), ProjectScenario.CUSTOM,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/session"), "快速会话", ProjectType.FOLDER,
+                null, "请先总结", java.util.List.of()));
+
+        assertThat(sessionRequestBody.get()).doesNotContain("\"projectId\"");
+        assertThat(sessionRequestBody.get()).contains("\"workspaceId\":\"" + TestIds.id(2L) + "\"");
+        assertThat(sessionRequestBody.get()).contains("请先总结");
+    }
+
+    @Test
+    void forksAndDeletesThroughTheServerSideRuntimeBoundary() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        NexumSessionResult result = gateway.fork("session-1", Path.of("/data/fork"), "Fork 会话");
+        gateway.delete(result.sessionId());
+
+        assertThat(result.sessionId()).isEqualTo("session-1");
+        assertThat(forkRequestBody.get()).contains("/data/fork");
+    }
+
+    @Test
+    void translatesRuntimeTimeoutWithinTheConfiguredBoundary() {
+        delayRuntimeResponse.set(true);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(),
+                "runtime-token", Duration.ofMillis(20));
+
+        assertThatThrownBy(() -> gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.QA,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"))))
+                .isInstanceOf(ProjectException.class);
     }
 
     private ModelConfiguration model(UUID id, String name, String accessUrl) {

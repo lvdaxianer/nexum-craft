@@ -14,7 +14,7 @@
 
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
-| `ConversationSessionController` | `POST/GET /api/v1/sessions`、`GET/PATCH /api/v1/sessions/{id}`、`POST /archive`、`POST /restore` | 已覆盖 |
+| `ConversationSessionController` | `POST/GET /api/v1/sessions`、`GET/PATCH /api/v1/sessions/{id}`、`POST /archive`、`POST /restore`、`POST /fork` | 已覆盖 |
 | `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | 已覆盖 |
 | `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | 已覆盖 |
 
@@ -45,7 +45,7 @@ Idempotency-Key: quick-session-20261215-001
 Content-Type: application/json
 Accept: application/json
 
-{"name":"代码排查","type":"blank","branch":"main"}
+{"name":"代码排查","type":"blank","branch":"main","sessionPrompt":"请先说明计划"}
 ```
 
 | 字段 | 类型 | 必填 | 约束 |
@@ -53,6 +53,7 @@ Accept: application/json
 | `name` | string | 否 | 去首尾空白后最多 128 字符 |
 | `type` | string | 否 | `git`、`folder`、`blank`；默认 `blank` |
 | `branch` | string | 否 | 最多 128 字符；默认 `main` |
+| `sessionPrompt` | string | 否 | 会话补充提示词，最多 10000 字符；平台目录规则优先 |
 
 成功 `201`：
 
@@ -120,6 +121,14 @@ Accept: application/json
 - `POST /api/v1/sessions/{id}/restore`：成功 `200`，状态改为 `ACTIVE`。
 
 归档不删除 Runtime 历史或标签；普通列表默认排除归档会话，归档管理页用 `status=ARCHIVED` 查询。详情、更新或状态操作涉及不存在/非本人资源时返回 `404 NOT_FOUND`。Runtime 写入拒绝属于后续会话桥接接口的状态校验。
+
+### 3.6 Fork 会话
+
+`POST /api/v1/sessions/{id}/fork`
+
+Fork 只允许活动会话。服务端复制临时工作区内容，调用 Runtime Fork 复制完整消息历史，再复制源会话标签；请求必须携带新的 `Idempotency-Key`。重复请求返回同一个 Fork 会话，相同幂等键指向不同源会话返回 `409 IDEMPOTENCY_CONFLICT`。
+
+请求体为空；成功返回 `201`，响应对象中的 `forkedFromId` 指向源会话。工作区复制、Runtime Fork 或平台保存失败时，服务端清理目标副本并保留源会话不变。
 
 ## 4. 标签管理与绑定
 
