@@ -8,6 +8,7 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceSnapshotPanel from './WorkspaceSnapshotPanel.vue'
 import WorkspaceSyncStatusPanel from './WorkspaceSyncStatusPanel.vue'
 import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
+import WorkspaceVersionDrawer from './WorkspaceVersionDrawer.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), { zIndex: 40 })
 const emit = defineEmits<{ close: []; deleted: [] }>()
+const VERSION_DRAWER_Z_INDEX_OFFSET = 6
 
 const router = useRouter()
 const store = useWorkspaceStore()
@@ -28,6 +30,7 @@ const showDeleteConfirm = shallowRef(false)
 const deleteReference = shallowRef<HTMLElement | null>(null)
 const isDeleting = shallowRef(false)
 const deleteError = shallowRef('')
+const versionDrawerOpen = shallowRef(false)
 
 interface SourceMaterial {
   name: string
@@ -38,6 +41,7 @@ const materialStorageKey = computed(() => `nexum-craft.workspace-material.${prop
 const sourceMaterial = shallowRef<SourceMaterial | null>(readStoredMaterial())
 
 watch(() => props.workspaceId, () => {
+  versionDrawerOpen.value = false
   sourceMaterial.value = readStoredMaterial()
   void loadWorkspaceDetail()
 })
@@ -107,6 +111,17 @@ async function deleteCurrentWorkspace(): Promise<void> {
     isDeleting.value = false
   }
 }
+
+/**
+ * 打开当前工作区的版本管理抽屉。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function openVersionDrawer(): void {
+  versionDrawerOpen.value = true
+}
 </script>
 
 <template>
@@ -171,7 +186,7 @@ async function deleteCurrentWorkspace(): Promise<void> {
         </section>
 
         <WorkspaceTaskStatus :workspace-id="workspace.id" />
-        <WorkspaceSyncStatusPanel :workspace-id="workspace.id" />
+        <WorkspaceSyncStatusPanel :workspace-id="workspace.id" @open-versions="openVersionDrawer" />
         <WorkspaceSnapshotPanel :workspace-id="workspace.id" />
 
         <section class="drawer-danger">
@@ -193,6 +208,13 @@ async function deleteCurrentWorkspace(): Promise<void> {
       danger
       @close="closeDeleteWorkspaceConfirm"
       @confirm="deleteCurrentWorkspace"
+    />
+
+    <WorkspaceVersionDrawer
+      v-if="versionDrawerOpen"
+      :workspace-id="workspace.id"
+      :z-index="zIndex + VERSION_DRAWER_Z_INDEX_OFFSET"
+      @close="versionDrawerOpen = false"
     />
   </AppDrawer>
 

@@ -63,4 +63,20 @@ describe('WorkspaceDrawer', () => {
 
     expect(wrapper.text()).toContain('确认删除工作区？')
   })
+
+  it('opens the version drawer above the workspace drawer and returns to it on close', async () => {
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    const wrapper = mountDrawer()
+
+    await wrapper.get('[data-testid="workspace-version-entry"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="workspace-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(true)
+    await vi.waitFor(() => expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces/workspace-main/versions')).toBe(true))
+
+    await wrapper.get('[data-testid="workspace-version-drawer"] .app-drawer__close').trigger('click')
+
+    expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="workspace-drawer"]').exists()).toBe(true)
+  })
 })

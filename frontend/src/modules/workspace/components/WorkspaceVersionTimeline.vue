@@ -8,8 +8,11 @@ import WorkspaceDiffPanel from './WorkspaceDiffPanel.vue'
 import { useWorkspaceVersions } from '../composables/useWorkspaceVersions'
 import type { WorkspaceSyncScope, WorkspaceVersionSummary } from '../api'
 
-interface Props { workspaceId: string }
-const props = defineProps<Props>()
+interface Props {
+  workspaceId: string
+  embedded?: boolean
+}
+const props = withDefaults(defineProps<Props>(), { embedded: false })
 
 const versionsState = useWorkspaceVersions(props.workspaceId)
 const { scopeDir, page, pageSize, response, versions, isLoading, errorMessage, operation } = versionsState
@@ -121,7 +124,7 @@ onMounted(() => { void versionsState.load(0) })
         <h1 id="workspace-version-title">版本时间线</h1>
         <p>随时自动备份，手动生成版本，任何版本可对比、可回退。</p>
       </div>
-      <RouterLink class="workspace-version-timeline__back" :to="`/workspaces/${props.workspaceId}/session`">返回工作区</RouterLink>
+      <RouterLink v-if="!props.embedded" class="workspace-version-timeline__back" :to="`/workspaces/${props.workspaceId}/session`">返回工作区</RouterLink>
     </header>
 
     <nav class="workspace-version-timeline__scopes" aria-label="受管目录">
