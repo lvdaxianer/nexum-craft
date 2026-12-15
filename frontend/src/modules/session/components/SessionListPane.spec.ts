@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -24,6 +24,10 @@ describe('SessionListPane', () => {
   beforeEach(() => {
     resetMockApi()
     mockApiControl.setDelay(0)
+  })
+
+  afterEach(() => {
+    document.querySelectorAll('.el-dropdown__popper').forEach((el) => el.remove())
   })
 
   it('keeps a recoverable error state and reloads the list after retry', async () => {
@@ -70,10 +74,19 @@ describe('SessionListPane', () => {
       global: { plugins: [pinia] },
     })
 
-    await wrapper.get('[aria-label="重命名接口梳理"]').trigger('click')
+    const inlineRenameButton = wrapper.find('[aria-label="重命名接口梳理"]')
+    if (inlineRenameButton.exists()) {
+      await inlineRenameButton.trigger('click')
+    } else {
+      await wrapper.get('[data-testid="session-menu-session-1"]').trigger('click')
+      await wrapper.vm.$nextTick()
+      const renameMenuItem = Array.from(document.body.querySelectorAll<HTMLElement>('.el-dropdown-menu__item')).find((item) => item.textContent?.includes('重命名会话'))
+      expect(renameMenuItem).toBeTruthy()
+      renameMenuItem?.click()
+    }
 
-    expect(prompt).toHaveBeenCalledOnce()
-    expect(wrapper.emitted('rename')).toEqual([['session-1', '新标题']])
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(wrapper.emitted('rename')).toEqual([['session-1', '新标题']]))
     expect(success).not.toHaveBeenCalled()
     prompt.mockRestore()
     success.mockRestore()
@@ -91,13 +104,14 @@ describe('SessionListPane', () => {
       global: { plugins: [pinia] },
     })
 
-    await wrapper.get('[data-testid="manage-tags-session-1"]').trigger('click')
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'tags')
+    await wrapper.vm.$nextTick()
     await wrapper.get('[data-testid="toggle-tag-session-1-tag-product"]').trigger('click')
 
     expect(attach).toHaveBeenCalledWith('session-1', 'tag-product')
   })
 
-  it('does not expose metadata mutation controls for archived sessions', async () => {
+  it('exposes the row dropdown trigger for archived sessions without inline mutation buttons', async () => {
     const pinia = createPinia()
     const store = useSessionStore(pinia)
     store.$patch({ listState: { items: [{ ...sessionFixture, status: 'ARCHIVED' }], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
@@ -106,8 +120,55 @@ describe('SessionListPane', () => {
       global: { plugins: [pinia] },
     })
 
-    expect(wrapper.find('[data-testid="manage-tags-session-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-menu-session-1"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="重命名接口梳理"]').exists()).toBe(false)
-    expect(wrapper.find('[aria-label="恢复接口梳理"]').exists()).toBe(true)
+
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'restore')
+    expect(wrapper.emitted('restore')).toEqual([['session-1']])
+  })
+
+  it('opens a labeled dropdown from the row action button and links to the tag picker', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    await store.loadTags()
+    const wrapper = mount(SessionListPane, {
+      attachTo: document.body,
+      props: { activeSessionId: '', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.get('[data-testid="session-menu-session-1"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const popperText = document.body.querySelector('.el-dropdown__popper')?.textContent ?? ''
+    expect(popperText).toContain('重命名会话')
+    expect(popperText).toContain('Fork 会话副本')
+    expect(popperText).toContain('管理会话标签')
+    expect(popperText).toContain('归档会话')
+
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'tags')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('offers restore instead of destructive actions in the archived dropdown', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [{ ...sessionFixture, status: 'ARCHIVED' }], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    const wrapper = mount(SessionListPane, {
+      attachTo: document.body,
+      props: { activeSessionId: '', archived: true, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.get('[data-testid="session-menu-session-1"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const popperText = document.body.querySelector('.el-dropdown__popper')?.textContent ?? ''
+    expect(popperText).toContain('恢复会话')
+    expect(popperText).not.toContain('归档会话')
+    wrapper.unmount()
   })
 })

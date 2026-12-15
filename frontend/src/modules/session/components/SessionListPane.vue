@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { ElMessage, ElMessageBox, ElPagination } from 'element-plus'
+import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage, ElMessageBox, ElPagination } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import type { SessionTagRecord } from '../quick-session-api'
@@ -35,6 +35,16 @@ const tagMenuSessionId = shallowRef('')
 const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
 const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
 const selectedTag = computed(() => sessionStore.tags.find((tag) => tag.id === props.selectedTagId))
+
+function handleSessionCommand(sessionId: string, command: string): void {
+  const session = sessionStore.getSessionById(sessionId)
+  if (!session) return
+  if (command === 'rename') void renameSession(session.id, session.title)
+  else if (command === 'fork') void forkSession(session.id)
+  else if (command === 'tags') toggleTagMenu(session.id)
+  else if (command === 'archive') void confirmArchive(session.id)
+  else if (command === 'restore') emit('restore', session.id)
+}
 
 function tagChipStyle(tag: SessionTagRecord): Record<string, string> {
   const color = tag.color || 'var(--color-text-secondary)'
@@ -211,11 +221,27 @@ async function renameSession(id: string, title: string): Promise<void> {
             </span>
           </button>
           <div class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
-            <button v-if="!props.archived" type="button" title="重命名" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`重命名${session.title}`" @click="renameSession(session.id, session.title)">✎</button>
-            <button v-if="!props.archived" type="button" title="Fork 会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`Fork${session.title}`" @click="forkSession(session.id)">⑂</button>
-            <button v-if="!props.archived" type="button" title="管理标签" :aria-expanded="tagMenuSessionId === session.id" :aria-label="`管理${session.title}的标签`" :data-testid="`manage-tags-${session.id}`" @click.stop="toggleTagMenu(session.id)">#</button>
-            <button v-if="props.archived" type="button" title="恢复会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`恢复${session.title}`" @click="emit('restore', session.id)">↗</button>
-            <button v-else type="button" title="归档会话" :disabled="sessionStore.pendingActions[session.id]" :aria-label="`归档${session.title}`" @click="confirmArchive(session.id)">□</button>
+            <ElDropdown trigger="click" placement="bottom-end" @command="(command: string) => handleSessionCommand(session.id, command)">
+              <button
+                class="session-row__more"
+                type="button"
+                :disabled="sessionStore.pendingActions[session.id]"
+                :aria-label="`打开${session.title}更多操作`"
+                :data-testid="`session-menu-${session.id}`"
+                @click.stop
+              >⋯</button>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <template v-if="!props.archived">
+                    <ElDropdownItem command="rename"><span class="session-menu-icon" aria-hidden="true">✎</span>重命名会话</ElDropdownItem>
+                    <ElDropdownItem command="fork"><span class="session-menu-icon" aria-hidden="true">⑂</span>Fork 会话副本</ElDropdownItem>
+                    <ElDropdownItem command="tags"><span class="session-menu-icon" aria-hidden="true">#</span>管理会话标签</ElDropdownItem>
+                    <ElDropdownItem divided command="archive" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">□</span>归档会话</ElDropdownItem>
+                  </template>
+                  <ElDropdownItem v-else command="restore"><span class="session-menu-icon" aria-hidden="true">↗</span>恢复会话</ElDropdownItem>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
           </div>
           <div v-if="tagMenuSessionId === session.id" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
             <strong>会话标签</strong>
@@ -249,6 +275,7 @@ async function renameSession(id: string, title: string): Promise<void> {
         @current-change="(page: number) => emit('page-change', page)"
       />
     </footer>
+
   </section>
 </template>
 
@@ -486,17 +513,9 @@ h1 {
 .session-row__actions {
   position: absolute;
   z-index: 1;
-  top: 50%;
-  right: 0.25rem;
-  display: flex;
-  align-items: center;
-  gap: 0.05rem;
-  padding: 0.15rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  box-shadow: 0 0.25rem 0.6rem rgba(20, 32, 24, 0.08);
+  top: 0.45rem;
+  right: 0.35rem;
   opacity: 0;
-  transform: translateY(-50%);
   transition: opacity 140ms ease;
 }
 
@@ -504,9 +523,33 @@ h1 {
 .session-row:focus-within .session-row__actions,
 .session-row__actions.is-menu-open { opacity: 1; }
 
-.session-row__actions button { width: 1.55rem; height: 1.55rem; border-radius: var(--radius-sm); font-size: 0.72rem; }
-.session-row__actions button:hover { background: var(--color-fill); color: var(--color-text-primary); }
-.session-row__actions button:disabled { cursor: wait; opacity: 0.45; }
+.session-row__more {
+  display: grid;
+  width: 1.7rem;
+  height: 1.7rem;
+  place-items: center;
+  padding: 0 0 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0.2rem 0.5rem rgba(20, 32, 24, 0.08);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.session-row__more:hover,
+.session-row__more:focus-visible {
+  border-color: var(--color-accent-line);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  outline: 0;
+}
+
+.session-row__more:disabled { cursor: wait; opacity: 0.45; }
 
 .session-list-pane__pagination {
   display: grid;
@@ -538,5 +581,25 @@ h1 {
 @media (max-width: 56rem) {
   .session-list-pane__header { padding-inline: 0.85rem; }
   .session-search { margin-inline: 0.75rem; }
+}
+</style>
+
+<style lang="scss">
+.el-dropdown-menu__item .session-menu-icon {
+  display: inline-grid;
+  width: 1rem;
+  margin-right: 0.35rem;
+  place-items: center;
+  font-weight: 800;
+}
+
+.el-dropdown-menu__item.session-menu-danger {
+  color: var(--color-danger);
+}
+
+.el-dropdown-menu__item.session-menu-danger:not(.is-disabled):hover,
+.el-dropdown-menu__item.session-menu-danger:not(.is-disabled):focus {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 </style>
