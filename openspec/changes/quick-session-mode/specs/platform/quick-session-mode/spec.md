@@ -1,0 +1,90 @@
+# quick-session-mode Specification
+
+## Purpose
+
+定义独立会话模式的创建、列表、标签、归档、恢复和 Fork 行为，使用户可以不进入项目模式就开始并持续管理一次完整的 Agent 会话。
+
+## ADDED Requirements
+
+### Requirement: Quick sessions are independent from project mode
+
+系统 SHALL 提供独立的会话模式入口；快速会话 SHALL 自动拥有受控临时工作区，但 SHALL NOT 出现在项目列表、项目统计或项目工作区列表中。
+
+#### Scenario: Create a quick session
+
+- **WHEN** 用户点击“创建会话”
+- **THEN** 系统创建一个临时工作区和 Runtime Session，返回标题为“新会话”的活动会话，并直接进入会话聊天页面
+
+#### Scenario: Project mode excludes quick sessions
+
+- **WHEN** 用户查询项目列表、项目统计或项目工作区
+- **THEN** 响应不包含会话模式创建的临时工作区或会话
+
+### Requirement: Session list supports explicit filtering and pagination
+
+系统 SHALL 提供分页会话列表，支持关键字、标签、活动状态和排序筛选；列表 SHALL 返回稳定会话 ID、标题、状态、标签、最近活动时间、消息摘要和分页元数据。
+
+#### Scenario: Filter sessions by tag
+
+- **WHEN** 用户选择一个标签
+- **THEN** 中间列表只显示当前用户拥有该标签的活动会话，并保留筛选状态到 URL
+
+#### Scenario: No sessions match
+
+- **WHEN** 关键字或标签筛选没有结果
+- **THEN** 页面显示筛选无结果说明和清除筛选入口，不显示全局错误
+
+### Requirement: Users can manage tags without deleting sessions
+
+系统 SHALL 允许用户创建、重命名和删除标签，并允许给会话添加或移除标签；删除标签 SHALL 只解除关联，不删除会话或消息历史。
+
+#### Scenario: Delete a tag
+
+- **WHEN** 用户确认删除标签
+- **THEN** 标签及其会话关联被删除，会话和 Runtime 消息保持不变
+
+### Requirement: Sessions support automatic and manual titles
+
+系统 SHALL 创建初始标题“新会话”；首条消息完成后可以生成标题；用户手动重命名后，自动标题 SHALL NOT 覆盖手工标题。
+
+#### Scenario: Rename a session
+
+- **WHEN** 用户提交非空的新标题
+- **THEN** 列表、右侧聊天标题和刷新后的详情都显示新标题
+
+### Requirement: Archived sessions are managed separately
+
+系统 SHALL 支持归档、独立归档管理和恢复；归档会话 SHALL 从普通会话列表排除，归档期间聊天和工作区写操作 SHALL 被拒绝，恢复成功后 SHALL 恢复可写状态。
+
+#### Scenario: Archive a session
+
+- **WHEN** 用户确认归档活动会话
+- **THEN** 会话进入归档管理列表，当前聊天显示只读状态，新的 prompt、终端和文件写入被拒绝
+
+#### Scenario: Restore an archived session
+
+- **WHEN** 用户在归档管理中恢复会话
+- **THEN** 会话回到活动列表并重新允许聊天和工作区操作
+
+### Requirement: Fork creates an independent full copy
+
+系统 SHALL 支持 Fork 活动会话；Fork SHALL 复制完整聊天记录、临时工作区内容和源会话标签，创建新的 Runtime Session、工作区和平台会话元数据；源会话与新会话 SHALL 独立变化。
+
+#### Scenario: Fork succeeds
+
+- **WHEN** 用户确认 Fork 且源会话未归档
+- **THEN** 系统返回新会话并进入其聊天页面，新会话包含源会话的聊天历史、标签和工作区副本
+
+#### Scenario: Fork fails
+
+- **WHEN** 工作区复制、Runtime Fork 或元数据保存失败
+- **THEN** 系统清理目标副本，源会话保持不变，并返回可重试错误
+
+### Requirement: State-changing operations are idempotent and recoverable
+
+系统 SHALL 对创建和 Fork 使用幂等键；前端 SHALL 在请求期间阻止重复激活，成功后才导航或关闭操作面板，失败时保留上下文并提供重试。
+
+#### Scenario: Repeated create submission
+
+- **WHEN** 同一个幂等键重复提交创建请求
+- **THEN** 系统返回同一个会话结果，不创建第二个会话或工作区
