@@ -33,6 +33,7 @@ class ConversationSessionNexumBridgeServiceTest {
     private final ConversationSessionRepository repository = mock(ConversationSessionRepository.class);
     private final ConversationSession session = mock(ConversationSession.class);
     private final AtomicReference<String> lastEventId = new AtomicReference<>();
+    private final AtomicReference<String> lastQuery = new AtomicReference<>();
     private HttpServer runtime;
     private ConversationSessionNexumBridgeService service;
 
@@ -45,7 +46,12 @@ class ConversationSessionNexumBridgeServiceTest {
         });
         runtime.createContext("/api/nexum/session/runtime-1/events", exchange ->
                 respond(exchange, "data: {\"sequence\":7}\n\n", "text/event-stream"));
+        runtime.createContext("/api/nexum/permission/policy", exchange -> {
+            lastQuery.set(exchange.getRequestURI().getRawQuery());
+            respond(exchange, "{\"data\":{\"rules\":[]}}", "application/json");
+        });
         runtime.start();
+        when(session.getId()).thenReturn(TestIds.id(41L));
         when(session.getRuntimeSessionId()).thenReturn("runtime-1");
         when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
         when(repository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), TestIds.id(41L)))
@@ -72,6 +78,45 @@ class ConversationSessionNexumBridgeServiceTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("ready");
         assertThat(lastEventId.get()).isEqualTo("6");
+    }
+
+    /**
+     * 验证平台会话标识会被转换为 Runtime 会话标识后转发。
+     *
+     * @return 无返回值
+     * @throws Exception 测试请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Test
+    void forwardsPlatformSessionIdToRuntimeSessionId() throws Exception {
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/platform/state");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/session/" + TestIds.id(41L) + "/state", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("ready");
+    }
+
+    /**
+     * 验证权限策略查询中的平台会话标识会被转换。
+     *
+     * @return 无返回值
+     * @throws Exception 测试请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-15
+     */
+    @Test
+    void forwardsRuntimeSessionIdInPermissionPolicyQuery() throws Exception {
+        MockHttpServletRequest request = request("GET", "/api/nexum/permission/policy");
+        request.setQueryString("sessionID=" + TestIds.id(41L));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/permission/policy", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(lastQuery.get()).isEqualTo("sessionID=runtime-1");
     }
 
     @Test
