@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDialog, ElInput, ElOption, ElPagination, ElSelect } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useAuditStore } from '../stores/audit.store'
-import type { AuditResult, AuditType } from '../api'
+import type { AuditRecord, AuditResult, AuditType } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,6 +58,30 @@ function closeDetail() {
   delete query.event
   void router.replace({ query })
 }
+
+/**
+ * 获取审计日志类型的中文名称。
+ *
+ * @param type 审计日志类型
+ * @returns 日志类型中文名称
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+function getAuditTypeLabel(type: AuditType) {
+  return type === 'LOGIN' ? '登录' : '操作'
+}
+
+/**
+ * 生成审计列表行的辅助技术名称。
+ *
+ * @param audit 审计记录
+ * @returns 包含动作、对象和结果的行名称
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+function getAuditRowLabel(audit: AuditRecord) {
+  return `查看${getAuditTypeLabel(audit.auditType)}日志：${audit.actor}，${audit.action}，${audit.target}，${audit.result === 'success' ? '成功' : '失败'}`
+}
 </script>
 
 <template>
@@ -70,10 +94,24 @@ function closeDetail() {
     <section class="audit-toolbar" aria-label="审计筛选"><label><span>搜索</span><ElInput v-model="keyword" clearable placeholder="搜索操作者、动作或对象" /></label><label><span>结果</span><ElSelect v-model="result" placeholder="全部结果"><ElOption value="" label="全部结果" /><ElOption value="success" label="成功" /><ElOption value="failed" label="失败" /></ElSelect></label><span class="audit-count">共 {{ pageData.total }} 条记录</span></section>
     <p v-if="errorMessage" class="audit-error" role="alert">{{ errorMessage }} <ElButton data-testid="audit-retry" link type="primary" :disabled="isRefreshing" @click="store.loadAudits({ auditType: activeType, keyword, result: result || undefined, page: currentPage, pageSize: store.pageSize })">重试</ElButton></p>
     <section id="audit-log-panel" class="audit-panel" aria-label="审计记录列表" role="tabpanel">
-      <div class="audit-table__header"><span>时间 / 操作者</span><span>动作</span><span>对象</span><span>结果</span><span></span></div>
+      <div class="audit-table__header"><span>日志类型 / 动作</span><span>结果</span><span>操作者、对象、时间、IP 与 TraceId</span><span></span></div>
       <ListSkeleton v-if="isRefreshing && !pageData.total" variant="row" :count="5" />
       <div v-else-if="pageData.items.length" class="audit-rows">
-        <button v-for="audit in pageData.items" :key="audit.id" class="audit-row" :data-audit-id="audit.id" type="button" @click="openDetail(audit.id)"><span class="audit-actor"><time>{{ audit.time }}</time><strong>{{ audit.actor }}</strong><small>{{ audit.actorAccount }}</small></span><span class="audit-action">{{ audit.action }}</span><span class="audit-target"><strong>{{ audit.target }}</strong><small>{{ audit.scope }}</small></span><span class="result-badge" :class="`is-${audit.result}`">{{ audit.result === 'success' ? '成功' : '失败' }}</span><span class="audit-arrow" aria-hidden="true">↗</span></button>
+        <button v-for="audit in pageData.items" :key="audit.id" class="audit-row" :data-audit-id="audit.id" type="button" :aria-label="getAuditRowLabel(audit)" @click="openDetail(audit.id)">
+          <span class="audit-row__main">
+            <span class="audit-type-badge" :class="`is-${audit.auditType.toLowerCase()}`">{{ getAuditTypeLabel(audit.auditType) }}</span>
+            <span class="audit-action">{{ audit.action }}</span>
+            <span class="result-badge" :class="`is-${audit.result}`">{{ audit.result === 'success' ? '成功' : '失败' }}</span>
+            <span class="audit-arrow" aria-hidden="true">↗</span>
+          </span>
+          <span class="audit-row__meta">
+            <span class="audit-meta__actor"><strong>{{ audit.actor }}</strong><small>{{ audit.actorAccount }}</small></span>
+            <span class="audit-meta__target"><strong>{{ audit.target }}</strong><small>{{ audit.scope }}</small></span>
+            <time class="audit-meta__time">{{ audit.time }}</time>
+            <span class="audit-meta__ip" :title="audit.ip">IP：{{ audit.ip }}</span>
+            <span class="audit-meta__trace" :title="audit.traceId">TraceId：{{ audit.traceId }}</span>
+          </span>
+        </button>
       </div>
       <div v-else class="empty-state"><strong>没有匹配的审计记录</strong><span>调整搜索关键词或结果筛选后重试。</span><ElButton link type="primary" @click="keyword = ''; result = ''">清除筛选</ElButton></div>
       <footer class="pagination"><span>第 {{ pageData.page }} 页 / 共 {{ pageData.totalPages }} 页</span><ElPagination :current-page="pageData.page" :page-size="store.pageSize" :total="pageData.total" layout="prev, pager, next" @current-change="(page: number) => { currentPage = page }" /></footer>
@@ -103,16 +141,21 @@ function closeDetail() {
 .audit-count { padding-bottom: 0.65rem; color: var(--color-text-muted); font-size: 0.68rem; white-space: nowrap; }
 .audit-error { margin: 0; padding: 0.7rem 0.85rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.72rem; }
 .audit-panel { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.audit-table__header, .audit-row { display: grid; grid-template-columns: 1.35fr 1fr 1.25fr 0.55fr auto; align-items: center; gap: 0.8rem; }
-.audit-table__header { padding: 0.75rem 1rem; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 0.65rem; }
-.audit-row { width: 100%; padding: 0.85rem 1rem; border: 0; border-bottom: 1px solid var(--color-fill); background: transparent; color: var(--color-text-secondary); cursor: pointer; text-align: left; }
+.audit-table__header { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 2fr) auto; align-items: center; gap: 0.8rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 0.65rem; }
+.audit-row { display: grid; width: 100%; gap: 0.45rem; padding: 0.85rem 1rem; border: 0; border-bottom: 1px solid var(--color-fill); background: transparent; color: var(--color-text-secondary); cursor: pointer; text-align: left; }
 .audit-row:last-child { border-bottom: 0; }
 .audit-row:hover { background: var(--color-accent-soft); }
-.audit-actor, .audit-target { display: grid; gap: 0.25rem; min-width: 0; }
-.audit-actor time, .audit-actor small, .audit-target small { color: var(--color-text-muted); font-size: 0.64rem; }
-.audit-actor strong, .audit-target strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
-.audit-action { color: var(--color-text-secondary); font-size: 0.73rem; }
-.audit-target small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-row__main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.7rem; min-width: 0; }
+.audit-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-width: 0; padding-left: 0.05rem; color: var(--color-text-muted); font-size: 0.64rem; }
+.audit-type-badge { width: fit-content; padding: 0.22rem 0.4rem; border-radius: var(--radius-pill); font-size: 0.61rem; font-weight: 700; white-space: nowrap; }
+.audit-type-badge.is-login { background: var(--color-info-soft, var(--color-surface-inset)); color: var(--color-info, var(--color-text-secondary)); }
+.audit-type-badge.is-operation { background: var(--color-accent-soft); color: var(--color-accent); }
+.audit-action { overflow: hidden; color: var(--color-text-primary); font-size: 0.76rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.audit-meta__actor, .audit-meta__target { display: inline-flex; align-items: baseline; gap: 0.35rem; min-width: 0; }
+.audit-meta__actor strong, .audit-meta__target strong { overflow: hidden; color: var(--color-text-secondary); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.audit-meta__actor small, .audit-meta__target small { overflow: hidden; color: var(--color-text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.audit-meta__time, .audit-meta__ip, .audit-meta__trace { white-space: nowrap; }
+.audit-meta__trace { overflow: hidden; max-width: 16rem; text-overflow: ellipsis; }
 .result-badge { width: fit-content; padding: 0.25rem 0.45rem; border-radius: var(--radius-pill); font-size: 0.63rem; }
 .result-badge.is-success { background: var(--color-accent-soft); color: var(--color-accent); }
 .result-badge.is-failed { background: var(--color-danger-soft); color: var(--color-danger); }
@@ -132,6 +175,6 @@ function closeDetail() {
 .audit-detail-dialog dl > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 1rem; padding: 0.8rem 0; border-bottom: 1px solid var(--color-fill); }
 .audit-detail-dialog dt { color: var(--color-text-muted); font-size: 0.7rem; }
 .audit-detail-dialog dd { margin: 0; color: var(--color-text-secondary); font-size: 0.75rem; line-height: 1.5; }
-@media (max-width: 56rem) { .audit-table__header { display: none; } .audit-row { grid-template-columns: minmax(0, 1fr) auto auto; } .audit-action { display: none; } }
-@media (max-width: 40rem) { .page-heading { align-items: stretch; flex-direction: column; } .audit-toolbar { align-items: stretch; flex-direction: column; } .audit-count { padding: 0; } .audit-row { grid-template-columns: minmax(0, 1fr) auto; } .audit-target { display: none; } .pagination { align-items: stretch; flex-direction: column; } }
+@media (max-width: 56rem) { .audit-table__header { display: none; } .audit-row__meta { gap: 0.25rem 0.75rem; } .audit-meta__trace { max-width: 12rem; } }
+@media (max-width: 40rem) { .page-heading { align-items: stretch; flex-direction: column; } .audit-toolbar { align-items: stretch; flex-direction: column; } .audit-count { padding: 0; } .audit-row { padding: 0.8rem 0.75rem; } .audit-row__main { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; } .audit-arrow { display: none; } .audit-row__meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.35rem 0.7rem; } .audit-meta__trace { grid-column: 1 / -1; max-width: 100%; } .pagination { align-items: stretch; flex-direction: column; } }
 </style>
