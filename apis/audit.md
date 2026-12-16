@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 审计与 Token 用量（`audit`） |
 | 文档路径 | `apis/audit.md` |
-| 模块职责 | 接收 Nexum Runtime 的 `run.usage` 事件，并提供 Token 排行榜统计 |
+| 模块职责 | 接收 Nexum Runtime 的 `run.usage` 事件，提供 Token 排行榜统计和登录/操作审计查询 |
 | 基础 URL / 版本 | Spring Boot 同源服务；内部接收端点不属于浏览器公共 API |
 | 通用认证与约定 | 内部端点使用 Runtime 与 Spring 共享的 Bearer 密钥；成功响应使用 `ApiResponse`，错误响应使用统一 `ApiErrorResponse` |
 
@@ -16,7 +16,7 @@
 | --- | --- | --- | --- |
 | `TokenUsageIngestionController` | `POST /api/internal/nexum/token-usage` | [接收 Token 用量事件](#2-接收-token-用量事件) | 已覆盖 |
 | `TokenUsageQueryController` | `GET /api/v1/audit/token-usage` | [查询 Token 排行榜](#3-查询-token-排行榜) | 已覆盖 |
-| `AuditLogQueryController` | `GET /api/v1/audit/logs` | [查询操作审计记录](#4-查询操作审计记录) | 已覆盖 |
+| `AuditLogQueryController` | `GET /api/v1/audit/logs` | [查询登录/操作审计记录](#4-查询登录操作审计记录) | 已覆盖 |
 | `AuditLogQueryController` | `GET /api/v1/audit/logs/{id}` | [查询审计详情](#5-查询审计详情) | 已覆盖 |
 
 ## 2. 接收 Token 用量事件
@@ -234,20 +234,33 @@ curl --request GET \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
 
-## 4. 查询操作审计记录
+## 4. 查询登录/操作审计记录
 
 ```http
-GET /api/v1/audit/logs?keyword=项目&page=1&pageSize=20&result=SUCCESS
+GET /api/v1/audit/logs?type=OPERATION&keyword=项目&page=1&pageSize=20&result=SUCCESS
 ```
 
 | 参数 | 类型 | 必填 | 默认值/范围 | 说明 |
 | --- | --- | --- | --- | --- |
 | `keyword` | string | 否 | 空，最多 128 字符 | 匹配操作者、动作、对象、对象标识和详情 |
-| `result` | string | 否 | 空 | `SUCCESS` 或 `FAILURE` |
+| `result` | string | 否 | 空 | `SUCCESS` 或 `FAILED` |
+| `type` | enum | 否 | 空 | `LOGIN` 登录日志或 `OPERATION` 操作日志；空值查询全部 |
 | `page` | integer | 否 | `1`，`>=1` | 页码 |
 | `pageSize` | integer | 否 | `20`，`1-100` | 单页上限 |
 
 接口要求 `platform:user:manage`，只返回当前平台记录，并按创建时间倒序稳定分页。敏感详情中的 password、token、secret 和 apiKey 值会替换为 `[REDACTED]`。
+
+列表与详情记录返回统一的 `data` 包络，记录字段包括：
+
+| 字段 | 说明 |
+| --- | --- |
+| `auditType` | `LOGIN` 或 `OPERATION` |
+| `actorName` / `actorAccount` | 操作者展示名和账号快照；登录失败也保留提交的账号，不保存密码 |
+| `actionLabel` | 后端生成的中文动作名称；历史记录缺失时按动作目录回退 |
+| `targetTypeLabel` / `targetName` | 后端生成的中文对象类型和对象名称 |
+| `clientIp` / `userAgent` | 受控请求来源地址和设备 User-Agent |
+| `result` | `SUCCESS` 或 `FAILED` |
+| `traceId` / `details` | 链路标识与脱敏后的结构化详情 |
 
 ## 5. 查询审计详情
 
@@ -258,7 +271,7 @@ GET /api/v1/audit/logs/00000000-0000-0000-0000-000000000010
 成功返回单条审计记录，字段与列表项一致。记录不存在或不属于当前平台时返回 `404 NOT_FOUND`；未认证返回 `401 UNAUTHORIZED`；无管理权限返回 `403 FORBIDDEN`。
 
 ```bash
-curl --request GET 'https://platform.example/api/v1/audit/logs?page=1&pageSize=20&result=SUCCESS' \
+curl --request GET 'https://platform.example/api/v1/audit/logs?type=LOGIN&page=1&pageSize=20&result=SUCCESS' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 curl --request GET 'https://platform.example/api/v1/audit/logs/00000000-0000-0000-0000-000000000010' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'

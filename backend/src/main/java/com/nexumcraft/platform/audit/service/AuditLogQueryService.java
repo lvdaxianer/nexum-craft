@@ -1,6 +1,8 @@
 package com.nexumcraft.platform.audit.service;
 
 import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.domain.AuditLabelCatalog;
+import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.audit.web.AuditLogQuery;
 import com.nexumcraft.platform.audit.web.AuditLogResponse;
@@ -67,7 +69,8 @@ public class AuditLogQueryService {
         Pageable pageable = PageRequest.of(page - 1, pageSize,
                 Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<AuditLog> result = repository.search(
-                platformProperties.getPlatformId(), normalize(query.keyword()), normalize(query.result()), pageable);
+                platformProperties.getPlatformId(), normalize(query.keyword()), normalize(query.result()),
+                query.auditType(), pageable);
         Map<UUID, String> actorNames = actorNames(result.getContent());
         return PageResponse.of(result.getContent().stream()
                         .map(entry -> toResponse(entry, actorNames)).toList(),
@@ -89,10 +92,20 @@ public class AuditLogQueryService {
     }
 
     private AuditLogResponse toResponse(AuditLog entry, Map<UUID, String> actorNames) {
+        AuditType auditType = entry.getAuditType() == null ? AuditType.OPERATION : entry.getAuditType();
+        String actorAccount = valueOrEmpty(entry.getActorAccount());
+        UUID actorUserId = entry.getActorUserId();
+        String actorName = actorUserId == null ? null : actorNames.get(actorUserId);
+        if (actorName == null || actorName.isBlank()) {
+            actorName = actorAccount.isBlank() ? "未知操作者" : actorAccount;
+        }
         return new AuditLogResponse(entry.getId(), entry.getCreatedAt(),
-                actorNames.getOrDefault(entry.getActorUserId(), "未知操作者"), entry.getActorUserId(),
-                entry.getAction(), entry.getTargetType(), entry.getTargetId(), entry.getResult(),
-                entry.getTraceId(), safeDetails(entry.getDetails()));
+                actorName, auditType, actorAccount, actorUserId, entry.getAction(),
+                AuditLabelCatalog.actionLabel(entry.getAction(), entry.getActionLabel()),
+                entry.getTargetType(),
+                AuditLabelCatalog.targetLabel(entry.getTargetType(), entry.getTargetTypeLabel()),
+                entry.getTargetId(), entry.getTargetName(), entry.getResult(), entry.getClientIp(),
+                entry.getUserAgent(), entry.getTraceId(), safeDetails(entry.getDetails()));
     }
 
     private Map<UUID, String> actorNames(List<AuditLog> entries) {
@@ -124,5 +137,9 @@ public class AuditLogQueryService {
         return details.replaceAll(
                 "(?i)(\\\"(?:password|token|secret|apiKey)\\\"\\s*:\\s*\\\")[^\\\"]*(\\\")",
                 "$1[REDACTED]$2");
+    }
+
+    private String valueOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 }

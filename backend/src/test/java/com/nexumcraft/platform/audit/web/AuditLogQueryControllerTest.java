@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
 import com.nexumcraft.platform.auth.service.AuthService;
+import com.nexumcraft.platform.audit.domain.AuditType;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.audit.service.AuditLogQueryService;
@@ -49,6 +51,9 @@ class AuditLogQueryControllerTest {
     @MockBean
     private SecurityErrorResponseWriter securityErrorResponseWriter;
 
+    @MockBean
+    private AuditLogWriter auditLogWriter;
+
     /**
      * 验证查询参数会进入服务并返回统一分页包络。
      *
@@ -60,19 +65,25 @@ class AuditLogQueryControllerTest {
     void shouldExposePagedAuditLogs() throws Exception {
         AuditLogResponse item = new AuditLogResponse(
                 UUID.randomUUID(), Instant.parse("2026-12-15T08:00:00Z"), "林墨",
-                UUID.randomUUID(), "WORKSPACE_CREATED", "WORKSPACE", "workspace-1",
-                "SUCCESS", "trace-1", "创建完成");
+                AuditType.OPERATION, "admin", UUID.randomUUID(), "WORKSPACE_CREATED", "创建工作区",
+                "WORKSPACE", "工作区", "workspace-1", "主线开发", "SUCCESS", "10.0.0.8",
+                "Browser/1.0", "trace-1", "创建完成");
         when(service.findPage(any(AuditLogQuery.class))).thenReturn(
                 PageResponse.of(List.of(item), 1, 20, 1));
 
         mockMvc.perform(get("/api/v1/audit/logs")
                         .param("keyword", "工作区")
                         .param("result", "SUCCESS")
+                        .param("type", "OPERATION")
                         .param("page", "1")
                         .param("pageSize", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].actorName").value("林墨"));
+                .andExpect(jsonPath("$.data.items[0].actorName").value("林墨"))
+                .andExpect(jsonPath("$.data.items[0].auditType").value("OPERATION"))
+                .andExpect(jsonPath("$.data.items[0].actionLabel").value("创建工作区"))
+                .andExpect(jsonPath("$.data.items[0].targetTypeLabel").value("工作区"))
+                .andExpect(jsonPath("$.data.items[0].clientIp").value("10.0.0.8"));
     }
 
     /**
@@ -88,5 +99,13 @@ class AuditLogQueryControllerTest {
 
         mockMvc.perform(get("/api/v1/audit/logs/{id}", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
+    }
+
+    /** 验证未知日志类型不会泄露框架异常。 */
+    @Test
+    void shouldRejectUnknownAuditType() throws Exception {
+        mockMvc.perform(get("/api/v1/audit/logs").param("type", "UNKNOWN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 }
