@@ -6,6 +6,7 @@ import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.auth.service.CaptchaService;
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.security.LoginRateLimiter;
+import com.nexumcraft.platform.audit.annotation.AuditEvent;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -70,6 +71,9 @@ public class AuthController {
      * @date 2026-12-02
      */
     @PostMapping("/login")
+    @AuditEvent(action = "LOGIN", actionLabel = "登录", targetType = "ACCOUNT",
+            targetTypeLabel = "账号", actorAccountExpression = "#p0.username()",
+            targetIdExpression = "#p0.username()", targetNameExpression = "#p0.username()")
     public ResponseEntity<ApiResponse<LoginResponse>> login(
             @Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
         String remoteAddress = servletRequest.getRemoteAddr();
@@ -92,6 +96,8 @@ public class AuthController {
      * @date 2026-12-02
      */
     @PostMapping("/refresh")
+    @AuditEvent(action = "SESSION_REFRESHED", actionLabel = "刷新登录会话",
+            targetType = "SESSION", targetTypeLabel = "登录会话")
     public ResponseEntity<ApiResponse<LoginResponse>> refresh(
             HttpServletRequest servletRequest) {
         String refreshToken = refreshToken(servletRequest);
@@ -148,6 +154,8 @@ public class AuthController {
      * @date 2026-12-02
      */
     @PostMapping("/logout")
+    @AuditEvent(action = "LOGOUT", actionLabel = "退出登录",
+            targetType = "SESSION", targetTypeLabel = "登录会话")
     public ResponseEntity<Void> logout(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         authService.logout(authorization, platformId);

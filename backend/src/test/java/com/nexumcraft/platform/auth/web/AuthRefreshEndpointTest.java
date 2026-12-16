@@ -17,6 +17,8 @@ import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.RefreshTokenRecordRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.audit.domain.AuditType;
+import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,6 +63,9 @@ class AuthRefreshEndpointTest {
     private RefreshTokenRecordRepository refreshTokenRecordRepository;
 
     @Autowired
+    private AuditLogRepository auditLogRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @MockBean
@@ -69,6 +74,7 @@ class AuthRefreshEndpointTest {
     @BeforeEach
     void prepareUser() {
         when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        auditLogRepository.deleteAll();
         refreshTokenRecordRepository.deleteAll();
         sessionRepository.deleteAll();
         userRepository.deleteAll();
@@ -146,6 +152,51 @@ class AuthRefreshEndpointTest {
                 .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
         UserSession session = sessionRepository.findAll().getFirst();
         org.assertj.core.api.Assertions.assertThat(session.getRefreshTokenHash()).isNull();
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAuditType())
+                            .isEqualTo(AuditType.LOGIN);
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("LOGOUT");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("SUCCESS");
+                });
+    }
+
+    /**
+     * 验证刷新成功和刷新凭证重放都会生成登录审计记录。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    @Test
+    void shouldAuditRefreshSuccessAndReplayFailure() throws Exception {
+        MvcResult login = login();
+        Cookie refreshCookie = refreshCookie(login);
+
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("SESSION_REFRESHED");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("SUCCESS");
+                })
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("SESSION_REFRESHED");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("FAILED");
+                });
     }
 
     private MvcResult login() throws Exception {
