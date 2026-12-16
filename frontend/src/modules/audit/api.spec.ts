@@ -51,4 +51,49 @@ describe('audit API', () => {
     expect(page.items[0].action).not.toBe('LOGIN_SUCCESS')
     expect(page.items[0].scope).not.toBe('AUTH_SESSION')
   })
+
+  it('falls back to safe Chinese labels when historical fields are missing', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      items: [{
+        id: 'audit-legacy-001',
+        createdAt: '2026-12-16T09:10:11.000Z',
+        auditType: null,
+        actorName: null,
+        actorAccount: null,
+        actorUserId: null,
+        action: null,
+        actionLabel: null,
+        targetType: 'UNKNOWN_TARGET',
+        targetTypeLabel: null,
+        targetId: null,
+        targetName: null,
+        result: null,
+        clientIp: null,
+        userAgent: null,
+        traceId: null,
+        details: null,
+      }],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    })
+
+    const page = await getAuditLogs({ auditType: 'OPERATION', page: 1, pageSize: 20 })
+
+    expect(page.items[0]).toMatchObject({
+      auditType: 'OPERATION',
+      actor: '未知操作者',
+      actorAccount: '未知账号',
+      action: '其他操作',
+      target: '平台',
+      scope: '平台',
+      result: 'failed',
+      ip: '无 IP',
+      userAgent: '未知客户端',
+      traceId: '无 traceId',
+      details: '无详情',
+    })
+    expect(page.items[0].target).not.toBe('UNKNOWN_TARGET')
+  })
 })
