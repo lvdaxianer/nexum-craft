@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage, ElMessageBox, ElPagination } from 'element-plus'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { ClickOutside, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage, ElMessageBox, ElPagination } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import type { SessionTagRecord } from '../quick-session-api'
@@ -28,9 +28,11 @@ const emit = defineEmits<{
   'clear-tag': []
   'page-change': [page: number]
 }>()
+const vClickOutside = ClickOutside
 const sessionStore = useSessionStore()
 const searchInput = shallowRef(props.searchQuery)
 const tagMenuSessionId = shallowRef('')
+let tagMenuHideTimer: ReturnType<typeof setTimeout> | undefined
 
 const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
 const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
@@ -86,8 +88,53 @@ function submitSearch(): void {
  * @date 2026-12-15
  */
 function toggleTagMenu(sessionId: string): void {
+  cancelTagMenuHide()
   tagMenuSessionId.value = tagMenuSessionId.value === sessionId ? '' : sessionId
 }
+
+/**
+ * 关闭会话标签菜单并清理延迟隐藏计时器。
+ * @return 无返回值
+ */
+function closeTagMenu(): void {
+  cancelTagMenuHide()
+  tagMenuSessionId.value = ''
+}
+
+/**
+ * 鼠标移出会话行及其标签菜单后延迟关闭，避免移向菜单途中误关。
+ * @return 无返回值
+ */
+function scheduleTagMenuHide(): void {
+  cancelTagMenuHide()
+  if (!tagMenuSessionId.value) return
+  tagMenuHideTimer = setTimeout(() => { tagMenuSessionId.value = '' }, 180)
+}
+
+/**
+ * 取消标签菜单的延迟隐藏。
+ * @return 无返回值
+ */
+function cancelTagMenuHide(): void {
+  if (tagMenuHideTimer) clearTimeout(tagMenuHideTimer)
+  tagMenuHideTimer = undefined
+}
+
+function handleTagMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeTagMenu()
+}
+
+watch(tagMenuSessionId, (sessionId) => {
+  cancelTagMenuHide()
+  if (sessionId) document.addEventListener('keydown', handleTagMenuKeydown)
+  else document.removeEventListener('keydown', handleTagMenuKeydown)
+})
+watch(() => props.activeSessionId, closeTagMenu)
+
+onBeforeUnmount(() => {
+  cancelTagMenuHide()
+  document.removeEventListener('keydown', handleTagMenuKeydown)
+})
 
 /**
  * 判断标签是否已绑定到会话。
@@ -209,6 +256,8 @@ async function renameSession(id: string, title: string): Promise<void> {
           class="session-row"
           :class="{ 'is-active': props.activeSessionId === session.id }"
           :data-session-id="session.id"
+          @mouseenter="cancelTagMenuHide"
+          @mouseleave="scheduleTagMenuHide"
         >
           <button class="session-row__select" type="button" @click="emit('select', session.id)">
             <span class="session-row__status" :class="`is-${session.status.toLowerCase()}`"></span>
@@ -243,7 +292,7 @@ async function renameSession(id: string, title: string): Promise<void> {
               </template>
             </ElDropdown>
           </div>
-          <div v-if="tagMenuSessionId === session.id" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
+          <div v-if="tagMenuSessionId === session.id" v-click-outside="closeTagMenu" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
             <strong>会话标签</strong>
             <button
               v-for="tag in sessionStore.tags"

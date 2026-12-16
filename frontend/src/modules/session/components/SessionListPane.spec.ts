@@ -153,6 +153,87 @@ describe('SessionListPane', () => {
     wrapper.unmount()
   })
 
+  it('closes the tag picker when clicking outside the session row', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    await store.loadTags()
+    const wrapper = mount(SessionListPane, {
+      attachTo: document.body,
+      props: { activeSessionId: 'session-1', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'tags')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(true)
+
+    const searchInput = wrapper.get('input[aria-label="搜索会话"]').element
+    searchInput.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    searchInput.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the tag picker when pressing Escape', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    await store.loadTags()
+    const wrapper = mount(SessionListPane, {
+      attachTo: document.body,
+      props: { activeSessionId: 'session-1', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'tags')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the tag picker after the pointer leaves the session row and its menu', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    await store.loadTags()
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(SessionListPane, {
+        attachTo: document.body,
+        props: { activeSessionId: 'session-1', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+        global: { plugins: [pinia] },
+      })
+
+      wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'tags')
+      await wrapper.vm.$nextTick()
+      const row = wrapper.get('.session-row')
+      await row.trigger('mouseenter')
+      await row.trigger('mouseleave')
+
+      vi.advanceTimersByTime(120)
+      await row.trigger('mouseenter')
+      vi.advanceTimersByTime(200)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(true)
+
+      await row.trigger('mouseleave')
+      vi.advanceTimersByTime(200)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="toggle-tag-session-1-tag-product"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('offers restore instead of destructive actions in the archived dropdown', async () => {
     const pinia = createPinia()
     const store = useSessionStore(pinia)
