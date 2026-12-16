@@ -105,8 +105,16 @@ public class AuditLogQueryService {
                 .stream().collect(Collectors.toMap(PlatformUser::getId, PlatformUser::getDisplayName));
     }
 
+    /**
+     * 将可选筛选条件归一化为可安全绑定到查询参数的字符串。
+     *
+     * @param value 原始筛选条件
+     * @return 非空且去除首尾空白的筛选条件，否则返回空字符串
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
     private String normalize(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        return value == null || value.isBlank() ? "" : value.trim();
     }
 
     private String safeDetails(String details) {
