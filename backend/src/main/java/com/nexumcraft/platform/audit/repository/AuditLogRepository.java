@@ -41,22 +41,22 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
     @Query(value = "select a from AuditLog a left join PlatformUser u "
             + "on u.id = a.actorUserId and u.platformId = a.platformId "
             + "where a.platformId = :platformId "
-            + "and (:keyword is null or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
+            + "and (:keyword = '' or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(a.action) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.targetType, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.targetId, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.details, '')) like lower(concat('%', :keyword, '%'))) "
-            + "and (:result is null or a.result = :result) "
+            + "and (:result = '' or a.result = :result) "
             + "order by a.createdAt desc, a.id desc",
             countQuery = "select count(a) from AuditLog a left join PlatformUser u "
                     + "on u.id = a.actorUserId and u.platformId = a.platformId "
                     + "where a.platformId = :platformId "
-                    + "and (:keyword is null or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
+                    + "and (:keyword = '' or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(a.action) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.targetType, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.targetId, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.details, '')) like lower(concat('%', :keyword, '%'))) "
-                    + "and (:result is null or a.result = :result)")
+                    + "and (:result = '' or a.result = :result)")
     Page<AuditLog> search(
             @Param("platformId") String platformId,
             @Param("keyword") String keyword,

@@ -58,6 +58,29 @@ class AuditLogQueryServiceTest {
     }
 
     /**
+     * 验证默认审计查询使用有类型的空筛选值，避免 PostgreSQL 将空参数推断为 bytea。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    @Test
+    void shouldUseTypedEmptyFiltersForDefaultPage() {
+        AuditLogRepository repository = mock(AuditLogRepository.class);
+        PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
+        PlatformProperties properties = mock(PlatformProperties.class);
+        when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
+        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+
+        AuditLogQueryService service = new AuditLogQueryService(repository, userRepository, properties);
+        PageResponse<AuditLogResponse> response = service.findPage(
+                new AuditLogQuery(null, null, 1, 20));
+
+        assertThat(response.items()).isEmpty();
+        verify(repository).search(eq(PLATFORM_ID), eq(""), eq(""), any(Pageable.class));
+    }
+
+    /**
      * 构造包含敏感详情的审计记录，验证查询层不会直接暴露令牌。
      *
      * @param details 详情文本
