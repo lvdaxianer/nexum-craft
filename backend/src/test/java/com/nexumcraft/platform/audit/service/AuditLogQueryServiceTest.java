@@ -3,11 +3,13 @@ package com.nexumcraft.platform.audit.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.audit.web.AuditLogQuery;
 import com.nexumcraft.platform.audit.web.AuditLogResponse;
@@ -43,7 +45,8 @@ class AuditLogQueryServiceTest {
         PlatformProperties properties = mock(PlatformProperties.class);
         AuditLog entry = mockEntry("完成工作区创建", "trace-1");
         when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
-        when(repository.search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"), any(Pageable.class)))
+        when(repository.search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"),
+                isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entry), Pageable.ofSize(1), 1));
 
         AuditLogQueryService service = new AuditLogQueryService(repository, userRepository, properties);
@@ -52,9 +55,16 @@ class AuditLogQueryServiceTest {
 
         assertThat(response.total()).isEqualTo(1);
         assertThat(response.items()).hasSize(1);
+        assertThat(response.items().getFirst().auditType()).isEqualTo(AuditType.OPERATION);
+        assertThat(response.items().getFirst().actorAccount()).isEqualTo("admin");
+        assertThat(response.items().getFirst().actionLabel()).isEqualTo("创建工作区");
+        assertThat(response.items().getFirst().targetTypeLabel()).isEqualTo("工作区");
+        assertThat(response.items().getFirst().targetName()).isEqualTo("主线开发");
+        assertThat(response.items().getFirst().clientIp()).isEqualTo("10.0.0.8");
         assertThat(response.items().getFirst().details()).doesNotContain("secret-token");
         assertThat(response.items().getFirst().details()).contains("[REDACTED]");
-        verify(repository).search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"), any(Pageable.class));
+        verify(repository).search(eq(PLATFORM_ID), eq("工作区"), eq("SUCCESS"),
+                isNull(), any(Pageable.class));
     }
 
     /**
@@ -69,7 +79,7 @@ class AuditLogQueryServiceTest {
         PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
         PlatformProperties properties = mock(PlatformProperties.class);
         when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
-        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), any(Pageable.class)))
+        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
 
         AuditLogQueryService service = new AuditLogQueryService(repository, userRepository, properties);
@@ -77,7 +87,50 @@ class AuditLogQueryServiceTest {
                 new AuditLogQuery(null, null, 1, 20));
 
         assertThat(response.items()).isEmpty();
-        verify(repository).search(eq(PLATFORM_ID), eq(""), eq(""), any(Pageable.class));
+        verify(repository).search(eq(PLATFORM_ID), eq(""), eq(""), isNull(), any(Pageable.class));
+    }
+
+    /** 验证登录与操作日志可以按类型分开查询。 */
+    @Test
+    void shouldPassAuditTypeFilterToRepository() {
+        AuditLogRepository repository = mock(AuditLogRepository.class);
+        PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
+        PlatformProperties properties = mock(PlatformProperties.class);
+        when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
+        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), eq(AuditType.LOGIN), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), Pageable.ofSize(20), 0));
+
+        AuditLogQueryService service = new AuditLogQueryService(repository, userRepository, properties);
+        service.findPage(new AuditLogQuery(null, null, AuditType.LOGIN, 1, 20));
+
+        verify(repository).search(eq(PLATFORM_ID), eq(""), eq(""), eq(AuditType.LOGIN), any(Pageable.class));
+    }
+
+    /** 验证历史记录缺少中文快照时由后端目录回退。 */
+    @Test
+    void shouldFallbackReadableLabelsForHistory() {
+        AuditLogRepository repository = mock(AuditLogRepository.class);
+        PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
+        PlatformProperties properties = mock(PlatformProperties.class);
+        AuditLog history = mock(AuditLog.class);
+        when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
+        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(history), Pageable.ofSize(20), 1));
+        when(history.getId()).thenReturn(UUID.randomUUID());
+        when(history.getCreatedAt()).thenReturn(Instant.parse("2026-12-15T08:00:00Z"));
+        when(history.getAuditType()).thenReturn(null);
+        when(history.getActorAccount()).thenReturn("admin");
+        when(history.getAction()).thenReturn("LOGIN");
+        when(history.getTargetType()).thenReturn("ACCOUNT");
+        when(history.getResult()).thenReturn("SUCCESS");
+
+        AuditLogResponse response = new AuditLogQueryService(repository, userRepository, properties)
+                .findPage(new AuditLogQuery(null, null, 1, 20)).items().getFirst();
+
+        assertThat(response.auditType()).isEqualTo(AuditType.OPERATION);
+        assertThat(response.actionLabel()).isEqualTo("登录");
+        assertThat(response.targetTypeLabel()).isEqualTo("账号");
+        assertThat(response.actorName()).isEqualTo("admin");
     }
 
     /**
@@ -94,10 +147,17 @@ class AuditLogQueryServiceTest {
         when(entry.getId()).thenReturn(UUID.randomUUID());
         when(entry.getCreatedAt()).thenReturn(Instant.parse("2026-12-15T08:00:00Z"));
         when(entry.getActorUserId()).thenReturn(UUID.randomUUID());
+        when(entry.getAuditType()).thenReturn(AuditType.OPERATION);
+        when(entry.getActorAccount()).thenReturn("admin");
         when(entry.getAction()).thenReturn("WORKSPACE_CREATED");
+        when(entry.getActionLabel()).thenReturn("创建工作区");
         when(entry.getTargetType()).thenReturn("WORKSPACE");
+        when(entry.getTargetTypeLabel()).thenReturn("工作区");
         when(entry.getTargetId()).thenReturn("workspace-1");
+        when(entry.getTargetName()).thenReturn("主线开发");
         when(entry.getResult()).thenReturn("SUCCESS");
+        when(entry.getClientIp()).thenReturn("10.0.0.8");
+        when(entry.getUserAgent()).thenReturn("Browser/1.0");
         when(entry.getTraceId()).thenReturn(traceId);
         when(entry.getDetails()).thenReturn("{\"token\":\"secret-token\",\"message\":\"" + details + "\"}");
         return entry;

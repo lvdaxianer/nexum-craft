@@ -3,6 +3,7 @@ package com.nexumcraft.platform.audit.repository;
 import java.util.UUID;
 
 import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.domain.AuditType;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
      * @param platformId 平台标识
      * @param keyword 归一化关键字，可为空
      * @param result 结果编码，可为空
+     * @param auditType 审计类型，可为空
      * @param pageable 有界分页参数
      * @return 审计记录分页
      * @author lvdaxianer@yeah.net
@@ -42,25 +44,38 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
             + "on u.id = a.actorUserId and u.platformId = a.platformId "
             + "where a.platformId = :platformId "
             + "and (:keyword = '' or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
+            + "or lower(coalesce(u.username, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(a.action) like lower(concat('%', :keyword, '%')) "
+            + "or lower(coalesce(a.actionLabel, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.targetType, '')) like lower(concat('%', :keyword, '%')) "
+            + "or lower(coalesce(a.targetTypeLabel, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.targetId, '')) like lower(concat('%', :keyword, '%')) "
+            + "or lower(coalesce(a.targetName, '')) like lower(concat('%', :keyword, '%')) "
+            + "or lower(coalesce(a.actorAccount, '')) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(a.details, '')) like lower(concat('%', :keyword, '%'))) "
             + "and (:result = '' or a.result = :result) "
+            + "and (:auditType is null or a.auditType = :auditType) "
             + "order by a.createdAt desc, a.id desc",
             countQuery = "select count(a) from AuditLog a left join PlatformUser u "
                     + "on u.id = a.actorUserId and u.platformId = a.platformId "
                     + "where a.platformId = :platformId "
                     + "and (:keyword = '' or lower(coalesce(u.displayName, '')) like lower(concat('%', :keyword, '%')) "
+                    + "or lower(coalesce(u.username, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(a.action) like lower(concat('%', :keyword, '%')) "
+                    + "or lower(coalesce(a.actionLabel, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.targetType, '')) like lower(concat('%', :keyword, '%')) "
+                    + "or lower(coalesce(a.targetTypeLabel, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.targetId, '')) like lower(concat('%', :keyword, '%')) "
+                    + "or lower(coalesce(a.targetName, '')) like lower(concat('%', :keyword, '%')) "
+                    + "or lower(coalesce(a.actorAccount, '')) like lower(concat('%', :keyword, '%')) "
                     + "or lower(coalesce(a.details, '')) like lower(concat('%', :keyword, '%'))) "
-                    + "and (:result = '' or a.result = :result)")
+                    + "and (:result = '' or a.result = :result) "
+                    + "and (:auditType is null or a.auditType = :auditType)")
     Page<AuditLog> search(
             @Param("platformId") String platformId,
             @Param("keyword") String keyword,
             @Param("result") String result,
+            @Param("auditType") AuditType auditType,
             Pageable pageable);
 
     /**

@@ -2,6 +2,7 @@ package com.nexumcraft.platform.audit.web;
 
 import com.nexumcraft.platform.audit.service.AuditLogException;
 import com.nexumcraft.platform.audit.service.AuditLogQueryService;
+import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
@@ -43,6 +44,7 @@ public class AuditLogQueryController {
      *
      * @param keyword 操作者、动作或对象关键字
      * @param result 结果编码
+     * @param type 日志类型
      * @param page 页码
      * @param pageSize 页大小
      * @return 审计记录分页
@@ -53,9 +55,10 @@ public class AuditLogQueryController {
     public ApiResponse<PageResponse<AuditLogResponse>> page(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String result,
+            @RequestParam(required = false) AuditType type,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
-        return ApiResponse.success(service.findPage(new AuditLogQuery(keyword, result, page, pageSize)));
+        return ApiResponse.success(service.findPage(new AuditLogQuery(keyword, result, type, page, pageSize)));
     }
 
     /**

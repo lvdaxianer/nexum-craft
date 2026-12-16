@@ -223,7 +223,22 @@ Set-Cookie: NEXUM_REFRESH_TOKEN=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSi
 | `RATE_LIMITED` | 429 | 请求超过限流边界 |
 | `INTERNAL_ERROR` | 500 | 未预期服务端错误 |
 
-## 4. cURL 示例
+## 4. 认证审计事件
+
+认证接口会将安全生命周期写入平台审计表，供
+[`GET /api/v1/audit/logs`](./audit.md#4-查询登录操作审计记录) 的 `LOGIN` 标签页查询。
+
+| 动作 | 结果 | 触发时机 | 记录内容 |
+| --- | --- | --- | --- |
+| `LOGIN` / 登录 | `SUCCESS` | 登录成功 | 账号、客户端 IP、User-Agent、traceId |
+| `LOGIN` / 登录 | `FAILED` | 密码、验证码、账号状态或登录限流失败 | 账号、稳定错误码；不保存密码 |
+| `SESSION_REFRESHED` / 刷新登录会话 | `SUCCESS` 或 `FAILED` | Refresh Token 轮换或失败 | 客户端 IP、User-Agent、稳定错误码 |
+| `LOGOUT` / 退出登录 | `SUCCESS` 或 `FAILED` | 会话退出或退出失败 | 已认证账号、会话元数据 |
+| `SESSION_INVALID` / 会话失效 | `FAILED` | Bearer 会话过期、撤销或无效 | 客户端 IP、User-Agent、稳定错误码 |
+
+审计写入使用独立事务；审计写入异常不会改变认证接口对调用方的稳定错误响应。验证码接口和审计查询接口不会生成新的认证审计事件。
+
+## 5. cURL 示例
 
 验证码需要由人工或前端读取图片后填写答案，以下示例使用占位值：
 
