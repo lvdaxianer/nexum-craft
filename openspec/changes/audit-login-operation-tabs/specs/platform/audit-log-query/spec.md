@@ -6,12 +6,12 @@
 
 审计日志分页接口 MUST 对日志类型、关键字、结果、页码和页大小执行既有筛选与边界规则，并始终限制在当前认证平台内；响应 MUST 返回后端提供的中文动作、对象和日志类型字段。
 
-#### Scenario: Query login and operation tabs separately
+#### Scenario: 分别查询登录和操作日志
 
 - **WHEN** 管理员分别以 `type=LOGIN` 或 `type=OPERATION` 查询审计日志
 - **THEN** 系统只返回对应日志类型，并保留平台隔离、筛选和稳定分页
 
-#### Scenario: History remains readable
+#### Scenario: 历史记录保持可读
 
 - **WHEN** 查询历史记录中缺少新增展示字段
 - **THEN** 系统使用后端动作/对象目录回退中文语义，不把英文编码作为唯一用户展示值

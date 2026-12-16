@@ -7,7 +7,12 @@
 
 ### Requirement: JSON success responses use one stable envelope
 
-系统 SHALL 对所有带 JSON 响应体的成功请求返回 `code`、`message` 和 `data` 字段；原业务对象、数组或分页对象 SHALL 放入 `data`，HTTP 状态码继续表达 HTTP 层结果。
+系统 SHALL 对所有带 JSON 响应体的成功请求返回 `code`、`message` 和 `data` 字段；原业务对象、数组或分页对象 SHALL 放入 `data`，HTTP 状态码继续表达 HTTP 层结果。审计分页和详情数据位于 `data` 内，并返回后端统一生成的日志类型、中文动作、中文对象、结果和受控请求元数据。
+
+#### Scenario: Audit tabs consume stable fields
+
+- **WHEN** 前端请求登录或操作审计分页
+- **THEN** `data` 中的记录包含可直接展示的 `auditType`、`actionLabel`、`targetTypeLabel`、`targetName`、`actorAccount` 和 `clientIp` 字段
 
 #### Scenario: Object success is wrapped
 
