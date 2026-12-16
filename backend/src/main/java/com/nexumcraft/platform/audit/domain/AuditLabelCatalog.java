@@ -13,6 +13,10 @@ public final class AuditLabelCatalog {
     private static final String UNKNOWN_ACTION = "其他操作";
     private static final String UNKNOWN_TARGET = "其他对象";
     private static final Map<String, String> ACTION_LABELS = Map.ofEntries(
+            Map.entry("LOGIN", "登录"),
+            Map.entry("SESSION_REFRESHED", "刷新登录会话"),
+            Map.entry("LOGOUT", "退出登录"),
+            Map.entry("SESSION_INVALID", "会话失效"),
             Map.entry("WORKSPACE_CREATED", "创建工作区"),
             Map.entry("WORKSPACE_RENAMED", "重命名工作区"),
             Map.entry("WORKSPACE_CLONED", "克隆工作区"),
@@ -36,6 +40,8 @@ public final class AuditLabelCatalog {
             Map.entry("SCENARIO_UPDATED", "修改场景模板"),
             Map.entry("SCENARIO_DELETED", "删除场景模板"));
     private static final Map<String, String> TARGET_LABELS = Map.ofEntries(
+            Map.entry("ACCOUNT", "账号"),
+            Map.entry("SESSION", "登录会话"),
             Map.entry("WORKSPACE", "工作区"),
             Map.entry("PROJECT", "项目"),
             Map.entry("ORGANIZATION", "组织"),

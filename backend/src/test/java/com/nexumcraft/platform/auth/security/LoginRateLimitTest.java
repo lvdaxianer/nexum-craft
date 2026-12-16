@@ -10,6 +10,8 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.audit.domain.AuditType;
+import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
@@ -61,6 +63,9 @@ class LoginRateLimitTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private AuditLogRepository auditLogRepository;
+
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
@@ -73,6 +78,7 @@ class LoginRateLimitTest {
     @BeforeEach
     void prepareUser() {
         when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        auditLogRepository.deleteAll();
         sessionRepository.deleteAll();
         rolePermissionRepository.deleteAll();
         userRoleRepository.deleteAll();
@@ -100,6 +106,19 @@ class LoginRateLimitTest {
         login(body)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.errorCode").value("RATE_LIMITED"));
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc("test-platform"))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAuditType())
+                            .isEqualTo(AuditType.LOGIN);
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("LOGIN");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("FAILED");
+                    org.assertj.core.api.Assertions.assertThat(entry.getDetails())
+                            .contains("RATE_LIMITED");
+                });
     }
 
     /**

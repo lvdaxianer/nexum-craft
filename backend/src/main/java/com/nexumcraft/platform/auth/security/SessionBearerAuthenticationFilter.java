@@ -2,8 +2,12 @@ package com.nexumcraft.platform.auth.security;
 
 import com.nexumcraft.platform.auth.service.AuthException;
 import com.nexumcraft.platform.auth.service.AuthService;
+import com.nexumcraft.platform.audit.domain.AuditEvent;
+import com.nexumcraft.platform.audit.domain.AuditType;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.common.web.TraceContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,6 +35,7 @@ public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
     private final AuthService authService;
     private final PlatformProperties platformProperties;
     private final SecurityErrorResponseWriter responseWriter;
+    private final AuditLogWriter auditLogWriter;
 
     /**
      * 创建 Bearer 会话过滤器。
@@ -44,10 +49,12 @@ public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
     public SessionBearerAuthenticationFilter(
             AuthService authService,
             PlatformProperties platformProperties,
-            SecurityErrorResponseWriter responseWriter) {
+            SecurityErrorResponseWriter responseWriter,
+            AuditLogWriter auditLogWriter) {
         this.authService = authService;
         this.platformProperties = platformProperties;
         this.responseWriter = responseWriter;
+        this.auditLogWriter = auditLogWriter;
     }
 
     /**
@@ -76,6 +83,7 @@ public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
         } catch (AuthException exception) {
             LOG.warn("[认证拒绝] bearer request rejected errorCode={}",
                     exception.getErrorCode().code());
+            writeInvalidSessionAudit(request, exception);
             responseWriter.write(response, exception.getErrorCode());
         } finally {
             SecurityContextHolder.clearContext();
@@ -97,5 +105,21 @@ public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
                 .toList();
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(user, null, authorities));
+    }
+
+    private void writeInvalidSessionAudit(HttpServletRequest request, AuthException exception) {
+        try {
+            auditLogWriter.save(platformProperties.getPlatformId(), new AuditEvent(
+                    AuditType.LOGIN, null, "", "SESSION_INVALID", "会话失效", "SESSION", "登录会话",
+                    "", "", "FAILED", TraceContext.current().orElse(""), request.getRemoteAddr(),
+                    userAgent(request), "{\"errorCode\":\"" + exception.getErrorCode().code() + "\"}"));
+        } catch (RuntimeException auditFailure) {
+            LOG.warn("[审计写入失败] action=SESSION_INVALID result=FAILED");
+        }
+    }
+
+    private String userAgent(HttpServletRequest request) {
+        String userAgent = request.getHeader("User-Agent");
+        return userAgent == null ? "" : userAgent;
     }
 }

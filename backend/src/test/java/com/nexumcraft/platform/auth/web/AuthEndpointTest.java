@@ -13,6 +13,9 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.audit.domain.AuditLog;
+import com.nexumcraft.platform.audit.domain.AuditType;
+import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +61,9 @@ class AuthEndpointTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private AuditLogRepository auditLogRepository;
+
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
@@ -70,6 +76,7 @@ class AuthEndpointTest {
     @BeforeEach
     void cleanUsersAndSessions() {
         when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        auditLogRepository.deleteAll();
         sessionRepository.deleteAll();
         userRepository.deleteAll();
         userRepository.saveAndFlush(newUser(UserStatus.ENABLED));
@@ -167,6 +174,50 @@ class AuthEndpointTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("AUTHENTICATION_FAILED"));
         org.assertj.core.api.Assertions.assertThat(sessionRepository.count()).isZero();
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAuditType())
+                            .isEqualTo(AuditType.LOGIN);
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("LOGIN");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("FAILED");
+                    org.assertj.core.api.Assertions.assertThat(entry.getActorAccount())
+                            .isEqualTo("admin");
+                });
+    }
+
+    /**
+     * 验证成功登录会生成可查询的登录审计记录。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    @Test
+    void shouldWriteLoginAuditForSuccessfulAuthentication() throws Exception {
+        login(PASSWORD);
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAuditType())
+                            .isEqualTo(AuditType.LOGIN);
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("LOGIN");
+                    org.assertj.core.api.Assertions.assertThat(entry.getActionLabel())
+                            .isEqualTo("登录");
+                    org.assertj.core.api.Assertions.assertThat(entry.getTargetTypeLabel())
+                            .isEqualTo("账号");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("SUCCESS");
+                    org.assertj.core.api.Assertions.assertThat(entry.getActorAccount())
+                            .isEqualTo("admin");
+                    org.assertj.core.api.Assertions.assertThat(entry.getClientIp())
+                            .isNotBlank();
+                });
     }
 
     /**
@@ -237,6 +288,17 @@ class AuthEndpointTest {
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(token)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("SESSION_INVALID"));
+
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                        .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anySatisfy(entry -> {
+                    org.assertj.core.api.Assertions.assertThat(entry.getAuditType())
+                            .isEqualTo(AuditType.LOGIN);
+                    org.assertj.core.api.Assertions.assertThat(entry.getAction())
+                            .isEqualTo("SESSION_INVALID");
+                    org.assertj.core.api.Assertions.assertThat(entry.getResult())
+                            .isEqualTo("FAILED");
+                });
     }
 
     /**
