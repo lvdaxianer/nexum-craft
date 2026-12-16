@@ -5,6 +5,8 @@ import java.util.UUID;
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
 /**
@@ -16,23 +18,45 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "audit_logs")
 public class AuditLog extends BasePlatformEntity {
+    @Enumerated(EnumType.STRING)
+    @Column(name = "audit_type", nullable = false, length = 16)
+    private AuditType auditType;
+
     @Column(name = "actor_user_id")
     private UUID actorUserId;
+
+    @Column(name = "actor_account", length = 128)
+    private String actorAccount;
 
     @Column(nullable = false, length = 128)
     private String action;
 
+    @Column(name = "action_label", length = 128)
+    private String actionLabel;
+
     @Column(name = "target_type", length = 128)
     private String targetType;
 
+    @Column(name = "target_type_label", length = 128)
+    private String targetTypeLabel;
+
     @Column(name = "target_id", length = 128)
     private String targetId;
+
+    @Column(name = "target_name", length = 128)
+    private String targetName;
 
     @Column(nullable = false, length = 32)
     private String result;
 
     @Column(name = "trace_id", length = 64)
     private String traceId;
+
+    @Column(name = "client_ip", length = 64)
+    private String clientIp;
+
+    @Column(name = "user_agent", length = 512)
+    private String userAgent;
 
     @Column(columnDefinition = "TEXT")
     private String details;
@@ -69,14 +93,112 @@ public class AuditLog extends BasePlatformEntity {
             String result,
             String traceId,
             String details) {
+        this(platformId, new AuditEvent(AuditType.OPERATION, actorUserId, "", action,
+                AuditLabelCatalog.actionLabel(action, ""), targetType,
+                AuditLabelCatalog.targetLabel(targetType, ""), targetId, "", result, traceId, "", "", details));
+    }
+
+    /**
+     * 创建完整审计记录。
+     *
+     * @param platformId 平台标识
+     * @param event 统一审计事件
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public AuditLog(String platformId, AuditEvent event) {
         super(platformId);
-        this.actorUserId = actorUserId;
-        this.action = action;
-        this.targetType = targetType;
-        this.targetId = targetId;
-        this.result = result;
-        this.traceId = traceId;
-        this.details = details;
+        this.auditType = event.auditType();
+        this.actorUserId = event.actorUserId();
+        this.actorAccount = event.actorAccount();
+        this.action = event.action();
+        this.actionLabel = event.actionLabel();
+        this.targetType = event.targetType();
+        this.targetTypeLabel = event.targetTypeLabel();
+        this.targetId = event.targetId();
+        this.targetName = event.targetName();
+        this.result = event.result();
+        this.traceId = event.traceId();
+        this.clientIp = event.clientIp();
+        this.userAgent = event.userAgent();
+        this.details = event.details();
+    }
+
+    /**
+     * 返回审计类型。
+     *
+     * @return 审计类型
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public AuditType getAuditType() {
+        return auditType;
+    }
+
+    /**
+     * 返回操作者账号快照。
+     *
+     * @return 操作者账号
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getActorAccount() {
+        return actorAccount;
+    }
+
+    /**
+     * 返回动作中文名称。
+     *
+     * @return 动作中文名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getActionLabel() {
+        return actionLabel;
+    }
+
+    /**
+     * 返回对象类型中文名称。
+     *
+     * @return 对象类型中文名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getTargetTypeLabel() {
+        return targetTypeLabel;
+    }
+
+    /**
+     * 返回对象名称。
+     *
+     * @return 对象名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getTargetName() {
+        return targetName;
+    }
+
+    /**
+     * 返回客户端 IP。
+     *
+     * @return 客户端 IP
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getClientIp() {
+        return clientIp;
+    }
+
+    /**
+     * 返回客户端 User-Agent。
+     *
+     * @return User-Agent
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-16
+     */
+    public String getUserAgent() {
+        return userAgent;
     }
 
     /**
