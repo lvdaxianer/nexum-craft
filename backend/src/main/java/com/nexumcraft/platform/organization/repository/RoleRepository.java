@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 角色数据访问接口。
@@ -26,7 +28,10 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    Optional<Role> findByPlatformIdAndCode(String platformId, String code);
+    @Query("select r from Role r where r.platformId = :platformId "
+            + "and r.code = :code and r.deleted = false")
+    Optional<Role> findByPlatformIdAndCode(
+            @Param("platformId") String platformId, @Param("code") String code);
 
     /**
      * 查询平台范围内的角色。
@@ -36,7 +41,9 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<Role> findByPlatformIdOrderByIdAsc(String platformId);
+    @Query("select r from Role r where r.platformId = :platformId "
+            + "and r.deleted = false order by r.id asc")
+    List<Role> findByPlatformIdOrderByIdAsc(@Param("platformId") String platformId);
 
     /**
      * 按平台范围批量查询角色。
@@ -47,7 +54,10 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    List<Role> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
+    @Query("select r from Role r where r.platformId = :platformId "
+            + "and r.id in :ids and r.deleted = false")
+    List<Role> findByPlatformIdAndIdIn(
+            @Param("platformId") String platformId, @Param("ids") Collection<UUID> ids);
 
     /**
      * 分页查询平台角色。
@@ -58,5 +68,10 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    Page<Role> findByPlatformIdOrderByIdAsc(String platformId, Pageable pageable);
+    @Query(value = "select r from Role r where r.platformId = :platformId "
+            + "and r.deleted = false order by r.id asc",
+            countQuery = "select count(r) from Role r where r.platformId = :platformId "
+                    + "and r.deleted = false")
+    Page<Role> findByPlatformIdOrderByIdAsc(
+            @Param("platformId") String platformId, Pageable pageable);
 }

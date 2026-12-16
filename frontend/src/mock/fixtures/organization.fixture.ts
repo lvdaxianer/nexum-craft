@@ -17,8 +17,8 @@ export const organizationUserFixtures: OrganizationUser[] = [
 ]
 
 export const organizationRoleFixtures: OrganizationRole[] = [
-  { id: 'role-admin', name: '平台管理员', scope: '组织级', permissionCount: 24, memberCount: 2, accent: '#6ee7b7' },
-  { id: 'role-project-admin', name: '项目管理员', scope: '项目级', permissionCount: 16, memberCount: 8, accent: '#93c5fd' },
-  { id: 'role-developer', name: '开发成员', scope: '工作区级', permissionCount: 11, memberCount: 32, accent: '#f9a8d4' },
-  { id: 'role-viewer', name: '只读成员', scope: '工作区级', permissionCount: 5, memberCount: 12, accent: '#c4b5fd' },
+  { id: 'role-admin', code: 'platform-admin', name: '平台管理员', scope: '组织级', permissionCount: 24, memberCount: 2, accent: '#6ee7b7' },
+  { id: 'role-project-admin', code: 'project-admin', name: '项目管理员', scope: '项目级', permissionCount: 16, memberCount: 8, accent: '#93c5fd' },
+  { id: 'role-developer', code: 'developer', name: '开发成员', scope: '工作区级', permissionCount: 11, memberCount: 32, accent: '#f9a8d4' },
+  { id: 'role-viewer', code: 'viewer', name: '只读成员', scope: '工作区级', permissionCount: 5, memberCount: 12, accent: '#c4b5fd' },
 ]

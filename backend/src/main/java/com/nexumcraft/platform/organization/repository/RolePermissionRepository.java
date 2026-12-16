@@ -6,6 +6,8 @@ import com.nexumcraft.platform.organization.domain.RolePermission;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 角色权限关联数据访问接口。
@@ -45,4 +47,18 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
      * @date 2026-12-02
      */
     void deleteByPlatformIdAndRoleId(String platformId, UUID roleId);
+
+    /** 批量统计平台角色权限数量。 */
+    @Query("select r.roleId as roleId, count(r.id) as permissionCount "
+            + "from RolePermission r where r.platformId = :platformId "
+            + "and r.roleId in :roleIds group by r.roleId")
+    List<RolePermissionCount> countByPlatformIdAndRoleIdIn(
+            @Param("platformId") String platformId, @Param("roleIds") Collection<UUID> roleIds);
+
+    /** 角色权限聚合结果。 */
+    interface RolePermissionCount {
+        UUID getRoleId();
+
+        long getPermissionCount();
+    }
 }

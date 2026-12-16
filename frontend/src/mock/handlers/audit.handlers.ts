@@ -1,8 +1,16 @@
-import type { ApiRequest } from '@/api/client'
+import { ApiError, type ApiRequest } from '@/api/client'
 import type { TokenUsagePeriod, TokenUsageProjectRanking, TokenUsageResponse } from '@/modules/audit/api'
 import type { MockDatabase, MockRoute } from './core.handlers'
 
 const TOKEN_USAGE_PATH = /^\/audit\/token-usage$/
+const AUDIT_LOG_PATH = /^\/audit\/logs$/
+const AUDIT_DETAIL_PATH = /^\/audit\/logs\/([^/]+)$/
+
+const AUDIT_LOGS = [
+  { id: 'audit-001', createdAt: '2026-12-02T15:42:10.000Z', actorName: '林墨', actorUserId: 'user-lin', action: '创建工作区', targetType: 'WORKSPACE', targetId: '主线开发', result: 'SUCCESS', traceId: 'trace-1', details: '创建 Git 工作区并绑定 develop 分支。' },
+  { id: 'audit-002', createdAt: '2026-12-02T15:35:48.000Z', actorName: '陈曦', actorUserId: 'user-chen', action: '引用 Skill', targetType: 'PROJECT', targetId: 'Spring 服务开发', result: 'SUCCESS', traceId: 'trace-2', details: '将平台公共 Skill 引用到项目。' },
+  { id: 'audit-003', createdAt: '2026-12-02T15:18:21.000Z', actorName: '唐宁', actorUserId: 'user-tang', action: '授权 MCP', targetType: 'PROJECT', targetId: 'CI 检查服务', result: 'FAILED', traceId: 'trace-3', details: '项目权限不足，授权请求被拒绝。' },
+]
 
 const PROJECT_USAGE: TokenUsageProjectRanking[] = [
   { rank: 1, projectId: 'project-nexum', projectName: 'Nexum Craft 平台', promptTokens: 1200, completionTokens: 300, contextTokens: 1800, totalTokens: 1500, modelCalls: 2, eventCount: 1 },
@@ -62,6 +70,33 @@ function handleTokenUsage(request: ApiRequest, _database: MockDatabase): TokenUs
   }
 }
 
+function auditId(request: ApiRequest) {
+  return request.path.match(AUDIT_DETAIL_PATH)?.[1] ?? ''
+}
+
+function handleAuditLogs(request: ApiRequest, _database: MockDatabase) {
+  const keyword = String(request.query?.keyword || '').trim().toLowerCase()
+  const result = String(request.query?.result || '').toUpperCase()
+  const filtered = AUDIT_LOGS.filter((item) => {
+    const matchesKeyword = !keyword || [item.actorName, item.action, item.targetId, item.targetType].some((value) => value.toLowerCase().includes(keyword))
+    return matchesKeyword && (!result || item.result === result)
+  })
+  const page = Math.max(1, Number(request.query?.page || 1))
+  const pageSize = Math.max(1, Number(request.query?.pageSize || 5))
+  const start = (page - 1) * pageSize
+  return { items: filtered.slice(start, start + pageSize), page, pageSize, total: filtered.length, totalPages: filtered.length ? Math.ceil(filtered.length / pageSize) : 0 }
+}
+
+function handleAuditDetail(request: ApiRequest) {
+  const item = AUDIT_LOGS.find((entry) => entry.id === auditId(request))
+  if (!item) throw new ApiError(404, 'NOT_FOUND', '审计记录不存在')
+  return item
+}
+
 export function createAuditHandlers(): MockRoute[] {
-  return [{ method: 'GET', pattern: TOKEN_USAGE_PATH, handler: handleTokenUsage }]
+  return [
+    { method: 'GET', pattern: TOKEN_USAGE_PATH, handler: handleTokenUsage },
+    { method: 'GET', pattern: AUDIT_LOG_PATH, handler: handleAuditLogs },
+    { method: 'GET', pattern: AUDIT_DETAIL_PATH, handler: handleAuditDetail },
+  ]
 }

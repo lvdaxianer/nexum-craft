@@ -15,6 +15,7 @@ import com.nexumcraft.platform.organization.domain.UserRole;
 import com.nexumcraft.platform.organization.repository.DepartmentRepository;
 import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
+import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.web.DepartmentResponse;
 import com.nexumcraft.platform.organization.web.PermissionResponse;
@@ -47,6 +48,7 @@ public class OrganizationQueryService {
     private final DepartmentRepository departmentRepository;
     private final PlatformUserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final RolePermissionRepository rolePermissionRepository;
     private final PermissionRepository permissionRepository;
     private final UserRoleRepository userRoleRepository;
 
@@ -57,6 +59,7 @@ public class OrganizationQueryService {
      * @param departmentRepository 部门仓储
      * @param userRepository 用户仓储
      * @param roleRepository 角色仓储
+     * @param rolePermissionRepository 角色权限仓储
      * @param permissionRepository 权限仓储
      * @param userRoleRepository 用户角色仓储
      * @author lvdaxianer@yeah.net
@@ -67,12 +70,14 @@ public class OrganizationQueryService {
             DepartmentRepository departmentRepository,
             PlatformUserRepository userRepository,
             RoleRepository roleRepository,
+            RolePermissionRepository rolePermissionRepository,
             PermissionRepository permissionRepository,
             UserRoleRepository userRoleRepository) {
         this.platformProperties = platformProperties;
         this.departmentRepository = departmentRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
         this.permissionRepository = permissionRepository;
         this.userRoleRepository = userRoleRepository;
     }
@@ -141,8 +146,10 @@ public class OrganizationQueryService {
         String platformId = platformProperties.getPlatformId();
         Page<Role> result = roleRepository.findByPlatformIdOrderByIdAsc(
                 platformId, pageRequest(page, pageSize));
+        Map<UUID, Long> memberCounts = roleMemberCounts(platformId, result.getContent());
+        Map<UUID, Long> permissionCounts = rolePermissionCounts(platformId, result.getContent());
         List<RoleResponse> items = result.getContent().stream()
-                .map(this::toRoleResponse)
+                .map(role -> toRoleResponse(role, memberCounts, permissionCounts))
                 .toList();
         return PageResponse.of(items, page, pageSize, result.getTotalElements());
     }
@@ -368,9 +375,11 @@ public class OrganizationQueryService {
             Map<UUID, List<String>> roleNames) {
         List<String> names = roleNames.getOrDefault(user.getId(), List.of());
         String status = user.getStatus() == UserStatus.ENABLED ? "active" : "disabled";
+        String departmentName = user.getDepartmentId() == null ? ""
+                : departmentNames.getOrDefault(user.getDepartmentId(), "");
         return new UserResponse(
                 user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
-                departmentNames.getOrDefault(user.getDepartmentId(), ""),
+                departmentName,
                 names.stream().findFirst().orElse(""), names, status, "");
     }
 
@@ -382,9 +391,35 @@ public class OrganizationQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private RoleResponse toRoleResponse(Role role) {
+    private RoleResponse toRoleResponse(
+            Role role, Map<UUID, Long> memberCounts, Map<UUID, Long> permissionCounts) {
         return new RoleResponse(
                 role.getId(), role.getCode(), role.getName(), role.getDescription(),
-                role.isBuiltIn(), "", 0, 0, "");
+                role.isBuiltIn(), "", permissionCounts.getOrDefault(role.getId(), 0L),
+                memberCounts.getOrDefault(role.getId(), 0L), "");
+    }
+
+    /** 批量统计当前页角色成员数量。 */
+    private Map<UUID, Long> roleMemberCounts(String platformId, List<Role> roles) {
+        Set<UUID> roleIds = roles.stream().map(Role::getId).collect(Collectors.toSet());
+        if (roleIds.isEmpty()) {
+            return Map.of();
+        }
+        return userRoleRepository.countMembersByPlatformIdAndRoleIdIn(platformId, roleIds).stream()
+                .collect(Collectors.toMap(
+                        UserRoleRepository.RoleMemberCount::getRoleId,
+                        UserRoleRepository.RoleMemberCount::getMemberCount));
+    }
+
+    /** 批量统计当前页角色权限数量。 */
+    private Map<UUID, Long> rolePermissionCounts(String platformId, List<Role> roles) {
+        Set<UUID> roleIds = roles.stream().map(Role::getId).collect(Collectors.toSet());
+        if (roleIds.isEmpty()) {
+            return Map.of();
+        }
+        return rolePermissionRepository.countByPlatformIdAndRoleIdIn(platformId, roleIds).stream()
+                .collect(Collectors.toMap(
+                        RolePermissionRepository.RolePermissionCount::getRoleId,
+                        RolePermissionRepository.RolePermissionCount::getPermissionCount));
     }
 }

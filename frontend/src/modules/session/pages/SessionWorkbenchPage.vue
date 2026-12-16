@@ -47,7 +47,7 @@ const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
 const sourcePreparationSending = shallowRef<string | null>(null)
 let sessionRequestSerial = 0
-const useApiSession = isHttpApiMode && import.meta.env.VITE_SESSION_MODE !== 'mock'
+const useApiSession = isHttpApiMode
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'

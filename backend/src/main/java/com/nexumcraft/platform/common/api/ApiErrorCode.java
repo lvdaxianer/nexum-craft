@@ -33,6 +33,12 @@ public enum ApiErrorCode {
     SESSION_INVALID(HttpStatus.UNAUTHORIZED, "SESSION_INVALID", "会话无效"),
     /** 请求与当前资源状态冲突。 */
     CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "请求冲突"),
+    /** 组织资源仍有关联成员或子资源，不允许删除。 */
+    ORGANIZATION_DELETE_BLOCKED(HttpStatus.CONFLICT,
+            "ORGANIZATION_DELETE_BLOCKED", "组织资源仍有关联数据，无法删除"),
+    /** 内置角色不可删除。 */
+    ORGANIZATION_BUILT_IN_PROTECTED(HttpStatus.CONFLICT,
+            "ORGANIZATION_BUILT_IN_PROTECTED", "内置角色不可删除"),
     /** 交付资源不存在。 */
     DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "交付资源不存在"),
     /** 交付状态不允许当前操作。 */

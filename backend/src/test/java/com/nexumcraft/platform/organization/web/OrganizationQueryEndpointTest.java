@@ -163,6 +163,14 @@ class OrganizationQueryEndpointTest {
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.totalPages").value(1))
                 .andExpect(jsonPath("$.data.items[0].username").value("alice"));
+
+        mockMvc.perform(get("/api/v1/organization/users")
+                        .param("page", "1")
+                        .param("pageSize", "20")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[1].username").value("operator"))
+                .andExpect(jsonPath("$.data.items[1].departmentName").value(""));
     }
 
     /**

@@ -13,7 +13,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4173 --bypass-lock',
+    command: 'npm run dev -- --mode test --host 127.0.0.1 --port 4173 --bypass-lock',
     url: 'http://127.0.0.1:4173/login',
     reuseExistingServer: false,
     timeout: 120_000,

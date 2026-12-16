@@ -95,6 +95,8 @@ public class AuthEndpointSecurityConfiguration {
                                 "/api/v1/organization/roles",
                                 "/api/v1/organization/permissions")
                         .hasAuthority("platform:user:manage")
+                        .requestMatchers("/api/v1/audit/logs", "/api/v1/audit/logs/**")
+                        .hasAuthority("platform:user:manage")
                         .requestMatchers(
                                 HttpMethod.POST, "/api/v1/models", "/api/v1/models/**")
                         .hasAuthority("platform:user:manage")

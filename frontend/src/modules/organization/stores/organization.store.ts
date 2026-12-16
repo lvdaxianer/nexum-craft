@@ -2,8 +2,26 @@ import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api'
 import { createPageResult, DEFAULT_PAGE, mergePageItems, type PageResult } from '@/api/pagination'
-import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '@/mock/fixtures/organization.fixture'
-import { getDepartments, getOrganizationRoles, getOrganizationUsers } from '../api'
+import {
+  assignOrganizationUserRole,
+  changeOrganizationUserStatus,
+  createDepartment,
+  createOrganizationUser,
+  createRole,
+  deleteDepartment,
+  deleteRole,
+  getDepartments,
+  getOrganizationPermissions,
+  getOrganizationRoles,
+  getOrganizationUsers,
+  replaceRolePermissions,
+  updateDepartment,
+  updateRole,
+  type DepartmentInput,
+  type PermissionRecord,
+  type RoleInput,
+  type UserInput,
+} from '../api'
 
 const DEPARTMENT_PAGE_SIZE = 50
 const USER_PAGE_SIZE = 3
@@ -12,6 +30,7 @@ const ROLE_PAGE_SIZE = 4
 export interface Department {
   id: string
   name: string
+  parentId?: string | null
   leadName: string
   memberCount: number
   children: string[]
@@ -30,6 +49,7 @@ export interface OrganizationUser {
 
 export interface OrganizationRole {
   id: string
+  code: string
   name: string
   scope: string
   permissionCount: number
@@ -108,21 +128,24 @@ function applyUserData(result: PageResult<OrganizationUser>, userState: { value:
 }
 
 export const useOrganizationStore = defineStore('organization', () => {
-  const departmentState = shallowRef([...organizationDepartmentFixtures])
-  const userState = shallowRef([...organizationUserFixtures])
-  const roleState = shallowRef([...organizationRoleFixtures])
-  const activeDepartmentId = shallowRef('dept-rd')
+  const departmentState = shallowRef<Department[]>([])
+  const userState = shallowRef<OrganizationUser[]>([])
+  const roleState = shallowRef<OrganizationRole[]>([])
+  const permissionState = shallowRef<PermissionRecord[]>([])
+  const activeDepartmentId = shallowRef('')
   const userPage = shallowRef<PageResult<OrganizationUser>>(createPageResult(userState.value, DEFAULT_PAGE, USER_PAGE_SIZE))
   const departmentPage = shallowRef<PageResult<Department>>(createPageResult(departmentState.value, DEFAULT_PAGE, DEPARTMENT_PAGE_SIZE))
   const rolePage = shallowRef<PageResult<OrganizationRole>>(createPageResult(roleState.value, DEFAULT_PAGE, ROLE_PAGE_SIZE))
   const isRefreshing = shallowRef(false)
   const isUsersRefreshing = shallowRef(false)
+  const isCommandRefreshing = shallowRef(false)
   const isPermissionDenied = shallowRef(false)
   const errorMessage = shallowRef('')
   const activeDepartment = computed(() => departmentState.value.find((item) => item.id === activeDepartmentId.value))
   const activeUsers = computed(() => userState.value)
   let userRequestSequence = 0
   let organizationRequestSequence = 0
+  let commandSequence = 0
 
   /**
    * 读取部门树中的一个节点。
@@ -164,7 +187,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     errorMessage.value = ''
     isPermissionDenied.value = false
     try {
-      const result = await getOrganizationUsers(activeDepartmentId.value, page, USER_PAGE_SIZE)
+      const result = await getOrganizationUsers(activeDepartmentId.value || undefined, page, USER_PAGE_SIZE)
       if (currentSequence !== userRequestSequence) return false
       applyUserData(result, userState, userPage)
       return true
@@ -195,6 +218,12 @@ export const useOrganizationStore = defineStore('organization', () => {
       const { departments, roles } = await fetchOrganizationData()
       if (currentSequence !== organizationRequestSequence) return false
       applyOrganizationData({ departments, roles }, { departmentState, roleState, departmentPage, rolePage })
+      void getOrganizationPermissions()
+        .then((result) => { permissionState.value = result.items })
+        .catch(() => undefined)
+      if (!getDepartmentById(activeDepartmentId.value)) {
+        activeDepartmentId.value = departments.items[0]?.id ?? ''
+      }
       if (userSequenceAtStart !== userRequestSequence) return !errorMessage.value
       return await loadUsers()
     } catch (error) {
@@ -205,10 +234,74 @@ export const useOrganizationStore = defineStore('organization', () => {
     }
   }
 
+  async function runCommand<T>(action: () => Promise<T>) {
+    const sequence = ++commandSequence
+    isCommandRefreshing.value = true
+    errorMessage.value = ''
+    try {
+      await action()
+      if (sequence !== commandSequence) return false
+      await loadOrganization()
+      return true
+    } catch (error) {
+      if (sequence === commandSequence) errorMessage.value = getErrorMessage(error)
+      return false
+    } finally {
+      if (sequence === commandSequence) isCommandRefreshing.value = false
+    }
+  }
+
+  function createDepartmentCommand(input: DepartmentInput) {
+    return runCommand(() => createDepartment(input))
+  }
+
+  function updateDepartmentCommand(id: string, input: DepartmentInput) {
+    return runCommand(() => updateDepartment(id, input))
+  }
+
+  function deleteDepartmentCommand(id: string) {
+    return runCommand(() => deleteDepartment(id))
+  }
+
+  function createRoleCommand(input: RoleInput) {
+    return runCommand(() => createRole(input))
+  }
+
+  function updateRoleCommand(id: string, input: RoleInput) {
+    return runCommand(() => updateRole(id, input))
+  }
+
+  function deleteRoleCommand(id: string) {
+    return runCommand(() => deleteRole(id))
+  }
+
+  function createUserCommand(input: UserInput) {
+    return runCommand(() => createOrganizationUser(input))
+  }
+
+  function changeUserStatusCommand(id: string, status: 'ENABLED' | 'DISABLED') {
+    return runCommand(() => changeOrganizationUserStatus(id, status))
+  }
+
+  function assignUserRoleCommand(userId: string, roleId: string) {
+    return runCommand(() => assignOrganizationUserRole(userId, roleId))
+  }
+
+  function replaceRolePermissionsCommand(roleId: string, permissionIds: string[]) {
+    return runCommand(() => replaceRolePermissions(roleId, permissionIds))
+  }
+
   return {
     activeDepartment,
     activeDepartmentId,
     activeUsers,
+    assignUserRole: assignUserRoleCommand,
+    changeUserStatus: changeUserStatusCommand,
+    createDepartment: createDepartmentCommand,
+    createRole: createRoleCommand,
+    createUser: createUserCommand,
+    deleteDepartment: deleteDepartmentCommand,
+    deleteRole: deleteRoleCommand,
     departmentPage,
     departmentState,
     errorMessage,
@@ -216,11 +309,16 @@ export const useOrganizationStore = defineStore('organization', () => {
     isPermissionDenied,
     isRefreshing,
     isUsersRefreshing,
+    isCommandRefreshing,
     loadOrganization,
     loadUsers,
+    permissionState,
     rolePage,
     roleState,
+    replaceRolePermissions: replaceRolePermissionsCommand,
     selectDepartment,
+    updateDepartment: updateDepartmentCommand,
+    updateRole: updateRoleCommand,
     userPage,
     userState,
   }

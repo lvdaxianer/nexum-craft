@@ -17,7 +17,7 @@ describe('UserManagePage', () => {
     const wrapper = mount(UserManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(true))
 
     expect(wrapper.get('h1').text()).toBe('人员管理')
     expect(wrapper.text()).toContain('人员目录')
@@ -28,7 +28,7 @@ describe('UserManagePage', () => {
     const wrapper = mount(UserManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(true))
     const firstRow = wrapper.find('.user-row').element
     mockApiControl.setDelay(40)
 

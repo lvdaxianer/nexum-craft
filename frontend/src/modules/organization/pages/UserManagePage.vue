@@ -1,13 +1,44 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton } from 'element-plus'
+import { ElButton, ElDialog, ElInput, ElMessageBox } from 'element-plus'
+import type { UserInput } from '../api'
 import UserTable from '../components/UserTable.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
-const { errorMessage, isPermissionDenied, isRefreshing, isUsersRefreshing } = storeToRefs(store)
+const { departmentState, errorMessage, isCommandRefreshing, isPermissionDenied, isRefreshing, isUsersRefreshing, roleState } = storeToRefs(store)
+const showCreateDialog = ref(false)
+const form = ref<UserInput>({ username: '', password: '', displayName: '', departmentId: null, roleIds: [] })
 onMounted(() => { void store.loadOrganization() })
+
+function openCreateDialog() {
+  form.value = { username: '', password: '', displayName: '', departmentId: departmentState.value[0]?.id ?? null, roleIds: [] }
+  showCreateDialog.value = true
+}
+
+async function submitUser() {
+  if (!form.value.username || !form.value.password || !form.value.displayName) {
+    errorMessage.value = '请完整填写登录名、初始密码和展示名称。'
+    return
+  }
+  if (await store.createUser(form.value)) showCreateDialog.value = false
+}
+
+async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED') {
+  if (status === 'DISABLED') {
+    try {
+      await ElMessageBox.confirm('禁用后该用户的现有会话会被撤销。', '确认禁用用户？', { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  await store.changeUserStatus(userId, status)
+}
+
+async function handleRoleChange(userId: string, roleId: string) {
+  await store.assignUserRole(userId, roleId)
+}
 </script>
 
 <template>
@@ -18,7 +49,7 @@ onMounted(() => { void store.loadOrganization() })
         <h1>人员管理</h1>
         <p>管理平台成员目录、部门归属与账号状态。</p>
       </div>
-      <ElButton class="page-heading__action">添加用户 <span aria-hidden="true">＋</span></ElButton>
+      <ElButton class="page-heading__action" :disabled="isCommandRefreshing" @click="openCreateDialog">添加用户 <span aria-hidden="true">＋</span></ElButton>
     </section>
 
     <section class="organization-toolbar" aria-label="人员数据操作">
@@ -47,11 +78,34 @@ onMounted(() => { void store.loadOrganization() })
         </div>
         <ElButton class="text-action">筛选</ElButton>
       </div>
-      <UserTable v-if="!isPermissionDenied" />
+      <UserTable v-if="!isPermissionDenied" @status-change="handleStatusChange" @role-change="handleRoleChange" />
       <div v-else class="permission-state permission-state--panel" role="status">
         <span>人员目录暂不可见，请联系平台管理员。</span>
       </div>
     </section>
+
+    <ElDialog v-model="showCreateDialog" title="添加用户" width="min(32rem, 92vw)" :close-on-click-modal="false">
+      <form class="organization-form" @submit.prevent="submitUser">
+        <label>登录名<ElInput v-model="form.username" autocomplete="off" /></label>
+        <label>初始密码<ElInput v-model="form.password" type="password" show-password autocomplete="new-password" /></label>
+        <label>展示名称<ElInput v-model="form.displayName" /></label>
+        <label>所属部门
+          <select v-model="form.departmentId">
+            <option :value="null">未分配部门</option>
+            <option v-for="department in departmentState" :key="department.id" :value="department.id">{{ department.name }}</option>
+          </select>
+        </label>
+        <label>初始角色
+          <select v-model="form.roleIds" multiple>
+            <option v-for="role in roleState" :key="role.id" :value="role.id">{{ role.name }}</option>
+          </select>
+        </label>
+        <div class="organization-form__actions">
+          <ElButton type="primary" native-type="submit" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton @click="showCreateDialog = false">取消</ElButton>
+        </div>
+      </form>
+    </ElDialog>
   </div>
 </template>
 
@@ -179,6 +233,34 @@ onMounted(() => { void store.loadOrganization() })
 
 .text-action:hover {
   background: var(--color-accent-soft-strong);
+}
+
+.organization-form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.organization-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.organization-form select {
+  min-height: 2.2rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.organization-form__actions {
+  display: flex;
+  justify-content: end;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
 }
 
 @media (max-width: 40rem) {

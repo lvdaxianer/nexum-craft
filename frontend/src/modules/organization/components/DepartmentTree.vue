@@ -7,23 +7,26 @@ import { useOrganizationStore } from '../stores/organization.store'
 interface DepartmentNode {
   id: string
   name: string
+  parentId?: string | null
   memberCount: number
   children?: DepartmentNode[]
 }
 
 const store = useOrganizationStore()
+const emit = defineEmits<{ edit: [id: string]; remove: [id: string] }>()
 
 const treeData = computed<DepartmentNode[]>(() =>
   store.departmentState
-    .filter((department) => department.id === 'dept-rd' || department.id === 'dept-product')
+    .filter((department) => !department.parentId)
     .map((department) => ({
       id: department.id,
       name: department.name,
+      parentId: department.parentId,
       memberCount: department.memberCount,
       children: department.children
         .map((childId) => store.getDepartmentById(childId))
         .filter((child): child is NonNullable<typeof child> => Boolean(child))
-        .map((child) => ({ id: child.id, name: child.name, memberCount: child.memberCount })),
+        .map((child) => ({ id: child.id, name: child.name, parentId: child.parentId, memberCount: child.memberCount })),
     })),
 )
 
@@ -57,6 +60,10 @@ function selectDepartment(node: DepartmentNode) {
         <span class="department-node">
           <span class="department-node__name">{{ data.name }}</span>
           <span class="department-node__count">{{ data.memberCount }}</span>
+          <span class="department-node__actions">
+            <button type="button" @click.stop="emit('edit', data.id)">编辑</button>
+            <button type="button" @click.stop="emit('remove', data.id)">删除</button>
+          </span>
         </span>
       </template>
     </ElTree>
@@ -122,6 +129,21 @@ function selectDepartment(node: DepartmentNode) {
 .department-node__count {
   color: var(--color-text-muted);
   font-size: 0.7rem;
+}
+
+.department-node__actions {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.department-node__actions button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.62rem;
 }
 
 .department-tree__empty {

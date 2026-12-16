@@ -5,7 +5,16 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
+const emit = defineEmits<{
+  statusChange: [userId: string, status: 'ENABLED' | 'DISABLED']
+  roleChange: [userId: string, roleId: string]
+}>()
 const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
+
+function roleChanged(userId: string, event: Event) {
+  const roleId = (event.target as HTMLSelectElement).value
+  if (roleId) emit('roleChange', userId, roleId)
+}
 </script>
 
 <template>
@@ -23,10 +32,20 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
           <small>{{ user.username }}</small>
         </span>
         <span class="user-row__role">{{ user.roleName }}</span>
+        <select class="user-row__role-select" :aria-label="`为${user.name}分配角色`" @change="roleChanged(user.id, $event)">
+          <option value="">分配角色</option>
+          <option v-for="role in store.roleState" :key="role.id" :value="role.id">{{ role.name }}</option>
+        </select>
         <span class="user-row__status" :class="`user-row__status--${user.status}`">
           {{ user.status === 'active' ? '正常' : '已禁用' }}
         </span>
         <span class="user-row__time">{{ user.lastActive }}</span>
+        <button
+          class="user-row__action"
+          type="button"
+          :disabled="store.isCommandRefreshing"
+          @click="emit('statusChange', user.id, user.status === 'active' ? 'DISABLED' : 'ENABLED')"
+        >{{ user.status === 'active' ? '禁用' : '启用' }}</button>
       </div>
     </div>
     <div v-else class="empty-state" role="status">
@@ -98,7 +117,7 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
 
 .user-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.2fr) minmax(6rem, 0.9fr) auto minmax(4.5rem, 0.7fr);
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(6rem, 0.9fr) minmax(7rem, 0.9fr) auto minmax(4.5rem, 0.7fr) auto;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
@@ -162,13 +181,37 @@ const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage
   color: var(--color-text-muted);
 }
 
+.user-row__action {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-size: 0.68rem;
+}
+
+.user-row__role-select {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.65rem;
+}
+
+.user-row__action:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
 @media (max-width: 56rem) {
   .user-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .user-row__role,
-  .user-row__time {
+  .user-row__role-select,
+  .user-row__time,
+  .user-row__action {
     display: none;
   }
 }

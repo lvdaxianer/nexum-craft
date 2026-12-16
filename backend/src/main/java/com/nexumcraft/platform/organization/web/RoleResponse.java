@@ -11,8 +11,8 @@ import java.util.UUID;
  * @param description 角色描述
  * @param builtIn 是否为内置角色
  * @param scope 角色作用域，当前阶段为空字符串
- * @param permissionCount 权限数量，当前阶段暂返回 0
- * @param memberCount 用户数量，当前阶段暂返回 0
+ * @param permissionCount 当前角色权限数量
+ * @param memberCount 当前角色成员数量
  * @param accent 前端展示色，当前阶段为空字符串
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02

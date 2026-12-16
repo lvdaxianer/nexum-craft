@@ -22,6 +22,12 @@
 | `OrganizationCommandController` | `PATCH /api/v1/admin/users/{userId}/status` | [变更用户状态](#62-变更用户状态) | 已覆盖 |
 | `OrganizationCommandController` | `PUT /api/v1/admin/users/{userId}/roles/{roleId}` | [分配用户角色](#63-分配用户角色) | 已覆盖 |
 | `OrganizationCommandController` | `PUT /api/v1/admin/roles/{roleId}/permissions` | [替换角色权限](#64-替换角色权限) | 已覆盖 |
+| `OrganizationCommandController` | `POST /api/v1/admin/departments` | [创建部门](#65-创建部门) | 已覆盖 |
+| `OrganizationCommandController` | `PUT /api/v1/admin/departments/{departmentId}` | [更新部门](#66-更新部门) | 已覆盖 |
+| `OrganizationCommandController` | `DELETE /api/v1/admin/departments/{departmentId}` | [逻辑删除部门](#67-逻辑删除部门) | 已覆盖 |
+| `OrganizationCommandController` | `POST /api/v1/admin/roles` | [创建角色](#68-创建角色) | 已覆盖 |
+| `OrganizationCommandController` | `PUT /api/v1/admin/roles/{roleId}` | [更新角色](#69-更新角色) | 已覆盖 |
+| `OrganizationCommandController` | `DELETE /api/v1/admin/roles/{roleId}` | [逻辑删除角色](#610-逻辑删除角色) | 已覆盖 |
 
 写接口需要 `platform:user:manage`；所有资源标识都按服务端当前平台校验。
 
@@ -167,7 +173,7 @@ GET https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&page
 GET https://<platform-host>/api/v1/organization/roles?page=1&pageSize=20
 ```
 
-查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name`、`description`、`builtIn`、`scope`、`permissionCount`、`memberCount` 和 `accent`。当前阶段未建模的展示字段返回空字符串，角色关联计数字段暂返回 `0`，后续角色管理接口实现后补齐。
+查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name`、`description`、`builtIn`、`scope`、`permissionCount`、`memberCount` 和 `accent`。`permissionCount` 与 `memberCount` 按当前平台关联表实时统计。
 
 ## 5. 权限分页
 
@@ -178,7 +184,7 @@ GET https://<platform-host>/api/v1/organization/roles?page=1&pageSize=20
 | 接口名称 | 查询权限目录 |
 | 接口用途 | 查询当前平台可用的权限编码和说明 |
 | 业务场景 | 管理员配置角色权限前读取权限目录 |
-| 权限要求 | 已认证用户且具备 `platform:user:manage`；完整权限变更权限将在 3.2 写接口中继续校验 |
+| 权限要求 | 已认证用户且具备 `platform:user:manage` |
 | 幂等性 | 幂等只读请求 |
 | 版本 | `/api/v1` |
 
@@ -247,6 +253,70 @@ Content-Type: application/json
 ```
 
 成功返回 `200 OK`：`{"roleId":3,"permissionIds":[7,8]}`。提交空数组表示清空权限；权限或角色不属于当前平台返回 `404 NOT_FOUND`。
+
+### 6.5 创建部门
+
+```http
+POST /api/v1/admin/departments
+Content-Type: application/json
+```
+
+```json
+{"parentId":null,"name":"研发中心","sortOrder":1}
+```
+
+成功返回 `201 Created` 和部门摘要；同平台同名部门返回 `409 CONFLICT`，父部门不属于当前平台返回 `404 NOT_FOUND`。
+
+### 6.6 更新部门
+
+```http
+PUT /api/v1/admin/departments/{departmentId}
+Content-Type: application/json
+```
+
+请求体与创建部门相同。成功返回 `200 OK`；目标部门、父部门不存在或跨平台返回 `404 NOT_FOUND`。
+
+### 6.7 逻辑删除部门
+
+```http
+DELETE /api/v1/admin/departments/{departmentId}
+```
+
+部门会被标记为删除并从活动目录隐藏，历史审计保留。存在活动子部门或直接成员时返回 `409 ORGANIZATION_DELETE_BLOCKED`。
+
+### 6.8 创建角色
+
+```http
+POST /api/v1/admin/roles
+Content-Type: application/json
+```
+
+```json
+{"code":"reviewer","name":"评审成员","description":"只读评审角色"}
+```
+
+成功返回 `201 Created` 和角色摘要；同平台活动角色编码重复返回 `409 CONFLICT`。
+
+### 6.9 更新角色
+
+```http
+PUT /api/v1/admin/roles/{roleId}
+Content-Type: application/json
+```
+
+```json
+{"code":"reviewer","name":"高级评审成员","description":"更新后的描述"}
+```
+
+成功返回 `200 OK`；目标角色不存在或不属于当前平台返回 `404 NOT_FOUND`。
+
+### 6.10 逻辑删除角色
+
+```http
+DELETE /api/v1/admin/roles/{roleId}
+```
+
+删除只允许非内置且没有成员关系的角色，返回 `200 OK`。角色权限和用户角色历史关系不物理删除；内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`，仍有成员返回 `409 ORGANIZATION_DELETE_BLOCKED`。
 
 ## 7. 通用错误响应
 

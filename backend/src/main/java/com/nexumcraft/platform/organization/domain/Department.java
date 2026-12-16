@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.organization.domain;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
@@ -25,6 +26,15 @@ public class Department extends BasePlatformEntity {
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
 
+    @Column(nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
+
     /**
      * 提供给 JPA 的无参构造函数。
      *
@@ -49,6 +59,7 @@ public class Department extends BasePlatformEntity {
         this.parentId = parentId;
         this.name = name;
         this.sortOrder = sortOrder;
+        this.deleted = false;
     }
 
     /**
@@ -82,5 +93,24 @@ public class Department extends BasePlatformEntity {
      */
     public Integer getSortOrder() {
         return sortOrder;
+    }
+
+    /** 更新部门可编辑字段。 */
+    public void update(UUID parentId, String name, Integer sortOrder) {
+        this.parentId = parentId;
+        this.name = name;
+        this.sortOrder = sortOrder;
+    }
+
+    /** 标记部门为逻辑删除。 */
+    public void softDelete(Instant deletedAt, UUID deletedBy) {
+        this.deleted = true;
+        this.deletedAt = deletedAt;
+        this.deletedBy = deletedBy;
+    }
+
+    /** 返回逻辑删除状态。 */
+    public boolean isDeleted() {
+        return deleted;
     }
 }
