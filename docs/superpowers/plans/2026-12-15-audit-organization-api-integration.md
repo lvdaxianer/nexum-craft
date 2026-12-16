@@ -45,7 +45,8 @@
 ## 3. Add organization logical deletion and complete backend management APIs
 
 **Files:**
-- Create: `backend/src/main/resources/db/migration/V33__organization_logical_delete.sql`
+- Create: `backend/src/main/resources/db/migration-h2/V37__organization_logical_delete.sql`
+- Create: `backend/src/main/resources/db/migration-postgresql/V37__organization_logical_delete.sql`
 - Create/update dialect migration under `backend/src/main/resources/db/migration-h2/` and `backend/src/main/resources/db/migration-poc/` as required by the existing migration layout
 - Modify: `backend/src/main/java/com/nexumcraft/platform/organization/domain/Department.java`
 - Modify: `backend/src/main/java/com/nexumcraft/platform/organization/domain/Role.java`
