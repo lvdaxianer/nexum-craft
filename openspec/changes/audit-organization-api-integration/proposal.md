@@ -16,6 +16,7 @@
 - 修复组织列表分页参数、UUID/响应结构和权限错误映射，确保人员、角色和部门页面使用真实服务端数据。
 - 更新 `apis/audit.md`、`apis/organization.md` 及相关 OpenSpec，补充新增/修改接口的请求、响应、错误、权限和 curl 示例。
 - 增加后端 Controller/Service/Repository/迁移测试、Runtime 上报测试、前端 API/store/page 测试和真实 HTTP 联调验证。
+- 强制所有非测试前端运行时使用真实 HTTP transport；Mock 仅允许在显式测试模式中启用，禁止通过环境变量让正常浏览器页面回退到本地演示数据。
 
 ## Capabilities
 

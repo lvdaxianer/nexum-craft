@@ -22,8 +22,7 @@ export const DELIVERY_STAGES: readonly DeliveryStage[] = [
 
 export type ArtifactStatus = '未生成' | '生成中' | '待人工审核' | '已审核'
 
-const deliveryApiMode = import.meta.env.VITE_DELIVERY_MODE === 'api'
-  || (isHttpApiMode && import.meta.env.VITE_DELIVERY_MODE !== 'mock')
+const deliveryApiMode = isHttpApiMode
 
 export interface DeliveryArtifact {
   stageKey: string

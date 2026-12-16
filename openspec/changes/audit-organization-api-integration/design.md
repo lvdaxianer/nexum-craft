@@ -47,6 +47,10 @@ Extend the organization API module with create/update/delete/status/assignment f
 
 All JSON success responses use `code/message/data`; all errors use the established error contract with `errorCode`, Chinese `message`, `traceId`, and safe `details`. Organization writes require the existing permission authority, audit reads use the existing audit-read authority, and internal Token ingestion uses only the Runtime sink credential. No new frontend auth storage or browser-facing internal endpoint is introduced.
 
+### 7. Enforce real HTTP outside unit tests
+
+`apiMode` resolves to `http` for every normal browser/development/production runtime and to `mock` only when Vite runs with the explicit `test` mode. `VITE_API_MODE=mock` is no longer a normal browser escape hatch. Session and Delivery pages also ignore their former Mock overrides and use their real adapters whenever they are rendered. This prevents a page from appearing populated by local fixtures while the rest of the application is connected to the backend.
+
 ## Risks / Trade-offs
 
 - [Risk] Existing databases may have rows without new deletion columns → Mitigation: add defaults and backfill active rows in an idempotent migration; verify both Flyway and JPA validation.
@@ -61,7 +65,7 @@ All JSON success responses use `code/message/data`; all errors use the establish
 1. Add additive organization deletion columns and indexes with active defaults.
 2. Deploy backend query/write endpoints and keep existing read endpoints backward compatible.
 3. Configure Runtime sink URL/token/timeout in the same environment as the backend; verify a sample `run.usage` event and idempotent retry.
-4. Deploy frontend API/store/page changes; development uses `VITE_API_MODE=http`, tests keep Mock transport.
+4. Deploy frontend API/store/page changes; every normal browser runtime uses HTTP, while explicit test mode imports Mock transport only for isolated automated tests.
 5. If rollback is needed, revert frontend route usage and disable new write controls; additive columns and persisted audit/Token rows remain compatible with the previous code.
 
 ## Open Questions

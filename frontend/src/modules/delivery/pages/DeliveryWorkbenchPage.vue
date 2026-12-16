@@ -13,8 +13,7 @@ import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } fro
 
 const route = useRoute()
 const store = useDeliveryStore()
-const useApiDelivery = import.meta.env.VITE_DELIVERY_MODE === 'api'
-  || (isHttpApiMode && import.meta.env.VITE_DELIVERY_MODE !== 'mock')
+const useApiDelivery = isHttpApiMode
 
 if (route.query.material) store.materialName = String(route.query.material)
 
