@@ -12,7 +12,7 @@
 ## 3. 前端双 Tab 展示
 
 - [x] 3.1 将审计页面拆分为登录日志/操作日志两个 Tab，默认每页 20 条，消费后端中文字段并修正 IP/traceId 展示
-- [ ] 3.2 增加 Tab、筛选、详情、错误恢复和未知字段回退测试；通过前端 typecheck/unit 和真实 PostgreSQL 页面验证
+- [x] 3.2 增加 Tab、筛选、详情、错误恢复和未知字段回退测试；通过前端 typecheck/unit 和真实 PostgreSQL 页面验证
 
 ## Workflow follow-up
 

@@ -59,8 +59,27 @@ describe('AuditLogPage', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.type).toBe('LOGIN'))
   })
 
+  it('restores type, keyword, result, and page filters from the URL', async () => {
+    const getAuditLogs = vi.spyOn(auditApi, 'getAuditLogs').mockResolvedValue({ items: [], page: 2, pageSize: 20, total: 0, totalPages: 0 })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/audit', component: AuditLogPage }] })
+    await router.push('/audit?type=LOGIN&q=密码&result=failed&page=2')
+    await router.isReady()
+
+    mount(AuditLogPage, { global: { plugins: [createPinia(), router] } })
+
+    await vi.waitFor(() => expect(getAuditLogs).toHaveBeenCalledWith(expect.objectContaining({ auditType: 'LOGIN', keyword: '密码', result: 'failed', page: 2, pageSize: 20 })))
+  })
+
   it('shows a retryable API error instead of local seed entries', async () => {
-    vi.spyOn(auditApi, 'getAuditLogs').mockRejectedValue(new Error('审计接口暂不可用'))
+    const getAuditLogs = vi.spyOn(auditApi, 'getAuditLogs')
+      .mockRejectedValueOnce(new Error('审计接口暂不可用'))
+      .mockResolvedValueOnce({
+        items: [{ id: 'audit-recovered', auditType: 'LOGIN', actorAccount: 'admin', actionCode: 'LOGIN_SUCCESS', targetType: 'AUTH_SESSION', targetId: 'session-1', time: '2026-12-16 09:10:11', actor: '平台管理员', action: '登录成功', target: '平台登录', scope: '登录会话', result: 'success', details: '恢复成功', ip: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-recovered' }],
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        totalPages: 1,
+      })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/audit', component: AuditLogPage }] })
     await router.push('/audit')
     await router.isReady()
@@ -70,5 +89,9 @@ describe('AuditLogPage', () => {
     await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toContain('审计接口暂不可用'))
     expect(wrapper.get('[data-testid="audit-retry"]')).toBeTruthy()
     expect(wrapper.text()).not.toContain('林墨')
+
+    await wrapper.get('[data-testid="audit-retry"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('平台管理员'))
+    expect(getAuditLogs).toHaveBeenCalledTimes(2)
   })
 })
