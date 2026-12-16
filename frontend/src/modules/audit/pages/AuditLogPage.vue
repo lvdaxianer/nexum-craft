@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDialog, ElInput, ElOption, ElPagination, ElSelect } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useAuditStore } from '../stores/audit.store'
-import type { AuditResult } from '../api'
+import type { AuditResult, AuditType } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,15 +13,39 @@ const store = useAuditStore()
 const { auditPage, errorMessage, isDetailRefreshing, isRefreshing, selectedAudit } = storeToRefs(store)
 const keyword = shallowRef(String(route.query.q || ''))
 const result = shallowRef<'' | AuditResult>(route.query.result === 'failed' ? 'failed' : route.query.result === 'success' ? 'success' : '')
+const activeType = shallowRef<AuditType>(route.query.type === 'LOGIN' ? 'LOGIN' : 'OPERATION')
 const currentPage = shallowRef(Number(route.query.page) || 1)
 const pageData = computed(() => auditPage.value)
 
-watch([keyword, result, currentPage], () => {
-  void router.replace({ query: { ...route.query, q: keyword.value || undefined, result: result.value || undefined, page: currentPage.value > 1 ? String(currentPage.value) : undefined } })
-  void store.loadAudits({ keyword: keyword.value, result: result.value || undefined, page: currentPage.value, pageSize: store.pageSize })
+watch([keyword, result, currentPage, activeType], () => {
+  void router.replace({ query: { ...route.query, q: keyword.value || undefined, result: result.value || undefined, type: activeType.value, page: currentPage.value > 1 ? String(currentPage.value) : undefined } })
+  void store.loadAudits({ auditType: activeType.value, keyword: keyword.value, result: result.value || undefined, page: currentPage.value, pageSize: store.pageSize })
 }, { immediate: true })
 watch([keyword, result], () => { currentPage.value = 1 })
+watch(() => route.query.type, (type) => {
+  const nextType: AuditType = type === 'LOGIN' ? 'LOGIN' : 'OPERATION'
+  if (nextType !== activeType.value) activeType.value = nextType
+})
 watch(() => route.query.event, (id) => { void store.selectAudit(id ? String(id) : null) }, { immediate: true })
+
+/**
+ * 切换审计日志类型并回到第一页。
+ *
+ * @param type 要查看的审计日志类型
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function changeAuditType(type: AuditType) {
+  if (activeType.value === type) return
+  activeType.value = type
+  currentPage.value = 1
+  void store.selectAudit(null)
+  if (route.query.event) {
+    const query = { ...route.query }
+    delete query.event
+    void router.replace({ query })
+  }
+}
 
 function openDetail(id: string) {
   void store.selectAudit(id)
@@ -38,22 +62,26 @@ function closeDetail() {
 
 <template>
   <div class="audit-page">
-    <section class="page-heading"><div><p class="page-heading__eyebrow">AUDIT / PLATFORM ACTIVITY</p><h1>审计记录</h1><p>追踪人员、项目、工作区和资源权限的关键操作。</p></div><span class="page-heading__scope">保留策略：180 天</span></section>
+    <section class="page-heading"><div><p class="page-heading__eyebrow">AUDIT / PLATFORM ACTIVITY</p><h1>审计记录</h1><p>记录登录会话与人员、项目、工作区和资源权限的关键操作。</p></div><span class="page-heading__scope">保留策略：180 天</span></section>
+    <div class="audit-tabs" role="tablist" aria-label="审计日志类型">
+      <button data-testid="audit-tab-login" class="audit-tab" :class="{ 'is-active': activeType === 'LOGIN' }" type="button" role="tab" :aria-selected="activeType === 'LOGIN'" aria-controls="audit-log-panel" @click="changeAuditType('LOGIN')">登录日志</button>
+      <button data-testid="audit-tab-operation" class="audit-tab" :class="{ 'is-active': activeType === 'OPERATION' }" type="button" role="tab" :aria-selected="activeType === 'OPERATION'" aria-controls="audit-log-panel" @click="changeAuditType('OPERATION')">操作日志</button>
+    </div>
     <section class="audit-toolbar" aria-label="审计筛选"><label><span>搜索</span><ElInput v-model="keyword" clearable placeholder="搜索操作者、动作或对象" /></label><label><span>结果</span><ElSelect v-model="result" placeholder="全部结果"><ElOption value="" label="全部结果" /><ElOption value="success" label="成功" /><ElOption value="failed" label="失败" /></ElSelect></label><span class="audit-count">共 {{ pageData.total }} 条记录</span></section>
-    <p v-if="errorMessage" class="audit-error" role="alert">{{ errorMessage }} <ElButton data-testid="audit-retry" link type="primary" :disabled="isRefreshing" @click="store.loadAudits({ keyword, result: result || undefined, page: currentPage, pageSize: store.pageSize })">重试</ElButton></p>
-    <section class="audit-panel" aria-label="审计记录列表">
+    <p v-if="errorMessage" class="audit-error" role="alert">{{ errorMessage }} <ElButton data-testid="audit-retry" link type="primary" :disabled="isRefreshing" @click="store.loadAudits({ auditType: activeType, keyword, result: result || undefined, page: currentPage, pageSize: store.pageSize })">重试</ElButton></p>
+    <section id="audit-log-panel" class="audit-panel" aria-label="审计记录列表" role="tabpanel">
       <div class="audit-table__header"><span>时间 / 操作者</span><span>动作</span><span>对象</span><span>结果</span><span></span></div>
       <ListSkeleton v-if="isRefreshing && !pageData.total" variant="row" :count="5" />
       <div v-else-if="pageData.items.length" class="audit-rows">
-        <button v-for="audit in pageData.items" :key="audit.id" class="audit-row" :data-audit-id="audit.id" type="button" @click="openDetail(audit.id)"><span class="audit-actor"><time>{{ audit.time }}</time><strong>{{ audit.actor }}</strong></span><span class="audit-action">{{ audit.action }}</span><span class="audit-target"><strong>{{ audit.target }}</strong><small>{{ audit.scope }}</small></span><span class="result-badge" :class="`is-${audit.result}`">{{ audit.result === 'success' ? '成功' : '失败' }}</span><span class="audit-arrow" aria-hidden="true">↗</span></button>
+        <button v-for="audit in pageData.items" :key="audit.id" class="audit-row" :data-audit-id="audit.id" type="button" @click="openDetail(audit.id)"><span class="audit-actor"><time>{{ audit.time }}</time><strong>{{ audit.actor }}</strong><small>{{ audit.actorAccount }}</small></span><span class="audit-action">{{ audit.action }}</span><span class="audit-target"><strong>{{ audit.target }}</strong><small>{{ audit.scope }}</small></span><span class="result-badge" :class="`is-${audit.result}`">{{ audit.result === 'success' ? '成功' : '失败' }}</span><span class="audit-arrow" aria-hidden="true">↗</span></button>
       </div>
       <div v-else class="empty-state"><strong>没有匹配的审计记录</strong><span>调整搜索关键词或结果筛选后重试。</span><ElButton link type="primary" @click="keyword = ''; result = ''">清除筛选</ElButton></div>
       <footer class="pagination"><span>第 {{ pageData.page }} 页 / 共 {{ pageData.totalPages }} 页</span><ElPagination :current-page="pageData.page" :page-size="store.pageSize" :total="pageData.total" layout="prev, pager, next" @current-change="(page: number) => { currentPage = page }" /></footer>
     </section>
 
     <ElDialog :model-value="Boolean(selectedAudit) || isDetailRefreshing" :teleported="false" :show-close="false" class="audit-detail-dialog" @close="closeDetail">
-      <template #header><div class="detail-dialog__heading"><div><span class="page-heading__eyebrow">AUDIT EVENT</span><h2>操作详情</h2></div><ElButton text aria-label="关闭详情" @click="closeDetail">×</ElButton></div></template>
-      <p v-if="isDetailRefreshing" role="status">正在加载详情…</p><dl v-else-if="selectedAudit"><div><dt>动作</dt><dd>{{ selectedAudit.action }}</dd></div><div><dt>操作者</dt><dd>{{ selectedAudit.actor }} · {{ selectedAudit.ip }}</dd></div><div><dt>对象</dt><dd>{{ selectedAudit.target }}</dd></div><div><dt>作用域</dt><dd>{{ selectedAudit.scope }}</dd></div><div><dt>时间</dt><dd>{{ selectedAudit.time }}</dd></div><div><dt>详情</dt><dd>{{ selectedAudit.details }}</dd></div></dl>
+      <template #header><div class="detail-dialog__heading"><div><span class="page-heading__eyebrow">AUDIT EVENT</span><h2>{{ selectedAudit?.auditType === 'LOGIN' ? '登录详情' : '操作详情' }}</h2></div><ElButton text aria-label="关闭详情" @click="closeDetail">×</ElButton></div></template>
+      <p v-if="isDetailRefreshing" role="status">正在加载详情…</p><dl v-else-if="selectedAudit"><div><dt>日志类型</dt><dd>{{ selectedAudit.auditType === 'LOGIN' ? '登录日志' : '操作日志' }}</dd></div><div><dt>动作</dt><dd>{{ selectedAudit.action }}</dd></div><div><dt>操作者</dt><dd>{{ selectedAudit.actor }} · {{ selectedAudit.actorAccount }}</dd></div><div><dt>客户端 IP</dt><dd>{{ selectedAudit.ip }}</dd></div><div><dt>客户端</dt><dd>{{ selectedAudit.userAgent }}</dd></div><div><dt>对象</dt><dd>{{ selectedAudit.target }}</dd></div><div><dt>作用域</dt><dd>{{ selectedAudit.scope }}</dd></div><div><dt>时间</dt><dd>{{ selectedAudit.time }}</dd></div><div><dt>追踪标识</dt><dd>{{ selectedAudit.traceId }}</dd></div><div><dt>详情</dt><dd>{{ selectedAudit.details }}</dd></div></dl>
     </ElDialog>
   </div>
 </template>
@@ -65,6 +93,10 @@ function closeDetail() {
 .page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: clamp(1.55rem, 3.5vw, 2.1rem); letter-spacing: -0.07em; }
 .page-heading p:last-child { margin: 0.7rem 0 0; color: var(--color-text-secondary); line-height: 1.6; }
 .page-heading__scope { color: var(--color-text-muted); font-size: 0.7rem; }
+.audit-tabs { display: flex; gap: 0.3rem; padding: 0.3rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
+.audit-tab { flex: 1; min-height: 2.4rem; border: 0; border-radius: calc(var(--radius-md) - 0.15rem); background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 0.75rem; font-weight: 700; }
+.audit-tab:hover, .audit-tab:focus-visible { color: var(--color-accent); }
+.audit-tab.is-active { border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-accent); }
 .audit-toolbar { display: flex; align-items: end; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .audit-toolbar label { display: grid; flex: 1; gap: 0.35rem; color: var(--color-text-muted); font-size: 0.67rem; }
 .audit-toolbar :deep(.el-input__wrapper), .audit-toolbar :deep(.el-select__wrapper) { min-height: 2.4rem; background: var(--color-surface-inset); }
@@ -77,7 +109,7 @@ function closeDetail() {
 .audit-row:last-child { border-bottom: 0; }
 .audit-row:hover { background: var(--color-accent-soft); }
 .audit-actor, .audit-target { display: grid; gap: 0.25rem; min-width: 0; }
-.audit-actor time, .audit-target small { color: var(--color-text-muted); font-size: 0.64rem; }
+.audit-actor time, .audit-actor small, .audit-target small { color: var(--color-text-muted); font-size: 0.64rem; }
 .audit-actor strong, .audit-target strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
 .audit-action { color: var(--color-text-secondary); font-size: 0.73rem; }
 .audit-target small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

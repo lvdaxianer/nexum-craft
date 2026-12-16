@@ -7,9 +7,11 @@ const AUDIT_LOG_PATH = /^\/audit\/logs$/
 const AUDIT_DETAIL_PATH = /^\/audit\/logs\/([^/]+)$/
 
 const AUDIT_LOGS = [
-  { id: 'audit-001', createdAt: '2026-12-02T15:42:10.000Z', actorName: '林墨', actorUserId: 'user-lin', action: '创建工作区', targetType: 'WORKSPACE', targetId: '主线开发', result: 'SUCCESS', traceId: 'trace-1', details: '创建 Git 工作区并绑定 develop 分支。' },
-  { id: 'audit-002', createdAt: '2026-12-02T15:35:48.000Z', actorName: '陈曦', actorUserId: 'user-chen', action: '引用 Skill', targetType: 'PROJECT', targetId: 'Spring 服务开发', result: 'SUCCESS', traceId: 'trace-2', details: '将平台公共 Skill 引用到项目。' },
-  { id: 'audit-003', createdAt: '2026-12-02T15:18:21.000Z', actorName: '唐宁', actorUserId: 'user-tang', action: '授权 MCP', targetType: 'PROJECT', targetId: 'CI 检查服务', result: 'FAILED', traceId: 'trace-3', details: '项目权限不足，授权请求被拒绝。' },
+  { id: 'audit-001', createdAt: '2026-12-02T15:42:10.000Z', auditType: 'OPERATION', actorName: '林墨', actorAccount: 'admin', actorUserId: 'user-lin', action: 'WORKSPACE_CREATED', actionLabel: '创建工作区', targetType: 'WORKSPACE', targetTypeLabel: '工作区', targetId: 'workspace-1', targetName: '主线开发', result: 'SUCCESS', clientIp: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-1', details: '创建 Git 工作区并绑定 develop 分支。' },
+  { id: 'audit-002', createdAt: '2026-12-02T15:35:48.000Z', auditType: 'OPERATION', actorName: '陈曦', actorAccount: 'chenxi', actorUserId: 'user-chen', action: 'SKILL_REFERENCED', actionLabel: '引用 Skill', targetType: 'PROJECT', targetTypeLabel: '项目', targetId: 'project-spring', targetName: 'Spring 服务开发', result: 'SUCCESS', clientIp: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-2', details: '将平台公共 Skill 引用到项目。' },
+  { id: 'audit-003', createdAt: '2026-12-02T15:18:21.000Z', auditType: 'OPERATION', actorName: '唐宁', actorAccount: 'tangning', actorUserId: 'user-tang', action: 'MCP_AUTHORIZED', actionLabel: '授权 MCP', targetType: 'PROJECT', targetTypeLabel: '项目', targetId: 'project-ci', targetName: 'CI 检查服务', result: 'FAILED', clientIp: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-3', details: '项目权限不足，授权请求被拒绝。' },
+  { id: 'audit-004', createdAt: '2026-12-02T14:23:17.000Z', auditType: 'LOGIN', actorName: '叶青', actorAccount: 'yeqing', actorUserId: 'user-ye', action: 'LOGIN_SUCCESS', actionLabel: '登录成功', targetType: 'AUTH_SESSION', targetTypeLabel: '登录会话', targetId: 'session-1', targetName: '平台登录', result: 'SUCCESS', clientIp: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-4', details: '账号密码验证通过。' },
+  { id: 'audit-005', createdAt: '2026-12-02T14:18:02.000Z', auditType: 'LOGIN', actorName: '未知操作者', actorAccount: 'unknown', actorUserId: null, action: 'LOGIN_FAILED', actionLabel: '登录失败', targetType: 'AUTH_SESSION', targetTypeLabel: '登录会话', targetId: 'session-2', targetName: '平台登录', result: 'FAILED', clientIp: '127.0.0.1', userAgent: 'Chrome', traceId: 'trace-5', details: '账号或密码错误。' },
 ]
 
 const PROJECT_USAGE: TokenUsageProjectRanking[] = [
@@ -77,12 +79,13 @@ function auditId(request: ApiRequest) {
 function handleAuditLogs(request: ApiRequest, _database: MockDatabase) {
   const keyword = String(request.query?.keyword || '').trim().toLowerCase()
   const result = String(request.query?.result || '').toUpperCase()
+  const auditType = String(request.query?.type || '').toUpperCase()
   const filtered = AUDIT_LOGS.filter((item) => {
-    const matchesKeyword = !keyword || [item.actorName, item.action, item.targetId, item.targetType].some((value) => value.toLowerCase().includes(keyword))
-    return matchesKeyword && (!result || item.result === result)
+    const matchesKeyword = !keyword || [item.actorName, item.actorAccount, item.actionLabel, item.targetName, item.targetTypeLabel, item.targetId].some((value) => String(value || '').toLowerCase().includes(keyword))
+    return matchesKeyword && (!result || item.result === result) && (!auditType || item.auditType === auditType)
   })
   const page = Math.max(1, Number(request.query?.page || 1))
-  const pageSize = Math.max(1, Number(request.query?.pageSize || 5))
+  const pageSize = Math.max(1, Number(request.query?.pageSize || 20))
   const start = (page - 1) * pageSize
   return { items: filtered.slice(start, start + pageSize), page, pageSize, total: filtered.length, totalPages: filtered.length ? Math.ceil(filtered.length / pageSize) : 0 }
 }
