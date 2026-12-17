@@ -17,7 +17,8 @@
 | `OrganizationQueryController` | `GET /api/v1/organization/departments` | [部门树分页](#21-部门树分页) | 已覆盖 |
 | `OrganizationQueryController` | `GET /api/v1/organization/users` | [用户分页](#22-用户分页) | 已覆盖 |
 | `OrganizationQueryController` | `GET /api/v1/organization/roles` | [角色分页](#23-角色分页) | 已覆盖 |
-| `OrganizationQueryController` | `GET /api/v1/organization/permissions` | [权限分页](#24-权限分页) | 已覆盖 |
+| `OrganizationQueryController` | `GET /api/v1/organization/roles/{roleId}/permissions` | [角色权限读取](#43-角色权限读取) | 已覆盖 |
+| `OrganizationQueryController` | `GET /api/v1/organization/permissions` | [权限分页](#5-权限分页) | 已覆盖 |
 | `OrganizationCommandController` | `POST /api/v1/admin/users` | [创建用户](#61-创建用户) | 已覆盖 |
 | `OrganizationCommandController` | `PATCH /api/v1/admin/users/{userId}/status` | [变更用户状态](#62-变更用户状态) | 已覆盖 |
 | `OrganizationCommandController` | `PUT /api/v1/admin/users/{userId}/roles/{roleId}` | [分配用户角色](#63-分配用户角色) | 已覆盖 |
@@ -175,6 +176,14 @@ GET https://<platform-host>/api/v1/organization/roles?page=1&pageSize=20
 
 查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name`、`description`、`builtIn`、`scope`、`permissionCount`、`memberCount` 和 `accent`。`permissionCount` 与 `memberCount` 按当前平台关联表实时统计。
 
+### 4.3 角色权限读取
+
+```http
+GET https://<platform-host>/api/v1/organization/roles/{roleId}/permissions
+```
+
+接口需要已认证且具备 `platform:user:manage`；`roleId` 必须属于服务端当前平台。成功返回 `200 OK`，响应为 `{"roleId":"...","permissionIds":["..."]}`。角色不存在或不属于当前平台返回 `404 NOT_FOUND`。
+
 ## 5. 权限分页
 
 ### 5.1 接口概览
@@ -194,7 +203,22 @@ GET https://<platform-host>/api/v1/organization/roles?page=1&pageSize=20
 GET https://<platform-host>/api/v1/organization/permissions?page=1&pageSize=20
 ```
 
-查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name` 和 `description`。
+查询参数为通用分页参数；路径参数、请求体、表单参数和 Cookie 不适用。成功返回 `200 OK`，`items` 项包含 `id`、`code`、`name`、`description`、`type`、`route`、`groupCode` 和 `groupName`。
+
+`type` 为 `MENU` 或 `ACTION`。菜单权限仅返回固定叶子菜单编码，并带有对应路由和父分组元数据；父分组不会作为独立权限记录返回。功能权限的 `route`、`groupCode` 和 `groupName` 均为空字符串。
+
+```json
+{
+  "id": "7",
+  "code": "menu:projects",
+  "name": "项目",
+  "description": "项目菜单",
+  "type": "MENU",
+  "route": "/projects",
+  "groupCode": "platform",
+  "groupName": "工作空间"
+}
+```
 
 ## 6. 组织管理写接口
 

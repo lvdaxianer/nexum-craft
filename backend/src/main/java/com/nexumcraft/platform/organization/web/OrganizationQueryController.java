@@ -7,6 +7,7 @@ import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.organization.service.OrganizationQueryService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -101,5 +102,18 @@ public class OrganizationQueryController {
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int pageSize) {
         return ApiResponse.success(queryService.findPermissions(page, pageSize));
+    }
+
+    /**
+     * 查询角色已绑定的权限主键。
+     *
+     * @param roleId 角色主键
+     * @return 角色权限响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @GetMapping("/roles/{roleId}/permissions")
+    public ApiResponse<RolePermissionResponse> rolePermissions(@PathVariable UUID roleId) {
+        return ApiResponse.success(queryService.findRolePermissions(roleId));
     }
 }

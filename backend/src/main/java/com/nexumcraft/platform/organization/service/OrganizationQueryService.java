@@ -11,6 +11,7 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.organization.domain.Department;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
+import com.nexumcraft.platform.organization.domain.RolePermission;
 import com.nexumcraft.platform.organization.domain.UserRole;
 import com.nexumcraft.platform.organization.repository.DepartmentRepository;
 import com.nexumcraft.platform.organization.repository.PermissionRepository;
@@ -19,8 +20,11 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.web.DepartmentResponse;
 import com.nexumcraft.platform.organization.web.PermissionResponse;
+import com.nexumcraft.platform.organization.web.PermissionType;
+import com.nexumcraft.platform.organization.web.RolePermissionResponse;
 import com.nexumcraft.platform.organization.web.RoleResponse;
 import com.nexumcraft.platform.organization.web.UserResponse;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -169,11 +173,51 @@ public class OrganizationQueryService {
         Page<Permission> result = permissionRepository.findByPlatformIdOrderByIdAsc(
                 platformId, pageRequest(page, pageSize));
         List<PermissionResponse> items = result.getContent().stream()
-                .map(permission -> new PermissionResponse(
-                        permission.getId(), permission.getCode(), permission.getName(),
-                        permission.getDescription()))
+                .map(this::toPermissionResponse)
                 .toList();
         return PageResponse.of(items, page, pageSize, result.getTotalElements());
+    }
+
+    /**
+     * 查询当前平台角色已绑定的权限主键。
+     *
+     * @param roleId 角色主键
+     * @return 角色权限响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Transactional(readOnly = true)
+    public RolePermissionResponse findRolePermissions(UUID roleId) {
+        String platformId = platformProperties.getPlatformId();
+        roleRepository.findByPlatformIdAndIdIn(platformId, List.of(roleId)).stream()
+                .findFirst()
+                .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
+        List<UUID> permissionIds = rolePermissionRepository
+                .findByPlatformIdAndRoleId(platformId, roleId).stream()
+                .map(RolePermission::getPermissionId)
+                .toList();
+        return new RolePermissionResponse(roleId, permissionIds);
+    }
+
+    /**
+     * 将权限实体转换为带菜单元数据的目录响应。
+     *
+     * @param permission 权限实体
+     * @return 权限目录响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private PermissionResponse toPermissionResponse(Permission permission) {
+        return MenuPermissionCatalog.definitions().stream()
+                .filter(definition -> definition.code().equals(permission.getCode()))
+                .findFirst()
+                .map(definition -> new PermissionResponse(
+                        permission.getId(), permission.getCode(), permission.getName(),
+                        permission.getDescription(), PermissionType.MENU, definition.route(),
+                        definition.groupCode(), definition.groupName()))
+                .orElseGet(() -> new PermissionResponse(
+                        permission.getId(), permission.getCode(), permission.getName(),
+                        permission.getDescription(), PermissionType.ACTION, "", "", ""));
     }
 
     /**
