@@ -1,44 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ElTree } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { ElButton, ElEmpty, ElIcon, ElTag, ElTree } from 'element-plus'
+import { Folder, OfficeBuilding } from '@element-plus/icons-vue'
+import type { TreeInstance, TreeNodeData } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import { buildDepartmentTree, type DepartmentTreeNode } from '../department-tree'
 import { useOrganizationStore } from '../stores/organization.store'
 
-interface DepartmentNode {
-  id: string
-  name: string
-  parentId?: string | null
-  memberCount: number
-  children?: DepartmentNode[]
-}
-
+const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
-const emit = defineEmits<{ edit: [id: string]; remove: [id: string] }>()
+const emit = defineEmits<{ create: [parentId: string]; edit: [id: string]; remove: [id: string] }>()
+const treeRef = ref<TreeInstance>()
+const treeData = computed(() => buildDepartmentTree(store.departmentState))
 
-const treeData = computed<DepartmentNode[]>(() =>
-  store.departmentState
-    .filter((department) => !department.parentId)
-    .map((department) => ({
-      id: department.id,
-      name: department.name,
-      parentId: department.parentId,
-      memberCount: department.memberCount,
-      children: department.children
-        .map((childId) => store.getDepartmentById(childId))
-        .filter((child): child is NonNullable<typeof child> => Boolean(child))
-        .map((child) => ({ id: child.id, name: child.name, parentId: child.parentId, memberCount: child.memberCount })),
-    })),
-)
+watch(() => props.keyword, (value) => {
+  treeRef.value?.filter(value.trim())
+})
+
+function filterNode(value: string, data: TreeNodeData) {
+  return !value || String(data.name ?? '').includes(value)
+}
 
 /**
  * 选择部门并同步人员目录。
  *
  * @param node 被点击的部门节点
  * @returns void
- * @author lvdaxianer@yeah.net
- * @date 2026-12-02
  */
-function selectDepartment(node: DepartmentNode) {
+function selectDepartment(node: DepartmentTreeNode) {
   store.selectDepartment(node.id)
 }
 </script>
@@ -47,10 +36,12 @@ function selectDepartment(node: DepartmentNode) {
   <div class="department-tree" aria-label="部门树">
     <ElTree
       v-if="treeData.length"
+      ref="treeRef"
       :data="treeData"
       node-key="id"
-      :props="{ label: 'name' }"
+      :props="{ label: 'name', children: 'children' }"
       :current-node-key="store.activeDepartmentId"
+      :filter-node-method="filterNode"
       default-expand-all
       highlight-current
       :expand-on-click-node="false"
@@ -58,52 +49,51 @@ function selectDepartment(node: DepartmentNode) {
     >
       <template #default="{ data }">
         <span class="department-node">
-          <span class="department-node__name">{{ data.name }}</span>
-          <span class="department-node__count">{{ data.memberCount }}</span>
+          <ElIcon class="department-node__icon" aria-hidden="true">
+            <OfficeBuilding v-if="!data.parentId" />
+            <Folder v-else />
+          </ElIcon>
+          <span class="department-node__name" :title="data.name">{{ data.name }}</span>
+          <span v-if="data.leadName" class="department-node__lead">负责人：{{ data.leadName }}</span>
+          <ElTag class="department-node__count" size="small" effect="plain" type="info">{{ data.memberCount }} 人</ElTag>
           <span class="department-node__actions">
-            <button type="button" @click.stop="emit('edit', data.id)">编辑</button>
-            <button type="button" @click.stop="emit('remove', data.id)">删除</button>
+            <ElButton link type="primary" size="small" :aria-label="`在${data.name}下新增子部门`" @click.stop="emit('create', data.id)">新增子部门</ElButton>
+            <ElButton link type="primary" size="small" :aria-label="`编辑${data.name}`" @click.stop="emit('edit', data.id)">编辑</ElButton>
+            <ElButton link type="danger" size="small" :aria-label="`删除${data.name}`" @click.stop="emit('remove', data.id)">删除</ElButton>
           </span>
         </span>
       </template>
     </ElTree>
     <ListSkeleton v-else-if="store.isRefreshing" variant="row" :count="5" />
-    <div v-else class="department-tree__empty" role="status">暂无可访问的部门</div>
+    <ElEmpty v-else description="暂无可访问的部门" :image-size="72" />
   </div>
 </template>
 
 <style lang="scss" scoped>
 .department-tree {
-  display: grid;
-  gap: 0.5rem;
+  min-height: 12rem;
 }
 
 .department-tree :deep(.el-tree) {
-  --el-tree-node-content-height: 2.55rem;
-  --el-tree-node-hover-bg-color: var(--color-accent-soft);
-  --el-tree-text-color: var(--color-text-secondary);
+  --el-tree-node-content-height: 2.75rem;
+  --el-tree-node-hover-bg-color: var(--color-fill-subtle);
   background: transparent;
+  color: var(--color-text-secondary);
 }
 
 .department-tree :deep(.el-tree-node__content) {
-  gap: 0.45rem;
-  padding: 0 0.6rem;
-  border: 1px solid transparent;
+  gap: 0.35rem;
+  padding: 0 0.65rem;
   border-radius: var(--radius-md);
 }
 
-.department-tree :deep(.el-tree-node__content:hover) {
-  border-color: var(--color-accent-soft-strong);
-}
-
 .department-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
-  border-color: var(--color-accent-soft-strong);
   background: var(--color-accent-soft);
-  color: var(--color-text-primary);
 }
 
 .department-tree :deep(.el-tree-node.is-current > .el-tree-node__content .department-node__name) {
   color: var(--color-accent);
+  font-weight: 600;
 }
 
 .department-tree :deep(.el-tree-node__expand-icon) {
@@ -112,45 +102,65 @@ function selectDepartment(node: DepartmentNode) {
 
 .department-node {
   display: flex;
+  flex: 1;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.45rem;
-  width: 100%;
+  gap: 0.5rem;
   min-width: 0;
+  padding-right: 0.25rem;
+}
+
+.department-node__icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
 }
 
 .department-node__name {
   overflow: hidden;
-  font-size: 0.82rem;
+  color: var(--color-text-primary);
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.department-node__lead {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .department-node__count {
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
+  flex-shrink: 0;
+  margin-left: 0.25rem;
 }
 
 .department-node__actions {
   display: inline-flex;
   gap: 0.35rem;
   margin-left: auto;
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
 
-.department-node__actions button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: 0.62rem;
+.department-node:hover .department-node__actions,
+.department-node:focus-within .department-node__actions {
+  opacity: 1;
 }
 
-.department-tree__empty {
-  min-height: 8rem;
-  padding: 1rem;
-  color: var(--color-text-muted);
-  font-size: 0.72rem;
-  text-align: center;
+@media (hover: none), (max-width: 48rem) {
+  .department-node__lead {
+    display: none;
+  }
+
+  .department-node__actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .department-node__actions {
+    transition: none;
+  }
 }
 </style>
