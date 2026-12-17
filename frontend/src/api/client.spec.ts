@@ -101,13 +101,58 @@ describe('ApiClient', () => {
   it('does not refresh requests explicitly marked as non-retryable', async () => {
     const transport = { request: vi.fn().mockRejectedValue(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效')) }
     const refresh = vi.fn().mockResolvedValue('fresh-access-token')
+    const authenticationLost = vi.fn()
     const client = new ApiClient(transport)
     client.setRefreshHandler(refresh)
+    client.setAuthenticationLostHandler(authenticationLost)
 
     await expect(client.post('/auth/refresh', undefined, { skipAuth: true, skipRefresh: true })).rejects.toMatchObject({ status: 401 })
 
     expect(refresh).not.toHaveBeenCalled()
+    expect(authenticationLost).not.toHaveBeenCalled()
     expect(transport.request).toHaveBeenCalledOnce()
+  })
+
+  it('notifies when a protected request has no refresh path', async () => {
+    const transport = { request: vi.fn().mockRejectedValue(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效')) }
+    const authenticationLost = vi.fn()
+    const client = new ApiClient(transport)
+    client.setAuthenticationLostHandler(authenticationLost)
+
+    await expect(client.get('/projects')).rejects.toMatchObject({ status: 401 })
+
+    expect(authenticationLost).toHaveBeenCalledOnce()
+  })
+
+  it('notifies once when the refresh path cannot restore the session', async () => {
+    const transport = { request: vi.fn().mockRejectedValue(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效')) }
+    const authenticationLost = vi.fn()
+    const client = new ApiClient(transport)
+    client.setRefreshHandler(vi.fn().mockResolvedValue(null))
+    client.setAuthenticationLostHandler(authenticationLost)
+
+    await expect(client.get('/projects')).rejects.toMatchObject({ status: 401 })
+
+    expect(authenticationLost).toHaveBeenCalledOnce()
+  })
+
+  it('notifies when a protected request remains unauthorized after refresh', async () => {
+    const transport = {
+      request: vi.fn()
+        .mockRejectedValueOnce(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效'))
+        .mockRejectedValueOnce(new ApiError(401, 'ACCESS_TOKEN_INVALID', '登录状态已失效')),
+    }
+    const refresh = vi.fn().mockResolvedValue('fresh-access-token')
+    const authenticationLost = vi.fn()
+    const client = new ApiClient(transport)
+    client.setAccessToken('expired-access-token')
+    client.setRefreshHandler(refresh)
+    client.setAuthenticationLostHandler(authenticationLost)
+
+    await expect(client.get('/projects')).rejects.toMatchObject({ status: 401 })
+
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(authenticationLost).toHaveBeenCalledOnce()
   })
 
   it('tracks concurrent requests through the shared global loading state', async () => {

@@ -31,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggingOut = shallowRef(false)
   const isInitialized = shallowRef(false)
   let initializationPromise: Promise<boolean> | null = null
+  let authenticationLossNavigation: (() => void) | null = null
 
   const isAuthenticated = computed(() => currentUser.value !== null)
   const isSuperAdmin = computed(() => currentUser.value?.roleCodes?.includes(SUPER_ADMIN_ROLE_CODE) ?? false)
@@ -51,6 +52,31 @@ export const useAuthStore = defineStore('auth', () => {
     currentUser.value = null
     if (!isHttpApiMode) window.localStorage.removeItem(AUTH_STORAGE_KEY)
   }
+
+  /**
+   * 清理失效会话并通知应用恢复到登录入口。
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  function handleAuthenticationLost() {
+    clearSession()
+    isInitialized.value = true
+    authenticationLossNavigation?.()
+  }
+
+  /**
+   * 设置认证失效后的页面导航处理器。
+   * @param navigate 认证失效后的导航函数，传入 null 表示清理
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  function setAuthenticationLossNavigation(navigate: (() => void) | null) {
+    authenticationLossNavigation = navigate
+  }
+
+  apiClient.setAuthenticationLostHandler(handleAuthenticationLost)
 
   function applySession(response: Awaited<ReturnType<typeof loginRequest>>) {
     apiClient.setAccessToken(response.accessToken)
@@ -132,6 +158,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isSuperAdmin,
     hasMenuPermission,
+    setAuthenticationLossNavigation,
     isSubmitting,
     isLoggingOut,
     isInitialized,

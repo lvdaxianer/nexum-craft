@@ -41,6 +41,7 @@ export class ApiError extends Error {
 export class ApiClient {
   private accessToken: string | null = null
   private refreshHandler: (() => Promise<string | null>) | null = null
+  private authenticationLostHandler: (() => void) | null = null
   private refreshPromise: Promise<string | null> | null = null
 
   /**
@@ -81,6 +82,27 @@ export class ApiClient {
     this.refreshHandler = handler
   }
 
+  /**
+   * 设置受保护请求确认会话失效后的处理器。
+   * @param handler 会话失效处理器，传入 null 表示清理
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  setAuthenticationLostHandler(handler: (() => void) | null) {
+    this.authenticationLostHandler = handler
+  }
+
+  /**
+   * 通知应用当前认证会话已失效，供非统一 API 客户端复用。
+   * @return void
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  notifyAuthenticationLost() {
+    this.authenticationLostHandler?.()
+  }
+
   private refreshAccessToken() {
     if (!this.refreshHandler) return Promise.resolve<string | null>(null)
     if (!this.refreshPromise) {
@@ -98,9 +120,18 @@ export class ApiClient {
    * @date 2026-12-12
    */
   async refreshForAuthenticatedRequest() {
-    const accessToken = await this.refreshAccessToken()
-    if (accessToken) this.accessToken = accessToken
-    return accessToken
+    try {
+      const accessToken = await this.refreshAccessToken()
+      if (accessToken) {
+        this.accessToken = accessToken
+        return accessToken
+      }
+      this.notifyAuthenticationLost()
+      return null
+    } catch (error) {
+      this.notifyAuthenticationLost()
+      throw error
+    }
   }
 
   /**
@@ -123,18 +154,29 @@ export class ApiClient {
     try {
       return await this.transport.request<TResponse>(authenticatedRequest)
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401 || request.skipRefresh || hasRetried || !this.refreshHandler) {
+      if (!(error instanceof ApiError) || error.status !== 401) {
         throw error
       }
 
-      try {
-        const accessToken = await this.refreshAccessToken()
-        if (!accessToken) throw error
-        this.accessToken = accessToken
-        return await this.request<TResponse>(request, true)
-      } catch {
+      if (request.skipAuth) throw error
+      if (request.skipRefresh || hasRetried || !this.refreshHandler) {
+        this.notifyAuthenticationLost()
         throw error
       }
+
+      let accessToken: string | null
+      try {
+        accessToken = await this.refreshAccessToken()
+      } catch {
+        this.notifyAuthenticationLost()
+        throw error
+      }
+      if (!accessToken) {
+        this.notifyAuthenticationLost()
+        throw error
+      }
+      this.accessToken = accessToken
+      return await this.request<TResponse>(request, true)
     } finally {
       stopGlobalLoading()
     }

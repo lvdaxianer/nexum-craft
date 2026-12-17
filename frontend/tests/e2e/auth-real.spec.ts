@@ -38,7 +38,7 @@ test('真实 Spring Boot 登录和退出会话', async ({ page }) => {
   await page.getByTestId('logout-trigger').click()
   await page.getByTestId('logout-confirm').click()
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('heading', { name: '登录 Nexum Craft' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '登录云工位' })).toBeVisible()
 
   const refreshStatus = await page.evaluate(async () => {
     const response = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include' })
@@ -48,6 +48,29 @@ test('真实 Spring Boot 登录和退出会话', async ({ page }) => {
 
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)
+})
+
+test('受保护请求发现会话失效后回到登录页', async ({ page }) => {
+  let authorization = ''
+  page.on('request', (request) => {
+    authorization = request.headers().authorization ?? authorization
+  })
+  await login(page)
+
+  const revokeStatus = await page.evaluate(async (requestAuthorization) => {
+    const response = await fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Authorization: requestAuthorization },
+    })
+    return response.status
+  }, authorization)
+  expect(revokeStatus).toBe(204)
+
+  await page.goto('/organization/users')
+
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: '登录云工位' })).toBeVisible()
 })
 
 test('真实 Spring Boot 模型管理页面完成 CRUD 与默认切换', async ({ page }) => {
