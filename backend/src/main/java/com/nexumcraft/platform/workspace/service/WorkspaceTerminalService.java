@@ -97,7 +97,10 @@ public class WorkspaceTerminalService {
 
     @Transactional
     public TerminalExecResponse exec(AuthenticatedUser actor, UUID workspaceId, TerminalExecRequest request) {
-        Path root = workspaceRoot(accessPolicy.requireActiveWorkspace(workspaceId));
+        WorkspaceConfiguration workspace = actor == null
+                ? accessPolicy.requireActiveWorkspace(workspaceId)
+                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        Path root = workspaceRoot(workspace);
         String cwd = normalizeVirtual(request.cwd());
         List<String> tokens = tokenize(request.command());
         if (tokens.isEmpty()) {
@@ -132,7 +135,10 @@ public class WorkspaceTerminalService {
 
     @Transactional
     public TerminalUploadResponse upload(AuthenticatedUser actor, UUID workspaceId, String cwd, MultipartFile file) {
-        Path root = workspaceRoot(accessPolicy.requireActiveWorkspace(workspaceId));
+        WorkspaceConfiguration workspace = actor == null
+                ? accessPolicy.requireActiveWorkspace(workspaceId)
+                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        Path root = workspaceRoot(workspace);
         String base = normalizeVirtual(cwd == null || cwd.isBlank() ? "/references" : cwd);
         Path directory = resolvePhysical(root, base, null);
         if (!Files.isDirectory(directory)) {

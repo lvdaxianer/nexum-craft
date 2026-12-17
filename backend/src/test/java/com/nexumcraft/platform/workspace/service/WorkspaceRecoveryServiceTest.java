@@ -69,6 +69,7 @@ class WorkspaceRecoveryServiceTest {
                 ProjectType.BLANK, "无 Git 分支", workspacePath.toString(), List.of());
         workspaceId = workspace.getId();
         actor = new AuthenticatedUser(UUID.randomUUID(), PLATFORM_ID, "alice", Set.of(), Set.of());
+        when(accessPolicy.requireActiveWorkspace(actor, workspaceId)).thenReturn(workspace);
         oneHash = hash("one\n");
         twoHash = hash("two\n");
         when(accessPolicy.requireActiveWorkspace(workspaceId)).thenReturn(workspace);
@@ -157,6 +158,8 @@ class WorkspaceRecoveryServiceTest {
     void shouldHideWorkspaceOutsideCurrentPlatform() {
         UUID foreignId = UUID.randomUUID();
         when(accessPolicy.requireActiveWorkspace(foreignId))
+                .thenThrow(new WorkspaceException(ApiErrorCode.NOT_FOUND));
+        when(accessPolicy.requireActiveWorkspace(actor, foreignId))
                 .thenThrow(new WorkspaceException(ApiErrorCode.NOT_FOUND));
 
         assertThatThrownBy(() -> service.recover(actor, foreignId))

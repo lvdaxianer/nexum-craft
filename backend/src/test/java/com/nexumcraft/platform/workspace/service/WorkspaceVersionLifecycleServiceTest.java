@@ -82,6 +82,7 @@ class WorkspaceVersionLifecycleServiceTest {
         when(workspaceRepository.findByPlatformIdAndIdForUpdate(PLATFORM_ID, WORKSPACE_ID))
                 .thenReturn(Optional.of(workspace));
         actor = new AuthenticatedUser(UUID.randomUUID(), PLATFORM_ID, "alice", Set.of(), Set.of());
+        when(accessPolicy.requireActiveWorkspace(actor, WORKSPACE_ID)).thenReturn(workspace);
         when(manifestBuilder.build(any(Path.class))).thenReturn(
                 new WorkspaceManifestSnapshot(List.of(
                         new WorkspaceManifestFile("a.txt", NEW_HASH, 5L)), NEW_HASH, 5L));

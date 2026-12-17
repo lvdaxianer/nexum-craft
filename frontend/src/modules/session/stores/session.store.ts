@@ -32,6 +32,14 @@ export const useSessionStore = defineStore('quick-session', () => {
   const tagStore = useSessionTagStore()
   let listRequestSerial = 0
 
+  function reset() {
+    listRequestSerial += 1
+    listState.value = { ...emptyPage, loading: false, error: '' }
+    activeQuery.value = { page: DEFAULT_SESSION_PAGE, pageSize: DEFAULT_SESSION_PAGE_SIZE, status: 'ACTIVE' }
+    pendingActions.value = {}
+    tagStore.reset()
+  }
+
   const items = computed(() => listState.value.items)
   const loading = computed(() => listState.value.loading)
   const errorMessage = computed(() => listState.value.error)
@@ -149,6 +157,7 @@ export const useSessionStore = defineStore('quick-session', () => {
     loadTags: tagStore.loadTags,
     loading,
     pendingActions,
+    reset,
     tags,
     tagError,
     tagLoading,

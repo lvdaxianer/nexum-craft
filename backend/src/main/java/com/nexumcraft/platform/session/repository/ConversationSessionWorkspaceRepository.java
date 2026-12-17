@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** 快速会话临时工作区持久化接口。 */
 public interface ConversationSessionWorkspaceRepository
         extends JpaRepository<ConversationSessionWorkspace, UUID> {
+    Optional<ConversationSessionWorkspace> findByPlatformIdAndId(String platformId, UUID id);
+
     Optional<ConversationSessionWorkspace> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
 }

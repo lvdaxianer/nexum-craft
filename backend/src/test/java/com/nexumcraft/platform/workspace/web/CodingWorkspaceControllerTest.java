@@ -36,6 +36,7 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +60,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class CodingWorkspaceControllerTest {
     private static final String PLATFORM_ID = "test-platform";
     private static final String PASSWORD = "correct-password";
+    private UUID adminUserId;
 
     @TempDir
     static Path workspaceRoot;
@@ -135,6 +137,7 @@ class CodingWorkspaceControllerTest {
         PlatformUser admin = userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "admin", passwordEncoder.encode(PASSWORD), "平台管理员",
                 null, UserStatus.ENABLED));
+        adminUserId = admin.getId();
         Role role = roleRepository.saveAndFlush(new Role(
                 PLATFORM_ID, "coding-admin", "Coding 管理员", "Coding 测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
@@ -220,7 +223,7 @@ class CodingWorkspaceControllerTest {
                         ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
                         "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "project-" + name, "Coding 测试项目", ProjectType.BLANK, "空白目录",
+                PLATFORM_ID, adminUserId, "project-" + name, "Coding 测试项目", ProjectType.BLANK, "空白目录",
                 text.getId(), multimodal.getId()));
         Path root = workspaceRoot.resolve(PLATFORM_ID).resolve("projects")
                 .resolve(project.getId().toString()).resolve(name).normalize();

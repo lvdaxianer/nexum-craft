@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 项目配置数据访问接口。
@@ -17,7 +19,13 @@ import org.springframework.data.jpa.repository.Query;
 public interface ProjectRepository extends JpaRepository<ProjectConfiguration, UUID> {
     List<ProjectConfiguration> findByPlatformIdAndDeletedFalseOrderByIdDesc(String platformId);
 
+    List<ProjectConfiguration> findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
+            String platformId, UUID ownerId);
+
     Optional<ProjectConfiguration> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
+
+    Optional<ProjectConfiguration> findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(
+            String platformId, UUID ownerId, UUID id);
 
     List<ProjectConfiguration> findByPlatformIdAndIdInAndDeletedFalse(String platformId, List<UUID> ids);
 
@@ -32,4 +40,19 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, U
               and (project.textModelId = :modelId or project.multimodalModelId = :modelId)
             """)
     boolean existsByPlatformIdAndModelId(String platformId, UUID modelId);
+
+    /**
+     * 为历史项目补齐内置平台管理员所有者，重复执行保持幂等。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 内置管理员用户标识
+     * @return 被补齐的项目数量
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Modifying
+    @Query("update ProjectConfiguration project set project.ownerId = :ownerId "
+            + "where project.platformId = :platformId and project.ownerId is null")
+    int claimUnownedByPlatformId(
+            @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
 }

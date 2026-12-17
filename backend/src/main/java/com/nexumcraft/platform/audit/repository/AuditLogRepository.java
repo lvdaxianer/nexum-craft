@@ -28,6 +28,9 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
      */
     List<AuditLog> findByPlatformIdOrderByCreatedAtDescIdDesc(String platformId);
 
+    List<AuditLog> findByPlatformIdAndActorUserIdOrderByCreatedAtDescIdDesc(
+            String platformId, UUID actorUserId);
+
     /**
      * 按平台和条件分页检索审计记录，并关联操作者名称用于关键字筛选。
      *

@@ -78,6 +78,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const workspaceDetailStates = shallowRef<Record<string, WorkspaceDetailState>>({})
   const workspaceCount = computed(() => workspaceState.value.length)
 
+  function reset() {
+    workspaceState.value = isHttpApiMode ? [] : [...workspaceFixtures]
+    snapshotState.value = isHttpApiMode ? [] : [...workspaceSnapshotFixtures]
+    projectWorkspaceStates.value = {}
+    workspaceDetailStates.value = {}
+    pendingTaskIds.value = new Set<string>()
+    errorMessage.value = ''
+  }
+
   function getProjectWorkspaceState(projectId: string): ProjectWorkspaceState {
     return projectWorkspaceStates.value[projectId] ?? { items: [], loaded: false, loading: false, error: '', revision: 0 }
   }
@@ -388,5 +397,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  return { archiveWorkspace, cancelTask, cloneWorkspace, renameWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getProjectWorkspaceState, getSnapshots, getWorkspaceById, getWorkspaceDetailState, getWorkspacesByProject, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaceDetail, loadWorkspaces, loadWorkspacesByProject, pendingTaskIds, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
+  return { archiveWorkspace, cancelTask, cloneWorkspace, renameWorkspace, restoreWorkspace, createSnapshot, createWorkspace, deleteWorkspace, errorMessage, getProjectWorkspaceState, getSnapshots, getWorkspaceById, getWorkspaceDetailState, getWorkspacesByProject, isRefreshing, isTaskPending, loadSnapshots, loadWorkspaceDetail, loadWorkspaces, loadWorkspacesByProject, pendingTaskIds, reset, retryTask, restoreSnapshot, snapshotState, workspaceCount, workspaceState }
 })

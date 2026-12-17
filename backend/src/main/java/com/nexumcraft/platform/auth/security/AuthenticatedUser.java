@@ -43,6 +43,17 @@ public record AuthenticatedUser(
     }
 
     /**
+     * 判断当前主体是否为平台内置管理员。
+     *
+     * @return 平台管理员返回 true
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public boolean isPlatformAdmin() {
+        return roleCodes.contains("platform-admin");
+    }
+
+    /**
      * 返回当前主体的稳定权限集合。
      *
      * @return 角色和权限 authority

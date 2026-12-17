@@ -76,6 +76,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class WorkspaceControllerTest {
     private static final String PLATFORM_ID = "test-platform";
     private static final String PASSWORD = "correct-password";
+    private UUID adminUserId;
 
     @TempDir
     static Path workspaceRoot;
@@ -166,6 +167,7 @@ class WorkspaceControllerTest {
         PlatformUser admin = userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "admin", passwordEncoder.encode(PASSWORD), "平台管理员",
                 null, UserStatus.ENABLED));
+        adminUserId = admin.getId();
         Role role = roleRepository.saveAndFlush(new Role(
                 PLATFORM_ID, "workspace-admin", "工作区管理员", "工作区测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
@@ -736,7 +738,7 @@ class WorkspaceControllerTest {
                         ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
                         "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
         return projectRepository.saveAndFlush(new ProjectConfiguration(
-                platformId, name, "Git 工作区测试项目", ProjectType.GIT, "https://git.example.com/team/app.git",
+                platformId, adminUserId, name, "Git 工作区测试项目", ProjectType.GIT, "https://git.example.com/team/app.git",
                 text.getId(), multimodal.getId()));
     }
 
@@ -752,7 +754,7 @@ class WorkspaceControllerTest {
                         ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
                         "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
         return projectRepository.saveAndFlush(new ProjectConfiguration(
-                platformId, name, "工作区测试项目", ProjectType.BLANK, "空白目录",
+                platformId, adminUserId, name, "工作区测试项目", ProjectType.BLANK, "空白目录",
                 text.getId(), multimodal.getId()));
     }
 

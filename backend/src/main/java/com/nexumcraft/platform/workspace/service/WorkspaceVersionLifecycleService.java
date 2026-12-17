@@ -75,7 +75,7 @@ public class WorkspaceVersionLifecycleService {
     @Transactional(noRollbackFor = WorkspaceNoChangesException.class)
     public WorkspaceVersionSummaryResponse create(
             AuthenticatedUser actor, UUID workspaceId, WorkspaceVersionCreateRequest request) {
-        WorkspaceConfiguration workspace = requireWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = requireWorkspace(actor, workspaceId);
         String scope = validateScope(request.scopeDir());
         Path scopeRoot = scopeRoot(workspace, scope);
         WorkspaceManifestSnapshot snapshot = manifestBuilder.build(scopeRoot);
@@ -116,6 +116,14 @@ public class WorkspaceVersionLifecycleService {
                 versions.size(), totalPages);
     }
 
+    /** 按当前主体查询工作区版本。 */
+    @Transactional(readOnly = true)
+    public WorkspaceVersionListResponse list(
+            AuthenticatedUser actor, UUID workspaceId, String scopeDir, int page, int size) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return list(workspaceId, scopeDir, page, size);
+    }
+
     /** 查询指定版本及分页 manifest。 */
     @Transactional(readOnly = true)
     public WorkspaceVersionDetailResponse detail(UUID workspaceId, UUID versionId, int page, int size) {
@@ -127,6 +135,14 @@ public class WorkspaceVersionLifecycleService {
                 WorkspaceVersionSummaryResponse.from(version),
                 files.getContent().stream().map(WorkspaceVersionFileResponse::from).toList(),
                 page, size, files.getTotalElements(), files.getTotalPages());
+    }
+
+    /** 按当前主体查询版本详情。 */
+    @Transactional(readOnly = true)
+    public WorkspaceVersionDetailResponse detail(
+            AuthenticatedUser actor, UUID workspaceId, UUID versionId, int page, int size) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return detail(workspaceId, versionId, page, size);
     }
 
     /** 删除 manual 版本并释放其 manifest 引用。 */
@@ -141,8 +157,21 @@ public class WorkspaceVersionLifecycleService {
         versionRepository.flush();
     }
 
+    /** 按当前主体删除工作区版本。 */
+    @Transactional
+    public void delete(AuthenticatedUser actor, UUID workspaceId, UUID versionId) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        delete(workspaceId, versionId);
+    }
+
     private WorkspaceConfiguration requireWorkspace(UUID workspaceId) {
         return accessPolicy.requireActiveWorkspace(workspaceId);
+    }
+
+    private WorkspaceConfiguration requireWorkspace(AuthenticatedUser actor, UUID workspaceId) {
+        return actor == null
+                ? accessPolicy.requireActiveWorkspace(workspaceId)
+                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
     }
 
     private void lockWorkspace(UUID workspaceId) {

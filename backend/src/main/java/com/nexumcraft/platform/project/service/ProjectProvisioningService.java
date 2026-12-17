@@ -106,7 +106,7 @@ public class ProjectProvisioningService {
         provisioningRepository.saveAndFlush(provisioning);
 
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                platformId, request.name().trim(), request.description().trim(), request.scenario(),
+                platformId, actor.id(), request.name().trim(), request.description().trim(), request.scenario(),
                 request.type(), request.source().trim(), models.text().getId(), models.multimodal().getId()));
         snapshotService.cloneForProject(platformId, project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
                 request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
@@ -159,8 +159,7 @@ public class ProjectProvisioningService {
 
     @Transactional(readOnly = true)
     public ProjectProvisionResponse latest(AuthenticatedUser actor, UUID projectId) {
-        projectRepository.findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), projectId)
-                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        findProject(actor, projectId);
         ProjectProvisioning provisioning = provisioningRepository
                 .findTopByPlatformIdAndProjectIdOrderByIdDesc(actor.platformId(), projectId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -172,9 +171,7 @@ public class ProjectProvisioningService {
         Path root = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
         WorkspacePathBoundary boundary = new WorkspacePathBoundary(root.toString());
         ModelPair models = validateModels(actor.platformId(), request.textModelId(), request.multimodalModelId());
-        ProjectConfiguration project = projectRepository.findByPlatformIdAndIdAndDeletedFalse(
-                        actor.platformId(), provisioning.getProjectId())
-                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        ProjectConfiguration project = findProject(actor, provisioning.getProjectId());
         WorkspaceConfiguration workspace = workspaceRepository.findByPlatformIdAndId(
                         actor.platformId(), provisioning.getWorkspaceId())
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -187,6 +184,14 @@ public class ProjectProvisioningService {
             provisioningRepository.saveAndFlush(provisioning);
             return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
         }
+    }
+
+    private ProjectConfiguration findProject(AuthenticatedUser actor, UUID projectId) {
+        var project = actor.isPlatformAdmin()
+                ? projectRepository.findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), projectId)
+                : projectRepository.findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(
+                        actor.platformId(), actor.id(), projectId);
+        return project.orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
     private ProjectProvisionResponse bindSession(

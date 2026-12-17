@@ -252,7 +252,7 @@ public class WorkspaceController {
     public ApiResponse<List<WorkspaceSyncStatusResponse>> syncStatus(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id) {
-        return ApiResponse.success(syncStatusService.status(id));
+        return ApiResponse.success(syncStatusService.status(actor, id));
     }
 
     /** 重试指定受管目录的失败同步条目。 */
@@ -261,7 +261,7 @@ public class WorkspaceController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody WorkspaceSyncRetryRequest request) {
-        return ApiResponse.success(syncStatusService.retry(id, request.scopeDir()));
+        return ApiResponse.success(syncStatusService.retry(actor, id, request.scopeDir()));
     }
 
     /** 生成 baseline/manual 工作区版本。 */
@@ -283,7 +283,7 @@ public class WorkspaceController {
             @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
             @RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1)
             @jakarta.validation.constraints.Max(100) int size) {
-        return ApiResponse.success(versionService.list(id, scopeDir, page, size));
+        return ApiResponse.success(versionService.list(actor, id, scopeDir, page, size));
     }
 
     /** 查询版本详情及分页 manifest。 */
@@ -295,7 +295,7 @@ public class WorkspaceController {
             @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
             @RequestParam(defaultValue = "50") @jakarta.validation.constraints.Min(1)
             @jakarta.validation.constraints.Max(200) int size) {
-        return ApiResponse.success(versionService.detail(workspaceId, versionId, page, size));
+        return ApiResponse.success(versionService.detail(actor, workspaceId, versionId, page, size));
     }
 
     /** 原子恢复 baseline/manual 版本，并安排恢复后的异步 checkpoint。 */
@@ -314,7 +314,7 @@ public class WorkspaceController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId,
             @PathVariable UUID versionId) {
-        versionService.delete(workspaceId, versionId);
+        versionService.delete(actor, workspaceId, versionId);
         return ResponseEntity.noContent().build();
     }
 
@@ -329,7 +329,7 @@ public class WorkspaceController {
             @RequestParam(defaultValue = "0") @jakarta.validation.constraints.PositiveOrZero int page,
             @RequestParam(defaultValue = "50") @jakarta.validation.constraints.Min(1)
             @jakarta.validation.constraints.Max(200) int size) {
-        return ApiResponse.success(diffService.list(workspaceId, scopeDir, from, to, page, size));
+        return ApiResponse.success(diffService.list(actor, workspaceId, scopeDir, from, to, page, size));
     }
 
     /** 查询单文件的文本内容差异；二进制或超大文件只返回标记和大小。 */
@@ -341,7 +341,7 @@ public class WorkspaceController {
             @RequestParam String from,
             @RequestParam String to,
             @RequestParam String path) {
-        return ApiResponse.success(diffService.file(workspaceId, scopeDir, from, to, path));
+        return ApiResponse.success(diffService.file(actor, workspaceId, scopeDir, from, to, path));
     }
 
     /** 从最近 checkpoint 原子恢复缺失或空的工作区目录。 */

@@ -90,7 +90,9 @@ public class WorkspaceVersionRestoreService {
             UUID workspaceId,
             UUID versionId,
             WorkspaceVersionRestoreRequest request) {
-        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = actor == null
+                ? accessPolicy.requireActiveWorkspace(workspaceId)
+                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
         lockWorkspace(workspaceId);
         WorkspaceVersion target = findVisibleVersion(workspaceId, versionId);
         Path workspaceRoot = workspaceRoot(workspace);

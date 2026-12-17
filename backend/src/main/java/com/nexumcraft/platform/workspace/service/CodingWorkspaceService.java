@@ -83,7 +83,7 @@ public class CodingWorkspaceService {
     @Transactional
     public CodingFileResponse saveFile(
             AuthenticatedUser actor, UUID workspaceId, String ignoredFileId, CodingFileRequest request) {
-        Path root = root(accessPolicy.requireActiveWorkspace(workspaceId));
+        Path root = root(accessPolicy.requireActiveWorkspace(actor, workspaceId));
         Path target = resolve(root, request.path());
         if (Files.isDirectory(target)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
@@ -111,7 +111,7 @@ public class CodingWorkspaceService {
     @Transactional
     public List<CodingTerminalLineResponse> runTerminal(
             AuthenticatedUser actor, UUID workspaceId, CodingTerminalRequest request) {
-        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(actor, workspaceId);
         Path root = root(workspace);
         List<String> tokens = tokenize(request.command());
         if (tokens.isEmpty() || !ALLOWED_COMMANDS.contains(tokens.getFirst())

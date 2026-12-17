@@ -69,8 +69,7 @@ public class ConversationSessionService {
 
     private Optional<ConversationSession> findExisting(
             AuthenticatedUser actor, String scope, String key, String fingerprint) {
-        return sessionRepository
-                .findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+        return sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
                         actor.platformId(), actor.id(), scope, key)
                 .map(existing -> verifyFingerprint(existing, fingerprint));
     }
@@ -141,7 +140,10 @@ public class ConversationSessionService {
     }
 
     private ConversationSessionWorkspace workspaceRequired(AuthenticatedUser actor, UUID id) {
-        return workspaceRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+        var workspace = actor.isPlatformAdmin()
+                ? workspaceRepository.findByPlatformIdAndId(actor.platformId(), id)
+                : workspaceRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
+        return workspace
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 
@@ -199,15 +201,24 @@ public class ConversationSessionService {
         PageRequest pageable = PageRequest.of(page, size);
         String sortField = normalizeSort(sort);
         if ("createdAt".equals(sortField)) {
-            return sessionRepository.findPageByCreatedAt(
-                    actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+            return actor.isPlatformAdmin()
+                    ? sessionRepository.findPageByPlatformCreatedAt(
+                            actor.platformId(), status.name(), query, tagId, pageable)
+                    : sessionRepository.findPageByCreatedAt(
+                            actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
         }
         if ("lastMessageAt".equals(sortField)) {
-            return sessionRepository.findPageByLastMessageAt(
-                    actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+            return actor.isPlatformAdmin()
+                    ? sessionRepository.findPageByPlatformLastMessageAt(
+                            actor.platformId(), status.name(), query, tagId, pageable)
+                    : sessionRepository.findPageByLastMessageAt(
+                            actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
         }
-        return sessionRepository.findPageByUpdatedAt(
-                actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
+        return actor.isPlatformAdmin()
+                ? sessionRepository.findPageByPlatformUpdatedAt(
+                        actor.platformId(), status.name(), query, tagId, pageable)
+                : sessionRepository.findPageByUpdatedAt(
+                        actor.platformId(), actor.id(), status.name(), query, tagId, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -238,13 +249,19 @@ public class ConversationSessionService {
     }
 
     private ConversationSession required(AuthenticatedUser actor, UUID id) {
-        return sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+        var session = actor.isPlatformAdmin()
+                ? sessionRepository.findByPlatformIdAndId(actor.platformId(), id)
+                : sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
+        return session
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 
     private Optional<UUID> verifyTag(AuthenticatedUser actor, UUID tagId) {
         if (tagId == null) return Optional.empty();
-        tagRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), tagId)
+        var tag = actor.isPlatformAdmin()
+                ? tagRepository.findByPlatformIdAndId(actor.platformId(), tagId)
+                : tagRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), tagId);
+        tag
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
         return Optional.of(tagId);
     }

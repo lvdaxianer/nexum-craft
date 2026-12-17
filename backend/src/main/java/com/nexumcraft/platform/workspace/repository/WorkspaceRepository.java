@@ -9,6 +9,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
 
 /** 工作区持久化接口。 */
 public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguration, UUID> {
@@ -16,6 +17,22 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
 
     List<WorkspaceConfiguration> findByPlatformIdAndProjectIdOrderByIdDesc(
             String platformId, UUID projectId);
+
+    @Query("select workspace from WorkspaceConfiguration workspace "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where workspace.platformId = :platformId and project.ownerId = :ownerId "
+            + "order by workspace.id desc")
+    List<WorkspaceConfiguration> findByPlatformIdAndProjectOwnerIdOrderByIdDesc(
+            @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
+
+    @Query("select workspace from WorkspaceConfiguration workspace "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where workspace.platformId = :platformId and workspace.projectId = :projectId "
+            + "and project.ownerId = :ownerId order by workspace.id desc")
+    List<WorkspaceConfiguration> findByPlatformIdAndProjectIdAndProjectOwnerIdOrderByIdDesc(
+            @Param("platformId") String platformId,
+            @Param("projectId") UUID projectId,
+            @Param("ownerId") UUID ownerId);
 
     List<WorkspaceConfiguration> findByPlatformIdAndProjectId(String platformId, UUID projectId);
 

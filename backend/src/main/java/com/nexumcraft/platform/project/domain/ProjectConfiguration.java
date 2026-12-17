@@ -20,6 +20,9 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "projects")
 public class ProjectConfiguration extends BasePlatformEntity {
+    @Column(name = "owner_id")
+    private UUID ownerId;
+
     @Column(nullable = false, length = 128)
     private String name;
 
@@ -71,14 +74,59 @@ public class ProjectConfiguration extends BasePlatformEntity {
     public ProjectConfiguration(
             String platformId, String name, String description, ProjectType type, String source,
             UUID textModelId, UUID multimodalModelId) {
-        this(platformId, name, description, ProjectScenario.DELIVERY, type, source,
+        this(platformId, null, name, description, ProjectScenario.DELIVERY, type, source,
+                textModelId, multimodalModelId);
+    }
+
+    /**
+     * 创建绑定用户所有者的项目配置。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 项目所有者
+     * @param name 项目名称
+     * @param description 项目描述
+     * @param type 项目类型
+     * @param source 项目来源
+     * @param textModelId 文本模型标识
+     * @param multimodalModelId 多模态模型标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public ProjectConfiguration(
+            String platformId, UUID ownerId, String name, String description,
+            ProjectType type, String source, UUID textModelId, UUID multimodalModelId) {
+        this(platformId, ownerId, name, description, ProjectScenario.DELIVERY, type, source,
                 textModelId, multimodalModelId);
     }
 
     public ProjectConfiguration(
             String platformId, String name, String description, ProjectScenario scenario,
             ProjectType type, String source, UUID textModelId, UUID multimodalModelId) {
+        this(platformId, null, name, description, scenario, type, source,
+                textModelId, multimodalModelId);
+    }
+
+    /**
+     * 创建带场景和用户所有者的项目配置。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 项目所有者
+     * @param name 项目名称
+     * @param description 项目描述
+     * @param scenario 项目场景
+     * @param type 项目类型
+     * @param source 项目来源
+     * @param textModelId 文本模型标识
+     * @param multimodalModelId 多模态模型标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public ProjectConfiguration(
+            String platformId, UUID ownerId, String name, String description,
+            ProjectScenario scenario, ProjectType type, String source,
+            UUID textModelId, UUID multimodalModelId) {
         super(platformId);
+        this.ownerId = ownerId;
         updateFields(name, description, scenario, type, source, textModelId, multimodalModelId);
         version = 0L;
         archived = false;
@@ -118,6 +166,7 @@ public class ProjectConfiguration extends BasePlatformEntity {
     }
 
     public String getName() { return name; }
+    public UUID getOwnerId() { return ownerId; }
     public String getDescription() { return description; }
     public ProjectScenario getScenario() { return scenario; }
     public ProjectType getType() { return type; }

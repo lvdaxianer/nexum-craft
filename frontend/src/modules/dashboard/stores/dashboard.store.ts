@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { createPageResult, DEFAULT_PAGE, mergePageItems, type PageResult } from '@/api/pagination'
+import { createPageResult, DEFAULT_PAGE, type PageResult } from '@/api/pagination'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '@/mock/fixtures/dashboard.fixture'
 import { getDashboardActivities, getDashboardProjects, getDashboardStats } from '../api'
 
@@ -85,8 +85,8 @@ function applyDashboardData(
   data: DashboardResponse,
   state: DashboardStateRefs,
 ) {
-  state.projectsState.value = mergePageItems(state.projectsState.value, data.projects.items)
-  state.activitiesState.value = mergePageItems(state.activitiesState.value, data.activities.items)
+  state.projectsState.value = data.projects.items
+  state.activitiesState.value = data.activities.items
   state.projectPage.value = data.projects
   state.activityPage.value = data.activities
   state.statsState.value = data.stats
@@ -106,6 +106,18 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const workspaceCount = computed(() => statsState.value.workspaceCount)
   const activeTaskCount = computed(() => statsState.value.activeTaskCount)
   let requestSequence = 0
+
+  function reset() {
+    requestSequence += 1
+    projectsState.value = isHttpApiMode ? [] : [...dashboardProjectFixtures]
+    activitiesState.value = isHttpApiMode ? [] : [...dashboardActivityFixtures]
+    statsState.value = isHttpApiMode
+      ? { projectCount: 0, workspaceCount: 0, activeTaskCount: 0 }
+      : { ...dashboardStatsFixture }
+    projectPage.value = createPageResult(projectsState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE)
+    activityPage.value = createPageResult(activitiesState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE)
+    errorMessage.value = ''
+  }
 
   /**
    * 通过分页 API 刷新首页数据，并在请求期间保留原有内容。
@@ -168,6 +180,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     projectCount,
     projectPage,
     projectsState,
+    reset,
     workspaceCount,
   }
 })

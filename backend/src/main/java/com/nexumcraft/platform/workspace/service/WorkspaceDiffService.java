@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.workspace.service;
 
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
@@ -84,6 +85,15 @@ public class WorkspaceDiffService {
                 all.size(), totalPages);
     }
 
+    /** 按当前主体查询工作区差异。 */
+    @Transactional(readOnly = true)
+    public WorkspaceDiffListResponse list(
+            AuthenticatedUser actor, UUID workspaceId, String scopeDir, String fromRef,
+            String toRef, int page, int size) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return list(workspaceId, scopeDir, fromRef, toRef, page, size);
+    }
+
     /** 查询单文件内容差异。 */
     @Transactional(readOnly = true)
     public WorkspaceDiffContentResponse file(
@@ -99,6 +109,15 @@ public class WorkspaceDiffService {
         return new WorkspaceDiffContentResponse(safePath,
                 analysis.fromContent(), analysis.toContent(), analysis.truncated(),
                 analysis.binary(), size(from), size(to), analysis.addLines(), analysis.delLines());
+    }
+
+    /** 按当前主体查询单文件差异。 */
+    @Transactional(readOnly = true)
+    public WorkspaceDiffContentResponse file(
+            AuthenticatedUser actor, UUID workspaceId, String scopeDir, String fromRef,
+            String toRef, String path) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return file(workspaceId, scopeDir, fromRef, toRef, path);
     }
 
     private DiffContext context(UUID workspaceId, String scopeDir, String fromRef, String toRef) {
