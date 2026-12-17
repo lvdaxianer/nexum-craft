@@ -258,6 +258,7 @@ class OrganizationQueryEndpointTest {
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roleCodes", hasItem("operator")))
                 .andExpect(jsonPath("$.data.permissionCodes").isArray())
                 .andExpect(jsonPath("$.data.permissionCodes", hasItem(
                         "platform:user:manage")));

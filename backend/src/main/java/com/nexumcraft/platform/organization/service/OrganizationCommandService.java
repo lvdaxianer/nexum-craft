@@ -205,6 +205,9 @@ public class OrganizationCommandService {
     public RoleResponse updateRole(AuthenticatedUser actor, UUID roleId, UpdateRoleRequest request) {
         String platformId = platformId();
         Role role = findRole(platformId, roleId);
+        if (role.isBuiltIn()) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_BUILT_IN_IMMUTABLE);
+        }
         ensureRoleCodeAvailable(platformId, request.code(), roleId);
         role.update(request.code(), request.name(), request.description());
         roleRepository.saveAndFlush(role);
@@ -333,7 +336,10 @@ public class OrganizationCommandService {
     public RolePermissionResponse replaceRolePermissions(
             AuthenticatedUser actor, UUID roleId, RolePermissionUpdateRequest request) {
         String platformId = platformId();
-        findRole(platformId, roleId);
+        Role role = findRole(platformId, roleId);
+        if (role.isBuiltIn()) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_BUILT_IN_IMMUTABLE);
+        }
         List<UUID> permissionIds = distinctIds(request.permissionIds());
         List<Permission> permissions = findPermissions(platformId, permissionIds);
         Set<UUID> current = rolePermissionRepository.findByPlatformIdAndRoleId(platformId, roleId)

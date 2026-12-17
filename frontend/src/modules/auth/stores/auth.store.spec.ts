@@ -21,6 +21,8 @@ describe('auth store', () => {
     expect(store.isAuthenticated).toBe(true)
     expect(apiClient.getAccessToken()).toBe('mock-access-token')
     expect(store.currentUser?.permissionCodes).toContain('menu:dashboard')
+    expect(store.isSuperAdmin).toBe(true)
+    expect(store.hasMenuPermission('menu:settings')).toBe(true)
 
     await store.logout()
 

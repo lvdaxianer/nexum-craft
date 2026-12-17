@@ -6,7 +6,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { ALL_MENU_PERMISSION_CODES } from '@/modules/auth/menu-permissions'
 import AppSidebar from './AppSidebar.vue'
 
-function mountSidebar(permissionCodes = ALL_MENU_PERMISSION_CODES) {
+function mountSidebar(permissionCodes = ALL_MENU_PERMISSION_CODES, roleCodes: string[] = []) {
   const pinia = createPinia()
   const authStore = useAuthStore(pinia)
   authStore.currentUser = {
@@ -15,6 +15,7 @@ function mountSidebar(permissionCodes = ALL_MENU_PERMISSION_CODES) {
     username: 'sidebar-user',
     roleName: '测试角色',
     departmentName: '',
+    roleCodes,
     permissionCodes: [...permissionCodes],
   }
   return mount(AppSidebar, {
@@ -100,5 +101,13 @@ describe('AppSidebar', () => {
     expect(wrapper.text()).not.toContain('部门架构')
     expect(wrapper.text()).not.toContain('角色管理')
     expect(wrapper.text()).not.toContain('资源广场')
+  })
+
+  it('shows every menu to the stable platform-admin role', () => {
+    const wrapper = mountSidebar([], ['platform-admin'])
+
+    expect(wrapper.findAllComponents(RouterLinkStub).some((link) => link.props('to') === '/settings')).toBe(true)
+    expect(wrapper.text()).toContain('组织管理')
+    expect(wrapper.text()).toContain('资源广场')
   })
 })

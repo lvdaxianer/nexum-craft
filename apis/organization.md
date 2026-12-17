@@ -60,7 +60,7 @@
 | 接口名称 | 查询部门树 |
 | 接口用途 | 返回当前平台的部门分页及每个节点的子部门主键 |
 | 业务场景 | 组织管理页加载部门架构或刷新目录时调用 |
-| 权限要求 | 已认证用户 |
+| 权限要求 | 已认证用户、`menu:departments` 菜单权限和 `platform:user:manage` |
 | 幂等性 | 幂等只读请求 |
 | 版本 | `/api/v1` |
 
@@ -109,7 +109,7 @@ GET https://<platform-host>/api/v1/organization/departments?page=1&pageSize=20
 | 接口名称 | 查询组织用户 |
 | 接口用途 | 查询当前平台用户，并可按部门及其所有后代部门筛选 |
 | 业务场景 | 选择部门后加载用户表，未传部门时查询平台用户 |
-| 权限要求 | 已认证用户；部门主键必须属于服务端当前平台 |
+| 权限要求 | 已认证用户、`menu:users` 菜单权限和 `platform:user:manage`；部门主键必须属于服务端当前平台 |
 | 幂等性 | 幂等只读请求 |
 | 版本 | `/api/v1` |
 
@@ -164,7 +164,7 @@ GET https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&page
 | 接口名称 | 查询角色目录 |
 | 接口用途 | 查询当前平台的角色编码、名称和内置标识 |
 | 业务场景 | 组织管理页展示角色目录 |
-| 权限要求 | 已认证用户且具备 `platform:user:manage`；结果仅包含当前平台 |
+| 权限要求 | 已认证用户、`menu:roles` 菜单权限和 `platform:user:manage`；结果仅包含当前平台 |
 | 幂等性 | 幂等只读请求 |
 | 版本 | `/api/v1` |
 
@@ -182,7 +182,7 @@ GET https://<platform-host>/api/v1/organization/roles?page=1&pageSize=20
 GET https://<platform-host>/api/v1/organization/roles/{roleId}/permissions
 ```
 
-接口需要已认证且具备 `platform:user:manage`；`roleId` 必须属于服务端当前平台。成功返回 `200 OK`，响应为 `{"roleId":"...","permissionIds":["..."]}`。角色不存在或不属于当前平台返回 `404 NOT_FOUND`。
+接口需要已认证、`menu:roles` 菜单权限和 `platform:user:manage`；`roleId` 必须属于服务端当前平台。成功返回 `200 OK`，响应为 `{"roleId":"...","permissionIds":["..."]}`。角色不存在或不属于当前平台返回 `404 NOT_FOUND`。
 
 ## 5. 权限分页
 
@@ -193,7 +193,7 @@ GET https://<platform-host>/api/v1/organization/roles/{roleId}/permissions
 | 接口名称 | 查询权限目录 |
 | 接口用途 | 查询当前平台可用的权限编码和说明 |
 | 业务场景 | 管理员配置角色权限前读取权限目录 |
-| 权限要求 | 已认证用户且具备 `platform:user:manage` |
+| 权限要求 | 已认证用户、`menu:roles` 菜单权限和 `platform:user:manage` |
 | 幂等性 | 幂等只读请求 |
 | 版本 | `/api/v1` |
 
@@ -222,7 +222,7 @@ GET https://<platform-host>/api/v1/organization/permissions?page=1&pageSize=20
 
 ## 6. 组织管理写接口
 
-所有写接口均需要 `Authorization: Bearer <ACCESS_TOKEN>`，并要求 `platform:user:manage`。写入成功后由服务端产生审计记录；密码只保存不可逆摘要，不返回或写入日志。重复的角色分配和相同状态更新是幂等成功。
+所有写接口均需要 `Authorization: Bearer <ACCESS_TOKEN>`、对应的叶子菜单权限和 `platform:user:manage`。写入成功后由服务端产生审计记录；密码只保存不可逆摘要，不返回或写入日志。重复的角色分配和相同状态更新是幂等成功。
 
 ### 6.1 创建用户
 
@@ -276,7 +276,7 @@ Content-Type: application/json
 {"permissionIds":[7,8]}
 ```
 
-成功返回 `200 OK`：`{"roleId":3,"permissionIds":[7,8]}`。提交空数组表示清空权限；权限或角色不属于当前平台返回 `404 NOT_FOUND`。
+成功返回 `200 OK`：`{"roleId":3,"permissionIds":[7,8]}`。提交空数组表示清空权限；权限或角色不属于当前平台返回 `404 NOT_FOUND`。内置平台管理员角色及其权限不可修改，返回 `409 ORGANIZATION_BUILT_IN_IMMUTABLE`。
 
 ### 6.5 创建部门
 
@@ -332,7 +332,7 @@ Content-Type: application/json
 {"code":"reviewer","name":"高级评审成员","description":"更新后的描述"}
 ```
 
-成功返回 `200 OK`；目标角色不存在或不属于当前平台返回 `404 NOT_FOUND`。
+成功返回 `200 OK`；目标角色不存在或不属于当前平台返回 `404 NOT_FOUND`。内置平台管理员角色不可修改，返回 `409 ORGANIZATION_BUILT_IN_IMMUTABLE`。
 
 ### 6.10 逻辑删除角色
 
@@ -362,6 +362,7 @@ DELETE /api/v1/admin/roles/{roleId}
 | `403` | `FORBIDDEN` | 已认证但无权限 | 不要重复提交相同请求 |
 | `404` | `NOT_FOUND` | 部门不存在或不属于当前平台 | 清理过期选择，不探测资源 |
 | `409` | `CONFLICT` | 用户名、关系或并发版本冲突 | 刷新资源状态后重试 |
+| `409` | `ORGANIZATION_BUILT_IN_IMMUTABLE` | 内置平台管理员角色及其权限不可修改 | 创建或修改普通角色 |
 | `500` | `INTERNAL_ERROR` | 服务端未预期错误 | 携带 `traceId` 联系管理员 |
 
 ## 8. 可运行示例

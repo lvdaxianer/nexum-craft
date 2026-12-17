@@ -100,6 +100,7 @@ class OrganizationCommandEndpointTest {
     private UUID foreignRoleId;
     private UUID memberId;
     private UUID targetRoleId;
+    private UUID builtInRoleId;
     private UUID manageUsersPermissionId;
     private UUID readProjectsPermissionId;
 
@@ -140,10 +141,13 @@ class OrganizationCommandEndpointTest {
                 PLATFORM_ID, "operator", "组织管理员", "测试管理员角色", false));
         Role targetRole = roleRepository.saveAndFlush(new Role(
                 PLATFORM_ID, "developer", "开发成员", "测试目标角色", false));
+        Role builtInRole = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "platform-admin", "平台管理员", "内置超级管理员角色", true));
         Role foreignRole = roleRepository.saveAndFlush(new Role(
                 OTHER_PLATFORM_ID, "foreign", "其他平台角色", "跨平台角色", false));
         foreignRoleId = foreignRole.getId();
         targetRoleId = targetRole.getId();
+        builtInRoleId = builtInRole.getId();
 
         Permission manageUsers = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "用户管理", "组织管理权限"));
@@ -429,6 +433,19 @@ class OrganizationCommandEndpointTest {
                 .findByPlatformIdAndRoleId(PLATFORM_ID, targetRoleId))
                 .extracting(RolePermission::getPermissionId)
                 .containsExactlyInAnyOrder(manageUsersPermissionId, readProjectsPermissionId);
+    }
+
+    /** 验证内置超级管理员角色的权限集合不可被覆盖。 */
+    @Test
+    void shouldProtectBuiltInRolePermissions() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(put("/api/v1/admin/roles/{roleId}/permissions", builtInRoleId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permissionIds\":[]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("ORGANIZATION_BUILT_IN_IMMUTABLE"));
     }
 
     /** 验证部门和角色生命周期接口使用当前平台范围并执行逻辑删除。 */

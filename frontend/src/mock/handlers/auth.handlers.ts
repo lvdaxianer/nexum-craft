@@ -28,6 +28,7 @@ function handleLogin(request: ApiRequest) {
       username: body.username,
       displayName: demoUser.name,
       departmentName: demoUser.departmentName,
+      roleCodes: [...(demoUser.roleCodes ?? [])],
       roleNames: [demoUser.roleName],
       permissionCodes: [...demoUser.permissionCodes],
     },
@@ -39,7 +40,7 @@ function handleCaptcha() {
 }
 
 function handleMe() {
-  return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleNames: [demoUser.roleName], permissionCodes: [...demoUser.permissionCodes] }
+  return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleCodes: [...(demoUser.roleCodes ?? [])], roleNames: [demoUser.roleName], permissionCodes: [...demoUser.permissionCodes] }
 }
 
 function handleRefresh() {
