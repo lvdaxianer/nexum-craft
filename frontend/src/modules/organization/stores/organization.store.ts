@@ -133,6 +133,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   const roleState = shallowRef<OrganizationRole[]>([])
   const permissionState = shallowRef<PermissionRecord[]>([])
   const activeDepartmentId = shallowRef('')
+  const isAllDepartmentsSelected = shallowRef(false)
   const userPage = shallowRef<PageResult<OrganizationUser>>(createPageResult(userState.value, DEFAULT_PAGE, USER_PAGE_SIZE))
   const departmentPage = shallowRef<PageResult<Department>>(createPageResult(departmentState.value, DEFAULT_PAGE, DEPARTMENT_PAGE_SIZE))
   const rolePage = shallowRef<PageResult<OrganizationRole>>(createPageResult(roleState.value, DEFAULT_PAGE, ROLE_PAGE_SIZE))
@@ -169,7 +170,15 @@ export const useOrganizationStore = defineStore('organization', () => {
    */
   function selectDepartment(id: string) {
     if (!getDepartmentById(id)) return
+    isAllDepartmentsSelected.value = false
     activeDepartmentId.value = id
+    void loadUsers(DEFAULT_PAGE)
+  }
+
+  function clearDepartmentFilter() {
+    if (!activeDepartmentId.value && isAllDepartmentsSelected.value) return
+    isAllDepartmentsSelected.value = true
+    activeDepartmentId.value = ''
     void loadUsers(DEFAULT_PAGE)
   }
 
@@ -221,7 +230,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       void getOrganizationPermissions()
         .then((result) => { permissionState.value = result.items })
         .catch(() => undefined)
-      if (!getDepartmentById(activeDepartmentId.value)) {
+      if (!isAllDepartmentsSelected.value && !getDepartmentById(activeDepartmentId.value)) {
         activeDepartmentId.value = departments.items[0]?.id ?? ''
       }
       if (userSequenceAtStart !== userRequestSequence) return !errorMessage.value
@@ -297,6 +306,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     activeUsers,
     assignUserRole: assignUserRoleCommand,
     changeUserStatus: changeUserStatusCommand,
+    clearDepartmentFilter,
     createDepartment: createDepartmentCommand,
     createRole: createRoleCommand,
     createUser: createUserCommand,

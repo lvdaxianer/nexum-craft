@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useOrganizationStore } from './organization.store'
@@ -37,5 +37,17 @@ describe('organization store list lifecycle', () => {
     await expect(store.loadUsers()).resolves.toBe(true)
     expect(store.isPermissionDenied).toBe(false)
     expect(store.errorMessage).toBe('')
+  })
+
+  it('clears the active department filter and loads users across all departments', async () => {
+    const store = useOrganizationStore()
+    await store.loadOrganization()
+    expect(store.activeDepartmentId).toBe('dept-rd')
+
+    store.clearDepartmentFilter()
+
+    expect(store.activeDepartmentId).toBe('')
+    await vi.waitFor(() => expect(store.isUsersRefreshing).toBe(false))
+    expect(store.userPage.total).toBe(4)
   })
 })
