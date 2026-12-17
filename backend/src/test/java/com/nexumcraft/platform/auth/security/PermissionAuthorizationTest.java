@@ -101,6 +101,8 @@ class PermissionAuthorizationTest {
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
+        createUserWithPermission("menu-only", "仅菜单用户", "menu-only", menuPermission);
+        createUserWithPermission("operation-only", "仅操作用户", "operation-only", permission);
         userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "member", passwordEncoder.encode(PASSWORD), "普通成员", null,
                 UserStatus.ENABLED));
@@ -136,6 +138,76 @@ class PermissionAuthorizationTest {
         mockMvc.perform(get("/api/v1/admin/security-probe")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证只有菜单权限而没有操作权限的用户会被拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectUserWithMenuButWithoutOperationPermission() throws Exception {
+        String token = login("menu-only");
+
+        mockMvc.perform(get("/api/v1/admin/security-probe")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证只有操作权限而没有菜单权限的用户会被拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectUserWithOperationButWithoutMenuPermission() throws Exception {
+        String token = login("operation-only");
+
+        mockMvc.perform(get("/api/v1/admin/security-probe")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证已认证用户访问未知受保护接口时默认拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectUnknownProtectedApi() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/not-registered")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 创建仅绑定一个权限编码的测试用户。
+     *
+     * @param username 用户名
+     * @param displayName 显示名称
+     * @param roleCode 角色编码
+     * @param permission 角色权限
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void createUserWithPermission(
+            String username, String displayName, String roleCode, Permission permission) {
+        PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, username, passwordEncoder.encode(PASSWORD), displayName, null,
+                UserStatus.ENABLED));
+        Role role = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, roleCode, displayName, "组合授权测试角色", false));
+        userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, user.getId(), role.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
     }
 
     /**
