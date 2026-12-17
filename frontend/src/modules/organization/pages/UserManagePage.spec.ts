@@ -60,6 +60,8 @@ describe('UserManagePage', () => {
 
     expect(wrapper.get('.el-table__header').text()).toContain('成员')
     expect(wrapper.get('.el-table__header').text()).toContain('状态')
+    expect(wrapper.find('.el-table__body .el-select').exists()).toBe(false)
+    expect(wrapper.get('.el-table__body .user-row').text()).toContain('平台管理员')
 
     await wrapper.get('[data-testid="user-search"]').setValue('不存在的成员')
     await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(false))
@@ -76,6 +78,6 @@ describe('UserManagePage', () => {
     expect(wrapper.find('.el-drawer select').exists()).toBe(false)
     await wrapper.get('#create-user-form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('请输入登录名'))
-    expect(wrapper.text()).toContain('请输入初始密码')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请输入初始密码'))
   })
 })

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import type { RoleInput } from '../api'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -64,7 +65,7 @@ async function remove() {
         <h1>角色管理</h1>
         <p>定义平台角色与权限矩阵，控制每个角色可访问的资源范围。</p>
       </div>
-      <ElButton class="page-heading__action" :disabled="isCommandRefreshing" @click="openCreate">管理权限 <span aria-hidden="true">＋</span></ElButton>
+      <ElButton class="page-heading__action" data-testid="role-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreate">管理权限</ElButton>
     </section>
 
     <section class="organization-toolbar" aria-label="角色数据操作">
@@ -121,7 +122,7 @@ async function remove() {
 <style lang="scss" scoped>
 .organization-page {
   display: grid;
-  gap: 1.25rem;
+  gap: 0.85rem;
 }
 
 .page-heading {
@@ -133,7 +134,7 @@ async function remove() {
 
 .page-heading__eyebrow,
 .surface-panel__eyebrow {
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.35rem;
   color: var(--color-accent);
   font-size: 0.67rem;
   font-weight: 800;
@@ -143,31 +144,16 @@ async function remove() {
 .page-heading h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.55rem, 3.5vw, 2.1rem);
-  letter-spacing: -0.07em;
+  font-size: 1.45rem;
+  letter-spacing: -0.04em;
 }
 
 .page-heading p:last-child {
   max-width: 40rem;
-  margin: 0.7rem 0 0;
+  margin: 0.35rem 0 0;
   color: var(--color-text-secondary);
-  line-height: 1.6;
-}
-
-.page-heading__action {
-  min-height: 2.6rem;
-  padding: 0 0.9rem;
-  border: 1px solid var(--color-accent-line);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: 0.76rem;
-  font-weight: 800;
-}
-
-.page-heading__action:hover {
-  background: var(--color-accent-soft-strong);
-  color: var(--color-accent);
+  font-size: 0.8rem;
+  line-height: 1.5;
 }
 
 .organization-toolbar {
@@ -175,7 +161,7 @@ async function remove() {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.8rem;
+  padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
   font-size: 0.7rem;
@@ -195,7 +181,7 @@ async function remove() {
 
 .surface-panel {
   min-width: 0;
-  padding: clamp(0.85rem, 2vw, 1.1rem);
+  padding: 0.75rem 0.9rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -206,14 +192,14 @@ async function remove() {
   align-items: start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.6rem;
 }
 
 .surface-panel__heading h2 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 1rem;
-  letter-spacing: -0.03em;
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
 }
 
 .organization-form__actions {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElAvatar, ElButton, ElEmpty, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from 'element-plus'
+import { ElAvatar, ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
@@ -9,7 +9,6 @@ const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
 const emit = defineEmits<{
   statusChange: [userId: string, status: 'ENABLED' | 'DISABLED']
-  roleChange: [userId: string, roleId: string]
 }>()
 const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
 const normalizedKeyword = computed(() => props.keyword.trim().toLowerCase())
@@ -19,10 +18,6 @@ const visibleUsers = computed(() => {
     user.name.toLowerCase().includes(normalizedKeyword.value) || user.username.toLowerCase().includes(normalizedKeyword.value))
 })
 const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
-
-function currentRoleId(roleName: string) {
-  return store.roleState.find((role) => role.name === roleName)?.id ?? ''
-}
 </script>
 
 <template>
@@ -38,10 +33,10 @@ function currentRoleId(roleName: string) {
       :aria-busy="isUsersRefreshing && !normalizedKeyword"
       aria-label="人员目录"
     >
-      <ElTableColumn label="成员" min-width="180">
+      <ElTableColumn label="成员" min-width="170">
         <template #default="{ row }">
           <div class="user-member">
-            <ElAvatar :size="32" class="user-member__avatar">{{ row.name.slice(0, 1) }}</ElAvatar>
+            <ElAvatar :size="24" class="user-member__avatar">{{ row.name.slice(0, 1) }}</ElAvatar>
             <span class="user-member__meta">
               <strong :title="row.name">{{ row.name }}</strong>
               <small :title="row.username">{{ row.username }}</small>
@@ -52,19 +47,8 @@ function currentRoleId(roleName: string) {
       <ElTableColumn label="所属部门" min-width="110">
         <template #default="{ row }">{{ row.departmentName || '未分配部门' }}</template>
       </ElTableColumn>
-      <ElTableColumn label="角色" min-width="150">
-        <template #default="{ row }">
-          <ElSelect
-            :model-value="currentRoleId(row.roleName)"
-            size="small"
-            placeholder="分配角色"
-            :aria-label="`为${row.name}分配角色`"
-            :disabled="store.isCommandRefreshing"
-            @change="(roleId: string) => roleId && emit('roleChange', row.id, roleId)"
-          >
-            <ElOption v-for="role in store.roleState" :key="role.id" :value="role.id" :label="role.name" />
-          </ElSelect>
-        </template>
+      <ElTableColumn label="角色" min-width="120">
+        <template #default="{ row }"><span class="user-table__role">{{ row.roleName || '未分配角色' }}</span></template>
       </ElTableColumn>
       <ElTableColumn label="状态" width="90">
         <template #default="{ row }">
@@ -124,20 +108,25 @@ function currentRoleId(roleName: string) {
 }
 
 .user-table__grid :deep(.el-table__header th) {
+  padding: 0.4rem 0;
   color: var(--color-text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 
 .user-table__grid :deep(.el-table__cell) {
-  padding: 0.65rem 0;
-  font-size: 0.8rem;
+  padding: 0.32rem 0;
+  font-size: 0.78rem;
+}
+
+.user-table__grid :deep(.el-table__cell .cell) {
+  line-height: 1.35;
 }
 
 .user-member {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
   min-width: 0;
 }
 
@@ -145,25 +134,38 @@ function currentRoleId(roleName: string) {
   flex-shrink: 0;
   background: var(--color-cool-soft);
   color: var(--color-cool);
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
 .user-member__meta {
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
   min-width: 0;
-  gap: 0.15rem;
 }
 
 .user-member__meta strong {
   overflow: hidden;
   color: var(--color-text-primary);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.user-member__meta small,
+.user-member__meta small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-table__role {
+  color: var(--color-text-secondary);
+}
+
 .user-table__time {
   color: var(--color-text-muted);
   font-size: 0.74rem;

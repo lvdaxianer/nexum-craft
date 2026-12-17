@@ -1,111 +1,100 @@
 <script setup lang="ts">
-import { useOrganizationStore } from '../stores/organization.store'
-import { ElButton } from 'element-plus'
+import { ElButton, ElEmpty, ElTable, ElTableColumn } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
 const emit = defineEmits<{ configure: [roleId: string] }>()
 </script>
 
 <template>
-  <div v-if="store.roleState.length" class="role-grid">
-    <article v-for="role in store.roleState" :key="role.id" class="role-card">
-      <span class="role-card__accent" :style="{ background: role.accent }" aria-hidden="true"></span>
-      <div class="role-card__body">
-        <strong>{{ role.name }}</strong>
-        <span>{{ role.scope }} · {{ role.permissionCount }} 项权限</span>
-        <small>{{ role.memberCount }} 位成员</small>
-      </div>
-      <ElButton class="role-card__action" text :aria-label="`配置${role.name}`" @click="emit('configure', role.id)">配置</ElButton>
-    </article>
-  </div>
-  <ListSkeleton v-else-if="store.isRefreshing" variant="card" :count="4" />
-  <div v-else class="role-empty" role="status">
-    <strong>暂无可用角色</strong>
-    <span>当前组织还没有配置角色。</span>
-  </div>
+  <ElTable v-if="store.roleState.length" :data="store.roleState" row-key="id" class="role-table" aria-label="角色与权限">
+    <ElTableColumn label="角色" min-width="180">
+      <template #default="{ row }">
+        <div class="role-name">
+          <span class="role-name__dot" :style="{ background: row.accent }" aria-hidden="true"></span>
+          <span class="role-name__meta">
+            <strong :title="row.name">{{ row.name }}</strong>
+            <small :title="row.code">{{ row.code }}</small>
+          </span>
+        </div>
+      </template>
+    </ElTableColumn>
+    <ElTableColumn prop="scope" label="作用域" min-width="100" />
+    <ElTableColumn label="权限数" width="90">
+      <template #default="{ row }">{{ row.permissionCount }} 项</template>
+    </ElTableColumn>
+    <ElTableColumn label="成员数" width="90">
+      <template #default="{ row }">{{ row.memberCount }} 人</template>
+    </ElTableColumn>
+    <ElTableColumn label="操作" width="80" align="right">
+      <template #default="{ row }">
+        <ElButton link type="primary" :aria-label="`配置${row.name}`" @click="emit('configure', row.id)">配置</ElButton>
+      </template>
+    </ElTableColumn>
+  </ElTable>
+  <ListSkeleton v-else-if="store.isRefreshing" variant="row" :count="4" />
+  <ElEmpty v-else description="暂无可用角色" :image-size="72" />
 </template>
 
 <style lang="scss" scoped>
-.role-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
+.role-table {
+  --el-table-header-bg-color: var(--color-surface-inset);
+  --el-table-row-hover-bg-color: var(--color-fill-subtle);
+  width: 100%;
 }
 
-.role-card {
-  display: grid;
-  grid-template-columns: 0.35rem minmax(0, 1fr) auto;
-  gap: 0.7rem;
+.role-table :deep(.el-table__header th) {
+  padding: 0.4rem 0;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.role-table :deep(.el-table__cell) {
+  padding: 0.35rem 0;
+  font-size: 0.78rem;
+}
+
+.role-table :deep(.el-table__cell .cell) {
+  line-height: 1.35;
+}
+
+.role-name {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
   min-width: 0;
-  padding: 0.8rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
 }
 
-.role-card__accent {
-  width: 0.35rem;
-  min-height: 2.5rem;
+.role-name__dot {
+  flex-shrink: 0;
+  width: 0.45rem;
+  height: 1.1rem;
   border-radius: var(--radius-pill);
 }
 
-.role-card__body {
-  display: grid;
+.role-name__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
   min-width: 0;
-  gap: 0.2rem;
 }
 
-.role-card__body strong {
+.role-name__meta strong {
   overflow: hidden;
   color: var(--color-text-primary);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.role-card__body span,
-.role-card__body small {
-  color: var(--color-text-muted);
-  font-size: 0.65rem;
-}
-
-.role-card__action {
-  align-self: start;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font-size: 0.68rem;
-}
-
-.role-card__action:hover {
-  color: var(--color-accent);
-}
-
-.role-empty {
-  display: grid;
-  place-items: center;
-  gap: 0.4rem;
-  min-height: 8rem;
+.role-name__meta small {
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: 0.72rem;
-  text-align: center;
-}
-
-.role-empty strong {
-  color: var(--color-text-primary);
-}
-
-@media (max-width: 56rem) {
-  .role-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 40rem) {
-  .role-grid {
-    grid-template-columns: 1fr;
-  }
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

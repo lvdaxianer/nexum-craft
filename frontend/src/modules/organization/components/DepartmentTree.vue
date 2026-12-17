@@ -75,7 +75,7 @@ function selectDepartment(node: DepartmentTreeNode) {
 }
 
 .department-tree :deep(.el-tree) {
-  --el-tree-node-content-height: 2.75rem;
+  --el-tree-node-content-height: 2.05rem;
   --el-tree-node-hover-bg-color: var(--color-fill-subtle);
   background: transparent;
   color: var(--color-text-secondary);
@@ -83,8 +83,8 @@ function selectDepartment(node: DepartmentTreeNode) {
 
 .department-tree :deep(.el-tree-node__content) {
   gap: 0.35rem;
-  padding: 0 0.65rem;
-  border-radius: var(--radius-md);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
 }
 
 .department-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
@@ -117,7 +117,7 @@ function selectDepartment(node: DepartmentTreeNode) {
 .department-node__name {
   overflow: hidden;
   color: var(--color-text-primary);
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

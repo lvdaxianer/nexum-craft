@@ -19,6 +19,8 @@ describe('RoleManagePage', () => {
     expect(wrapper.get('h1').text()).toBe('角色管理')
     expect(wrapper.text()).toContain('角色与权限')
     expect(wrapper.text()).toContain('平台管理员')
+    expect(wrapper.get('.el-table__header').text()).toContain('作用域')
+    expect(wrapper.findAll('.el-table__body .el-table__row')).toHaveLength(4)
   })
 
   it('uses Element Plus form controls and validates role code and name', async () => {
