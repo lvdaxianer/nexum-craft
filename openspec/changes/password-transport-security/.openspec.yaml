@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-17
+goal: 在不依赖 HTTPS 的场景下保护密码传输，并修复用户创建参数校验反馈
