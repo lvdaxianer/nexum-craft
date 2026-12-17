@@ -439,8 +439,32 @@ public class OrganizationQueryService {
             Role role, Map<UUID, Long> memberCounts, Map<UUID, Long> permissionCounts) {
         return new RoleResponse(
                 role.getId(), role.getCode(), role.getName(), role.getDescription(),
-                role.isBuiltIn(), "", permissionCounts.getOrDefault(role.getId(), 0L),
-                memberCounts.getOrDefault(role.getId(), 0L), "");
+                role.isBuiltIn(), roleScope(role), permissionCounts.getOrDefault(role.getId(), 0L),
+                memberCounts.getOrDefault(role.getId(), 0L), roleAccent(role));
+    }
+
+    /**
+     * 按是否内置派生角色作用域展示值。
+     *
+     * @param role 角色实体
+     * @return 作用域展示值
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private String roleScope(Role role) {
+        return role.isBuiltIn() ? "平台级" : "组织级";
+    }
+
+    /**
+     * 按是否内置派生角色展示色，避免前端色点缺失。
+     *
+     * @param role 角色实体
+     * @return 展示色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private String roleAccent(Role role) {
+        return role.isBuiltIn() ? "#6ee7b7" : "#93c5fd";
     }
 
     /** 批量统计当前页角色成员数量。 */

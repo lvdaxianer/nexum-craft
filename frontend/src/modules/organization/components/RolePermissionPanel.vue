@@ -20,11 +20,11 @@ const emit = defineEmits<{ configure: [roleId: string] }>()
         </div>
       </template>
     </ElTableColumn>
-    <ElTableColumn prop="scope" label="作用域" min-width="100" />
-    <ElTableColumn label="权限数" width="90">
+    <ElTableColumn prop="scope" label="作用域" min-width="90" align="center" />
+    <ElTableColumn label="权限数" width="90" align="center">
       <template #default="{ row }">{{ row.permissionCount }} 项</template>
     </ElTableColumn>
-    <ElTableColumn label="成员数" width="90">
+    <ElTableColumn label="成员数" width="90" align="center">
       <template #default="{ row }">{{ row.memberCount }} 人</template>
     </ElTableColumn>
     <ElTableColumn label="操作" width="80" align="right">

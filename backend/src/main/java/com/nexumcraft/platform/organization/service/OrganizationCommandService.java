@@ -406,7 +406,8 @@ public class OrganizationCommandService {
     private RoleResponse roleResponse(Role role) {
         return new RoleResponse(
                 role.getId(), role.getCode(), role.getName(), role.getDescription(),
-                role.isBuiltIn(), "", 0, 0, "");
+                role.isBuiltIn(), role.isBuiltIn() ? "平台级" : "组织级", 0, 0,
+                role.isBuiltIn() ? "#6ee7b7" : "#93c5fd");
     }
 
     private PlatformUser findUser(String platformId, UUID userId) {

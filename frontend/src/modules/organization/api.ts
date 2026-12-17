@@ -141,10 +141,10 @@ export function normalizeOrganizationRolePage(response: PageResult<BackendOrgani
     code: role.code,
     name: role.name,
     builtIn: role.builtIn,
-    scope: role.scope,
+    scope: role.scope || (role.builtIn ? '平台级' : '组织级'),
     permissionCount: role.permissionCount,
     memberCount: role.memberCount,
-    accent: role.accent,
+    accent: role.accent || (role.builtIn ? '#6ee7b7' : '#93c5fd'),
   }))
 }
 
