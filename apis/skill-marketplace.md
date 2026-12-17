@@ -8,7 +8,7 @@
 | 模块职责 | Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、Runtime 全局引用、下载和删除 |
 | 文件存储 | Dinghai File Storage；开发/测试使用隔离的 local 根目录 |
 | 数据隔离 | 所有逻辑 Skill 与版本按当前认证用户的 `platformId` 隔离 |
-| 认证 | Bearer Access Token；错误响应包含 `errorCode`、`message`、`traceId` |
+| 认证 | Bearer Access Token + `menu:marketplace:skill`；读接口还需要 `platform:skill:read`、`platform:skill:manage` 或 `platform:user:manage`，写接口还需要 `platform:skill:manage` 或 `platform:user:manage`；错误响应包含 `errorCode`、`message`、`traceId` |
 
 项目引用、项目选择、批量上传和运行时 Session 私有 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
 Skill 被复制到独立会话后使用物理文件快照；后续版本上传或切换不会改变既有会话文件。

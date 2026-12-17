@@ -1,13 +1,16 @@
 package com.nexumcraft.platform.organization.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import java.util.List;
 import java.util.UUID;
+import java.util.Set;
 import java.util.stream.StreamSupport;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.hasItem;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +29,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,7 +204,7 @@ class OrganizationQueryEndpointTest {
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.total").value(5))
                 .andReturn().getResponse().getContentAsString();
         var permissionItems = StreamSupport.stream(
                         objectMapper.readTree(permissionsResponse).path("data").path("items").spliterator(),
@@ -235,9 +239,9 @@ class OrganizationQueryEndpointTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roleId").value(roleId.toString()))
-                .andExpect(jsonPath("$.data.permissionIds.length()").value(1))
-                .andExpect(jsonPath("$.data.permissionIds[0]")
-                        .value(manageUsersPermissionId.toString()));
+                .andExpect(jsonPath("$.data.permissionIds.length()").value(5))
+                .andExpect(jsonPath("$.data.permissionIds", hasItem(
+                        manageUsersPermissionId.toString())));
     }
 
     /**
@@ -255,8 +259,8 @@ class OrganizationQueryEndpointTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.permissionCodes").isArray())
-                .andExpect(jsonPath("$.data.permissionCodes[0]")
-                        .value("platform:user:manage"));
+                .andExpect(jsonPath("$.data.permissionCodes", hasItem(
+                        "platform:user:manage")));
     }
 
     /**
@@ -268,7 +272,7 @@ class OrganizationQueryEndpointTest {
      */
     @Test
     void shouldRejectDirectoryWithoutPermission() throws Exception {
-        String token = login("alice");
+        String token = login("member");
 
         mockMvc.perform(get("/api/v1/organization/permissions")
                         .param("page", "1")
@@ -361,6 +365,9 @@ class OrganizationQueryEndpointTest {
                 PLATFORM_ID, "operator", passwordEncoder.encode(PASSWORD), "Operator", null,
                 UserStatus.ENABLED));
         userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "member", passwordEncoder.encode(PASSWORD), "Member", null,
+                UserStatus.ENABLED));
+        userRepository.saveAndFlush(new PlatformUser(
                 OTHER_PLATFORM_ID, "bob", passwordEncoder.encode(PASSWORD), "Bob",
                 otherDepartmentId, UserStatus.ENABLED));
     }
@@ -378,14 +385,33 @@ class OrganizationQueryEndpointTest {
         Permission manageUsers = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "用户管理", "组织目录管理权限"));
         manageUsersPermissionId = manageUsers.getId();
-        permissionRepository.saveAndFlush(new Permission(
-                PLATFORM_ID, "menu:projects", "项目", "项目菜单"));
+        List<Permission> menuPermissions = MenuPermissionCatalog.definitions().stream()
+                .filter(definition -> Set.of(
+                        MenuPermissionCatalog.DEPARTMENTS,
+                        MenuPermissionCatalog.USERS,
+                        MenuPermissionCatalog.ROLES).contains(definition.code()))
+                .map(definition -> permissionRepository.saveAndFlush(new Permission(
+                        PLATFORM_ID, definition.code(), definition.name(),
+                        definition.groupName() + "菜单")))
+                .toList();
         PlatformUser operatorUser = userRepository.findByPlatformIdAndUsername(
                 PLATFORM_ID, "operator").orElseThrow();
-        userRoleRepository.saveAndFlush(new UserRole(
-                PLATFORM_ID, operatorUser.getId(), operator.getId()));
+        PlatformUser alice = userRepository.findByPlatformIdAndUsername(
+                PLATFORM_ID, "alice").orElseThrow();
+        Permission projectsMenu = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.PROJECTS, "项目", "项目菜单"));
+        menuPermissions = new java.util.ArrayList<>(menuPermissions);
+        menuPermissions.add(projectsMenu);
         rolePermissionRepository.saveAndFlush(new RolePermission(
                 PLATFORM_ID, operator.getId(), manageUsers.getId()));
+        for (Permission permission : menuPermissions) {
+            rolePermissionRepository.saveAndFlush(new RolePermission(
+                    PLATFORM_ID, operator.getId(), permission.getId()));
+        }
+        for (PlatformUser user : List.of(operatorUser, alice)) {
+            userRoleRepository.saveAndFlush(new UserRole(
+                    PLATFORM_ID, user.getId(), operator.getId()));
+        }
         roleRepository.saveAndFlush(new Role(
                 OTHER_PLATFORM_ID, "other-reader", "其他平台读取者",
                 "其他平台权限", false));

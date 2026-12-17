@@ -34,6 +34,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSyncEntryRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
@@ -164,9 +165,13 @@ class WorkspaceControllerTest {
                 PLATFORM_ID, "workspace-admin", "工作区管理员", "工作区测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "平台管理", "工作区测试权限"));
+        Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.PROJECTS, "项目", "项目菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
         saveProject("主项目", PLATFORM_ID);
     }
 

@@ -8,7 +8,7 @@
 | 文档路径 | `apis/session-management.md` |
 | 模块职责 | 管理独立快速会话、临时工作区元数据、标签、归档和恢复；Runtime 聊天代理由后续会话桥接接口提供 |
 | 基础 URL / 版本 | `/api/v1` |
-| 认证与隔离 | 所有端点要求已认证 Bearer Access Token；服务端按当前用户 `id` 和平台 `platformId` 做资源归属校验 |
+| 认证与隔离 | 所有端点要求已认证 Bearer Access Token 和 `menu:sessions`；服务端按当前用户 `id` 和平台 `platformId` 做资源归属校验 |
 
 ### 1.1 Controller / route 覆盖表
 

@@ -8,7 +8,7 @@
 | 文档路径 | `apis/organization.md` |
 | 模块职责 | 查询当前私有化平台的部门树、用户、角色和权限目录 |
 | 基础 URL / 版本 | `https://<platform-host>/api/v1` |
-| 通用认证与约定 | 所有端点需要 `Authorization: Bearer <ACCESS_TOKEN>`；平台范围由服务端配置确定，客户端不能通过参数切换平台。分页字段固定为 `items/page/pageSize/total/totalPages`。角色和权限目录还需要 `platform:user:manage`。 |
+| 通用认证与约定 | 所有端点需要 `Authorization: Bearer <ACCESS_TOKEN>`，并同时满足对应叶子菜单权限；平台范围由服务端配置确定，客户端不能通过参数切换平台。分页字段固定为 `items/page/pageSize/total/totalPages`。组织查询、组织写入和权限目录还需要 `platform:user:manage`。 |
 
 ### 1.1 对外 Controller/route 覆盖表
 

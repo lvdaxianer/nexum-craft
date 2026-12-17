@@ -5,7 +5,7 @@
 | 内容 | 契约 |
 | --- | --- |
 | 基础 URL | `/api/v1` |
-| 认证 | Bearer Access Token |
+| 认证 | Bearer Access Token + `menu:projects` |
 | 数据隔离 | 所有工作区、任务和快照按 `nexum.platform-id` 隔离 |
 | 项目边界 | 工作区必须绑定当前平台项目；跨平台或不存在项目返回 `404 NOT_FOUND` |
 | 物理目录 | `${nexum.workspace-root}/{platformId}/projects/{projectId}/{workspaceId}` |

@@ -121,22 +121,37 @@ class BearerSecurityIntegrationTest {
     void shouldPopulateSecurityContextForValidBearerToken() throws Exception {
         String token = login();
 
-        mockMvc.perform(get("/api/v1/security-probe")
+        mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("member"));
+                .andExpect(jsonPath("$.data.username").value("member"));
     }
 
     @Test
-    void shouldReturnEmptyTokenUsageForAuthenticatedUser() throws Exception {
+    void shouldRejectTokenUsageWithoutMenuPermission() throws Exception {
         String token = login();
 
         mockMvc.perform(get("/api/v1/audit/token-usage")
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.period").value("DAY"))
-                .andExpect(jsonPath("$.data.currentUser.totalTokens").value(0))
-                .andExpect(jsonPath("$.data.projects.items.length()").value(0));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    /**
+     * 验证已认证用户访问未注册的受保护 API 仍然默认拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectUnknownProtectedApiForAuthenticatedUser() throws Exception {
+        String token = login();
+
+        mockMvc.perform(get("/api/v1/not-registered")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
     }
 
     /**

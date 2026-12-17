@@ -8,7 +8,7 @@
 | 文档路径 | `apis/audit.md` |
 | 模块职责 | 接收 Nexum Runtime 的 `run.usage` 事件，提供 Token 排行榜统计和登录/操作审计查询 |
 | 基础 URL / 版本 | Spring Boot 同源服务；内部接收端点不属于浏览器公共 API |
-| 通用认证与约定 | 内部端点使用 Runtime 与 Spring 共享的 Bearer 密钥；成功响应使用 `ApiResponse`，错误响应使用统一 `ApiErrorResponse` |
+| 通用认证与约定 | 内部端点使用 Runtime 与 Spring 共享的 Bearer 密钥；浏览器查询端点使用用户 Bearer Token，并分别要求 `menu:audit:token-usage` 或 `menu:audit:logs`；成功响应使用 `ApiResponse`，错误响应使用统一 `ApiErrorResponse` |
 
 ### 1.1 Controller/route 覆盖表
 

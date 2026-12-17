@@ -26,6 +26,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
@@ -133,9 +134,13 @@ class CodingWorkspaceControllerTest {
                 PLATFORM_ID, "coding-admin", "Coding 管理员", "Coding 测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "平台管理", "Coding 测试权限"));
+        Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.PROJECTS, "项目", "项目菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
     }
 
     @Test

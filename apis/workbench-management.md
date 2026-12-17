@@ -9,6 +9,7 @@
 | 数据隔离 | 只聚合当前 `nexum.platform-id` 平台的数据 |
 | 数据来源 | 项目、工作区、工作区任务和审计日志持久化表 |
 | 空数据 | 返回零值统计和空分页，不返回前端 fixture |
+| 菜单权限 | `menu:dashboard`；未配置该叶子菜单时，直接调用接口也返回 `403 FORBIDDEN` |
 
 所有 JSON 成功响应统一使用 [`code/message/data` envelope](./response-contract.md)；下文统计对象和分页示例展示 `data` 内层。
 

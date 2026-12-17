@@ -8,7 +8,7 @@
 | 文档路径 | `apis/model-management.md` |
 | 模块职责 | 为平台管理员提供模型目录查询、创建、编辑、探测、启停和删除能力 |
 | 基础 URL / 版本 | `/api/v1` |
-| 通用认证与约定 | Bearer Access Token；所有数据按 `nexum.platform-id` 隔离；JSON；错误响应包含 `errorCode`、`message`、`traceId` |
+| 通用认证与约定 | Bearer Access Token + `menu:marketplace:model` + `platform:user:manage`；所有数据按 `nexum.platform-id` 隔离；JSON；错误响应包含 `errorCode`、`message`、`traceId` |
 
 ### 1.1 Controller / route 覆盖表
 

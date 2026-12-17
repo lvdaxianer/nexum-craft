@@ -261,3 +261,28 @@ curl --request POST 'https://<platform-host>/api/v1/auth/logout' \
   --cookie cookies.txt \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
+
+## 6. 受保护 API 的菜单权限边界
+
+除认证公开端点外，所有 `/api/v1/**` 请求都必须命中服务端集中策略。策略同时校验叶子菜单权限和接口操作权限；前端隐藏菜单只是展示层处理，不能替代服务端授权。未注册的 `/api/v1/**` 路由默认拒绝，直接调用返回 `403 FORBIDDEN`。
+
+父菜单不生成权限编码。角色只保存叶子菜单权限；拥有任一子菜单才显示父分组，父分组的半选/全选状态由叶子权限计算。
+
+| 接口范围 | 叶子菜单权限 | 额外操作权限 |
+| --- | --- | --- |
+| `/api/v1/dashboard/**` | `menu:dashboard` | 无 |
+| `/api/v1/projects/**`、`/api/v1/deliveries/**` | `menu:projects` | 无 |
+| `/api/v1/sessions/**`、`/api/v1/session-tags/**` | `menu:sessions` | 无 |
+| `/api/v1/workspaces/**` | `menu:projects` | 无 |
+| `/api/v1/organization/departments`、`/api/v1/admin/departments/**` | `menu:organization:departments` | `platform:user:manage` |
+| `/api/v1/organization/users`、`/api/v1/admin/users/**` | `menu:organization:users` | `platform:user:manage` |
+| `/api/v1/organization/roles/**`、`/api/v1/admin/roles/**`、`/api/v1/organization/permissions` | `menu:organization:roles` | `platform:user:manage` |
+| `/api/v1/models/**` | `menu:marketplace:model` | `platform:user:manage` |
+| `/api/v1/skills/**` | `menu:marketplace:skill` | 读：`platform:skill:read`/`platform:skill:manage`/`platform:user:manage`；写：`platform:skill:manage`/`platform:user:manage` |
+| `/api/v1/prompts/**` | `menu:marketplace:prompt` | 读写规则同 Skill |
+| `/api/v1/scenario-templates/**` | `menu:marketplace:scenario-template` | 读写规则同 Skill |
+| `/api/v1/audit/logs/**` | `menu:audit:logs` | `platform:user:manage` |
+| `/api/v1/audit/token-usage` | `menu:audit:token-usage` | 无 |
+| `/api/v1/platform/settings`、`/api/v1/platform/root-status` | `menu:settings` | 设置写入需要 `platform:user:manage` |
+
+`401` 表示未建立有效 Bearer 会话；`403` 表示会话有效但缺少菜单或操作权限。调用方不应通过重试绕过 `403`，应刷新当前用户权限摘要或联系平台管理员。

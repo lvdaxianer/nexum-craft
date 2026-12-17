@@ -28,6 +28,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
@@ -128,9 +129,13 @@ class DashboardControllerTest {
                 PLATFORM_ID, "dashboard-admin", "工作台管理员", "工作台测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "平台管理", "工作台测试权限"));
+        Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.DASHBOARD, "工作台", "工作台菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
     }
 
     @Test
