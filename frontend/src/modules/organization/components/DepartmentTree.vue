@@ -148,6 +148,10 @@ function selectDepartment(node: DepartmentTreeNode) {
   opacity: 1;
 }
 
+.department-tree :deep(.el-tree-node__content:hover) .department-node__actions {
+  opacity: 1;
+}
+
 @media (hover: none), (max-width: 48rem) {
   .department-node__lead {
     display: none;

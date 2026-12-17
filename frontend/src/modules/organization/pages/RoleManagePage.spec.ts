@@ -33,6 +33,6 @@ describe('RoleManagePage', () => {
     expect(wrapper.findAllComponents({ name: 'ElSelect' }).length).toBeGreaterThan(0)
     await wrapper.get('#role-edit-form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('请输入角色编码'))
-    expect(wrapper.text()).toContain('请输入角色名称')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请输入角色名称'))
   })
 })

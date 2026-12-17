@@ -30,11 +30,12 @@ function currentRoleId(roleName: string) {
     <ListSkeleton v-if="isUsersRefreshing && !activeUsers.length" variant="row" :count="5" />
     <ElTable
       v-else-if="visibleUsers.length"
-      v-loading="isUsersRefreshing && !normalizedKeyword"
       :data="visibleUsers"
       row-key="id"
       row-class-name="user-row"
       class="user-table__grid"
+      :class="{ 'is-refreshing': isUsersRefreshing && !normalizedKeyword }"
+      :aria-busy="isUsersRefreshing && !normalizedKeyword"
       aria-label="人员目录"
     >
       <ElTableColumn label="成员" min-width="180">
@@ -115,6 +116,11 @@ function currentRoleId(roleName: string) {
   --el-table-header-bg-color: var(--color-surface-inset);
   --el-table-row-hover-bg-color: var(--color-fill-subtle);
   width: 100%;
+  transition: opacity 160ms ease;
+}
+
+.user-table__grid.is-refreshing {
+  opacity: 0.72;
 }
 
 .user-table__grid :deep(.el-table__header th) {
