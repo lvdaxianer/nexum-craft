@@ -16,6 +16,7 @@ import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,9 @@ class AuthEndpointTest {
     private UserSessionRepository sessionRepository;
 
     @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -78,6 +82,7 @@ class AuthEndpointTest {
         when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         auditLogRepository.deleteAll();
         sessionRepository.deleteAll();
+        userRoleRepository.deleteAll();
         userRepository.deleteAll();
         userRepository.saveAndFlush(newUser(UserStatus.ENABLED));
     }
@@ -104,7 +109,9 @@ class AuthEndpointTest {
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.username").value("admin"));
+                .andExpect(jsonPath("$.data.username").value("admin"))
+                .andExpect(jsonPath("$.data.permissionCodes").isArray())
+                .andExpect(jsonPath("$.data.permissionCodes").isEmpty());
 
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("Authorization", bearer(token)))
@@ -325,6 +332,7 @@ class AuthEndpointTest {
                         containsString("Path=/api/v1/auth"),
                         containsString("SameSite=Lax"))))
                 .andExpect(jsonPath("$.data.user.username").value("admin"))
+                .andExpect(jsonPath("$.data.user.permissionCodes").isArray())
                 .andExpect(jsonPath("$.data.user.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
                 .andReturn();

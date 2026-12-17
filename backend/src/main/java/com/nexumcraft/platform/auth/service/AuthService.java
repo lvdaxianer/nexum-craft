@@ -392,8 +392,27 @@ public class AuthService {
         Set<UUID> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
         List<String> roleNames = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds)
                 .stream().map(Role::getName).toList();
+        List<String> permissionCodes = permissionRepository
+                .findByPlatformIdAndIdIn(
+                        user.getPlatformId(), permissionIds(user.getPlatformId(), roleIds)).stream()
+                .map(Permission::getCode).sorted().toList();
         return new UserSummary(user.getId(), user.getUsername(), user.getDisplayName(),
-                departmentName, roleNames);
+                departmentName, roleNames, permissionCodes);
+    }
+
+    /**
+     * 查询角色集合对应的权限主键。
+     *
+     * @param platformId 平台标识
+     * @param roleIds 角色主键集合
+     * @return 权限主键集合
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private Set<UUID> permissionIds(String platformId, Set<UUID> roleIds) {
+        return rolePermissionRepository.findByPlatformIdAndRoleIdIn(platformId, roleIds).stream()
+                .map(RolePermission::getPermissionId)
+                .collect(Collectors.toSet());
     }
 
     /**

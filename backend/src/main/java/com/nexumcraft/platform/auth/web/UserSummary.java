@@ -12,15 +12,17 @@ import java.util.List;
  * @param displayName 展示名称
  * @param departmentName 部门名称
  * @param roleNames 角色名称
+ * @param permissionCodes 权限编码
  * @author lvdaxianer@yeah.net
- * @date 2026-12-02
+ * @date 2026-12-17
  */
 public record UserSummary(
         UUID id,
         String username,
         String displayName,
         String departmentName,
-        List<String> roleNames) {
+        List<String> roleNames,
+        List<String> permissionCodes) {
     /**
      * 规范化角色集合，避免响应暴露可变集合。
      *
@@ -29,10 +31,12 @@ public record UserSummary(
      * @param displayName 展示名称
      * @param departmentName 部门名称
      * @param roleNames 角色名称
+     * @param permissionCodes 权限编码
      * @author lvdaxianer@yeah.net
-     * @date 2026-12-02
+     * @date 2026-12-17
      */
     public UserSummary {
         roleNames = roleNames == null ? List.of() : List.copyOf(roleNames);
+        permissionCodes = permissionCodes == null ? List.of() : List.copyOf(permissionCodes);
     }
 }
