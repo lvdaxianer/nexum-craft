@@ -12,7 +12,8 @@ function readStoredUser(): AuthUser | null {
   if (!value) return null
 
   try {
-    return JSON.parse(value) as AuthUser
+    const storedUser = JSON.parse(value) as AuthUser
+    return { ...storedUser, permissionCodes: storedUser.permissionCodes ?? [] }
   } catch {
     window.localStorage.removeItem(AUTH_STORAGE_KEY)
     return null
@@ -27,6 +28,17 @@ export const useAuthStore = defineStore('auth', () => {
   let initializationPromise: Promise<boolean> | null = null
 
   const isAuthenticated = computed(() => currentUser.value !== null)
+
+  /**
+   * 判断当前用户是否拥有指定叶子菜单权限。
+   * @param permissionCode 菜单权限编码
+   * @return 是否拥有权限
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  function hasMenuPermission(permissionCode: string): boolean {
+    return currentUser.value?.permissionCodes.includes(permissionCode) ?? false
+  }
 
   function clearSession() {
     apiClient.setAccessToken(null)
@@ -112,6 +124,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     currentUser,
     isAuthenticated,
+    hasMenuPermission,
     isSubmitting,
     isLoggingOut,
     isInitialized,

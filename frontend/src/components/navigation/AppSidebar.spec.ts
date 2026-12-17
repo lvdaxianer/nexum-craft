@@ -1,7 +1,27 @@
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RouterLinkStub } from '@vue/test-utils'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import { ALL_MENU_PERMISSION_CODES } from '@/modules/auth/menu-permissions'
 import AppSidebar from './AppSidebar.vue'
+
+function mountSidebar(permissionCodes = ALL_MENU_PERMISSION_CODES) {
+  const pinia = createPinia()
+  const authStore = useAuthStore(pinia)
+  authStore.currentUser = {
+    id: 'user-sidebar',
+    name: '侧边栏用户',
+    username: 'sidebar-user',
+    roleName: '测试角色',
+    departmentName: '',
+    permissionCodes: [...permissionCodes],
+  }
+  return mount(AppSidebar, {
+    props: { open: true },
+    global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub } },
+  })
+}
 
 describe('AppSidebar', () => {
   afterEach(() => {
@@ -9,10 +29,7 @@ describe('AppSidebar', () => {
   })
 
   it('starts collapsed and opens a clickable child menu from a collapsed group', async () => {
-    const wrapper = mount(AppSidebar, {
-      props: { open: true },
-      global: { stubs: { RouterLink: RouterLinkStub } },
-    })
+    const wrapper = mountSidebar()
 
     expect(wrapper.classes()).toContain('app-sidebar--collapsed')
     const groupButton = wrapper.get('[aria-label="组织管理菜单"]')
@@ -34,12 +51,7 @@ describe('AppSidebar', () => {
   })
 
   it('can collapse a navigation section', async () => {
-    const wrapper = mount(AppSidebar, {
-      props: { open: true },
-      global: {
-        stubs: { RouterLink: RouterLinkStub },
-      },
-    })
+    const wrapper = mountSidebar()
 
     const sectionButton = wrapper.get('button')
     expect(sectionButton.attributes('aria-expanded')).toBe('true')
@@ -50,12 +62,7 @@ describe('AppSidebar', () => {
   })
 
   it('keeps projects as a single top-level entry without a workspaces submenu', () => {
-    const wrapper = mount(AppSidebar, {
-      props: { open: true },
-      global: {
-        stubs: { RouterLink: RouterLinkStub },
-      },
-    })
+    const wrapper = mountSidebar()
 
     const projectLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('项目'))
     expect(projectLink?.props('to')).toBe('/projects')
@@ -63,24 +70,35 @@ describe('AppSidebar', () => {
   })
 
   it('exposes token ranking under the audit records submenu', () => {
-    const wrapper = mount(AppSidebar, {
-      props: { open: true },
-      global: {
-        stubs: { RouterLink: RouterLinkStub },
-      },
-    })
+    const wrapper = mountSidebar()
 
     const tokenLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('Token 排行榜'))
     expect(tokenLink?.props('to')).toBe('/audit/token-usage')
   })
 
   it('exposes session mode as an independent top-level entry', () => {
-    const wrapper = mount(AppSidebar, {
-      props: { open: true },
-      global: { stubs: { RouterLink: RouterLinkStub } },
-    })
+    const wrapper = mountSidebar()
 
     const sessionLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('会话'))
     expect(sessionLink?.props('to')).toBe('/sessions')
+  })
+
+  it('shows only leaf menu entries granted to the current user', () => {
+    const wrapper = mountSidebar(['menu:projects'])
+
+    expect(wrapper.findAllComponents(RouterLinkStub).some((link) => link.props('to') === '/projects')).toBe(true)
+    expect(wrapper.text()).not.toContain('工作台')
+    expect(wrapper.text()).not.toContain('组织管理')
+    expect(wrapper.text()).not.toContain('资源广场')
+  })
+
+  it('keeps a parent group only when at least one leaf menu is granted', () => {
+    const wrapper = mountSidebar(['menu:organization:users'])
+
+    expect(wrapper.text()).toContain('组织管理')
+    expect(wrapper.text()).toContain('人员管理')
+    expect(wrapper.text()).not.toContain('部门架构')
+    expect(wrapper.text()).not.toContain('角色管理')
+    expect(wrapper.text()).not.toContain('资源广场')
   })
 })

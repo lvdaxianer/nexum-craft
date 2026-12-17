@@ -29,6 +29,7 @@ function handleLogin(request: ApiRequest) {
       displayName: demoUser.name,
       departmentName: demoUser.departmentName,
       roleNames: [demoUser.roleName],
+      permissionCodes: [...demoUser.permissionCodes],
     },
   }
 }
@@ -38,7 +39,7 @@ function handleCaptcha() {
 }
 
 function handleMe() {
-  return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleNames: [demoUser.roleName] }
+  return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleNames: [demoUser.roleName], permissionCodes: [...demoUser.permissionCodes] }
 }
 
 function handleRefresh() {

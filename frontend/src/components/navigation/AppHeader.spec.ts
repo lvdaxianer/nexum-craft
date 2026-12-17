@@ -25,6 +25,7 @@ async function mountHeader() {
     username: 'admin',
     roleName: '平台管理员',
     departmentName: '平台运营',
+    permissionCodes: ['menu:dashboard'],
   }
   const wrapper = mount(AppHeader, { global: { plugins: [pinia, router] } })
 

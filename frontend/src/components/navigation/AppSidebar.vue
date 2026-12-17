@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { ElPopover, ElTooltip } from 'element-plus'
-import { onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
 
 interface NavChild {
   label: string
   path: string
+  permissionCode: MenuPermissionCode
 }
 
 interface NavItem {
   label: string
   symbol: string
   path?: string
+  permissionCode?: MenuPermissionCode
   children?: NavChild[]
 }
 
@@ -29,16 +33,16 @@ defineProps<Props>()
 const emit = defineEmits<{ close: [] }>()
 
 const route = useRoute()
-const router = useRouter()
+const authStore = useAuthStore()
 
 const navSections: NavSection[] = [
   {
     id: 'platform',
     label: '工作空间',
     items: [
-      { label: '工作台', path: '/', symbol: '01' },
-      { label: '项目', path: '/projects', symbol: '02' },
-      { label: '会话', path: '/sessions', symbol: '03' },
+      { label: '工作台', path: '/', symbol: '01', permissionCode: MENU_PERMISSION.DASHBOARD },
+      { label: '项目', path: '/projects', symbol: '02', permissionCode: MENU_PERMISSION.PROJECTS },
+      { label: '会话', path: '/sessions', symbol: '03', permissionCode: MENU_PERMISSION.SESSIONS },
     ],
   },
   {
@@ -49,33 +53,46 @@ const navSections: NavSection[] = [
         label: '组织管理',
         symbol: '04',
         children: [
-          { label: '部门架构', path: '/organization/departments' },
-          { label: '人员管理', path: '/organization/users' },
-          { label: '角色管理', path: '/organization/roles' },
+          { label: '部门架构', path: '/organization/departments', permissionCode: MENU_PERMISSION.DEPARTMENTS },
+          { label: '人员管理', path: '/organization/users', permissionCode: MENU_PERMISSION.USERS },
+          { label: '角色管理', path: '/organization/roles', permissionCode: MENU_PERMISSION.ROLES },
         ],
       },
       {
         label: '资源广场',
         symbol: '05',
         children: [
-          { label: 'Skill 广场', path: '/marketplace/skill' },
-          { label: 'MCP 广场', path: '/marketplace/mcp' },
-          { label: '模型广场', path: '/marketplace/model' },
-          { label: 'Prompt 广场', path: '/marketplace/prompt' },
-          { label: '场景模板', path: '/marketplace/scenario-template' },
+          { label: 'Skill 广场', path: '/marketplace/skill', permissionCode: MENU_PERMISSION.SKILLS },
+          { label: 'MCP 广场', path: '/marketplace/mcp', permissionCode: MENU_PERMISSION.MCP },
+          { label: '模型广场', path: '/marketplace/model', permissionCode: MENU_PERMISSION.MODELS },
+          { label: 'Prompt 广场', path: '/marketplace/prompt', permissionCode: MENU_PERMISSION.PROMPTS },
+          { label: '场景模板', path: '/marketplace/scenario-template', permissionCode: MENU_PERMISSION.SCENARIO_TEMPLATES },
         ],
       },
       {
         label: '审计记录',
         symbol: '06',
         children: [
-          { label: '操作记录', path: '/audit' },
-          { label: 'Token 排行榜', path: '/audit/token-usage' },
+          { label: '操作记录', path: '/audit', permissionCode: MENU_PERMISSION.AUDIT_LOGS },
+          { label: 'Token 排行榜', path: '/audit/token-usage', permissionCode: MENU_PERMISSION.TOKEN_USAGE },
         ],
       },
     ],
   },
 ]
+
+const visibleNavSections = computed(() => navSections
+  .map((section) => ({
+    ...section,
+    items: section.items
+      .map((item) => {
+        if (!item.children) return authStore.hasMenuPermission(item.permissionCode ?? '') ? item : null
+        const children = item.children.filter((child) => authStore.hasMenuPermission(child.permissionCode))
+        return children.length > 0 ? { ...item, children } : null
+      })
+      .filter((item): item is NavItem => item !== null),
+  }))
+  .filter((section) => section.items.length > 0))
 
 const collapsed = shallowRef(true)
 const activeFlyout = shallowRef<string | null>(null)
@@ -160,7 +177,7 @@ onBeforeUnmount(clearFlyoutTimers)
     </div>
 
     <nav class="app-sidebar__nav">
-      <template v-for="section in navSections" :key="section.id">
+      <template v-for="section in visibleNavSections" :key="section.id">
         <button
           class="nav-section"
           type="button"
@@ -265,7 +282,7 @@ onBeforeUnmount(clearFlyoutTimers)
           <span class="nav-item__label">平台运行正常</span>
         </div>
       </ElTooltip>
-      <ElTooltip content="平台设置" placement="right" :show-after="180" :disabled="!collapsed">
+      <ElTooltip v-if="authStore.hasMenuPermission(MENU_PERMISSION.SETTINGS)" content="平台设置" placement="right" :show-after="180" :disabled="!collapsed">
         <RouterLink class="sidebar-settings" to="/settings" aria-label="平台设置" @click="closeOnMobile">
           <span class="nav-item__symbol" aria-hidden="true">07</span>
           <span class="nav-item__label">平台设置</span>
