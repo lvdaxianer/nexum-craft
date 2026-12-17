@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElButton, ElEmpty, ElIcon, ElTag, ElTree } from 'element-plus'
+import { ElButton, ElEmpty, ElIcon, ElTree } from 'element-plus'
 import { Folder, OfficeBuilding } from '@element-plus/icons-vue'
 import type { TreeInstance, TreeNodeData } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -55,7 +55,7 @@ function selectDepartment(node: DepartmentTreeNode) {
           </ElIcon>
           <span class="department-node__name" :title="data.name">{{ data.name }}</span>
           <span v-if="data.leadName" class="department-node__lead">负责人：{{ data.leadName }}</span>
-          <ElTag class="department-node__count" size="small" effect="plain" type="info">{{ data.memberCount }} 人</ElTag>
+          <span class="department-node__count">{{ data.memberCount }} 人</span>
           <span class="department-node__actions">
             <ElButton link type="primary" size="small" :aria-label="`在${data.name}下新增子部门`" @click.stop="emit('create', data.id)">新增子部门</ElButton>
             <ElButton link type="primary" size="small" :aria-label="`编辑${data.name}`" @click.stop="emit('edit', data.id)">编辑</ElButton>
@@ -132,7 +132,10 @@ function selectDepartment(node: DepartmentTreeNode) {
 
 .department-node__count {
   flex-shrink: 0;
-  margin-left: 0.25rem;
+  margin-left: 0.15rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .department-node__actions {

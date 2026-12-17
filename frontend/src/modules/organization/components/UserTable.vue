@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElAvatar, ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn, ElTag } from 'element-plus'
+import { ElAvatar, ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
@@ -52,19 +52,19 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
       </ElTableColumn>
       <ElTableColumn label="状态" width="90">
         <template #default="{ row }">
-          <ElTag :type="row.status === 'active' ? 'success' : 'info'" size="small">
-            {{ row.status === 'active' ? '正常' : '已禁用' }}
-          </ElTag>
+          <span class="status-badge" :class="`is-${row.status}`">
+            <i aria-hidden="true"></i>{{ row.status === 'active' ? '正常' : '已禁用' }}
+          </span>
         </template>
       </ElTableColumn>
       <ElTableColumn label="最近活跃" min-width="100">
         <template #default="{ row }"><span class="user-table__time">{{ row.lastActive }}</span></template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="84" fixed="right" align="right">
+      <ElTableColumn label="操作" width="84" align="right">
         <template #default="{ row }">
           <ElButton
             link
-            :type="row.status === 'active' ? 'warning' : 'primary'"
+            :type="row.status === 'active' ? 'danger' : 'primary'"
             :disabled="store.isCommandRefreshing"
             @click="emit('statusChange', row.id, row.status === 'active' ? 'DISABLED' : 'ENABLED')"
           >{{ row.status === 'active' ? '禁用' : '启用' }}</ElButton>
@@ -97,6 +97,7 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 }
 
 .user-table__grid {
+  --el-table-border-color: var(--color-fill);
   --el-table-header-bg-color: var(--color-surface-inset);
   --el-table-row-hover-bg-color: var(--color-fill-subtle);
   width: 100%;
@@ -108,19 +109,20 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 }
 
 .user-table__grid :deep(.el-table__header th) {
-  padding: 0.4rem 0;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
   font-size: 0.72rem;
   font-weight: 600;
 }
 
 .user-table__grid :deep(.el-table__cell) {
-  padding: 0.32rem 0;
+  padding: 0.42rem 0;
   font-size: 0.78rem;
 }
 
 .user-table__grid :deep(.el-table__cell .cell) {
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .user-member {
@@ -132,8 +134,8 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 
 .user-member__avatar {
   flex-shrink: 0;
-  background: var(--color-cool-soft);
-  color: var(--color-cool);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -164,6 +166,30 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 
 .user-table__role {
   color: var(--color-text-secondary);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-badge i {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.status-badge.is-active {
+  color: var(--color-accent);
+}
+
+.status-badge.is-disabled {
+  color: var(--color-text-muted);
 }
 
 .user-table__time {

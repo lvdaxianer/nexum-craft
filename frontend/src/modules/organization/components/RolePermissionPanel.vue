@@ -39,25 +39,27 @@ const emit = defineEmits<{ configure: [roleId: string] }>()
 
 <style lang="scss" scoped>
 .role-table {
+  --el-table-border-color: var(--color-fill);
   --el-table-header-bg-color: var(--color-surface-inset);
   --el-table-row-hover-bg-color: var(--color-fill-subtle);
   width: 100%;
 }
 
 .role-table :deep(.el-table__header th) {
-  padding: 0.4rem 0;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
   font-size: 0.72rem;
   font-weight: 600;
 }
 
 .role-table :deep(.el-table__cell) {
-  padding: 0.35rem 0;
+  padding: 0.42rem 0;
   font-size: 0.78rem;
 }
 
 .role-table :deep(.el-table__cell .cell) {
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .role-name {
