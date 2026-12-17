@@ -1,6 +1,8 @@
 package com.nexumcraft.platform.organization.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -89,6 +91,7 @@ class OrganizationQueryEndpointTest {
 
     private UUID rootDepartmentId;
     private UUID foreignDepartmentId;
+    private UUID manageUsersPermissionId;
 
     /**
      * 准备两个平台的部门、用户、角色和权限数据。
@@ -192,13 +195,49 @@ class OrganizationQueryEndpointTest {
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].code").value("operator"));
 
-        mockMvc.perform(get("/api/v1/organization/permissions")
+        String permissionsResponse = mockMvc.perform(get("/api/v1/organization/permissions")
                         .param("page", "1")
                         .param("pageSize", "10")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].code").value("platform:user:manage"));
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andReturn().getResponse().getContentAsString();
+        var permissionItems = StreamSupport.stream(
+                        objectMapper.readTree(permissionsResponse).path("data").path("items").spliterator(),
+                        false)
+                .toList();
+        assertThat(permissionItems).anySatisfy(item -> {
+            assertThat(item.path("code").asText()).isEqualTo("platform:user:manage");
+            assertThat(item.path("type").asText()).isEqualTo("ACTION");
+        });
+        assertThat(permissionItems).anySatisfy(item -> {
+            assertThat(item.path("code").asText()).isEqualTo("menu:projects");
+            assertThat(item.path("type").asText()).isEqualTo("MENU");
+            assertThat(item.path("route").asText()).isEqualTo("/projects");
+            assertThat(item.path("groupCode").asText()).isEqualTo("platform");
+        });
+    }
+
+    /**
+     * 验证角色权限读取只返回当前平台已绑定的权限主键。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldReturnRolePermissionIds() throws Exception {
+        String token = login("operator");
+        UUID roleId = roleRepository.findByPlatformIdAndCode(PLATFORM_ID, "operator")
+                .orElseThrow().getId();
+
+        mockMvc.perform(get("/api/v1/organization/roles/{roleId}/permissions", roleId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roleId").value(roleId.toString()))
+                .andExpect(jsonPath("$.data.permissionIds.length()").value(1))
+                .andExpect(jsonPath("$.data.permissionIds[0]")
+                        .value(manageUsersPermissionId.toString()));
     }
 
     /**
@@ -215,6 +254,13 @@ class OrganizationQueryEndpointTest {
         mockMvc.perform(get("/api/v1/organization/permissions")
                         .param("page", "1")
                         .param("pageSize", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+
+        UUID roleId = roleRepository.findByPlatformIdAndCode(PLATFORM_ID, "operator")
+                .orElseThrow().getId();
+        mockMvc.perform(get("/api/v1/organization/roles/{roleId}/permissions", roleId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
@@ -312,6 +358,9 @@ class OrganizationQueryEndpointTest {
                 "组织目录管理权限", false));
         Permission manageUsers = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "用户管理", "组织目录管理权限"));
+        manageUsersPermissionId = manageUsers.getId();
+        permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, "menu:projects", "项目", "项目菜单"));
         PlatformUser operatorUser = userRepository.findByPlatformIdAndUsername(
                 PLATFORM_ID, "operator").orElseThrow();
         userRoleRepository.saveAndFlush(new UserRole(

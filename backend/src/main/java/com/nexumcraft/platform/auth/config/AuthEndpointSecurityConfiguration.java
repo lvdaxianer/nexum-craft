@@ -93,7 +93,8 @@ public class AuthEndpointSecurityConfiguration {
                         .hasAuthority("platform:user:manage")
                         .requestMatchers(
                                 "/api/v1/organization/roles",
-                                "/api/v1/organization/permissions")
+                                "/api/v1/organization/permissions",
+                                "/api/v1/organization/roles/*/permissions")
                         .hasAuthority("platform:user:manage")
                         .requestMatchers("/api/v1/audit/logs", "/api/v1/audit/logs/**")
                         .hasAuthority("platform:user:manage")
