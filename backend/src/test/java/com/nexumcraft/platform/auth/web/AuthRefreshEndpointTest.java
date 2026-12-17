@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserSession;
 import com.nexumcraft.platform.auth.domain.UserStatus;
@@ -17,6 +18,7 @@ import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.RefreshTokenRecordRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
@@ -71,6 +73,9 @@ class AuthRefreshEndpointTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
@@ -219,11 +224,9 @@ class AuthRefreshEndpointTest {
         JsonNode captcha = objectMapper.readTree(captchaBody);
         return mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"admin\",\"password\":\""
-                                + PASSWORD + "\",\"captchaId\":\""
-                                + captcha.path("data").path("captchaId").asText()
-                                + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":"
-                                + rememberMe + "}"))
+                        .content(PasswordEncryptionTestSupport.loginJson(
+                                passwordEncryptionService.publicKey(), "admin", PASSWORD,
+                                captcha.path("data").path("captchaId").asText(), rememberMe)))
                 .andExpect(status().isOk())
                 .andReturn();
     }

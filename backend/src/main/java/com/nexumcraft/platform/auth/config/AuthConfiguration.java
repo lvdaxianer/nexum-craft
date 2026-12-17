@@ -1,10 +1,14 @@
 package com.nexumcraft.platform.auth.config;
 
+import com.nexumcraft.platform.auth.repository.PasswordEncryptionNonceRepository;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 /**
  * 认证基础组件配置。
@@ -36,5 +40,29 @@ public class AuthConfiguration {
     @Bean
     public Clock authClock() {
         return Clock.systemUTC();
+    }
+
+    /**
+     * 创建密码应用层加密服务。
+     *
+     * @param properties 认证配置
+     * @param nonceRepository nonce 消费记录仓库
+     * @param clock 统一 UTC 时钟
+     * @param environment Spring 环境
+     * @return 密码加密服务
+     */
+    @Bean
+    public PasswordEncryptionService passwordEncryptionService(
+            AuthProperties properties,
+            PasswordEncryptionNonceRepository nonceRepository,
+            Clock clock,
+            Environment environment) {
+        return PasswordEncryptionService.fromConfiguration(
+                properties.getPasswordEncryptionPrivateKey(),
+                properties.getPasswordEncryptionKeyId(),
+                properties.getPasswordEncryptionClockSkew(),
+                nonceRepository,
+                clock,
+                environment.acceptsProfiles(Profiles.of("prod")));
     }
 }

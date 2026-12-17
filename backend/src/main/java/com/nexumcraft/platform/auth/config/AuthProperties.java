@@ -24,7 +24,83 @@ public class AuthProperties {
     private Duration captchaCleanupInterval = Duration.ofMinutes(10);
     private Duration loginWindow = Duration.ofMinutes(1);
     private int loginMaxAttempts = 10;
+    private String passwordEncryptionPrivateKey = "";
+    private String passwordEncryptionKeyId = "local-dev";
+    private Duration passwordEncryptionClockSkew = Duration.ofMinutes(5);
+    private Duration passwordEncryptionCleanupInterval = Duration.ofMinutes(10);
     private AdminProperties admin = new AdminProperties();
+
+    /**
+     * 返回密码加密私钥配置。
+     *
+     * @return base64 或 PEM PKCS#8 私钥
+     */
+    public String getPasswordEncryptionPrivateKey() {
+        return passwordEncryptionPrivateKey;
+    }
+
+    /**
+     * 设置密码加密私钥配置。
+     *
+     * @param passwordEncryptionPrivateKey base64 或 PEM PKCS#8 私钥
+     */
+    public void setPasswordEncryptionPrivateKey(String passwordEncryptionPrivateKey) {
+        this.passwordEncryptionPrivateKey = passwordEncryptionPrivateKey;
+    }
+
+    /**
+     * 返回密码加密公钥版本标识。
+     *
+     * @return 公钥版本标识
+     */
+    public String getPasswordEncryptionKeyId() {
+        return passwordEncryptionKeyId;
+    }
+
+    /**
+     * 设置密码加密公钥版本标识。
+     *
+     * @param passwordEncryptionKeyId 公钥版本标识
+     */
+    public void setPasswordEncryptionKeyId(String passwordEncryptionKeyId) {
+        this.passwordEncryptionKeyId = passwordEncryptionKeyId;
+    }
+
+    /**
+     * 返回密码加密时间窗口。
+     *
+     * @return 时间窗口
+     */
+    public Duration getPasswordEncryptionClockSkew() {
+        return passwordEncryptionClockSkew;
+    }
+
+    /**
+     * 设置密码加密时间窗口。
+     *
+     * @param passwordEncryptionClockSkew 时间窗口
+     */
+    public void setPasswordEncryptionClockSkew(Duration passwordEncryptionClockSkew) {
+        this.passwordEncryptionClockSkew = passwordEncryptionClockSkew;
+    }
+
+    /**
+     * 返回密码加密 nonce 清理间隔。
+     *
+     * @return 清理间隔
+     */
+    public Duration getPasswordEncryptionCleanupInterval() {
+        return passwordEncryptionCleanupInterval;
+    }
+
+    /**
+     * 设置密码加密 nonce 清理间隔。
+     *
+     * @param passwordEncryptionCleanupInterval 清理间隔
+     */
+    public void setPasswordEncryptionCleanupInterval(Duration passwordEncryptionCleanupInterval) {
+        this.passwordEncryptionCleanupInterval = passwordEncryptionCleanupInterval;
+    }
 
     /**
      * 返回会话有效期。

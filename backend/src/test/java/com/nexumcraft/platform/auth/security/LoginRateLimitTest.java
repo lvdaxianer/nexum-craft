@@ -5,11 +5,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -64,6 +66,9 @@ class LoginRateLimitTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
+
+    @Autowired
     private AuditLogRepository auditLogRepository;
 
     @MockBean
@@ -97,13 +102,12 @@ class LoginRateLimitTest {
      */
     @Test
     void shouldLimitRepeatedFailedLogins() throws Exception {
-        String body = "{\"username\":\"admin\",\"password\":\"wrong-password\"}";
-        login(body).andExpect(status().isUnauthorized());
-        login("{\"username\":\"admin\",\"password\":\"correct-password\"}")
+        login("wrong-password").andExpect(status().isUnauthorized());
+        login("correct-password")
                 .andExpect(status().isOk());
-        login(body).andExpect(status().isUnauthorized());
-        login(body).andExpect(status().isUnauthorized());
-        login(body)
+        login("wrong-password").andExpect(status().isUnauthorized());
+        login("wrong-password").andExpect(status().isUnauthorized());
+        login("wrong-password")
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.errorCode").value("RATE_LIMITED"));
 
@@ -124,24 +128,22 @@ class LoginRateLimitTest {
     /**
      * 执行登录请求。
      *
-     * @param body 登录请求体
+     * @param password 登录密码
      * @return MockMvc 结果动作
      * @throws Exception MockMvc 执行失败
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private org.springframework.test.web.servlet.ResultActions login(String body) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions login(String password) throws Exception {
         String captchaBody = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
         String captchaId = objectMapper.readTree(captchaBody).path("data").path("captchaId").asText();
-        String requestBody = body.substring(0, body.length() - 1)
-                + ",\"captchaId\":\"" + captchaId
-                + "\",\"captchaCode\":\"ABCD\"}";
         return mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(requestBody));
+                .content(PasswordEncryptionTestSupport.loginJson(
+                        passwordEncryptionService.publicKey(), "admin", password, captchaId)));
     }
 }

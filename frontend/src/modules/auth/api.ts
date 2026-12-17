@@ -1,4 +1,5 @@
 import { apiClient } from '@/api'
+import { encryptPasswordWithCurrentKey } from '@/api/password-crypto'
 
 export interface LoginPayload {
   username: string
@@ -77,7 +78,11 @@ export async function getCaptchaRequest(): Promise<CaptchaResponse> {
  * @date 2026-12-02
  */
 export async function loginRequest(payload: LoginPayload): Promise<BackendLoginResponse> {
-  return apiClient.post<BackendLoginResponse, LoginPayload>('/auth/login', payload, { skipAuth: true, skipRefresh: true })
+  const { password, ...request } = payload
+  return apiClient.post<BackendLoginResponse>('/auth/login', {
+    ...request,
+    password: await encryptPasswordWithCurrentKey(password),
+  }, { skipAuth: true, skipRefresh: true })
 }
 
 /**

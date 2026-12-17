@@ -9,6 +9,8 @@ import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.auth.service.PasswordPolicy;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
+import com.nexumcraft.platform.auth.web.EncryptedPassword;
 import com.nexumcraft.platform.auth.service.PasswordPolicyViolationException;
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
@@ -44,9 +46,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 /**
  * 平台组织管理写服务。
@@ -67,6 +69,7 @@ public class OrganizationCommandService {
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
+    private final PasswordEncryptionService passwordEncryptionService;
     private final Clock clock;
 
     /**
@@ -83,9 +86,56 @@ public class OrganizationCommandService {
      * @param auditLogRepository 审计仓储
      * @param passwordEncoder 密码摘要器
      * @param passwordPolicy 密码策略
+     * @param passwordEncryptionService 密码应用层解密服务
      * @param clock 时间来源
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
+     */
+    @Autowired
+    public OrganizationCommandService(
+            PlatformProperties platformProperties,
+            PlatformUserRepository userRepository,
+            UserSessionRepository sessionRepository,
+            DepartmentRepository departmentRepository,
+            RoleRepository roleRepository,
+            PermissionRepository permissionRepository,
+            UserRoleRepository userRoleRepository,
+            RolePermissionRepository rolePermissionRepository,
+            AuditLogRepository auditLogRepository,
+            PasswordEncoder passwordEncoder,
+            PasswordPolicy passwordPolicy,
+            PasswordEncryptionService passwordEncryptionService,
+            Clock clock) {
+        this.platformProperties = platformProperties;
+        this.userRepository = userRepository;
+        this.sessionRepository = sessionRepository;
+        this.departmentRepository = departmentRepository;
+        this.roleRepository = roleRepository;
+        this.permissionRepository = permissionRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
+        this.auditLogRepository = auditLogRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
+        this.passwordEncryptionService = passwordEncryptionService;
+        this.clock = clock;
+    }
+
+    /**
+     * 保留不涉及密码写操作的单元测试构造入口。
+     *
+     * @param platformProperties 平台配置
+     * @param userRepository 用户仓储
+     * @param sessionRepository 会话仓储
+     * @param departmentRepository 部门仓储
+     * @param roleRepository 角色仓储
+     * @param permissionRepository 权限仓储
+     * @param userRoleRepository 用户角色仓储
+     * @param rolePermissionRepository 角色权限仓储
+     * @param auditLogRepository 审计仓储
+     * @param passwordEncoder 密码摘要器
+     * @param passwordPolicy 密码策略
+     * @param clock 时间来源
      */
     public OrganizationCommandService(
             PlatformProperties platformProperties,
@@ -100,18 +150,9 @@ public class OrganizationCommandService {
             PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy,
             Clock clock) {
-        this.platformProperties = platformProperties;
-        this.userRepository = userRepository;
-        this.sessionRepository = sessionRepository;
-        this.departmentRepository = departmentRepository;
-        this.roleRepository = roleRepository;
-        this.permissionRepository = permissionRepository;
-        this.userRoleRepository = userRoleRepository;
-        this.rolePermissionRepository = rolePermissionRepository;
-        this.auditLogRepository = auditLogRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.passwordPolicy = passwordPolicy;
-        this.clock = clock;
+        this(platformProperties, userRepository, sessionRepository, departmentRepository,
+                roleRepository, permissionRepository, userRoleRepository, rolePermissionRepository,
+                auditLogRepository, passwordEncoder, passwordPolicy, null, clock);
     }
 
     /**
@@ -251,8 +292,10 @@ public class OrganizationCommandService {
     @Transactional
     public UserResponse createUser(AuthenticatedUser actor, CreateUserRequest request) {
         String platformId = platformId();
+        String password;
         try {
-            passwordPolicy.validate(request.username(), request.password());
+            password = passwordEncryptionService.decrypt(request.password());
+            passwordPolicy.validate(request.username(), password);
         } catch (PasswordPolicyViolationException exception) {
             throw new OrganizationException(ApiErrorCode.PASSWORD_POLICY_VIOLATION);
         }
@@ -262,7 +305,7 @@ public class OrganizationCommandService {
         Department department = findDepartment(platformId, request.departmentId());
         List<Role> roles = findRoles(platformId, request.roleIds());
         PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
-                platformId, request.username(), passwordEncoder.encode(request.password()),
+                platformId, request.username(), passwordEncoder.encode(password),
                 request.displayName(), department == null ? null : department.getId(),
                 UserStatus.ENABLED));
         saveUserRoles(platformId, user, roles);
@@ -542,7 +585,7 @@ public class OrganizationCommandService {
      */
     private void updateUserDetails(
             PlatformUser user, Department department, UpdateUserRequest request) {
-        if (StringUtils.hasText(request.password())) {
+        if (request.password() != null) {
             updateUserPassword(user, request.password());
         }
         user.changeDisplayName(request.displayName());
@@ -558,7 +601,8 @@ public class OrganizationCommandService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-17
      */
-    private void updateUserPassword(PlatformUser user, String password) {
+    private void updateUserPassword(PlatformUser user, EncryptedPassword passwordPayload) {
+        String password = passwordEncryptionService.decrypt(passwordPayload);
         try {
             passwordPolicy.validate(user.getUsername(), password);
         } catch (PasswordPolicyViolationException exception) {

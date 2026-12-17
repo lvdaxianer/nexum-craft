@@ -27,6 +27,18 @@ public enum ApiErrorCode {
     CAPTCHA_INVALID(HttpStatus.BAD_REQUEST, "CAPTCHA_INVALID", "验证码无效"),
     /** 密码不符合平台安全策略。 */
     PASSWORD_POLICY_VIOLATION(HttpStatus.BAD_REQUEST, "PASSWORD_POLICY_VIOLATION", "密码不符合安全策略"),
+    /** 密码没有按应用层加密协议提交。 */
+    PASSWORD_ENCRYPTION_REQUIRED(HttpStatus.BAD_REQUEST,
+            "PASSWORD_ENCRYPTION_REQUIRED", "密码必须使用安全加密方式提交"),
+    /** 密码加密载荷无法安全解密或校验。 */
+    PASSWORD_ENCRYPTION_INVALID(HttpStatus.BAD_REQUEST,
+            "PASSWORD_ENCRYPTION_INVALID", "密码加密数据无效"),
+    /** 密码加密载荷已经超出允许时间窗口。 */
+    PASSWORD_ENCRYPTION_EXPIRED(HttpStatus.BAD_REQUEST,
+            "PASSWORD_ENCRYPTION_EXPIRED", "密码加密数据已过期"),
+    /** 密码加密载荷的 nonce 已经被使用。 */
+    PASSWORD_ENCRYPTION_REPLAYED(HttpStatus.CONFLICT,
+            "PASSWORD_ENCRYPTION_REPLAYED", "密码加密数据已被使用"),
     /** 用户已被管理员禁用。 */
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号不可用"),
     /** 会话缺失、过期或已撤销。 */

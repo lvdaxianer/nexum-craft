@@ -4,6 +4,7 @@ import com.nexumcraft.platform.auth.service.AuthException;
 import com.nexumcraft.platform.auth.service.AuthLoginResult;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.auth.service.CaptchaService;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.security.LoginRateLimiter;
 import com.nexumcraft.platform.audit.annotation.AuditEvent;
@@ -35,6 +36,7 @@ public class AuthController {
     private final LoginRateLimiter loginRateLimiter;
     private final CaptchaService captchaService;
     private final AuthProperties authProperties;
+    private final PasswordEncryptionService passwordEncryptionService;
     private final String platformId;
 
     /**
@@ -43,6 +45,7 @@ public class AuthController {
      * @param authService 认证服务
      * @param loginRateLimiter 登录限流器
      * @param captchaService 验证码服务
+     * @param passwordEncryptionService 密码应用层加密服务
      * @param authProperties 认证配置
      * @param platformId 当前平台标识
      * @author lvdaxianer@yeah.net
@@ -52,13 +55,27 @@ public class AuthController {
             AuthService authService,
             LoginRateLimiter loginRateLimiter,
             CaptchaService captchaService,
+            PasswordEncryptionService passwordEncryptionService,
             AuthProperties authProperties,
             @Value("${nexum.platform-id}") String platformId) {
         this.authService = authService;
         this.loginRateLimiter = loginRateLimiter;
         this.captchaService = captchaService;
+        this.passwordEncryptionService = passwordEncryptionService;
         this.authProperties = authProperties;
         this.platformId = platformId;
+    }
+
+    /**
+     * 返回当前密码应用层加密公钥。
+     *
+     * @return 公钥响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @GetMapping("/password-key")
+    public ApiResponse<PasswordKeyResponse> passwordKey() {
+        return ApiResponse.success(passwordEncryptionService.publicKey());
     }
 
     /**

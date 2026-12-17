@@ -255,7 +255,31 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
             HttpMessageNotReadableException exception) {
         LOG.warn("[请求校验] request body is unreadable");
+        if (containsPlaintextPasswordPayload(exception)) {
+            return response(ApiErrorCode.PASSWORD_ENCRYPTION_REQUIRED, Map.of());
+        }
         return response(ApiErrorCode.VALIDATION_ERROR, Map.of("body", "请求体格式不正确"));
+    }
+
+    /**
+     * 识别把明文字符串提交到加密密码字段的请求。
+     *
+     * @param exception 消息解析异常
+     * @return 是否为明文密码载荷
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private boolean containsPlaintextPasswordPayload(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("EncryptedPassword")
+                    && message.contains("String")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /**

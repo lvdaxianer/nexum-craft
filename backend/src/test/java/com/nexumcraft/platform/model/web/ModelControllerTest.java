@@ -10,11 +10,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.domain.ModelCapability;
@@ -71,6 +73,9 @@ class ModelControllerTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @Autowired
     private PlatformUserRepository userRepository;
@@ -415,9 +420,8 @@ class ModelControllerTest {
         String captcha = mockMvc.perform(get("/api/v1/auth/captcha"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String captchaId = objectMapper.readTree(captcha).path("data").path("captchaId").asText();
-        String body = "{\"username\":\"" + username + "\",\"password\":\""
-                + PASSWORD + "\",\"captchaId\":\"" + captchaId
-                + "\",\"captchaCode\":\"ABCD\"}";
+        String body = PasswordEncryptionTestSupport.loginJson(
+                passwordEncryptionService.publicKey(), username, PASSWORD, captchaId);
         String response = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

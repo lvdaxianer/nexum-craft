@@ -1,4 +1,5 @@
 import { apiClient } from '@/api'
+import { encryptPasswordWithCurrentKey } from '@/api/password-crypto'
 import type { PageResult } from '@/api/pagination'
 import type { Department, OrganizationRole, OrganizationUser } from './stores/organization.store'
 
@@ -247,7 +248,9 @@ export function deleteRole(id: string) {
 
 /** 创建用户。 */
 export function createOrganizationUser(input: UserInput) {
-  return apiClient.post<BackendOrganizationUser, UserInput>('/admin/users', input).then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+  return encryptPasswordWithCurrentKey(input.password)
+    .then((password) => apiClient.post<BackendOrganizationUser>('/admin/users', { ...input, password }))
+    .then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
 }
 
 /**
@@ -260,7 +263,15 @@ export function createOrganizationUser(input: UserInput) {
  * @date 2026-12-17
  */
 export function updateOrganizationUser(id: string, input: UpdateUserInput) {
-  return apiClient.put<BackendOrganizationUser, UpdateUserInput>(`/admin/users/${encodeURIComponent(id)}`, input)
+  const rawPassword = input.password
+  const encryptedPassword = rawPassword
+    ? encryptPasswordWithCurrentKey(rawPassword)
+    : Promise.resolve(undefined)
+  return encryptedPassword
+    .then((password) => apiClient.put<BackendOrganizationUser>(
+      `/admin/users/${encodeURIComponent(id)}`,
+      password ? { ...input, password } : { ...input },
+    ))
     .then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
 }
 

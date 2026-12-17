@@ -16,13 +16,34 @@ const keyword = ref('')
 const formRef = ref<FormInstance>()
 const form = ref<UserInput>({ username: '', password: '', displayName: '', departmentId: null, roleIds: [] })
 const isEditing = computed(() => editingUserId.value !== null)
+const passwordLengthRule = {
+  validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+    const length = Array.from(value ?? '').length
+    if (length < 12 || length > 128) {
+      callback(new Error('密码长度必须为 12-128 个字符'))
+      return
+    }
+    callback()
+  },
+  trigger: 'blur',
+}
 const createRules: FormRules<UserInput> = {
   username: [{ required: true, message: '请输入登录名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入初始密码', trigger: 'blur' }],
+  password: [
+    { required: true, message: '请输入初始密码', trigger: 'blur' },
+    passwordLengthRule,
+  ],
   displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
 }
 const editRules: FormRules<UserInput> = {
   displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
+  password: [{ validator: (_rule, value, callback) => {
+    if (!value) {
+      callback()
+      return
+    }
+    passwordLengthRule.validator(_rule, value, callback)
+  }, trigger: 'blur' }],
 }
 onMounted(() => { void store.loadOrganization() })
 

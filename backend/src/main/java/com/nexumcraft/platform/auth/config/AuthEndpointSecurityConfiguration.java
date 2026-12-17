@@ -86,6 +86,7 @@ public class AuthEndpointSecurityConfiguration {
                         .requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/captcha",
+                                "/api/v1/auth/password-key",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/me",
                                 "/api/v1/auth/logout",
