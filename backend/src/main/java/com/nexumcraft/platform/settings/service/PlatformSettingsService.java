@@ -61,7 +61,7 @@ public class PlatformSettingsService {
         PlatformSetting saved = repository.saveAndFlush(setting);
         platformProperties.setRootDirectory(normalizedRoot);
         auditLogRepository.save(new AuditLog(
-                actor.platformId(), actor.id(), SETTINGS_UPDATED, "PLATFORM",
+                actor.platformId(), actor.id(), actor.username(), SETTINGS_UPDATED, "PLATFORM",
                 actor.platformId(), "SUCCESS", TraceContext.current().orElse(""),
                 "rootDirectory=" + normalizedRoot + ",runtime=" + request.runtime()));
         return toResponse(saved);

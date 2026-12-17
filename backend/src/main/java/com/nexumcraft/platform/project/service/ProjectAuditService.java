@@ -26,7 +26,7 @@ public class ProjectAuditService {
     @Transactional
     public void record(AuthenticatedUser actor, String action, UUID projectId, String details) {
         auditLogRepository.save(new AuditLog(
-                actor.platformId(), actor.id(), action, "PROJECT",
+                actor.platformId(), actor.id(), actor.username(), action, "PROJECT",
                 String.valueOf(projectId), "SUCCESS",
                 TraceContext.current().orElse(""), details));
     }

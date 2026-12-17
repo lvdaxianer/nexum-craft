@@ -19,7 +19,8 @@ public class DeliveryAuditService {
     @Transactional
     public void record(AuthenticatedUser actor, String action, String targetId, String details) {
         auditLogRepository.save(new AuditLog(
-                actor.platformId(), actor.id(), action, "DELIVERY", targetId, "SUCCESS",
+                actor.platformId(), actor.id(), actor.username(), action,
+                "DELIVERY", targetId, "SUCCESS",
                 TraceContext.current().orElse(""), details));
     }
 }

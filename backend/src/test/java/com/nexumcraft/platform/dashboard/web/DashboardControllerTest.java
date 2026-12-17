@@ -136,6 +136,8 @@ class DashboardControllerTest {
     @Test
     void shouldReturnEmptyDashboardForPlatformWithoutData() throws Exception {
         String token = login("admin");
+        // 登录本身会记录登录日志，清理它以保持本测试只验证业务数据为空。
+        auditLogRepository.deleteAll();
 
         mockMvc.perform(get("/api/v1/dashboard/stats")
                         .header("Authorization", bearer(token)))

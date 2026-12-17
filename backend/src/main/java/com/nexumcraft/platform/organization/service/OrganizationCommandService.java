@@ -496,7 +496,8 @@ public class OrganizationCommandService {
             String result,
             String details) {
         auditLogRepository.save(new AuditLog(
-                platformId(), actor.id(), action, targetType, targetId.toString(), result,
+                platformId(), actor.id(), actor.username(), action,
+                targetType, targetId.toString(), result,
                 TraceContext.current().orElse(""), details));
     }
 }

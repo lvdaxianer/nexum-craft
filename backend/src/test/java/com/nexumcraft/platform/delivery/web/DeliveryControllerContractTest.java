@@ -21,6 +21,7 @@ import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,9 @@ class DeliveryControllerContractTest {
 
     @MockBean
     private SecurityErrorResponseWriter securityErrorResponseWriter;
+
+    @MockBean
+    private AuditLogWriter auditLogWriter;
 
     @Test
     void shouldExposeStableCreateDeliveryContract() throws Exception {

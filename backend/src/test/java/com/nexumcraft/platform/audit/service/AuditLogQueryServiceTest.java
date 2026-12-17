@@ -13,6 +13,7 @@ import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.audit.web.AuditLogQuery;
 import com.nexumcraft.platform.audit.web.AuditLogResponse;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
@@ -131,6 +132,45 @@ class AuditLogQueryServiceTest {
         assertThat(response.actionLabel()).isEqualTo("登录");
         assertThat(response.targetTypeLabel()).isEqualTo("账号");
         assertThat(response.actorName()).isEqualTo("admin");
+    }
+
+    /**
+     * 验证历史记录账号为空时只从同平台用户回退登录名。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldFallbackBlankActorAccountToSamePlatformUsername() {
+        AuditLogRepository repository = mock(AuditLogRepository.class);
+        PlatformUserRepository userRepository = mock(PlatformUserRepository.class);
+        PlatformProperties properties = mock(PlatformProperties.class);
+        AuditLog history = mock(AuditLog.class);
+        PlatformUser user = mock(PlatformUser.class);
+        UUID actorUserId = UUID.randomUUID();
+        when(properties.getPlatformId()).thenReturn(PLATFORM_ID);
+        when(repository.search(eq(PLATFORM_ID), eq(""), eq(""), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(history), Pageable.ofSize(20), 1));
+        when(history.getId()).thenReturn(UUID.randomUUID());
+        when(history.getCreatedAt()).thenReturn(Instant.parse("2026-12-15T08:00:00Z"));
+        when(history.getActorUserId()).thenReturn(actorUserId);
+        when(history.getActorAccount()).thenReturn("");
+        when(history.getAuditType()).thenReturn(AuditType.OPERATION);
+        when(history.getAction()).thenReturn("WORKSPACE_RENAMED");
+        when(history.getTargetType()).thenReturn("WORKSPACE");
+        when(history.getTargetId()).thenReturn("workspace-1");
+        when(history.getResult()).thenReturn("SUCCESS");
+        when(user.getId()).thenReturn(actorUserId);
+        when(user.getDisplayName()).thenReturn("平台管理员");
+        when(user.getUsername()).thenReturn("admin");
+        when(userRepository.findByPlatformIdAndIdIn(eq(PLATFORM_ID), any()))
+                .thenReturn(List.of(user));
+
+        AuditLogResponse response = new AuditLogQueryService(repository, userRepository, properties)
+                .findPage(new AuditLogQuery(null, null, 1, 20)).items().getFirst();
+
+        assertThat(response.actorName()).isEqualTo("平台管理员");
+        assertThat(response.actorAccount()).isEqualTo("admin");
     }
 
     /**

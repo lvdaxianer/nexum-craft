@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.common.web.GlobalExceptionHandler;
 import com.nexumcraft.platform.session.service.ConversationSessionNexumBridgeService;
@@ -44,6 +45,9 @@ class ConversationSessionNexumBridgeControllerContractTest {
 
     @MockBean
     private SecurityErrorResponseWriter securityErrorResponseWriter;
+
+    @MockBean
+    private AuditLogWriter auditLogWriter;
 
     @Test
     void routesRuntimeSubpathThroughTheSessionBoundary() throws Exception {

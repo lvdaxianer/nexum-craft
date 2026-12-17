@@ -35,7 +35,8 @@ public class SkillAuditService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(AuthenticatedUser actor, String action, UUID targetId, String details) {
         repository.save(new AuditLog(
-                actor.platformId(), actor.id(), action, "SKILL", String.valueOf(targetId),
+                actor.platformId(), actor.id(), actor.username(), action,
+                "SKILL", String.valueOf(targetId),
                 "SUCCESS", TraceContext.current().orElse(""), details));
     }
 }
