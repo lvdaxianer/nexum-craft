@@ -25,10 +25,6 @@ nexum:
       username: ${NEXUM_AUTH_ADMIN_USERNAME:admin}
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:Thing@123456}
       sync-password: ${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:true}
-    developer:
-      username: ${NEXUM_AUTH_DEVELOPER_USERNAME:developer}
-      password: ${NEXUM_AUTH_DEVELOPER_PASSWORD:DevUser@2026}
-      sync-password: ${NEXUM_AUTH_DEVELOPER_SYNC_PASSWORD:false}
 
 dinghai:
   file-storage:

@@ -14,6 +14,7 @@ import java.util.List;
  * @param departmentName 所属部门名称
  * @param roleName 首个角色名称
  * @param roleNames 角色名称列表
+ * @param roleIds 角色主键列表
  * @param status 前端状态标识，取值为 active 或 disabled
  * @param lastActive 最后活跃展示值，当前阶段未计算时为空字符串
  * @author lvdaxianer@yeah.net
@@ -27,6 +28,7 @@ public record UserResponse(
         String departmentName,
         String roleName,
         List<String> roleNames,
+        List<UUID> roleIds,
         String status,
         String lastActive) {
     /**
@@ -39,6 +41,7 @@ public record UserResponse(
      * @param departmentName 所属部门名称
      * @param roleName 首个角色名称
      * @param roleNames 角色名称列表
+     * @param roleIds 角色主键列表
      * @param status 用户状态
      * @param lastActive 最后活跃展示值
      * @author lvdaxianer@yeah.net
@@ -46,5 +49,6 @@ public record UserResponse(
      */
     public UserResponse {
         roleNames = roleNames == null ? List.of() : List.copyOf(roleNames);
+        roleIds = roleIds == null ? List.of() : List.copyOf(roleIds);
     }
 }

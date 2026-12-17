@@ -1,34 +1,68 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
+import type { OrganizationUser } from '../stores/organization.store'
 import type { UserInput } from '../api'
 import UserTable from '../components/UserTable.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
 const { departmentState, errorMessage, isCommandRefreshing, isPermissionDenied, isRefreshing, isUsersRefreshing, roleState } = storeToRefs(store)
-const showCreateDialog = ref(false)
+const showUserDialog = ref(false)
+const editingUserId = ref<string | null>(null)
 const keyword = ref('')
 const formRef = ref<FormInstance>()
 const form = ref<UserInput>({ username: '', password: '', displayName: '', departmentId: null, roleIds: [] })
-const rules: FormRules<UserInput> = {
+const isEditing = computed(() => editingUserId.value !== null)
+const createRules: FormRules<UserInput> = {
   username: [{ required: true, message: '请输入登录名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入初始密码', trigger: 'blur' }],
+  displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
+}
+const editRules: FormRules<UserInput> = {
   displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
 }
 onMounted(() => { void store.loadOrganization() })
 
 function openCreateDialog() {
+  editingUserId.value = null
   form.value = { username: '', password: '', displayName: '', departmentId: store.activeDepartmentId || null, roleIds: [] }
   errorMessage.value = ''
-  showCreateDialog.value = true
+  showUserDialog.value = true
+}
+
+/**
+ * 打开人员编辑抽屉并回填当前资料。
+ *
+ * @param user 当前人员
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+function openEditDialog(user: OrganizationUser) {
+  editingUserId.value = user.id
+  form.value = {
+    username: user.username,
+    password: '',
+    displayName: user.name,
+    departmentId: user.departmentId || null,
+    roleIds: [...user.roleIds],
+  }
+  errorMessage.value = ''
+  showUserDialog.value = true
 }
 
 async function submitUser() {
   if (!await formRef.value?.validate().catch(() => false)) return
-  if (await store.createUser(form.value)) showCreateDialog.value = false
+  if (isEditing.value && editingUserId.value) {
+    const { displayName, departmentId, roleIds, password } = form.value
+    if (await store.updateUser(editingUserId.value, { displayName, departmentId, roleIds, password: password || undefined })) {
+      showUserDialog.value = false
+    }
+    return
+  }
+  if (await store.createUser(form.value)) showUserDialog.value = false
 }
 
 async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED') {
@@ -40,6 +74,40 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
     }
   }
   await store.changeUserStatus(userId, status)
+}
+
+/**
+ * 确认删除人员，并在请求完成前保持确认按钮加载状态。
+ *
+ * @param user 待删除人员
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+function handleDelete(user: OrganizationUser) {
+  void ElMessageBox.confirm(
+    `删除后“${user.name}”将退出人员目录并立即撤销全部会话，历史审计记录会保留。`,
+    '确认删除用户？',
+    {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      distinguishCancelAndClose: true,
+      beforeClose: (action, instance, done) => {
+        if (action !== 'confirm') {
+          done()
+          return
+        }
+        instance.confirmButtonLoading = true
+        void store.deleteUser(user.id).then((success) => {
+          if (success) {
+            done()
+          } else {
+            instance.confirmButtonLoading = false
+          }
+        })
+      },
+    },
+  ).catch(() => undefined)
 }
 
 </script>
@@ -95,19 +163,19 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
       <p class="surface-panel__summary">
         <span>共 {{ store.activeUsers.length }} 位成员</span>
       </p>
-      <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" />
+      <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" @edit="openEditDialog" @delete="handleDelete" />
       <div v-else class="permission-state permission-state--panel" role="status">
         <span>人员目录暂不可见，请联系平台管理员。</span>
       </div>
     </section>
 
-    <ElDrawer v-model="showCreateDialog" title="添加用户" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
-      <ElForm ref="formRef" id="create-user-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submitUser">
+    <ElDrawer v-model="showUserDialog" :title="isEditing ? '编辑用户' : '添加用户'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+      <ElForm ref="formRef" id="create-user-form" :model="form" :rules="isEditing ? editRules : createRules" label-position="top" @submit.prevent="submitUser">
         <ElFormItem label="登录名" prop="username">
-          <ElInput v-model="form.username" autocomplete="off" placeholder="请输入登录账号" />
+          <ElInput v-model="form.username" :disabled="isEditing" autocomplete="off" placeholder="请输入登录账号" />
         </ElFormItem>
-        <ElFormItem label="初始密码" prop="password">
-          <ElInput v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="请输入初始密码" />
+        <ElFormItem :label="isEditing ? '重置密码（可选）' : '初始密码'" prop="password">
+          <ElInput v-model="form.password" type="password" show-password autocomplete="new-password" :placeholder="isEditing ? '留空表示不修改密码' : '请输入初始密码'" />
         </ElFormItem>
         <ElFormItem label="展示名称" prop="displayName">
           <ElInput v-model="form.displayName" placeholder="请输入成员展示名称" />
@@ -126,7 +194,7 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
       <template #footer>
         <div class="organization-form__actions">
           <ElButton data-testid="user-submit" type="primary" :loading="isCommandRefreshing" @click="submitUser">保存</ElButton>
-          <ElButton :disabled="isCommandRefreshing" @click="showCreateDialog = false">取消</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showUserDialog = false">取消</ElButton>
         </div>
       </template>
     </ElDrawer>

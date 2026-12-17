@@ -28,6 +28,16 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
     List<UserRole> findByPlatformIdAndUserId(String platformId, UUID userId);
 
     /**
+     * 删除用户的全部角色关系，用户逻辑删除时使用。
+     *
+     * @param platformId 平台标识
+     * @param userId 用户主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    void deleteByPlatformIdAndUserId(String platformId, UUID userId);
+
+    /**
      * 批量查询平台用户角色关系。
      *
      * @param platformId 平台标识

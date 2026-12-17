@@ -1,6 +1,7 @@
 import { ApiError, type ApiRequest } from '@/api/client'
 import { paginate } from './pagination'
 import type { MockDatabase, MockRoute } from './core.handlers'
+import type { OrganizationUser } from '@/modules/organization/stores/organization.store'
 
 const DEPARTMENTS_PATH = /^\/organization\/departments$/
 const USERS_PATH = /^\/organization\/users$/
@@ -11,6 +12,7 @@ const ADMIN_DEPARTMENT_PATH = /^\/admin\/departments(?:\/([^/]+))?$/
 const ADMIN_ROLE_PATH = /^\/admin\/roles(?:\/([^/]+))?$/
 const ADMIN_ROLE_PERMISSIONS_PATH = /^\/admin\/roles\/([^/]+)\/permissions$/
 const ADMIN_USER_PATH = /^\/admin\/users(?:\/([^/]+)\/status|\/([^/]+)\/roles\/([^/]+))?$/
+const ADMIN_USER_ID_PATH = /^\/admin\/users\/([^/]+)$/
 
 const permissions = [
   { id: 'permission-menu-dashboard', code: 'menu:dashboard', name: '工作台', description: '', type: 'MENU' as const, route: '/', groupCode: 'platform', groupName: '工作空间' },
@@ -67,6 +69,11 @@ function handleUsers(request: ApiRequest, database: MockDatabase) {
 
 function nextId(prefix: string, items: unknown[]) {
   return `${prefix}-${items.length + 1}`
+}
+
+function refreshUserRelations(user: OrganizationUser, database: MockDatabase) {
+  user.departmentName = database.departments.find((item) => item.id === user.departmentId)?.name ?? ''
+  user.roleName = database.roles.find((item) => item.id === user.roleIds[0])?.name ?? ''
 }
 
 function handleDepartmentCommand(request: ApiRequest, database: MockDatabase) {
@@ -132,16 +139,31 @@ function handleRolePermissions(request: ApiRequest, database: MockDatabase) {
 
 function handleUserCommand(request: ApiRequest, database: MockDatabase) {
   const match = request.path.match(ADMIN_USER_PATH)
-  const userId = match?.[1] ?? match?.[2]
+  const userId = request.path.match(ADMIN_USER_ID_PATH)?.[1] ?? match?.[1] ?? match?.[2]
   const roleId = match?.[3]
   if (request.method === 'POST') {
     const body = request.body as { username: string; displayName: string; departmentId?: string; roleIds?: string[] }
-    const user = { id: nextId('user', database.organizationUsers), name: body.displayName, username: body.username, departmentId: body.departmentId ?? '', departmentName: '', roleName: '', status: 'active' as const, lastActive: '刚刚' }
+    const roleIds = [...new Set(body.roleIds ?? [])]
+    const user = { id: nextId('user', database.organizationUsers), name: body.displayName, username: body.username, departmentId: body.departmentId ?? '', departmentName: '', roleName: '', roleIds, status: 'active' as const, lastActive: '刚刚' }
+    refreshUserRelations(user, database)
     database.organizationUsers.push(user)
     return user
   }
   const user = database.organizationUsers.find((item) => item.id === userId)
   if (!user) throw new ApiError(404, 'NOT_FOUND', '用户不存在')
+  if (request.method === 'DELETE') {
+    if (user.username === 'admin') throw new ApiError(409, 'ORGANIZATION_BUILT_IN_PROTECTED', '内置平台管理员不可删除')
+    database.organizationUsers = database.organizationUsers.filter((item) => item.id !== userId)
+    return null
+  }
+  if (request.method === 'PUT' && !roleId) {
+    const body = request.body as { displayName: string; departmentId?: string | null; roleIds?: string[] }
+    user.name = body.displayName
+    user.departmentId = body.departmentId ?? ''
+    user.roleIds = [...new Set(body.roleIds ?? [])]
+    refreshUserRelations(user, database)
+    return user
+  }
   if (roleId) return user
   const body = request.body as { status: 'ENABLED' | 'DISABLED' }
   user.status = body.status === 'ENABLED' ? 'active' : 'disabled'
@@ -172,5 +194,7 @@ export function createOrganizationHandlers(): MockRoute[] {
     { method: 'POST', pattern: ADMIN_USER_PATH, handler: handleUserCommand },
     { method: 'PATCH', pattern: ADMIN_USER_PATH, handler: handleUserCommand },
     { method: 'PUT', pattern: ADMIN_USER_PATH, handler: handleUserCommand },
+    { method: 'PUT', pattern: ADMIN_USER_ID_PATH, handler: handleUserCommand },
+    { method: 'DELETE', pattern: ADMIN_USER_ID_PATH, handler: handleUserCommand },
   ]
 }

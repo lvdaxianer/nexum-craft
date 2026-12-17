@@ -55,6 +55,7 @@ class OrganizationCommandEndpointTest {
     private static final String PLATFORM_ID = "test-platform";
     private static final String OTHER_PLATFORM_ID = "other-platform";
     private static final String PASSWORD = "correct-password";
+    private static final String VALID_NEW_PASSWORD = "Correct@12345";
 
     @Autowired
     private MockMvc mockMvc;
@@ -336,6 +337,78 @@ class OrganizationCommandEndpointTest {
                 .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID).stream()
                 .filter(log -> log.getAction().equals("USER_STATUS_CHANGED")))
                 .hasSize(1);
+    }
+
+    /** 验证管理员可以编辑用户资料但不能修改登录名。 */
+    @Test
+    void shouldUpdateUserProfileAndKeepUsernameImmutable() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(put("/api/v1/admin/users/{id}", memberId)
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"更新成员\",\"departmentId\":\""
+                                + departmentId + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("member"))
+                .andExpect(jsonPath("$.data.name").value("更新成员"))
+                .andExpect(jsonPath("$.data.roleIds[0]").value(targetRoleId.toString()));
+
+        org.assertj.core.api.Assertions.assertThat(userRepository
+                .findByPlatformIdAndUsername(PLATFORM_ID, "member").orElseThrow().getDisplayName())
+                .isEqualTo("更新成员");
+    }
+
+    /** 验证编辑内置管理员时不能移除其超级管理员角色。 */
+    @Test
+    void shouldKeepBuiltInRoleWhenUpdatingBuiltInUser() throws Exception {
+        PlatformUser builtInUser = userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "bootstrap-admin", passwordEncoder.encode(PASSWORD), "平台管理员",
+                departmentId, UserStatus.ENABLED));
+        userRoleRepository.saveAndFlush(new UserRole(
+                PLATFORM_ID, builtInUser.getId(), builtInRoleId));
+
+        mockMvc.perform(put("/api/v1/admin/users/{id}", builtInUser.getId())
+                        .header("Authorization", bearer(login("operator")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"平台管理员\",\"roleIds\":[]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("ORGANIZATION_BUILT_IN_PROTECTED"));
+    }
+
+    /** 验证删除普通用户会保留实体审计、撤销会话并从活动查询中消失。 */
+    @Test
+    void shouldLogicallyDeleteUserAndProtectBuiltInAdministrator() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(delete("/api/v1/admin/users/{id}", memberId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+
+        org.assertj.core.api.Assertions.assertThat(userRepository
+                .findByPlatformIdAndId(PLATFORM_ID, memberId)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(userRepository.findById(memberId).orElseThrow().isDeleted())
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(userRoleRepository
+                .findByPlatformIdAndUserId(PLATFORM_ID, memberId)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(auditLogRepository
+                .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
+                .anyMatch(log -> log.getAction().equals("USER_DELETED")
+                        && log.getTargetId().equals(memberId.toString()));
+
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"member\",\"password\":\""
+                                + VALID_NEW_PASSWORD + "\",\"displayName\":\"新成员\"}"))
+                .andExpect(status().isConflict());
+
+        UUID operatorId = userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "operator")
+                .orElseThrow().getId();
+        mockMvc.perform(delete("/api/v1/admin/users/{id}", operatorId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("ORGANIZATION_BUILT_IN_PROTECTED"));
     }
 
     /**

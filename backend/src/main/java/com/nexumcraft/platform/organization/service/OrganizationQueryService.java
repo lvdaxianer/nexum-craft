@@ -130,8 +130,9 @@ public class OrganizationQueryService {
         List<PlatformUser> users = result.getContent();
         Map<UUID, String> departmentNames = departmentNames(platformId, users);
         Map<UUID, List<String>> roleNames = roleNames(platformId, users);
+        Map<UUID, List<UUID>> roleIds = roleIds(platformId, users);
         List<UserResponse> items = users.stream()
-                .map(user -> toUserResponse(user, departmentNames, roleNames))
+                .map(user -> toUserResponse(user, departmentNames, roleNames, roleIds))
                 .toList();
         return PageResponse.of(items, page, pageSize, result.getTotalElements());
     }
@@ -404,6 +405,27 @@ public class OrganizationQueryService {
     }
 
     /**
+     * 批量读取用户所属角色主键，供编辑表单回填。
+     *
+     * @param platformId 平台标识
+     * @param users 当前页用户
+     * @return 用户到角色主键的映射
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private Map<UUID, List<UUID>> roleIds(String platformId, List<PlatformUser> users) {
+        Set<UUID> userIds = users.stream().map(PlatformUser::getId).collect(Collectors.toSet());
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return userRoleRepository.findByPlatformIdAndUserIdIn(platformId, userIds).stream()
+                .collect(Collectors.groupingBy(
+                        UserRole::getUserId,
+                        LinkedHashMap::new,
+                        Collectors.mapping(UserRole::getRoleId, Collectors.toList())));
+    }
+
+    /**
      * 将用户实体转换为公开响应。
      *
      * @param user 用户实体
@@ -416,7 +438,8 @@ public class OrganizationQueryService {
     private UserResponse toUserResponse(
             PlatformUser user,
             Map<UUID, String> departmentNames,
-            Map<UUID, List<String>> roleNames) {
+            Map<UUID, List<String>> roleNames,
+            Map<UUID, List<UUID>> roleIds) {
         List<String> names = roleNames.getOrDefault(user.getId(), List.of());
         String status = user.getStatus() == UserStatus.ENABLED ? "active" : "disabled";
         String departmentName = user.getDepartmentId() == null ? ""
@@ -424,7 +447,8 @@ public class OrganizationQueryService {
         return new UserResponse(
                 user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
                 departmentName,
-                names.stream().findFirst().orElse(""), names, status, "");
+                names.stream().findFirst().orElse(""), names,
+                roleIds.getOrDefault(user.getId(), List.of()), status, "");
     }
 
     /**

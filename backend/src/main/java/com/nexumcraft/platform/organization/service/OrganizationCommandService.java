@@ -34,6 +34,7 @@ import com.nexumcraft.platform.organization.web.RolePermissionUpdateRequest;
 import com.nexumcraft.platform.organization.web.RoleResponse;
 import com.nexumcraft.platform.organization.web.UpdateDepartmentRequest;
 import com.nexumcraft.platform.organization.web.UpdateRoleRequest;
+import com.nexumcraft.platform.organization.web.UpdateUserRequest;
 import com.nexumcraft.platform.organization.web.UserResponse;
 import com.nexumcraft.platform.organization.web.UserStatusRequest;
 import java.time.Clock;
@@ -45,6 +46,7 @@ import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * 平台组织管理写服务。
@@ -254,8 +256,7 @@ public class OrganizationCommandService {
         } catch (PasswordPolicyViolationException exception) {
             throw new OrganizationException(ApiErrorCode.PASSWORD_POLICY_VIOLATION);
         }
-        if (userRepository.findByPlatformIdAndUsername(
-                platformId, request.username()).isPresent()) {
+        if (userRepository.existsByPlatformIdAndUsername(platformId, request.username())) {
             throw new OrganizationException(ApiErrorCode.CONFLICT);
         }
         Department department = findDepartment(platformId, request.departmentId());
@@ -268,6 +269,54 @@ public class OrganizationCommandService {
         audit(actor, "USER_CREATED", "USER", user.getId(), "SUCCESS",
                 "{\"username\":\"" + request.username() + "\"}");
         return toUserResponse(user, department, roles);
+    }
+
+    /**
+     * 更新用户展示资料、部门、角色和可选密码。
+     *
+     * @param actor 当前管理员
+     * @param userId 目标用户主键
+     * @param request 更新请求
+     * @return 更新后的用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Transactional
+    public UserResponse updateUser(
+            AuthenticatedUser actor, UUID userId, UpdateUserRequest request) {
+        String platformId = platformId();
+        PlatformUser user = findUser(platformId, userId);
+        Department department = findDepartment(platformId, request.departmentId());
+        List<Role> roles = findRoles(platformId, request.roleIds());
+        ensureBuiltInRolesRetained(findUserRoles(platformId, userId), roles);
+        updateUserDetails(user, department, request);
+        replaceUserRoles(platformId, user, roles);
+        audit(actor, "USER_UPDATED", "USER", userId, "SUCCESS", "{}");
+        return toUserResponse(user, department, roles);
+    }
+
+    /**
+     * 逻辑删除普通用户，保留用户实体和审计历史。
+     *
+     * @param actor 当前管理员
+     * @param userId 目标用户主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Transactional
+    public void deleteUser(AuthenticatedUser actor, UUID userId) {
+        String platformId = platformId();
+        PlatformUser user = findUser(platformId, userId);
+        if (userId.equals(actor.id()) || findUserRoles(platformId, userId).stream()
+                .anyMatch(Role::isBuiltIn)) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_BUILT_IN_PROTECTED);
+        }
+        user.softDelete(clock.instant(), actor.id());
+        userRepository.saveAndFlush(user);
+        userRoleRepository.deleteByPlatformIdAndUserId(platformId, userId);
+        userRoleRepository.flush();
+        revokeSessions(platformId, userId);
+        audit(actor, "USER_DELETED", "USER", userId, "SUCCESS", "{}");
     }
 
     /**
@@ -469,6 +518,73 @@ public class OrganizationCommandService {
                 .toList());
     }
 
+    private void replaceUserRoles(String platformId, PlatformUser user, List<Role> roles) {
+        Set<UUID> current = userRoleRepository.findByPlatformIdAndUserId(platformId, user.getId())
+                .stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        Set<UUID> target = roles.stream().map(Role::getId).collect(Collectors.toSet());
+        if (current.equals(target)) {
+            return;
+        }
+        userRoleRepository.deleteByPlatformIdAndUserId(platformId, user.getId());
+        userRoleRepository.flush();
+        saveUserRoles(platformId, user, roles);
+        userRoleRepository.flush();
+    }
+
+    /**
+     * 更新用户资料和可选密码。
+     *
+     * @param user 用户实体
+     * @param department 目标部门
+     * @param request 更新请求
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void updateUserDetails(
+            PlatformUser user, Department department, UpdateUserRequest request) {
+        if (StringUtils.hasText(request.password())) {
+            updateUserPassword(user, request.password());
+        }
+        user.changeDisplayName(request.displayName());
+        user.changeDepartment(department == null ? null : department.getId());
+        userRepository.saveAndFlush(user);
+    }
+
+    /**
+     * 校验并更新用户密码。
+     *
+     * @param user 用户实体
+     * @param password 新密码
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void updateUserPassword(PlatformUser user, String password) {
+        try {
+            passwordPolicy.validate(user.getUsername(), password);
+        } catch (PasswordPolicyViolationException exception) {
+            throw new OrganizationException(ApiErrorCode.PASSWORD_POLICY_VIOLATION);
+        }
+        user.changePasswordHash(passwordEncoder.encode(password));
+    }
+
+    /**
+     * 确保内置角色不会在编辑用户时被移除。
+     *
+     * @param currentRoles 当前角色
+     * @param targetRoles 编辑后的角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void ensureBuiltInRolesRetained(
+            List<Role> currentRoles, List<Role> targetRoles) {
+        Set<UUID> targetRoleIds = targetRoles.stream().map(Role::getId).collect(Collectors.toSet());
+        boolean removesBuiltInRole = currentRoles.stream().filter(Role::isBuiltIn)
+                .anyMatch(role -> !targetRoleIds.contains(role.getId()));
+        if (removesBuiltInRole) {
+            throw new OrganizationException(ApiErrorCode.ORGANIZATION_BUILT_IN_PROTECTED);
+        }
+    }
+
     private void revokeSessions(String platformId, UUID userId) {
         List<UserSession> sessions = sessionRepository
                 .findByPlatformIdAndUserId(platformId, userId);
@@ -488,10 +604,11 @@ public class OrganizationCommandService {
     private UserResponse toUserResponse(
             PlatformUser user, Department department, List<Role> roles) {
         List<String> roleNames = roles.stream().map(Role::getName).toList();
+        List<UUID> roleIds = roles.stream().map(Role::getId).toList();
         return new UserResponse(
                 user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
                 department == null ? "" : department.getName(),
-                roleNames.stream().findFirst().orElse(""), roleNames,
+                roleNames.stream().findFirst().orElse(""), roleNames, roleIds,
                 user.getStatus() == UserStatus.ENABLED ? "active" : "disabled", "");
     }
 

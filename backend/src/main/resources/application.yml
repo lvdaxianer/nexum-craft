@@ -84,8 +84,3 @@ nexum:
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:}
       display-name: ${NEXUM_AUTH_ADMIN_DISPLAY_NAME:}
       sync-password: ${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:false}
-    developer:
-      username: ${NEXUM_AUTH_DEVELOPER_USERNAME:}
-      password: ${NEXUM_AUTH_DEVELOPER_PASSWORD:}
-      display-name: ${NEXUM_AUTH_DEVELOPER_DISPLAY_NAME:}
-      sync-password: ${NEXUM_AUTH_DEVELOPER_SYNC_PASSWORD:false}
