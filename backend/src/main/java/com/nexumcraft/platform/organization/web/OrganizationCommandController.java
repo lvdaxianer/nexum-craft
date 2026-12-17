@@ -61,6 +61,41 @@ public class OrganizationCommandController {
     }
 
     /**
+     * 更新平台用户资料，登录名保持不变。
+     *
+     * @param actor 当前管理员
+     * @param userId 用户主键
+     * @param request 更新请求
+     * @return 更新后的用户摘要
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @PutMapping("/users/{userId}")
+    public ApiResponse<UserResponse> updateUser(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID userId,
+            @Valid @RequestBody UpdateUserRequest request) {
+        return ApiResponse.success(commandService.updateUser(actor, userId, request));
+    }
+
+    /**
+     * 逻辑删除平台用户并撤销其会话。
+     *
+     * @param actor 当前管理员
+     * @param userId 用户主键
+     * @return 空成功响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @DeleteMapping("/users/{userId}")
+    public ApiResponse<Void> deleteUser(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID userId) {
+        commandService.deleteUser(actor, userId);
+        return ApiResponse.success(null);
+    }
+
+    /**
      * 创建部门。
      *
      * @param actor 当前管理员

@@ -20,6 +20,8 @@
 | `OrganizationQueryController` | `GET /api/v1/organization/roles/{roleId}/permissions` | [角色权限读取](#43-角色权限读取) | 已覆盖 |
 | `OrganizationQueryController` | `GET /api/v1/organization/permissions` | [权限分页](#5-权限分页) | 已覆盖 |
 | `OrganizationCommandController` | `POST /api/v1/admin/users` | [创建用户](#61-创建用户) | 已覆盖 |
+| `OrganizationCommandController` | `PUT /api/v1/admin/users/{userId}` | [编辑用户](#611-编辑用户) | 已覆盖 |
+| `OrganizationCommandController` | `DELETE /api/v1/admin/users/{userId}` | [逻辑删除用户](#612-逻辑删除用户) | 已覆盖 |
 | `OrganizationCommandController` | `PATCH /api/v1/admin/users/{userId}/status` | [变更用户状态](#62-变更用户状态) | 已覆盖 |
 | `OrganizationCommandController` | `PUT /api/v1/admin/users/{userId}/roles/{roleId}` | [分配用户角色](#63-分配用户角色) | 已覆盖 |
 | `OrganizationCommandController` | `PUT /api/v1/admin/roles/{roleId}/permissions` | [替换角色权限](#64-替换角色权限) | 已覆盖 |
@@ -129,7 +131,7 @@ GET https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&page
 
 ### 3.3 响应定义
 
-成功返回 `200 OK`，`items` 项包含 `id`、`name`、`username`、`departmentId`、`departmentName`、`roleName`、`roleNames`、`status` 和 `lastActive`。`status` 为 `active` 或 `disabled`；当前阶段 `lastActive` 未计算时为空字符串。
+成功返回 `200 OK`，`items` 项包含 `id`、`name`、`username`、`departmentId`、`departmentName`、`roleName`、`roleNames`、`roleIds`、`status` 和 `lastActive`。`status` 为 `active` 或 `disabled`；当前阶段 `lastActive` 未计算时为空字符串。被逻辑删除的用户不会出现在目录中。
 
 跨平台或不存在的 `departmentId` 返回 `404 NOT_FOUND`，不泄露目标资源是否存在。分页参数非法返回 `400 VALIDATION_ERROR`。
 
@@ -144,6 +146,7 @@ GET https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&page
       "departmentName": "后端组",
       "roleName": "",
       "roleNames": [],
+      "roleIds": [],
       "status": "active",
       "lastActive": ""
     }
@@ -342,6 +345,38 @@ DELETE /api/v1/admin/roles/{roleId}
 
 删除只允许非内置且没有成员关系的角色，返回 `200 OK`。角色权限和用户角色历史关系不物理删除；内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`，仍有成员返回 `409 ORGANIZATION_DELETE_BLOCKED`。
 
+### 6.11 编辑用户
+
+```http
+PUT https://<platform-host>/api/v1/admin/users/{userId}
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "displayName": "Alice Chen",
+  "departmentId": "<DEPARTMENT_ID>",
+  "roleIds": ["<ROLE_ID>"],
+  "password": "<OPTIONAL_PASSWORD>"
+}
+```
+
+`displayName` 必填且最长 128 个字符；`departmentId`、`roleIds` 必须属于当前平台；`password` 可省略，省略或为空表示保留原密码，填写时必须满足平台密码策略。用户名不在请求体中，不能通过该接口修改。成功返回 `200 OK` 和用户摘要；跨平台资源返回 `404 NOT_FOUND`，密码不合规返回 `400 PASSWORD_POLICY_VIOLATION`，移除内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`。
+
+请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>` 和 `Content-Type: application/json`；请求 Cookie、幂等键和表单参数不适用。
+
+### 6.12 逻辑删除用户
+
+```http
+DELETE https://<platform-host>/api/v1/admin/users/{userId}
+```
+
+删除是逻辑删除，成功返回 `200 OK` 且 `data` 为 `null`。服务端会撤销目标用户全部会话、移除活动角色关系、从目录和登录流程排除用户，并保留用户实体和 `USER_DELETED` 审计记录。内置平台管理员和当前操作者不可删除，返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`；用户不存在或不属于当前平台返回 `404 NOT_FOUND`。
+
+请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>`；请求体、请求 Cookie、幂等键和表单参数不适用。重复删除已删除用户返回 `404 NOT_FOUND`。
+
 ## 7. 通用错误响应
 
 ```json
@@ -363,6 +398,7 @@ DELETE /api/v1/admin/roles/{roleId}
 | `404` | `NOT_FOUND` | 部门不存在或不属于当前平台 | 清理过期选择，不探测资源 |
 | `409` | `CONFLICT` | 用户名、关系或并发版本冲突 | 刷新资源状态后重试 |
 | `409` | `ORGANIZATION_BUILT_IN_IMMUTABLE` | 内置平台管理员角色及其权限不可修改 | 创建或修改普通角色 |
+| `409` | `ORGANIZATION_BUILT_IN_PROTECTED` | 内置平台管理员或当前操作者不可删除 | 选择普通用户 |
 | `500` | `INTERNAL_ERROR` | 服务端未预期错误 | 携带 `traceId` 联系管理员 |
 
 ## 8. 可运行示例
@@ -390,6 +426,45 @@ curl --request PATCH 'https://<platform-host>/api/v1/admin/users/10/status' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
   --data '{"status":"DISABLED"}'
+```
+
+### 8.4 编辑用户 curl
+
+```bash
+curl --request PUT 'https://<platform-host>/api/v1/admin/users/<USER_ID>' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --data '{"displayName":"Alice Chen","departmentId":"<DEPARTMENT_ID>","roleIds":["<ROLE_ID>"],"password":"<OPTIONAL_PASSWORD>"}'
+```
+
+成功响应示例：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "<USER_ID>",
+    "name": "Alice Chen",
+    "username": "alice",
+    "roleIds": ["<ROLE_ID>"],
+    "status": "active"
+  }
+}
+```
+
+### 8.5 逻辑删除用户 curl
+
+```bash
+curl --request DELETE 'https://<platform-host>/api/v1/admin/users/<USER_ID>' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+成功响应示例：
+
+```json
+{"code":"OK","message":"操作成功","data":null}
 ```
 
 服务端始终从部署配置取得平台范围，不信任客户端提交的 platform 参数；当前写接口不需要 `Idempotency-Key`，幂等语义由资源唯一约束和事务保证。

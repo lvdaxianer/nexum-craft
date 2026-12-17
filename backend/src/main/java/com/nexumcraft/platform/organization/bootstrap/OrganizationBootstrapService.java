@@ -50,7 +50,6 @@ import org.springframework.util.StringUtils;
  * 部门按父部门顺序创建，以便 JSON 可以表达未来的多级组织树。
  * 已存在的组织实体只补齐缺失的内置关系，不删除或覆盖业务数据。
  * 管理员的通配权限在运行时展开为当前菜单目录和用户管理权限。
- * 开发者只绑定 JSON 声明的叶子菜单，API 授权仍由集中式策略逐请求校验。
  * 未配置完整凭据的账号会被跳过，不生成不可登录的明文回退用户。
  * 该服务不暴露 HTTP 入口，配置文件读取失败时直接快速失败。
  * 启动重复执行时通过平台、部门名称、角色编码和用户名分别定位既有记录。
@@ -69,7 +68,6 @@ public class OrganizationBootstrapService implements ApplicationRunner {
     private static final String ALL_PERMISSIONS = "*";
     private static final String USER_MANAGEMENT = "platform:user:manage";
     private static final String ADMIN_CREDENTIAL = "admin";
-    private static final String DEVELOPER_CREDENTIAL = "developer";
     private static final String DEFAULT_PERMISSION_DESCRIPTION = "组织初始化权限";
     private static final int DEFAULT_SORT_ORDER = 0;
 
@@ -579,11 +577,6 @@ public class OrganizationBootstrapService implements ApplicationRunner {
             AuthProperties.AdminProperties admin = authProperties.getAdmin();
             return completeCredential(admin.getUsername(), admin.getPassword(),
                     admin.getDisplayName(), admin.isSyncPassword());
-        }
-        if (DEVELOPER_CREDENTIAL.equals(credentialKey)) {
-            AuthProperties.DeveloperProperties developer = authProperties.getDeveloper();
-            return completeCredential(developer.getUsername(), developer.getPassword(),
-                    developer.getDisplayName(), developer.isSyncPassword());
         }
         throw new IllegalStateException("Unsupported organization bootstrap credential");
     }

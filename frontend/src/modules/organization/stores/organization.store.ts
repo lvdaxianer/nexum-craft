@@ -18,10 +18,13 @@ import {
   replaceRolePermissions,
   updateDepartment,
   updateRole,
+  updateOrganizationUser,
+  deleteOrganizationUser,
   type DepartmentInput,
   type PermissionRecord,
   type RoleInput,
   type UserInput,
+  type UpdateUserInput,
 } from '../api'
 
 const DEPARTMENT_PAGE_SIZE = 50
@@ -44,6 +47,7 @@ export interface OrganizationUser {
   departmentId: string
   departmentName: string
   roleName: string
+  roleIds: string[]
   status: 'active' | 'disabled'
   lastActive: string
 }
@@ -293,6 +297,31 @@ export const useOrganizationStore = defineStore('organization', () => {
     return runCommand(() => createOrganizationUser(input))
   }
 
+  /**
+   * 更新人员资料并刷新目录。
+   *
+   * @param id 用户主键
+   * @param input 更新字段
+   * @returns 命令是否成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  function updateUserCommand(id: string, input: UpdateUserInput) {
+    return runCommand(() => updateOrganizationUser(id, input))
+  }
+
+  /**
+   * 删除人员并刷新目录。
+   *
+   * @param id 用户主键
+   * @returns 命令是否成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-17
+   */
+  function deleteUserCommand(id: string) {
+    return runCommand(() => deleteOrganizationUser(id))
+  }
+
   function changeUserStatusCommand(id: string, status: 'ENABLED' | 'DISABLED') {
     return runCommand(() => changeOrganizationUserStatus(id, status))
   }
@@ -328,6 +357,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     createUser: createUserCommand,
     deleteDepartment: deleteDepartmentCommand,
     deleteRole: deleteRoleCommand,
+    deleteUser: deleteUserCommand,
     departmentPage,
     departmentState,
     errorMessage,
@@ -346,6 +376,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     selectDepartment,
     updateDepartment: updateDepartmentCommand,
     updateRole: updateRoleCommand,
+    updateUser: updateUserCommand,
     userPage,
     userState,
   }

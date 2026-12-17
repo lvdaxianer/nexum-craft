@@ -4,11 +4,14 @@ import { storeToRefs } from 'pinia'
 import { ElAvatar, ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
+import type { OrganizationUser } from '../stores/organization.store'
 
 const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
 const emit = defineEmits<{
   statusChange: [userId: string, status: 'ENABLED' | 'DISABLED']
+  edit: [user: OrganizationUser]
+  delete: [user: OrganizationUser]
 }>()
 const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
 const normalizedKeyword = computed(() => props.keyword.trim().toLowerCase())
@@ -60,8 +63,23 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
       <ElTableColumn label="最近活跃" min-width="100">
         <template #default="{ row }"><span class="user-table__time">{{ row.lastActive }}</span></template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="84" align="right">
+      <ElTableColumn label="操作" width="190" align="right">
         <template #default="{ row }">
+          <ElButton
+            link
+            type="primary"
+            :disabled="store.isCommandRefreshing"
+            :data-testid="`user-edit-${row.id}`"
+            @click="emit('edit', row)"
+          >编辑</ElButton>
+          <ElButton
+            link
+            type="danger"
+            :disabled="store.isCommandRefreshing || row.username === 'admin'"
+            :data-testid="`user-delete-${row.id}`"
+            :aria-label="row.username === 'admin' ? '内置管理员不可删除' : `删除${row.name}`"
+            @click="emit('delete', row)"
+          >删除</ElButton>
           <ElButton
             link
             :type="row.status === 'active' ? 'danger' : 'primary'"

@@ -68,6 +68,18 @@ describe('UserManagePage', () => {
     expect(wrapper.text()).toContain('没有匹配的成员')
   })
 
+  it('shows only the built-in administrator initially and exposes edit/delete actions', async () => {
+    const wrapper = mount(UserManagePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(true))
+
+    expect(wrapper.get('.user-table__grid').text()).toContain('平台管理员')
+    expect(wrapper.get('.user-table__grid').text()).not.toContain('开发者')
+    expect(wrapper.find('[data-testid^="user-edit-"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid^="user-delete-"]').exists()).toBe(true)
+  })
+
   it('uses Element Plus selects in the create-user drawer and validates required fields', async () => {
     const wrapper = mount(UserManagePage, {
       global: { plugins: [createPinia()] },

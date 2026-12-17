@@ -59,7 +59,7 @@ public record OrganizationBootstrapData(
     /**
      * 用户初始化定义。
      *
-     * @param credentialKey 认证配置键，目前支持 admin 和 developer
+     * @param credentialKey 认证配置键，目前支持 admin
      * @param displayName JSON 中的展示名称回退值
      * @param departmentKey 部门引用键
      * @param roleCodes 角色编码

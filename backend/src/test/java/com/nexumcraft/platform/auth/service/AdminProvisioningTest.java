@@ -8,10 +8,10 @@ import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.organization.domain.Department;
 import com.nexumcraft.platform.organization.repository.DepartmentRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
-import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,9 +33,6 @@ import org.springframework.test.context.TestPropertySource;
     "nexum.auth.admin.password=Bootstrap-Init-123",
     "nexum.auth.admin.display-name=初始管理员",
     "nexum.auth.admin.sync-password=true",
-    "nexum.auth.developer.username=developer",
-    "nexum.auth.developer.password=DevUser-Init-123",
-    "nexum.auth.developer.display-name=开发者"
 })
 class AdminProvisioningTest {
     @Autowired
@@ -66,7 +63,7 @@ class AdminProvisioningTest {
     private JdbcTemplate jdbcTemplate;
 
     /**
-     * 验证空组织表启动后创建根部门、开发者角色和两个可登录用户。
+     * 验证空组织表启动后创建根部门和一个可登录的平台管理员。
      */
     @Test
     void shouldProvisionBuiltInOrganizationUsersUnderRootDepartment() {
@@ -87,40 +84,9 @@ class AdminProvisioningTest {
                     assertThat(passwordEncoder.matches(
                             "Bootstrap-Init-123", user.getPasswordHash())).isTrue();
                 });
-        assertThat(userRepository.findByPlatformIdAndUsername(
-                "test-platform", "developer"))
-                .get()
-                .satisfies(user -> {
-                    assertThat(user.getDepartmentId()).isEqualTo(root.getId());
-                    assertThat(passwordEncoder.matches(
-                            "DevUser-Init-123", user.getPasswordHash())).isTrue();
-                });
         assertThat(roleRepository.findByPlatformIdOrderByIdAsc("test-platform"))
                 .extracting(role -> role.getCode())
-                .contains("platform-admin", "development");
-    }
-
-    /**
-     * 验证开发者只拥有 JSON 中声明的三个叶子菜单权限。
-     *
-     * @author lvdaxianer@yeah.net
-     * @date 2026-12-17
-     */
-    @Test
-    void shouldProvisionDeveloperWithConfiguredMenuPermissionsOnly() {
-        UUID roleId = roleRepository.findByPlatformIdAndCode(
-                        "test-platform", "development")
-                .orElseThrow()
-                .getId();
-
-        assertThat(rolePermissionRepository.findByPlatformIdAndRoleId(
-                        "test-platform", roleId))
-                .extracting(item -> permissionRepository.findById(item.getPermissionId())
-                        .orElseThrow().getCode())
-                .containsExactlyInAnyOrder(
-                        MenuPermissionCatalog.DASHBOARD,
-                        MenuPermissionCatalog.PROJECTS,
-                        MenuPermissionCatalog.SESSIONS);
+                .contains("platform-admin");
     }
 
     /**

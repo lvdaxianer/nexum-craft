@@ -48,6 +48,31 @@ describe('organization store list lifecycle', () => {
 
     expect(store.activeDepartmentId).toBe('')
     await vi.waitFor(() => expect(store.isUsersRefreshing).toBe(false))
-    expect(store.userPage.total).toBe(2)
+    expect(store.userPage.total).toBe(1)
+  })
+
+  it('creates, edits and logically removes a manually added user', async () => {
+    const store = useOrganizationStore()
+    await store.loadOrganization()
+
+    expect(await store.createUser({
+      username: 'developer',
+      password: 'Developer-Init-123',
+      displayName: '开发者',
+      departmentId: 'dept-lvdaxianer',
+      roleIds: ['role-admin'],
+    })).toBe(true)
+    const created = store.userState.find((user) => user.username === 'developer')
+    expect(created?.name).toBe('开发者')
+
+    expect(await store.updateUser(created!.id, {
+      displayName: '开发成员',
+      departmentId: 'dept-lvdaxianer',
+      roleIds: ['role-admin'],
+    })).toBe(true)
+    expect(store.userState.find((user) => user.id === created!.id)?.name).toBe('开发成员')
+
+    expect(await store.deleteUser(created!.id)).toBe(true)
+    expect(store.userState.some((user) => user.id === created!.id)).toBe(false)
   })
 })

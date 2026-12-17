@@ -14,17 +14,6 @@
       "description": "私有化平台初始管理员角色",
       "builtIn": true,
       "permissionCodes": ["*"]
-    },
-    {
-      "code": "development",
-      "name": "开发者",
-      "description": "访问工作台、项目和会话",
-      "builtIn": false,
-      "permissionCodes": [
-        "menu:dashboard",
-        "menu:projects",
-        "menu:sessions"
-      ]
     }
   ],
   "users": [
@@ -33,12 +22,6 @@
       "displayName": "平台管理员",
       "departmentKey": "lvdaxianer",
       "roleCodes": ["platform-admin"]
-    },
-    {
-      "credentialKey": "developer",
-      "displayName": "开发者",
-      "departmentKey": "lvdaxianer",
-      "roleCodes": ["development"]
     }
   ]
 }

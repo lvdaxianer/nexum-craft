@@ -20,6 +20,7 @@ interface BackendOrganizationUser {
   departmentName: string
   roleName: string
   roleNames: string[]
+  roleIds?: string[]
   status: 'active' | 'disabled'
   lastActive: string
 }
@@ -54,6 +55,13 @@ export interface UserInput {
   displayName: string
   departmentId?: string | null
   roleIds?: string[]
+}
+
+export interface UpdateUserInput {
+  displayName: string
+  departmentId?: string | null
+  roleIds?: string[]
+  password?: string
 }
 
 export type PermissionType = 'MENU' | 'ACTION'
@@ -123,6 +131,7 @@ export function normalizeOrganizationUserPage(response: PageResult<BackendOrgani
     departmentId: user.departmentId ? String(user.departmentId) : '',
     departmentName: user.departmentName,
     roleName: user.roleName,
+    roleIds: (user.roleIds ?? []).map(String),
     status: user.status,
     lastActive: user.lastActive,
   }))
@@ -239,6 +248,32 @@ export function deleteRole(id: string) {
 /** 创建用户。 */
 export function createOrganizationUser(input: UserInput) {
   return apiClient.post<BackendOrganizationUser, UserInput>('/admin/users', input).then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+}
+
+/**
+ * 更新用户资料。
+ *
+ * @param id 用户主键
+ * @param input 更新字段
+ * @returns 更新后的用户
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+export function updateOrganizationUser(id: string, input: UpdateUserInput) {
+  return apiClient.put<BackendOrganizationUser, UpdateUserInput>(`/admin/users/${encodeURIComponent(id)}`, input)
+    .then((user) => normalizeOrganizationUserPage({ ...emptyPage(user), items: [user] }).items[0])
+}
+
+/**
+ * 逻辑删除用户。
+ *
+ * @param id 用户主键
+ * @returns 删除请求完成状态
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+export function deleteOrganizationUser(id: string) {
+  return apiClient.delete<null>(`/admin/users/${encodeURIComponent(id)}`).then(() => undefined)
 }
 
 /** 更新用户状态。 */

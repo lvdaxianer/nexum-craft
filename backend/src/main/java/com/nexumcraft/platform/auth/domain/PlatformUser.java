@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.auth.domain;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
@@ -39,6 +40,15 @@ public class PlatformUser extends BasePlatformEntity {
     @Column(nullable = false)
     private Long version;
 
+    @Column(nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
+
     /**
      * 提供给 JPA 的无参构造函数。
      *
@@ -74,6 +84,7 @@ public class PlatformUser extends BasePlatformEntity {
         this.departmentId = departmentId;
         this.status = status;
         this.version = 0L;
+        this.deleted = false;
     }
 
     /**
@@ -118,6 +129,17 @@ public class PlatformUser extends BasePlatformEntity {
      */
     public String getDisplayName() {
         return displayName;
+    }
+
+    /**
+     * 更新用户展示名称。
+     *
+     * @param displayName 新的展示名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public void changeDisplayName(String displayName) {
+        this.displayName = displayName;
     }
 
     /**
@@ -173,5 +195,30 @@ public class PlatformUser extends BasePlatformEntity {
      */
     public Long getVersion() {
         return version;
+    }
+
+    /**
+     * 标记用户为逻辑删除。
+     *
+     * @param deletedAt 删除时间
+     * @param deletedBy 删除操作者
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public void softDelete(Instant deletedAt, UUID deletedBy) {
+        this.deleted = true;
+        this.deletedAt = deletedAt;
+        this.deletedBy = deletedBy;
+    }
+
+    /**
+     * 返回逻辑删除状态。
+     *
+     * @return 是否已逻辑删除
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public boolean isDeleted() {
+        return deleted;
     }
 }

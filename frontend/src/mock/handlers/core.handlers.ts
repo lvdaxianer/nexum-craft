@@ -303,7 +303,6 @@ export function createMockDatabase(): MockDatabase {
     roles: clone(organizationRoleFixtures),
     rolePermissions: {
       'role-admin': ['permission-menu-dashboard', 'permission-menu-projects', 'permission-menu-sessions', 'permission-menu-departments', 'permission-menu-users', 'permission-menu-roles', 'permission-menu-skills', 'permission-menu-mcp', 'permission-menu-models', 'permission-menu-prompts', 'permission-menu-scenario-templates', 'permission-menu-audit-logs', 'permission-menu-token-usage', 'permission-menu-settings', 'permission-user-manage'],
-      'role-development': ['permission-menu-dashboard', 'permission-menu-projects', 'permission-menu-sessions'],
     },
     projects: clone(projectFixtures),
     workspaces: clone(workspaceFixtures),
