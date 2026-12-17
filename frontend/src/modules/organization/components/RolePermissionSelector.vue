@@ -62,8 +62,35 @@ const actionGroups = computed(() => {
 const selectedActionIds = computed(() => props.modelValue.filter((id) => actionPermissionIds.value.has(id)))
 const selectedCount = computed(() => new Set(props.modelValue).size)
 
-function filterNode(value: string, data: TreeNodeData) {
-  return !value || String(data.label ?? '').includes(value)
+const visibleMenuTree = computed<PermissionTreeNode[]>(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return menuTree.value
+  return menuTree.value
+    .map((group) => {
+      if (group.label.toLowerCase().includes(query)) return group
+      const children = group.children?.filter((child) => child.label.toLowerCase().includes(query))
+      return children?.length ? { ...group, children } : null
+    })
+    .filter((group): group is PermissionTreeNode => Boolean(group))
+})
+
+function highlightSegments(label: string) {
+  const query = keyword.value.trim().toLowerCase()
+  const segments: Array<{ text: string; matched: boolean }> = []
+  if (!query) return [...segments, { text: label, matched: false }]
+  const lower = label.toLowerCase()
+  let index = 0
+  while (index < label.length) {
+    const hit = lower.indexOf(query, index)
+    if (hit === -1) {
+      segments.push({ text: label.slice(index), matched: false })
+      break
+    }
+    if (hit > index) segments.push({ text: label.slice(index, hit), matched: false })
+    segments.push({ text: label.slice(hit, hit + query.length), matched: true })
+    index = hit + query.length
+  }
+  return segments
 }
 
 function selectedMenuIds() {
@@ -89,9 +116,8 @@ async function syncTreeSelection() {
   treeRef.value?.setCheckedKeys(props.modelValue.filter((id) => menuPermissionIds.value.has(id)))
 }
 
-watch(keyword, (value) => treeRef.value?.filter(value.trim()))
 watch(() => props.modelValue, () => { void syncTreeSelection() }, { deep: true, immediate: true })
-watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
+watch([menuTree, visibleMenuTree], () => { void syncTreeSelection() }, { immediate: true })
 </script>
 
 <template>
@@ -115,10 +141,10 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
           </div>
         </div>
         <ElTree
-          v-if="menuTree.length"
+          v-if="visibleMenuTree.length"
           ref="treeRef"
           data-testid="role-permission-tree"
-          :data="menuTree"
+          :data="visibleMenuTree"
           node-key="id"
           :props="{ label: 'label', children: 'children', disabled: 'disabled' }"
           show-checkbox
@@ -126,16 +152,27 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
           :check-strictly="false"
           :check-on-click-node="false"
           :expand-on-click-node="false"
-          :filter-node-method="filterNode"
           @check="handleMenuCheck"
         >
           <template #default="{ data }">
             <span class="permission-node">
-              <span>{{ data.label }}</span>
+              <span>
+                <template v-if="keyword.trim()">
+                  <mark
+                    v-for="(segment, index) in highlightSegments(String(data.label ?? ''))"
+                    :key="index"
+                    :class="{ 'permission-node__match': segment.matched }"
+                  >{{ segment.text }}</mark>
+                </template>
+                <template v-else>{{ data.label }}</template>
+              </span>
               <small v-if="data.kind === 'group'">分组</small>
             </span>
           </template>
         </ElTree>
+        <p v-else-if="keyword.trim()" class="permission-section__empty" data-testid="role-permission-search-empty">
+          未找到匹配“{{ keyword.trim() }}”的菜单权限
+        </p>
         <ElEmpty v-else description="暂无菜单权限" :image-size="56" />
       </section>
 
@@ -228,6 +265,25 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
   gap: 0.4rem;
   color: var(--color-text-primary);
   font-size: 0.76rem;
+}
+
+.permission-node mark {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.permission-node mark.permission-node__match {
+  border-radius: 2px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.permission-section__empty {
+  margin: 0.3rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
 }
 
 .permission-node small,

@@ -93,7 +93,6 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
         </div>
       </div>
       <p class="surface-panel__summary">
-        <span>{{ store.activeDepartment?.name || '全部部门' }}</span>
         <span>共 {{ store.activeUsers.length }} 位成员</span>
       </p>
       <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" />
@@ -232,9 +231,9 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
 
 .surface-panel__summary {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin: 0.55rem 0 0.35rem;
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   font-size: 0.72rem;
 }
 

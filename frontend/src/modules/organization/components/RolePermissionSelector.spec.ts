@@ -58,4 +58,21 @@ describe('RolePermissionSelector', () => {
     expect(wrapper.get('[data-testid="role-action-permissions"]').text()).toContain('项目读取')
     expect(wrapper.get('[data-testid="role-permission-tree"]').text()).not.toContain('项目读取')
   })
+
+  it('highlights matched text and shows an empty hint when nothing matches', async () => {
+    const wrapper = mount(RolePermissionSelector, {
+      props: { modelValue: [], permissions },
+    })
+
+    await wrapper.get('input[aria-label="搜索菜单权限"]').setValue('项目')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(wrapper.findAll('.permission-node__match').length).toBeGreaterThan(0)
+    expect(wrapper.get('[data-testid="role-permission-tree"]').text()).toContain('项目')
+    expect(wrapper.get('[data-testid="role-permission-tree"]').text()).not.toContain('工作台')
+    expect(wrapper.find('[data-testid="role-permission-search-empty"]').exists()).toBe(false)
+
+    await wrapper.get('input[aria-label="搜索菜单权限"]').setValue('不存在的菜单')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(wrapper.get('[data-testid="role-permission-search-empty"]').text()).toContain('不存在的菜单')
+  })
 })
