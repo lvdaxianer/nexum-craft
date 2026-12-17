@@ -31,7 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** 通过服务端受控 HTTP 边界访问 Nexum-AI beta4 Runtime。 */
+/** 通过服务端受控 HTTP 边界访问 Nexum-AI 1.0.1 Runtime。 */
 @Service
 public class HttpNexumSessionGateway implements NexumSessionGateway {
     private static final Logger LOG = LoggerFactory.getLogger(HttpNexumSessionGateway.class);

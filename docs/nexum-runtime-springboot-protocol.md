@@ -75,4 +75,4 @@ Spring 根据工作区绑定校验 session ID 和允许的路径，再注入 Run
 
 Spring 对外统一返回 `ApiErrorResponse` 和 `traceId`。Runtime 不可达、健康检查失败、协议响应缺少 `data.id` 时统一映射为 `DELIVERY_NEXUM_UNAVAILABLE`；Runtime 的原始 token、API Key、请求正文和响应正文不得写入日志。
 
-所有 Spring 写操作都应携带 `Idempotency-Key`。项目初始化、交付 round、制品生成和审核会把幂等索引落到 PostgreSQL；相同键和相同请求只返回原资源，键对应不同请求返回 `IDEMPOTENCY_CONFLICT`。Runtime 消息发送使用 Nexum-AI beta4 自身的消息幂等契约。
+所有 Spring 写操作都应携带 `Idempotency-Key`。项目初始化、交付 round、制品生成和审核会把幂等索引落到 PostgreSQL；相同键和相同请求只返回原资源，键对应不同请求返回 `IDEMPOTENCY_CONFLICT`。Runtime 消息发送使用 Nexum-AI 1.0.1 自身的消息幂等契约。
