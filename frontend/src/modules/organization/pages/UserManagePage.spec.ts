@@ -51,4 +51,31 @@ describe('UserManagePage', () => {
     expect(wrapper.get('[data-testid="organization-permission"]').text()).toContain('没有组织目录权限')
     expect(wrapper.find('[data-testid="organization-retry"]').exists()).toBe(true)
   })
+
+  it('renders a real table header and filters users by keyword', async () => {
+    const wrapper = mount(UserManagePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(true))
+
+    expect(wrapper.get('.el-table__header').text()).toContain('成员')
+    expect(wrapper.get('.el-table__header').text()).toContain('状态')
+
+    await wrapper.get('[data-testid="user-search"]').setValue('不存在的成员')
+    await vi.waitFor(() => expect(wrapper.find('.user-row').exists()).toBe(false))
+    expect(wrapper.text()).toContain('没有匹配的成员')
+  })
+
+  it('uses Element Plus selects in the create-user drawer and validates required fields', async () => {
+    const wrapper = mount(UserManagePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await wrapper.get('[data-testid="user-create"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.el-drawer').exists()).toBe(true))
+
+    expect(wrapper.find('.el-drawer select').exists()).toBe(false)
+    await wrapper.get('#create-user-form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请输入登录名'))
+    expect(wrapper.text()).toContain('请输入初始密码')
+  })
 })

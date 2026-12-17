@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDrawer, ElInput, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import type { UserInput } from '../api'
 import UserTable from '../components/UserTable.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -9,19 +10,24 @@ import { useOrganizationStore } from '../stores/organization.store'
 const store = useOrganizationStore()
 const { departmentState, errorMessage, isCommandRefreshing, isPermissionDenied, isRefreshing, isUsersRefreshing, roleState } = storeToRefs(store)
 const showCreateDialog = ref(false)
+const keyword = ref('')
+const formRef = ref<FormInstance>()
 const form = ref<UserInput>({ username: '', password: '', displayName: '', departmentId: null, roleIds: [] })
+const rules: FormRules<UserInput> = {
+  username: [{ required: true, message: '请输入登录名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入初始密码', trigger: 'blur' }],
+  displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
+}
 onMounted(() => { void store.loadOrganization() })
 
 function openCreateDialog() {
-  form.value = { username: '', password: '', displayName: '', departmentId: departmentState.value[0]?.id ?? null, roleIds: [] }
+  form.value = { username: '', password: '', displayName: '', departmentId: store.activeDepartmentId || null, roleIds: [] }
+  errorMessage.value = ''
   showCreateDialog.value = true
 }
 
 async function submitUser() {
-  if (!form.value.username || !form.value.password || !form.value.displayName) {
-    errorMessage.value = '请完整填写登录名、初始密码和展示名称。'
-    return
-  }
+  if (!await formRef.value?.validate().catch(() => false)) return
   if (await store.createUser(form.value)) showCreateDialog.value = false
 }
 
@@ -49,7 +55,7 @@ async function handleRoleChange(userId: string, roleId: string) {
         <h1>人员管理</h1>
         <p>管理平台成员目录、部门归属与账号状态。</p>
       </div>
-      <ElButton class="page-heading__action" :disabled="isCommandRefreshing" @click="openCreateDialog">添加用户 <span aria-hidden="true">＋</span></ElButton>
+      <ElButton data-testid="user-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreateDialog">添加用户</ElButton>
     </section>
 
     <section class="organization-toolbar" aria-label="人员数据操作">
@@ -76,34 +82,54 @@ async function handleRoleChange(userId: string, roleId: string) {
           <p class="surface-panel__eyebrow">PEOPLE DIRECTORY</p>
           <h2 id="user-title">人员目录</h2>
         </div>
-        <ElButton class="text-action">筛选</ElButton>
+        <div class="user-toolbar">
+          <ElSelect
+            :model-value="store.activeDepartmentId"
+            clearable
+            placeholder="全部部门"
+            aria-label="按部门筛选人员"
+            @update:model-value="(id: string) => id ? store.selectDepartment(id) : store.clearDepartmentFilter()"
+          >
+            <ElOption v-for="department in departmentState" :key="department.id" :value="department.id" :label="department.name" />
+          </ElSelect>
+          <ElInput v-model="keyword" data-testid="user-search" clearable placeholder="搜索姓名或账号" aria-label="搜索姓名或账号" />
+        </div>
       </div>
-      <UserTable v-if="!isPermissionDenied" @status-change="handleStatusChange" @role-change="handleRoleChange" />
+      <p class="surface-panel__summary">
+        <span>{{ store.activeDepartment?.name || '全部部门' }}</span>
+        <span>共 {{ store.activeUsers.length }} 位成员</span>
+      </p>
+      <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" @role-change="handleRoleChange" />
       <div v-else class="permission-state permission-state--panel" role="status">
         <span>人员目录暂不可见，请联系平台管理员。</span>
       </div>
     </section>
 
     <ElDrawer v-model="showCreateDialog" title="添加用户" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
-      <form id="create-user-form" class="organization-form" @submit.prevent="submitUser">
-        <label>登录名<ElInput v-model="form.username" autocomplete="off" /></label>
-        <label>初始密码<ElInput v-model="form.password" type="password" show-password autocomplete="new-password" /></label>
-        <label>展示名称<ElInput v-model="form.displayName" /></label>
-        <label>所属部门
-          <select v-model="form.departmentId">
-            <option :value="null">未分配部门</option>
-            <option v-for="department in departmentState" :key="department.id" :value="department.id">{{ department.name }}</option>
-          </select>
-        </label>
-        <label>初始角色
-          <select v-model="form.roleIds" multiple>
-            <option v-for="role in roleState" :key="role.id" :value="role.id">{{ role.name }}</option>
-          </select>
-        </label>
-      </form>
+      <ElForm ref="formRef" id="create-user-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submitUser">
+        <ElFormItem label="登录名" prop="username">
+          <ElInput v-model="form.username" autocomplete="off" placeholder="请输入登录账号" />
+        </ElFormItem>
+        <ElFormItem label="初始密码" prop="password">
+          <ElInput v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="请输入初始密码" />
+        </ElFormItem>
+        <ElFormItem label="展示名称" prop="displayName">
+          <ElInput v-model="form.displayName" placeholder="请输入成员展示名称" />
+        </ElFormItem>
+        <ElFormItem label="所属部门" prop="departmentId">
+          <ElSelect v-model="form.departmentId" clearable placeholder="未分配部门" style="width: 100%">
+            <ElOption v-for="department in departmentState" :key="department.id" :value="department.id" :label="department.name" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="初始角色" prop="roleIds">
+          <ElSelect v-model="form.roleIds" multiple filterable collapse-tags :max-collapse-tags="2" placeholder="请选择初始角色" style="width: 100%">
+            <ElOption v-for="role in roleState" :key="role.id" :value="role.id" :label="role.name" />
+          </ElSelect>
+        </ElFormItem>
+      </ElForm>
       <template #footer>
         <div class="organization-form__actions">
-          <ElButton type="primary" native-type="submit" form="create-user-form" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton data-testid="user-submit" type="primary" :loading="isCommandRefreshing" @click="submitUser">保存</ElButton>
           <ElButton :disabled="isCommandRefreshing" @click="showCreateDialog = false">取消</ElButton>
         </div>
       </template>
@@ -145,22 +171,6 @@ async function handleRoleChange(userId: string, roleId: string) {
   margin: 0.7rem 0 0;
   color: var(--color-text-secondary);
   line-height: 1.6;
-}
-
-.page-heading__action {
-  min-height: 2.6rem;
-  padding: 0 0.9rem;
-  border: 1px solid var(--color-accent-line);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: 0.76rem;
-  font-weight: 800;
-}
-
-.page-heading__action:hover {
-  background: var(--color-accent-soft-strong);
-  color: var(--color-accent);
 }
 
 .organization-toolbar {
@@ -210,10 +220,9 @@ async function handleRoleChange(userId: string, roleId: string) {
 
 .surface-panel__heading {
   display: flex;
-  align-items: start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
 }
 
 .surface-panel__heading h2 {
@@ -223,57 +232,55 @@ async function handleRoleChange(userId: string, roleId: string) {
   letter-spacing: -0.03em;
 }
 
-.text-action {
-  padding: 0.45rem 0.6rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-accent);
-  font-size: 0.76rem;
-  font-weight: 800;
-}
-
-.text-action:hover {
-  background: var(--color-accent-soft-strong);
-}
-
-.organization-form {
-  display: grid;
-  gap: 0.8rem;
-}
-
-.organization-form label {
-  display: grid;
-  gap: 0.35rem;
+.surface-panel__summary {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.75rem 0 0.5rem;
   color: var(--color-text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
 }
 
-.organization-form select {
-  min-height: 2.2rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text-primary);
+.user-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.user-toolbar :deep(.el-select) {
+  width: 10.5rem;
+}
+
+.user-toolbar :deep(.el-input) {
+  width: 12rem;
 }
 
 .organization-form__actions {
   display: flex;
   justify-content: end;
   gap: 0.5rem;
-  margin-top: 0.4rem;
 }
 
-@media (max-width: 40rem) {
-  .page-heading {
+@media (max-width: 56rem) {
+  .surface-panel__heading {
     align-items: stretch;
     flex-direction: column;
   }
 
+  .user-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 40rem) {
+  .page-heading,
   .organization-toolbar {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .user-toolbar :deep(.el-select),
+  .user-toolbar :deep(.el-input) {
+    width: 100%;
   }
 }
 </style>

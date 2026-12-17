@@ -1,57 +1,96 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElPagination } from 'element-plus'
+import { ElAvatar, ElButton, ElEmpty, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
+const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
 const emit = defineEmits<{
   statusChange: [userId: string, status: 'ENABLED' | 'DISABLED']
   roleChange: [userId: string, roleId: string]
 }>()
 const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
+const normalizedKeyword = computed(() => props.keyword.trim().toLowerCase())
+const visibleUsers = computed(() => {
+  if (!normalizedKeyword.value) return activeUsers.value
+  return activeUsers.value.filter((user) =>
+    user.name.toLowerCase().includes(normalizedKeyword.value) || user.username.toLowerCase().includes(normalizedKeyword.value))
+})
+const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 
-function roleChanged(userId: string, event: Event) {
-  const roleId = (event.target as HTMLSelectElement).value
-  if (roleId) emit('roleChange', userId, roleId)
+function currentRoleId(roleName: string) {
+  return store.roleState.find((role) => role.name === roleName)?.id ?? ''
 }
 </script>
 
 <template>
   <div class="user-table">
-    <div class="user-table__summary">
-      <span>{{ activeDepartment?.name || '全部部门' }}</span>
-      <span>{{ activeUsers.length }} 位成员</span>
-    </div>
     <ListSkeleton v-if="isUsersRefreshing && !activeUsers.length" variant="row" :count="5" />
-    <div v-else-if="activeUsers.length" class="user-table__list" role="table" aria-label="人员目录">
-      <div v-for="user in activeUsers" :key="user.id" class="user-row" role="row">
-        <span class="user-row__avatar" aria-hidden="true">{{ user.name.slice(0, 1) }}</span>
-        <span class="user-row__name">
-          <strong>{{ user.name }}</strong>
-          <small>{{ user.username }}</small>
-        </span>
-        <span class="user-row__role">{{ user.roleName }}</span>
-        <select class="user-row__role-select" :aria-label="`为${user.name}分配角色`" @change="roleChanged(user.id, $event)">
-          <option value="">分配角色</option>
-          <option v-for="role in store.roleState" :key="role.id" :value="role.id">{{ role.name }}</option>
-        </select>
-        <span class="user-row__status" :class="`user-row__status--${user.status}`">
-          {{ user.status === 'active' ? '正常' : '已禁用' }}
-        </span>
-        <span class="user-row__time">{{ user.lastActive }}</span>
-        <button
-          class="user-row__action"
-          type="button"
-          :disabled="store.isCommandRefreshing"
-          @click="emit('statusChange', user.id, user.status === 'active' ? 'DISABLED' : 'ENABLED')"
-        >{{ user.status === 'active' ? '禁用' : '启用' }}</button>
-      </div>
-    </div>
-    <div v-else class="empty-state" role="status">
-      <strong>当前部门暂无成员</strong>
-      <span>可以切换部门或联系管理员添加成员。</span>
-    </div>
+    <ElTable
+      v-else-if="visibleUsers.length"
+      v-loading="isUsersRefreshing && !normalizedKeyword"
+      :data="visibleUsers"
+      row-key="id"
+      row-class-name="user-row"
+      class="user-table__grid"
+      aria-label="人员目录"
+    >
+      <ElTableColumn label="成员" min-width="180">
+        <template #default="{ row }">
+          <div class="user-member">
+            <ElAvatar :size="32" class="user-member__avatar">{{ row.name.slice(0, 1) }}</ElAvatar>
+            <span class="user-member__meta">
+              <strong :title="row.name">{{ row.name }}</strong>
+              <small :title="row.username">{{ row.username }}</small>
+            </span>
+          </div>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="所属部门" min-width="110">
+        <template #default="{ row }">{{ row.departmentName || '未分配部门' }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="角色" min-width="150">
+        <template #default="{ row }">
+          <ElSelect
+            :model-value="currentRoleId(row.roleName)"
+            size="small"
+            placeholder="分配角色"
+            :aria-label="`为${row.name}分配角色`"
+            :disabled="store.isCommandRefreshing"
+            @change="(roleId: string) => roleId && emit('roleChange', row.id, roleId)"
+          >
+            <ElOption v-for="role in store.roleState" :key="role.id" :value="role.id" :label="role.name" />
+          </ElSelect>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="状态" width="90">
+        <template #default="{ row }">
+          <ElTag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+            {{ row.status === 'active' ? '正常' : '已禁用' }}
+          </ElTag>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="最近活跃" min-width="100">
+        <template #default="{ row }"><span class="user-table__time">{{ row.lastActive }}</span></template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" width="84" fixed="right" align="right">
+        <template #default="{ row }">
+          <ElButton
+            link
+            :type="row.status === 'active' ? 'warning' : 'primary'"
+            :disabled="store.isCommandRefreshing"
+            @click="emit('statusChange', row.id, row.status === 'active' ? 'DISABLED' : 'ENABLED')"
+          >{{ row.status === 'active' ? '禁用' : '启用' }}</ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <ElEmpty
+      v-else
+      :description="normalizedKeyword ? '没有匹配的成员，请调整搜索关键词' : hasActiveDepartment ? '当前部门暂无成员' : '暂无平台成员'"
+      :image-size="72"
+    />
     <ElPagination
       v-if="userPage.totalPages > 1"
       class="user-pagination"
@@ -72,30 +111,56 @@ function roleChanged(userId: string, event: Event) {
   gap: 0.8rem;
 }
 
-.user-table__summary {
-  display: flex;
-  justify-content: space-between;
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
+.user-table__grid {
+  --el-table-header-bg-color: var(--color-surface-inset);
+  --el-table-row-hover-bg-color: var(--color-fill-subtle);
+  width: 100%;
 }
 
-.user-table__list {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.empty-state {
-  display: grid;
-  place-items: center;
-  gap: 0.4rem;
-  min-height: 8rem;
+.user-table__grid :deep(.el-table__header th) {
   color: var(--color-text-muted);
-  font-size: 0.72rem;
-  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 
-.empty-state strong {
+.user-table__grid :deep(.el-table__cell) {
+  padding: 0.65rem 0;
+  font-size: 0.8rem;
+}
+
+.user-member {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.user-member__avatar {
+  flex-shrink: 0;
+  background: var(--color-cool-soft);
+  color: var(--color-cool);
+  font-weight: 700;
+}
+
+.user-member__meta {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.user-member__meta strong {
+  overflow: hidden;
   color: var(--color-text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-member__meta small,
+.user-table__time {
+  color: var(--color-text-muted);
+  font-size: 0.74rem;
 }
 
 .user-pagination {
@@ -113,106 +178,5 @@ function roleChanged(userId: string, event: Event) {
 .user-pagination :deep(.el-pager li.is-active) {
   background: var(--color-accent);
   color: var(--color-on-accent);
-}
-
-.user-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1.2fr) minmax(6rem, 0.9fr) minmax(7rem, 0.9fr) auto minmax(4.5rem, 0.7fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 0.7rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-}
-
-.user-row:hover {
-  border-color: var(--color-border);
-  background: var(--color-fill-subtle);
-}
-
-.user-row__avatar {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-cool-soft);
-  color: var(--color-cool);
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.user-row__name {
-  display: grid;
-  min-width: 0;
-  gap: 0.2rem;
-}
-
-.user-row__name strong {
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-row__name small,
-.user-row__role,
-.user-row__time {
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
-}
-
-.user-row__status {
-  padding: 0.25rem 0.45rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.65rem;
-  white-space: nowrap;
-}
-
-.user-row__status--active {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.user-row__status--disabled {
-  background: var(--color-fill);
-  color: var(--color-text-muted);
-}
-
-.user-row__action {
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: 0.68rem;
-}
-
-.user-row__role-select {
-  min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  font-size: 0.65rem;
-}
-
-.user-row__action:disabled {
-  cursor: wait;
-  opacity: 0.5;
-}
-
-@media (max-width: 56rem) {
-  .user-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .user-row__role,
-  .user-row__role-select,
-  .user-row__time,
-  .user-row__action {
-    display: none;
-  }
 }
 </style>
