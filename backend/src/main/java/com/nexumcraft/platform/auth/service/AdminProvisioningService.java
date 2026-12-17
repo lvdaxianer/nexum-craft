@@ -15,6 +15,8 @@ import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.domain.UserRole;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
+import com.nexumcraft.platform.organization.security.MenuPermissionDefinition;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -100,11 +102,15 @@ public class AdminProvisioningService implements ApplicationRunner {
         }
         validateConfiguredPassword(admin);
         Optional<PlatformUser> existingAdmin = findAdmin(admin);
+        Role adminRole = ensureAdminRole();
+        ensureAdminPermissions(adminRole);
         if (existingAdmin.isEmpty()) {
-            provisionAdmin(admin);
+            provisionAdmin(admin, adminRole);
             return;
         }
-        synchronizePasswordIfEnabled(existingAdmin.orElseThrow(), admin);
+        PlatformUser user = existingAdmin.orElseThrow();
+        synchronizePasswordIfEnabled(user, admin);
+        ensureUserRole(user, adminRole);
     }
 
     /**
@@ -172,7 +178,7 @@ public class AdminProvisioningService implements ApplicationRunner {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
-    private void provisionAdmin(AuthProperties.AdminProperties admin) {
+    private void provisionAdmin(AuthProperties.AdminProperties admin, Role role) {
         String passwordHash = passwordEncoder.encode(admin.getPassword());
         PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
                 platformProperties.getPlatformId(),
@@ -181,8 +187,18 @@ public class AdminProvisioningService implements ApplicationRunner {
                 admin.getDisplayName(),
                 null,
                 UserStatus.ENABLED));
-        Role role = ensureAdminRole();
-        ensureUserManagementPermission(role);
+        ensureUserRole(user, role);
+    }
+
+    /**
+     * 确保平台管理员与内置角色存在关联。
+     *
+     * @param user 管理员账号
+     * @param role 内置管理员角色
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void ensureUserRole(PlatformUser user, Role role) {
         if (!userRoleRepository.existsByPlatformIdAndUserIdAndRoleId(
                 platformProperties.getPlatformId(), user.getId(), role.getId())) {
             userRoleRepository.save(new UserRole(
@@ -209,21 +225,44 @@ public class AdminProvisioningService implements ApplicationRunner {
     }
 
     /**
-     * 确保初始管理员具备平台用户管理权限。
+     * 确保内置管理员具备既有功能权限和全部叶子菜单权限。
      *
      * @param role 管理员角色
      * @author lvdaxianer@yeah.net
-     * @date 2026-12-02
+     * @date 2026-12-17
      */
-    private void ensureUserManagementPermission(Role role) {
+    private void ensureAdminPermissions(Role role) {
         String platformId = platformProperties.getPlatformId();
-        Permission permission = permissionRepository.findByPlatformIdAndCode(
+        Permission userManagementPermission = permissionRepository.findByPlatformIdAndCode(
                         platformId, "platform:user:manage")
                 .orElseGet(() -> permissionRepository.saveAndFlush(new Permission(
                         platformId, "platform:user:manage", "用户管理",
                         "平台组织管理权限")));
-        if (!rolePermissionRepository.findByPlatformIdAndRoleId(platformId, role.getId())
-                .stream().anyMatch(item -> item.getPermissionId().equals(permission.getId()))) {
+        ensureRolePermission(role, userManagementPermission);
+        for (MenuPermissionDefinition definition : MenuPermissionCatalog.definitions()) {
+            Permission menuPermission = permissionRepository.findByPlatformIdAndCode(
+                            platformId, definition.code())
+                    .orElseGet(() -> permissionRepository.saveAndFlush(new Permission(
+                            platformId,
+                            definition.code(),
+                            definition.name(),
+                            definition.groupName() + " / " + definition.name() + " 菜单访问权限")));
+            ensureRolePermission(role, menuPermission);
+        }
+    }
+
+    /**
+     * 幂等绑定单个权限，不影响角色已有的其他功能权限或自定义关系。
+     *
+     * @param role 目标角色
+     * @param permission 目标权限
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private void ensureRolePermission(Role role, Permission permission) {
+        String platformId = platformProperties.getPlatformId();
+        if (rolePermissionRepository.findByPlatformIdAndRoleId(platformId, role.getId())
+                .stream().noneMatch(item -> item.getPermissionId().equals(permission.getId()))) {
             rolePermissionRepository.save(new RolePermission(
                     platformId, role.getId(), permission.getId()));
         }

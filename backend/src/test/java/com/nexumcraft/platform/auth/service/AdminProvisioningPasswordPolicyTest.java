@@ -5,14 +5,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.nexumcraft.platform.auth.config.AuthProperties;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.organization.domain.Permission;
+import com.nexumcraft.platform.organization.domain.Role;
 import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
@@ -73,16 +79,29 @@ class AdminProvisioningPasswordPolicyTest {
                 "test-platform", "admin", "legacy-hash", "平台管理员", null, UserStatus.ENABLED);
         when(userRepository.findByPlatformIdAndUsername("test-platform", "admin"))
                 .thenReturn(Optional.of(existingUser));
+        RoleRepository roleRepository = mock(RoleRepository.class);
+        Role role = mock(Role.class);
+        when(role.getId()).thenReturn(UUID.randomUUID());
+        when(roleRepository.findByPlatformIdAndCode("test-platform", "platform-admin"))
+                .thenReturn(Optional.of(role));
+        PermissionRepository permissionRepository = mock(PermissionRepository.class);
+        when(permissionRepository.findByPlatformIdAndCode(anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(permissionRepository.saveAndFlush(any(Permission.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        RolePermissionRepository rolePermissionRepository = mock(RolePermissionRepository.class);
+        when(rolePermissionRepository.findByPlatformIdAndRoleId(anyString(), any(UUID.class)))
+                .thenReturn(List.of());
         AdminProvisioningService service = new AdminProvisioningService(
                 userRepository,
                 passwordEncoder,
                 new PasswordPolicy(),
                 properties,
                 platformProperties,
-                mock(RoleRepository.class),
+                roleRepository,
                 mock(UserRoleRepository.class),
-                mock(PermissionRepository.class),
-                mock(RolePermissionRepository.class));
+                permissionRepository,
+                rolePermissionRepository);
 
         service.provisionIfConfigured();
 
