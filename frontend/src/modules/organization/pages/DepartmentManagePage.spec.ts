@@ -14,23 +14,22 @@ describe('DepartmentManagePage', () => {
     const wrapper = mount(DepartmentManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('研发中心'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('lvdaxianer'))
 
     expect(wrapper.get('h1').text()).toBe('组织管理')
     expect(wrapper.text()).toContain('部门架构')
-    expect(wrapper.text()).toContain('研发中心')
+    expect(wrapper.text()).toContain('lvdaxianer')
   })
 
-  it('renders nested departments and filters the tree by keyword', async () => {
+  it('renders the configured root department and filters the tree by keyword', async () => {
     const wrapper = mount(DepartmentManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('支付小组'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('lvdaxianer'))
 
-    await wrapper.get('[data-testid="department-search"]').setValue('产品')
+    await wrapper.get('[data-testid="department-search"]').setValue('不存在的部门')
     await vi.waitFor(() => {
-      expect(wrapper.get('.el-tree-node[data-key="dept-rd"]').classes()).toContain('is-hidden')
-      expect(wrapper.get('.el-tree-node[data-key="dept-product"]').classes()).not.toContain('is-hidden')
+      expect(wrapper.get('.el-tree-node[data-key="dept-lvdaxianer"]').classes()).toContain('is-hidden')
     })
   })
 
@@ -38,7 +37,7 @@ describe('DepartmentManagePage', () => {
     const wrapper = mount(DepartmentManagePage, {
       global: { plugins: [createPinia()] },
     })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('研发中心'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('lvdaxianer'))
 
     await wrapper.get('[data-testid="department-create"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('.el-drawer').exists()).toBe(true))

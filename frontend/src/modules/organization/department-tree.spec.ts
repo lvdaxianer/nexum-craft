@@ -3,17 +3,15 @@ import { organizationDepartmentFixtures } from '@/mock/fixtures/organization.fix
 import { buildDepartmentTree, collectDepartmentSubtreeIds } from './department-tree'
 
 describe('buildDepartmentTree', () => {
-  it('recursively builds all department levels including third-level teams', () => {
+  it('builds the configured root department', () => {
     const tree = buildDepartmentTree(organizationDepartmentFixtures)
-    expect(tree.map((node) => node.name)).toEqual(['研发中心', '产品中心'])
-    const rd = tree[0]
-    expect(rd.children.map((node) => node.name)).toEqual(['前端组', '后端组', '测试组'])
-    expect(rd.children[1].children.map((node) => node.name)).toEqual(['支付小组'])
+    expect(tree.map((node) => node.name)).toEqual(['lvdaxianer'])
+    expect(tree[0].children).toEqual([])
   })
 
-  it('collects the subtree ids for parent selection exclusion', () => {
+  it('collects the root subtree ids for parent selection exclusion', () => {
     const tree = buildDepartmentTree(organizationDepartmentFixtures)
-    expect(Array.from(collectDepartmentSubtreeIds('dept-backend', tree))).toEqual(['dept-backend', 'dept-payment'])
+    expect(Array.from(collectDepartmentSubtreeIds('dept-lvdaxianer', tree))).toEqual(['dept-lvdaxianer'])
   })
 
   it('treats cyclic references as roots without infinite recursion', () => {

@@ -132,6 +132,17 @@ public class PlatformUser extends BasePlatformEntity {
     }
 
     /**
+     * 更新用户所属部门。
+     *
+     * @param departmentId 部门主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public void changeDepartment(UUID departmentId) {
+        this.departmentId = departmentId;
+    }
+
+    /**
      * 返回用户状态。
      *
      * @return 用户状态

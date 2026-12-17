@@ -25,6 +25,7 @@ public class AuthProperties {
     private Duration loginWindow = Duration.ofMinutes(1);
     private int loginMaxAttempts = 10;
     private AdminProperties admin = new AdminProperties();
+    private DeveloperProperties developer = new DeveloperProperties();
 
     /**
      * 返回会话有效期。
@@ -335,6 +336,28 @@ public class AuthProperties {
     }
 
     /**
+     * 返回内置开发者配置。
+     *
+     * @return 内置开发者配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public DeveloperProperties getDeveloper() {
+        return developer;
+    }
+
+    /**
+     * 设置内置开发者配置。
+     *
+     * @param developer 内置开发者配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public void setDeveloper(DeveloperProperties developer) {
+        this.developer = developer;
+    }
+
+    /**
      * 首个管理员配置，密码只用于启动时摘要化，不参与日志输出。
      *
      * @author lvdaxianer@yeah.net
@@ -343,7 +366,7 @@ public class AuthProperties {
     public static class AdminProperties {
         private String username = "";
         private String password = "";
-        private String displayName = "平台管理员";
+        private String displayName = "";
         private boolean syncPassword;
 
         /**
@@ -429,6 +452,91 @@ public class AuthProperties {
          * @param syncPassword 是否同步既有管理员密码
          * @author lvdaxianer@yeah.net
          * @date 2026-12-06
+         */
+        public void setSyncPassword(boolean syncPassword) {
+            this.syncPassword = syncPassword;
+        }
+    }
+
+    /**
+     * 内置开发者配置，密码只用于启动时摘要化，不参与日志输出。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public static class DeveloperProperties {
+        private String username = "";
+        private String password = "";
+        private String displayName = "";
+        private boolean syncPassword;
+
+        /**
+         * 返回开发者用户名。
+         *
+         * @return 开发者用户名
+         */
+        public String getUsername() {
+            return username;
+        }
+
+        /**
+         * 设置开发者用户名。
+         *
+         * @param username 开发者用户名
+         */
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        /**
+         * 返回开发者初始密码。
+         *
+         * @return 开发者初始密码
+         */
+        public String getPassword() {
+            return password;
+        }
+
+        /**
+         * 设置开发者初始密码。
+         *
+         * @param password 开发者初始密码
+         */
+        public void setPassword(String password) {
+            this.password = password;
+        }
+
+        /**
+         * 返回开发者展示名称。
+         *
+         * @return 开发者展示名称
+         */
+        public String getDisplayName() {
+            return displayName;
+        }
+
+        /**
+         * 设置开发者展示名称。
+         *
+         * @param displayName 开发者展示名称
+         */
+        public void setDisplayName(String displayName) {
+            this.displayName = displayName;
+        }
+
+        /**
+         * 返回是否在启动时同步既有开发者密码。
+         *
+         * @return 是否同步既有开发者密码
+         */
+        public boolean isSyncPassword() {
+            return syncPassword;
+        }
+
+        /**
+         * 设置是否在启动时同步既有开发者密码。
+         *
+         * @param syncPassword 是否同步既有开发者密码
          */
         public void setSyncPassword(boolean syncPassword) {
             this.syncPassword = syncPassword;
