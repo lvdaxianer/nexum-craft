@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElInput, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElInput, ElMessageBox } from 'element-plus'
 import type { RoleInput } from '../api'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -87,8 +87,8 @@ async function remove() {
       <RolePermissionPanel @configure="openConfigure" />
     </section>
 
-    <ElDialog v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" width="min(34rem, 92vw)" :close-on-click-modal="false">
-      <form class="organization-form" @submit.prevent="submit">
+    <ElDrawer v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+      <form id="role-edit-form" class="organization-form" @submit.prevent="submit">
         <label>角色编码<ElInput v-model="form.code" /></label>
         <label>角色名称<ElInput v-model="form.name" /></label>
         <label>描述<ElInput v-model="form.description" type="textarea" :rows="3" /></label>
@@ -97,14 +97,16 @@ async function remove() {
             <option v-for="permission in permissionState" :key="permission.id" :value="permission.id">{{ permission.name }}（{{ permission.code }}）</option>
           </select>
         </label>
+      </form>
+      <template #footer>
         <div class="organization-form__actions">
           <ElButton v-if="editingId" type="danger" plain :disabled="isCommandRefreshing" @click="remove">逻辑删除</ElButton>
           <span></span>
-          <ElButton type="primary" native-type="submit" :loading="isCommandRefreshing">保存</ElButton>
-          <ElButton @click="showDialog = false">取消</ElButton>
+          <ElButton type="primary" native-type="submit" form="role-edit-form" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">取消</ElButton>
         </div>
-      </form>
-    </ElDialog>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 

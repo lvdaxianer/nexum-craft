@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElInput, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElInput, ElMessageBox } from 'element-plus'
 import type { DepartmentInput } from '../api'
 import DepartmentTree from '../components/DepartmentTree.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -83,8 +83,8 @@ async function remove(id: string) {
       <DepartmentTree @edit="openEdit" @remove="remove" />
     </section>
 
-    <ElDialog v-model="showDialog" :title="editingId ? '编辑部门' : '新建部门'" width="min(30rem, 92vw)" :close-on-click-modal="false">
-      <form class="organization-form" @submit.prevent="submit">
+    <ElDrawer v-model="showDialog" :title="editingId ? '编辑部门' : '新建部门'" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+      <form id="department-edit-form" class="organization-form" @submit.prevent="submit">
         <label>部门名称<ElInput v-model="form.name" /></label>
         <label>上级部门
           <select v-model="form.parentId">
@@ -93,12 +93,14 @@ async function remove(id: string) {
           </select>
         </label>
         <label>排序值<ElInput v-model.number="form.sortOrder" type="number" /></label>
-        <div class="organization-form__actions">
-          <ElButton type="primary" native-type="submit" :loading="isCommandRefreshing">保存</ElButton>
-          <ElButton @click="showDialog = false">取消</ElButton>
-        </div>
       </form>
-    </ElDialog>
+      <template #footer>
+        <div class="organization-form__actions">
+          <ElButton type="primary" native-type="submit" form="department-edit-form" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">取消</ElButton>
+        </div>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 

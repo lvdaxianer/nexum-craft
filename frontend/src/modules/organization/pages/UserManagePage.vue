@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElInput, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElInput, ElMessageBox } from 'element-plus'
 import type { UserInput } from '../api'
 import UserTable from '../components/UserTable.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -84,8 +84,8 @@ async function handleRoleChange(userId: string, roleId: string) {
       </div>
     </section>
 
-    <ElDialog v-model="showCreateDialog" title="添加用户" width="min(32rem, 92vw)" :close-on-click-modal="false">
-      <form class="organization-form" @submit.prevent="submitUser">
+    <ElDrawer v-model="showCreateDialog" title="添加用户" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+      <form id="create-user-form" class="organization-form" @submit.prevent="submitUser">
         <label>登录名<ElInput v-model="form.username" autocomplete="off" /></label>
         <label>初始密码<ElInput v-model="form.password" type="password" show-password autocomplete="new-password" /></label>
         <label>展示名称<ElInput v-model="form.displayName" /></label>
@@ -100,12 +100,14 @@ async function handleRoleChange(userId: string, roleId: string) {
             <option v-for="role in roleState" :key="role.id" :value="role.id">{{ role.name }}</option>
           </select>
         </label>
-        <div class="organization-form__actions">
-          <ElButton type="primary" native-type="submit" :loading="isCommandRefreshing">保存</ElButton>
-          <ElButton @click="showCreateDialog = false">取消</ElButton>
-        </div>
       </form>
-    </ElDialog>
+      <template #footer>
+        <div class="organization-form__actions">
+          <ElButton type="primary" native-type="submit" form="create-user-form" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showCreateDialog = false">取消</ElButton>
+        </div>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 
