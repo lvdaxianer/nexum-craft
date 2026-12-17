@@ -41,7 +41,7 @@ public class ModelAuditService {
     @Transactional
     public void record(AuthenticatedUser actor, ModelAuditEntry entry) {
         auditLogRepository.save(new AuditLog(
-                platformProperties.getPlatformId(), actor.id(), entry.action(), TARGET_TYPE,
+                platformProperties.getPlatformId(), actor.id(), actor.username(), entry.action(), TARGET_TYPE,
                 String.valueOf(entry.targetId()), entry.result(),
                 TraceContext.current().orElse(""), entry.details()));
     }

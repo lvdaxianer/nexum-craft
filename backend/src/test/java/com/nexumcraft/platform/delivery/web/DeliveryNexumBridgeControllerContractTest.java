@@ -11,6 +11,7 @@ import com.nexumcraft.platform.common.web.GlobalExceptionHandler;
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.service.AuthService;
 import com.nexumcraft.platform.auth.security.SecurityErrorResponseWriter;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.delivery.service.DeliveryNexumBridgeService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +44,9 @@ class DeliveryNexumBridgeControllerContractTest {
 
     @MockBean
     private SecurityErrorResponseWriter securityErrorResponseWriter;
+
+    @MockBean
+    private AuditLogWriter auditLogWriter;
 
     @Test
     void routesRoundScopedChatProtocolPathToBridgeService() throws Exception {

@@ -93,7 +93,35 @@ public class AuditLog extends BasePlatformEntity {
             String result,
             String traceId,
             String details) {
-        this(platformId, new AuditEvent(AuditType.OPERATION, actorUserId, "", action,
+        this(platformId, actorUserId, "", action, targetType, targetId, result, traceId, details);
+    }
+
+    /**
+     * 创建包含操作者账号快照的操作审计记录。
+     *
+     * @param platformId 平台标识
+     * @param actorUserId 操作用户主键
+     * @param actorAccount 操作者账号快照
+     * @param action 操作编码
+     * @param targetType 目标类型
+     * @param targetId 目标标识
+     * @param result 操作结果
+     * @param traceId 请求关联标识
+     * @param details 脱敏后的结构化详情
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    public AuditLog(
+            String platformId,
+            UUID actorUserId,
+            String actorAccount,
+            String action,
+            String targetType,
+            String targetId,
+            String result,
+            String traceId,
+            String details) {
+        this(platformId, new AuditEvent(AuditType.OPERATION, actorUserId, actorAccount, action,
                 AuditLabelCatalog.actionLabel(action, ""), targetType,
                 AuditLabelCatalog.targetLabel(targetType, ""), targetId, "", result, traceId, "", "", details));
     }

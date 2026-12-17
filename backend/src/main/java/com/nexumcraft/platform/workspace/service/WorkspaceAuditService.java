@@ -21,7 +21,8 @@ public class WorkspaceAuditService {
     @Transactional
     public void record(AuthenticatedUser actor, String action, UUID targetId, String summary) {
         auditLogRepository.save(new AuditLog(
-                actor.platformId(), actor.id(), action, "WORKSPACE", String.valueOf(targetId),
+                actor.platformId(), actor.id(), actor.username(), action,
+                "WORKSPACE", String.valueOf(targetId),
                 "SUCCESS", TraceContext.current().orElse(""), summary));
     }
 }

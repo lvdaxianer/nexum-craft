@@ -71,9 +71,9 @@ public class AuditLogQueryService {
         Page<AuditLog> result = repository.search(
                 platformProperties.getPlatformId(), normalize(query.keyword()), normalize(query.result()),
                 query.auditType(), pageable);
-        Map<UUID, String> actorNames = actorNames(result.getContent());
+        Map<UUID, ActorInfo> actorInfo = actorInfo(result.getContent());
         return PageResponse.of(result.getContent().stream()
-                        .map(entry -> toResponse(entry, actorNames)).toList(),
+                        .map(entry -> toResponse(entry, actorInfo)).toList(),
                 page, pageSize, result.getTotalElements());
     }
 
@@ -88,14 +88,18 @@ public class AuditLogQueryService {
     @Transactional(readOnly = true)
     public Optional<AuditLogResponse> findById(UUID id) {
         return repository.findByPlatformIdAndId(platformProperties.getPlatformId(), id)
-                .map(entry -> toResponse(entry, actorNames(List.of(entry))));
+                .map(entry -> toResponse(entry, actorInfo(List.of(entry))));
     }
 
-    private AuditLogResponse toResponse(AuditLog entry, Map<UUID, String> actorNames) {
+    private AuditLogResponse toResponse(AuditLog entry, Map<UUID, ActorInfo> actorInfo) {
         AuditType auditType = entry.getAuditType() == null ? AuditType.OPERATION : entry.getAuditType();
         String actorAccount = valueOrEmpty(entry.getActorAccount());
         UUID actorUserId = entry.getActorUserId();
-        String actorName = actorUserId == null ? null : actorNames.get(actorUserId);
+        ActorInfo currentActor = actorUserId == null ? null : actorInfo.get(actorUserId);
+        if (actorAccount.isBlank() && currentActor != null) {
+            actorAccount = valueOrEmpty(currentActor.username());
+        }
+        String actorName = currentActor == null ? null : currentActor.displayName();
         if (actorName == null || actorName.isBlank()) {
             actorName = actorAccount.isBlank() ? "未知操作者" : actorAccount;
         }
@@ -108,14 +112,24 @@ public class AuditLogQueryService {
                 entry.getUserAgent(), entry.getTraceId(), safeDetails(entry.getDetails()));
     }
 
-    private Map<UUID, String> actorNames(List<AuditLog> entries) {
+    /**
+     * 批量读取当前平台的操作者显示名和登录名。
+     *
+     * @param entries 审计记录
+     * @return 按用户主键索引的操作者信息
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private Map<UUID, ActorInfo> actorInfo(List<AuditLog> entries) {
         Set<UUID> ids = entries.stream().map(AuditLog::getActorUserId)
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Map.of();
         }
         return userRepository.findByPlatformIdAndIdIn(platformProperties.getPlatformId(), ids)
-                .stream().collect(Collectors.toMap(PlatformUser::getId, PlatformUser::getDisplayName));
+                .stream().collect(Collectors.toMap(
+                        PlatformUser::getId,
+                        user -> new ActorInfo(user.getDisplayName(), user.getUsername())));
     }
 
     /**
@@ -141,5 +155,16 @@ public class AuditLogQueryService {
 
     private String valueOrEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    /**
+     * 审计操作者的同平台身份信息。
+     *
+     * @param displayName 用户展示名
+     * @param username 用户登录名
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private record ActorInfo(String displayName, String username) {
     }
 }
