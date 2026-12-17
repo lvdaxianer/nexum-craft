@@ -2,7 +2,10 @@ package com.nexumcraft.platform.auth.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
+
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
@@ -65,15 +68,64 @@ class AdminProvisioningTest {
                     assertThat(user.getPasswordHash()).isNotEqualTo("Bootstrap-Init-123");
                     assertThat(userRoleRepository.findByPlatformIdAndUserId(
                             "test-platform", user.getId())).singleElement().satisfies(userRole -> {
-                                assertThat(rolePermissionRepository
-                                        .findByPlatformIdAndRoleId(
-                                                "test-platform", userRole.getRoleId()))
-                                        .singleElement()
-                                        .extracting(item -> permissionRepository.findById(
+                                assertThat(rolePermissionRepository.findByPlatformIdAndRoleId(
+                                        "test-platform", userRole.getRoleId()).stream()
+                                        .map(item -> permissionRepository.findById(
                                                 item.getPermissionId()).orElseThrow().getCode())
-                                        .isEqualTo("platform:user:manage");
+                                        .toList())
+                                        .contains("platform:user:manage");
                             });
                 });
+    }
+
+    /**
+     * 验证内置管理员拥有全部叶子菜单权限，重复初始化不会重复写入或移除既有功能权限。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldProvisionAllLeafMenuPermissionsIdempotently() {
+        provisioningService.provisionIfConfigured();
+        int permissionCountBefore = permissionRepository
+                .findByPlatformIdOrderByIdAsc("test-platform").size();
+        int rolePermissionCountBefore = rolePermissionRepository
+                .findByPlatformIdAndRoleId("test-platform", bootstrapRoleId()).size();
+
+        provisioningService.provisionIfConfigured();
+
+        assertThat(permissionRepository.findByPlatformIdOrderByIdAsc("test-platform"))
+                .filteredOn(permission -> MenuPermissionCatalog.codes().contains(permission.getCode()))
+                .extracting(permission -> permission.getCode())
+                .containsExactlyInAnyOrderElementsOf(MenuPermissionCatalog.codes());
+        assertThat(permissionRepository.findByPlatformIdOrderByIdAsc("test-platform"))
+                .filteredOn(permission -> permission.getCode().equals("platform:user:manage"))
+                .hasSize(1);
+        assertThat(permissionRepository.findByPlatformIdOrderByIdAsc("test-platform"))
+                .hasSize(permissionCountBefore);
+        assertThat(rolePermissionRepository.findByPlatformIdAndRoleId(
+                "test-platform", bootstrapRoleId()))
+                .hasSize(rolePermissionCountBefore)
+                .extracting(item -> permissionRepository.findById(item.getPermissionId())
+                        .orElseThrow().getCode())
+                .contains("platform:user:manage")
+                .containsAll(MenuPermissionCatalog.codes());
+    }
+
+    /**
+     * 获取预置管理员绑定的角色主键。
+     *
+     * @return 管理员角色主键
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private UUID bootstrapRoleId() {
+        return userRoleRepository.findByPlatformIdAndUserId(
+                        "test-platform",
+                        userRepository.findByPlatformIdAndUsername(
+                                "test-platform", "bootstrap-admin").orElseThrow().getId())
+                .get(0)
+                .getRoleId();
     }
 
     /**
