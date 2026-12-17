@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
-import { ElButton, ElDialog, ElInput, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElDrawer, ElInput, ElOption, ElSelect } from 'element-plus'
 
 interface Props {
   open: boolean
@@ -35,11 +35,15 @@ function confirm() {
 </script>
 
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
+    size="min(100%, 36rem)"
+    destroy-on-close
     class="clone-dialog"
     :show-close="false"
     :teleported="false"
+    :close-on-click-modal="!submitting"
+    :close-on-press-escape="!submitting"
     @close="emit('close')"
   >
     <template #header>
@@ -48,7 +52,7 @@ function confirm() {
           <p>WORKSPACE FORK</p>
           <h2>克隆工作区</h2>
         </div>
-        <ElButton text aria-label="关闭克隆对话框" @click="emit('close')">×</ElButton>
+        <ElButton text aria-label="关闭克隆对话框" :disabled="submitting" @click="emit('close')">×</ElButton>
       </div>
     </template>
     <p class="clone-dialog__description">将复制代码、资源、标签和配置，创建一个完全独立的新工作区。</p>
@@ -70,30 +74,33 @@ function confirm() {
       当前工作区不使用 Git 分支，本次只复制工作区内容，不会执行 Git Clone 或切换分支。
     </p>
     <p v-if="error" class="clone-dialog__error" role="alert">{{ error }}</p>
-    <div class="clone-dialog__actions">
-      <ElButton @click="emit('close')">取消</ElButton>
-      <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? '正在准备会话…' : '确认 Fork' }}</ElButton>
-    </div>
-  </ElDialog>
+    <template #footer>
+      <div class="clone-dialog__actions">
+        <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
+        <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? '正在准备会话…' : '确认 Fork' }}</ElButton>
+      </div>
+    </template>
+  </ElDrawer>
 </template>
 
 <style lang="scss" scoped>
-.clone-dialog :deep(.el-dialog) {
-  width: min(100% - 2rem, 31rem);
-  padding: 1.35rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+.clone-dialog :deep(.el-drawer) {
+  border-left: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   box-shadow: var(--shadow-xl);
 }
 
-.clone-dialog :deep(.el-dialog__header) {
+.clone-dialog :deep(.el-drawer__header) {
   margin: 0;
-  padding: 0;
+  padding: 1.15rem 1.35rem;
 }
 
-.clone-dialog :deep(.el-dialog__body) {
-  padding: 0;
+.clone-dialog :deep(.el-drawer__body) {
+  padding: 1.15rem 1.35rem;
+}
+
+.clone-dialog :deep(.el-drawer__footer) {
+  padding: 0.95rem 1.35rem;
 }
 
 .clone-dialog__heading,
@@ -126,7 +133,7 @@ function confirm() {
 }
 
 .clone-dialog__description {
-  margin: 1rem 0 1.25rem;
+  margin: 0 0 1.25rem;
   color: var(--color-text-secondary);
   font-size: 0.8rem;
   line-height: 1.6;
@@ -188,7 +195,6 @@ function confirm() {
 
 .clone-dialog__actions {
   justify-content: flex-end;
-  margin-top: 1.4rem;
 }
 
 .clone-dialog__actions .el-button {

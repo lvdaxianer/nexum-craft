@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElColorPicker, ElDialog, ElInput, ElMessage, ElMessageBox, ElPopover, ElTooltip } from 'element-plus'
+import { ElButton, ElColorPicker, ElDrawer, ElInput, ElMessage, ElMessageBox, ElPopover, ElTooltip } from 'element-plus'
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import type { SessionTagRecord } from '../quick-session-api'
@@ -225,10 +225,11 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
       </ElTooltip>
     </div>
 
-    <ElDialog
+    <ElDrawer
       v-model="editorOpen"
       :title="dialogTitle"
-      width="min(24rem, 92vw)"
+      size="min(100%, 28rem)"
+      destroy-on-close
       class="tag-editor-dialog"
       :close-on-click-modal="!saving"
       :close-on-press-escape="!saving"
@@ -265,7 +266,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
           {{ saving ? '保存中…' : '保存' }}
         </ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
   </aside>
 </template>
 

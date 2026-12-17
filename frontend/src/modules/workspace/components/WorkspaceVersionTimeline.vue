@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElButton, ElDialog, ElInput, ElPagination } from 'element-plus'
+import { ElButton, ElDrawer, ElInput, ElPagination } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -185,7 +185,7 @@ onMounted(() => { void versionsState.load(0) })
 
     <WorkspaceDiffPanel :workspace-id="props.workspaceId" :scope-dir="scopeDir" :versions="versions" :from-ref="diffFrom" :to-ref="diffTo" />
 
-    <ElDialog v-model="showCreateDialog" title="生成工作区版本" width="min(30rem, 92vw)" :close-on-click-modal="!versionsState.operation" :close-on-press-escape="!versionsState.operation">
+    <ElDrawer v-model="showCreateDialog" title="生成工作区版本" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!versionsState.operation" :close-on-press-escape="!versionsState.operation">
       <div class="workspace-version-dialog" aria-live="polite">
         <p>为 <strong>{{ scopeDir }}/</strong> 保存当前工作副本的完整清单。</p>
         <label for="workspace-version-label">版本说明（可选）</label>
@@ -197,9 +197,9 @@ onMounted(() => { void versionsState.load(0) })
         <ElButton :disabled="Boolean(operation)" @click="showCreateDialog = false">取消</ElButton>
         <ElButton data-testid="workspace-version-create-submit" type="primary" :loading="operation === 'create'" @click="createVersion">确认生成</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <ElDialog :model-value="Boolean(restoreVersion)" data-testid="workspace-version-restore-dialog" title="确认恢复版本？" width="min(32rem, 92vw)" :close-on-click-modal="!operation" :close-on-press-escape="!operation" @close="restoreVersion = null">
+    <ElDrawer :model-value="Boolean(restoreVersion)" data-testid="workspace-version-restore-dialog" title="确认恢复版本？" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!operation" :close-on-press-escape="!operation" @close="restoreVersion = null">
       <div v-if="restoreVersion" class="workspace-version-dialog" aria-live="polite">
         <p class="workspace-version-dialog__danger">恢复 v{{ restoreVersion.versionNo }} 会覆盖当前工作副本的未保存变化。</p>
         <label class="workspace-version-dialog__checkbox"><input v-model="restoreSnapshotCurrent" data-testid="workspace-version-snapshot-current" type="checkbox"> 先为当前状态生成版本（推荐）</label>
@@ -210,7 +210,7 @@ onMounted(() => { void versionsState.load(0) })
         <ElButton :disabled="Boolean(operation)" @click="restoreVersion = null">取消</ElButton>
         <ElButton data-testid="workspace-version-restore-submit" type="danger" :loading="operation === 'restore'" @click="confirmRestore">确认恢复</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
     <ActionConfirmPopover :open="Boolean(deleteVersion)" :reference="deleteReference" title="确认删除这个版本？" :description="deleteVersion ? `删除 v${deleteVersion.versionNo} 后，其 manifest 引用将释放，操作不可撤销。` : ''" :submitting="operation === 'delete'" :error="deleteError" danger @close="closeDelete" @confirm="confirmDelete" />
   </section>

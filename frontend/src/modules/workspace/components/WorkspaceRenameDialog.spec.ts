@@ -6,7 +6,7 @@ import WorkspaceRenameDialog from './WorkspaceRenameDialog.vue'
 describe('WorkspaceRenameDialog', () => {
   const global = {
     plugins: [createPinia()],
-    stubs: { ElDialog: { template: '<div><slot name="header" /><slot /></div>' } },
+    stubs: { ElDrawer: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' } },
   }
 
   it('prefills the current workspace name and emits a trimmed name', async () => {

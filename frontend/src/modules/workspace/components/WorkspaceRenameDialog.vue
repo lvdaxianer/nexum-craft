@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElButton, ElDialog, ElInput } from 'element-plus'
+import { ElButton, ElDrawer, ElInput } from 'element-plus'
 import { useWorkspaceStore } from '../stores/workspace.store'
 
 interface Props {
@@ -44,8 +44,10 @@ function closeOnEscape(): void {
 
 <template>
   <div v-if="open" class="workspace-rename-dialog" data-testid="workspace-rename-dialog" @keydown.esc="closeOnEscape">
-    <ElDialog
+    <ElDrawer
       :model-value="open"
+      size="min(100%, 28rem)"
+      destroy-on-close
       class="workspace-rename-dialog__panel"
       :show-close="false"
       :teleported="false"
@@ -68,26 +70,35 @@ function closeOnEscape(): void {
         <ElInput v-model="name" :disabled="submitting" autofocus maxlength="128" show-word-limit @keyup.enter="confirm" />
       </label>
       <p v-if="error || validationError" class="workspace-rename-dialog__error" role="alert">{{ error || validationError }}</p>
-      <div class="workspace-rename-dialog__actions">
-        <ElButton data-testid="rename-cancel" :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton data-testid="rename-confirm" type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? '保存中…' : '保存名称' }}</ElButton>
-      </div>
-    </ElDialog>
+      <template #footer>
+        <div class="workspace-rename-dialog__actions">
+          <ElButton data-testid="rename-cancel" :disabled="submitting" @click="emit('close')">取消</ElButton>
+          <ElButton data-testid="rename-confirm" type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? '保存中…' : '保存名称' }}</ElButton>
+        </div>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 
 <style lang="scss" scoped>
-.workspace-rename-dialog :deep(.el-dialog) {
-  width: min(100% - 2rem, 31rem);
-  padding: 1.35rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+.workspace-rename-dialog :deep(.el-drawer) {
+  border-left: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   box-shadow: var(--shadow-xl);
 }
 
-.workspace-rename-dialog :deep(.el-dialog__header),
-.workspace-rename-dialog :deep(.el-dialog__body) { margin: 0; padding: 0; }
+.workspace-rename-dialog :deep(.el-drawer__header) {
+  margin: 0;
+  padding: 1.15rem 1.35rem;
+}
+
+.workspace-rename-dialog :deep(.el-drawer__body) {
+  padding: 1.15rem 1.35rem;
+}
+
+.workspace-rename-dialog :deep(.el-drawer__footer) {
+  padding: 0.95rem 1.35rem;
+}
 
 .workspace-rename-dialog__heading,
 .workspace-rename-dialog__actions {
@@ -119,7 +130,7 @@ function closeOnEscape(): void {
 }
 
 .workspace-rename-dialog__description {
-  margin: 1rem 0 1.25rem;
+  margin: 0 0 1.25rem;
   color: var(--color-text-secondary);
   font-size: 0.8rem;
   line-height: 1.6;
@@ -147,7 +158,6 @@ function closeOnEscape(): void {
 
 .workspace-rename-dialog__actions {
   justify-content: flex-end;
-  margin-top: 1.4rem;
 }
 
 .workspace-rename-dialog__actions .el-button {

@@ -15,7 +15,7 @@ describe('WorkspaceCloneDialog', () => {
         branchError: '',
         submitting: false,
       },
-      global: { stubs: { ElDialog: { template: '<div><slot name="header" /><slot /></div>' } } },
+      global: { stubs: { ElDrawer: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' } } },
     })
     expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(true)
     await wrapper.get('input').setValue('开发副本')
@@ -36,7 +36,7 @@ describe('WorkspaceCloneDialog', () => {
         branchError: '',
         submitting: false,
       },
-      global: { stubs: { ElDialog: { template: '<div><slot name="header" /><slot /></div>' } } },
+      global: { stubs: { ElDrawer: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' } } },
     })
 
     expect(wrapper.find('[data-testid="clone-branch-select"]').exists()).toBe(false)
@@ -55,7 +55,7 @@ describe('WorkspaceCloneDialog', () => {
         branchError: '分支列表暂不可用',
         submitting: false,
       },
-      global: { stubs: { ElDialog: { template: '<div><slot name="header" /><slot /></div>' } } },
+      global: { stubs: { ElDrawer: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' } } },
     })
 
     await wrapper.get('.clone-dialog__retry').trigger('click')
