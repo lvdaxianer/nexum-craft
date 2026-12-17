@@ -184,7 +184,8 @@ public class AdminProvisioningService implements ApplicationRunner {
                 platformProperties.getPlatformId(),
                 admin.getUsername(),
                 passwordHash,
-                admin.getDisplayName(),
+                StringUtils.hasText(admin.getDisplayName())
+                        ? admin.getDisplayName() : "平台管理员",
                 null,
                 UserStatus.ENABLED));
         ensureUserRole(user, role);

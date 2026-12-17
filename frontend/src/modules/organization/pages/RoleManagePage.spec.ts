@@ -22,7 +22,7 @@ describe('RoleManagePage', () => {
     expect(wrapper.text()).toContain('角色与权限')
     expect(wrapper.text()).toContain('平台管理员')
     expect(wrapper.get('.el-table__header').text()).toContain('作用域')
-    expect(wrapper.findAll('.el-table__body .el-table__row')).toHaveLength(4)
+    expect(wrapper.findAll('.el-table__body .el-table__row')).toHaveLength(2)
   })
 
   it('uses the permission tree and validates role code and name', async () => {

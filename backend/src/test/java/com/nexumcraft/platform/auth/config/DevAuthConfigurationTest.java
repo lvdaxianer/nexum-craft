@@ -55,4 +55,27 @@ class DevAuthConfigurationTest {
         assertThat(usernameProperty).contains("${NEXUM_AUTH_ADMIN_USERNAME:admin}");
         assertThat(syncPasswordProperty).contains("${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:true}");
     }
+
+    /**
+     * 开发环境应提供可被环境变量覆盖的默认开发者凭据。
+     *
+     * @throws IOException 读取开发配置失败
+     */
+    @Test
+    void shouldProvideOverridableDevelopmentUserCredentials() throws IOException {
+        var resource = new ClassPathResource("application-dev.yml");
+        var propertySources = new YamlPropertySourceLoader().load("application-dev", resource);
+
+        var usernameProperty = propertySources.stream()
+                .map(propertySource -> propertySource.getProperty("nexum.auth.developer.username"))
+                .filter(Objects::nonNull)
+                .findFirst();
+        var passwordProperty = propertySources.stream()
+                .map(propertySource -> propertySource.getProperty("nexum.auth.developer.password"))
+                .filter(Objects::nonNull)
+                .findFirst();
+
+        assertThat(usernameProperty).contains("${NEXUM_AUTH_DEVELOPER_USERNAME:developer}");
+        assertThat(passwordProperty).contains("${NEXUM_AUTH_DEVELOPER_PASSWORD:DevUser@2026}");
+    }
 }

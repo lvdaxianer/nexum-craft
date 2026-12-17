@@ -22,8 +22,8 @@ describe('mock api', () => {
       user: {
         id: 1,
         username: 'admin',
-        displayName: '林墨',
-        departmentName: '研发中心',
+        displayName: '平台管理员',
+        departmentName: 'lvdaxianer',
         roleNames: ['平台管理员'],
       },
     })
@@ -52,10 +52,10 @@ describe('mock api', () => {
 
     expect(user).toEqual({
       id: '1',
-      name: '林墨',
+      name: '平台管理员',
       username: 'admin',
       roleName: '平台管理员',
-      departmentName: '研发中心',
+      departmentName: 'lvdaxianer',
     })
   })
 
@@ -79,7 +79,7 @@ describe('mock api', () => {
 
   it('returns explicit pagination metadata for dashboard and organization lists', async () => {
     const projects = await apiClient.get<PageResult<DashboardProject>>('/dashboard/projects', { query: { page: 1, pageSize: 2 } })
-    const users = await apiClient.get<PageResult<OrganizationUser>>('/organization/users', { query: { departmentId: 'dept-rd', page: 1, pageSize: 1 } })
+    const users = await apiClient.get<PageResult<OrganizationUser>>('/organization/users', { query: { departmentId: 'dept-lvdaxianer', page: 1, pageSize: 1 } })
 
     expect(projects).toMatchObject({ page: 1, pageSize: 2, total: expect.any(Number), totalPages: expect.any(Number) })
     expect(projects.items).toHaveLength(2)
