@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import type { RoleInput } from '../api'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
+import RolePermissionSelector from '../components/RolePermissionSelector.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 
 const store = useOrganizationStore()
@@ -14,6 +15,9 @@ const editingId = ref<string | null>(null)
 const formRef = ref<FormInstance>()
 const form = ref<RoleInput>({ code: '', name: '', description: '' })
 const selectedPermissionIds = ref<string[]>([])
+const isPermissionLoading = ref(false)
+const permissionLoadFailed = ref(false)
+const isPermissionBusy = computed(() => isPermissionLoading.value || isCommandRefreshing.value)
 const rules: FormRules<RoleInput> = {
   code: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
   name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
@@ -24,25 +28,34 @@ function openCreate() {
   editingId.value = null
   form.value = { code: '', name: '', description: '' }
   selectedPermissionIds.value = []
+  permissionLoadFailed.value = false
   showDialog.value = true
 }
 
-function openConfigure(id: string) {
+async function openConfigure(id: string) {
   const role = roleState.value.find((item) => item.id === id)
   if (!role) return
   editingId.value = id
   form.value = { code: role.code, name: role.name, description: '' }
   selectedPermissionIds.value = []
+  permissionLoadFailed.value = false
   showDialog.value = true
+  isPermissionLoading.value = true
+  const permissionIds = await store.loadRolePermissions(id)
+  if (permissionIds) selectedPermissionIds.value = permissionIds
+  else permissionLoadFailed.value = true
+  isPermissionLoading.value = false
 }
 
 async function submit() {
+  if (isPermissionBusy.value || permissionLoadFailed.value) return
   if (!await formRef.value?.validate().catch(() => false)) return
-  const success = editingId.value
+  const result = editingId.value
     ? await store.updateRole(editingId.value, form.value)
     : await store.createRole(form.value)
-  if (!success) return
-  if (editingId.value) await store.replaceRolePermissions(editingId.value, selectedPermissionIds.value)
+  if (!result) return
+  const roleId = editingId.value ?? (typeof result === 'object' ? result.id : null)
+  if (!roleId || !await store.replaceRolePermissions(roleId, selectedPermissionIds.value)) return
   showDialog.value = false
 }
 
@@ -90,7 +103,7 @@ async function remove() {
       <RolePermissionPanel @configure="openConfigure" />
     </section>
 
-    <ElDrawer v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+    <ElDrawer v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isPermissionBusy">
       <ElForm ref="formRef" id="role-edit-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
         <ElFormItem label="角色编码" prop="code">
           <ElInput v-model="form.code" placeholder="例如 project-admin" />
@@ -101,18 +114,20 @@ async function remove() {
         <ElFormItem label="描述" prop="description">
           <ElInput v-model="form.description" type="textarea" :rows="3" placeholder="补充角色的使用范围说明" />
         </ElFormItem>
-        <ElFormItem label="权限" prop="selectedPermissionIds">
-          <ElSelect v-model="selectedPermissionIds" multiple filterable collapse-tags :max-collapse-tags="3" placeholder="选择权限" style="width: 100%">
-            <ElOption v-for="permission in permissionState" :key="permission.id" :value="permission.id" :label="`${permission.name}（${permission.code}）`" />
-          </ElSelect>
+        <ElFormItem label="权限">
+          <div v-if="isPermissionLoading" class="permission-loading" role="status">正在读取角色权限…</div>
+          <p v-else-if="permissionLoadFailed" class="permission-load-error" role="alert">
+            权限读取失败，请关闭后重试。{{ errorMessage }}
+          </p>
+          <RolePermissionSelector v-else v-model="selectedPermissionIds" :permissions="permissionState" />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <div class="organization-form__actions">
-          <ElButton v-if="editingId" type="danger" plain :disabled="isCommandRefreshing" @click="remove">逻辑删除</ElButton>
+          <ElButton v-if="editingId" type="danger" plain :disabled="isPermissionBusy" @click="remove">逻辑删除</ElButton>
           <span></span>
-          <ElButton type="primary" :loading="isCommandRefreshing" @click="submit">保存</ElButton>
-          <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">取消</ElButton>
+          <ElButton type="primary" :loading="isPermissionBusy" :disabled="permissionLoadFailed" @click="submit">保存</ElButton>
+          <ElButton :disabled="isPermissionBusy" @click="showDialog = false">取消</ElButton>
         </div>
       </template>
     </ElDrawer>
@@ -207,6 +222,22 @@ async function remove() {
   grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 0.5rem;
+}
+
+.permission-loading,
+.permission-load-error {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.permission-load-error {
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 @media (max-width: 40rem) {

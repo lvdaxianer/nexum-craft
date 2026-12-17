@@ -56,11 +56,26 @@ export interface UserInput {
   roleIds?: string[]
 }
 
+export type PermissionType = 'MENU' | 'ACTION'
+
 export interface PermissionRecord {
   id: string
   code: string
   name: string
   description: string
+  type: PermissionType
+  route: string
+  groupCode: string
+  groupName: string
+}
+
+interface BackendPermissionRecord extends Omit<PermissionRecord, 'id'> {
+  id: string
+}
+
+export interface RolePermissionResponse {
+  roleId: string
+  permissionIds: string[]
 }
 
 /**
@@ -242,5 +257,14 @@ export function replaceRolePermissions(roleId: string, permissionIds: string[]) 
 
 /** 查询权限目录。 */
 export function getOrganizationPermissions(page = 1, pageSize = 100) {
-  return apiClient.get<PageResult<PermissionRecord>>('/organization/permissions', { query: { page, pageSize } })
+  return apiClient
+    .get<PageResult<BackendPermissionRecord>>('/organization/permissions', { query: { page, pageSize } })
+    .then((response) => normalizePage(response, (permission) => ({ ...permission, id: String(permission.id) })))
+}
+
+/** 查询角色已绑定的权限主键。 */
+export function getRolePermissions(roleId: string) {
+  return apiClient
+    .get<{ roleId: string; permissionIds: string[] }>(`/organization/roles/${encodeURIComponent(roleId)}/permissions`)
+    .then((response): RolePermissionResponse => ({ roleId: String(response.roleId), permissionIds: response.permissionIds.map(String) }))
 }
