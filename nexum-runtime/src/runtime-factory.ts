@@ -1,10 +1,34 @@
-import { createLocalRuntime, type NexumDefaultRuntime } from "nexum-ai/application"
+import {
+  createLocalPluginSource,
+  createLocalRuntime,
+  createNexumPluginRegistry,
+  type NexumApplicationPluginRegistry,
+  type NexumDefaultRuntime,
+} from "nexum-ai/application"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
 import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
+import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
+const automaticLoopPluginIDs = ["requirement-orchestration"] as const
+
+/**
+ * 创建交付运行时使用的插件注册表。
+ *
+ * @returns 包含本地 Token Usage 与内置需求编排插件的注册表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-17
+ */
+export function createDeliveryPluginRegistry(): NexumApplicationPluginRegistry {
+  return createNexumPluginRegistry({
+    sources: [
+      createLocalPluginSource([pluginRoot]),
+      createRequirementOrchestrationPluginSource(),
+    ],
+  })
+}
 
 export type RuntimeModel = {
   id: string
@@ -65,14 +89,16 @@ export async function createDeliveryRuntime(
         persistence,
         model: modelPort,
         modelConfig: persistence.modelConfig,
-        pluginRoots: [pluginRoot],
+        pluginRegistry: createDeliveryPluginRegistry(),
+        automaticLoopPluginIDs,
       })
       return { runtime, persistence, modelId: resolved.id }
     }
     const runtime = createLocalRuntime({
       persistence,
       modelConfig: persistence.modelConfig,
-      pluginRoots: [pluginRoot],
+      pluginRegistry: createDeliveryPluginRegistry(),
+      automaticLoopPluginIDs,
     })
     return { runtime, persistence }
   } catch (error) {
