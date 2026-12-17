@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.auth.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexumcraft.platform.auth.domain.PlatformUser;
@@ -150,6 +151,54 @@ class PermissionAuthorizationTest {
         mockMvc.perform(get("/api/v1/admin/security-probe")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * 验证普通已认证用户可以读取非敏感的平台根目录健康状态。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    @Test
+    void shouldAllowAuthenticatedUserToReadPlatformRootStatus() throws Exception {
+        String token = login("member");
+
+        mockMvc.perform(get("/api/v1/platform/root-status")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.configured").exists())
+                .andExpect(jsonPath("$.data.usable").exists())
+                .andExpect(jsonPath("$.data.rootDirectory").doesNotExist());
+    }
+
+    /**
+     * 验证普通用户不能读取平台设置内容。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    @Test
+    void shouldRejectOrdinaryUserFromReadingPlatformSettings() throws Exception {
+        String token = login("member");
+
+        mockMvc.perform(get("/api/v1/platform/settings")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证根目录健康状态仍然要求登录身份。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    @Test
+    void shouldRequireAuthenticationForPlatformRootStatus() throws Exception {
+        mockMvc.perform(get("/api/v1/platform/root-status"))
+                .andExpect(status().isUnauthorized());
     }
 
     /**

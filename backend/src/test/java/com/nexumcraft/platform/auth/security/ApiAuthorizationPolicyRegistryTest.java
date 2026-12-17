@@ -40,6 +40,18 @@ class ApiAuthorizationPolicyRegistryTest {
     }
 
     /**
+     * 根目录健康接口应使用仅认证策略，不依赖平台设置菜单。
+     */
+    @Test
+    void shouldResolveRootStatusAsAuthenticatedOnlyPolicy() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/platform/root-status");
+
+        assertThat(registry.find(request)).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of());
+    }
+
+    /**
      * 未注册的受保护接口不得被策略注册表默认为可访问。
      */
     @Test

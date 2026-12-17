@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
@@ -43,7 +44,8 @@ public class ApiAuthorizationManager
             Supplier<Authentication> authentication,
             RequestAuthorizationContext context) {
         Authentication current = authentication.get();
-        if (current == null || !current.isAuthenticated()) {
+        if (current == null || !current.isAuthenticated()
+                || current instanceof AnonymousAuthenticationToken) {
             return new AuthorizationDecision(false);
         }
         return policyRegistry.find(context.getRequest())
@@ -63,6 +65,10 @@ public class ApiAuthorizationManager
                 .map(authority -> authority.getAuthority())
                 .collect(Collectors.toUnmodifiableSet());
         if (authorityCodes.contains(SUPER_ADMIN_AUTHORITY)) {
+            return true;
+        }
+        if (policy.menuPermissionCodes().isEmpty()) {
+            // 空菜单策略只允许已通过认证的请求访问非敏感平台健康状态。
             return true;
         }
         boolean hasMenuPermission = policy.menuPermissionCodes().stream()
