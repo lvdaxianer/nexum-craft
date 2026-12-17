@@ -241,6 +241,25 @@ class OrganizationQueryEndpointTest {
     }
 
     /**
+     * 验证当前用户摘要返回角色继承的权限编码。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldReturnPermissionCodesInCurrentUserSummary() throws Exception {
+        String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.permissionCodes").isArray())
+                .andExpect(jsonPath("$.data.permissionCodes[0]")
+                        .value("platform:user:manage"));
+    }
+
+    /**
      * 验证普通用户不能读取角色和权限目录。
      *
      * @throws Exception MockMvc 执行失败

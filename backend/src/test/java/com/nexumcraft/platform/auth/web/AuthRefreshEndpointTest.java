@@ -19,6 +19,7 @@ import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
 import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
+import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,9 @@ class AuthRefreshEndpointTest {
     private UserSessionRepository sessionRepository;
 
     @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
     private RefreshTokenRecordRepository refreshTokenRecordRepository;
 
     @Autowired
@@ -77,6 +81,7 @@ class AuthRefreshEndpointTest {
         auditLogRepository.deleteAll();
         refreshTokenRecordRepository.deleteAll();
         sessionRepository.deleteAll();
+        userRoleRepository.deleteAll();
         userRepository.deleteAll();
         userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "admin", passwordEncoder.encode(PASSWORD), "平台管理员", null,
@@ -93,6 +98,8 @@ class AuthRefreshEndpointTest {
                         .cookie(firstRefreshCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.user.permissionCodes").isArray())
+                .andExpect(jsonPath("$.data.user.permissionCodes").isEmpty())
                 .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE,
                         not(containsString("Max-Age="))))
