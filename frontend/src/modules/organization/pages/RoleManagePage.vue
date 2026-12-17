@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDrawer, ElInput, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElMessageBox, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus'
 import type { RoleInput } from '../api'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 import { useOrganizationStore } from '../stores/organization.store'
@@ -10,8 +10,13 @@ const store = useOrganizationStore()
 const { errorMessage, isCommandRefreshing, isRefreshing, permissionState, roleState } = storeToRefs(store)
 const showDialog = ref(false)
 const editingId = ref<string | null>(null)
+const formRef = ref<FormInstance>()
 const form = ref<RoleInput>({ code: '', name: '', description: '' })
 const selectedPermissionIds = ref<string[]>([])
+const rules: FormRules<RoleInput> = {
+  code: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
+}
 onMounted(() => { void store.loadOrganization() })
 
 function openCreate() {
@@ -31,10 +36,7 @@ function openConfigure(id: string) {
 }
 
 async function submit() {
-  if (!form.value.code.trim() || !form.value.name.trim()) {
-    errorMessage.value = '角色编码和名称不能为空。'
-    return
-  }
+  if (!await formRef.value?.validate().catch(() => false)) return
   const success = editingId.value
     ? await store.updateRole(editingId.value, form.value)
     : await store.createRole(form.value)
@@ -88,21 +90,27 @@ async function remove() {
     </section>
 
     <ElDrawer v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
-      <form id="role-edit-form" class="organization-form" @submit.prevent="submit">
-        <label>角色编码<ElInput v-model="form.code" /></label>
-        <label>角色名称<ElInput v-model="form.name" /></label>
-        <label>描述<ElInput v-model="form.description" type="textarea" :rows="3" /></label>
-        <label>权限
-          <select v-model="selectedPermissionIds" multiple>
-            <option v-for="permission in permissionState" :key="permission.id" :value="permission.id">{{ permission.name }}（{{ permission.code }}）</option>
-          </select>
-        </label>
-      </form>
+      <ElForm ref="formRef" id="role-edit-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
+        <ElFormItem label="角色编码" prop="code">
+          <ElInput v-model="form.code" placeholder="例如 project-admin" />
+        </ElFormItem>
+        <ElFormItem label="角色名称" prop="name">
+          <ElInput v-model="form.name" placeholder="请输入角色名称" />
+        </ElFormItem>
+        <ElFormItem label="描述" prop="description">
+          <ElInput v-model="form.description" type="textarea" :rows="3" placeholder="补充角色的使用范围说明" />
+        </ElFormItem>
+        <ElFormItem label="权限" prop="selectedPermissionIds">
+          <ElSelect v-model="selectedPermissionIds" multiple filterable collapse-tags :max-collapse-tags="3" placeholder="选择权限" style="width: 100%">
+            <ElOption v-for="permission in permissionState" :key="permission.id" :value="permission.id" :label="`${permission.name}（${permission.code}）`" />
+          </ElSelect>
+        </ElFormItem>
+      </ElForm>
       <template #footer>
         <div class="organization-form__actions">
           <ElButton v-if="editingId" type="danger" plain :disabled="isCommandRefreshing" @click="remove">逻辑删除</ElButton>
           <span></span>
-          <ElButton type="primary" native-type="submit" form="role-edit-form" :loading="isCommandRefreshing">保存</ElButton>
+          <ElButton type="primary" :loading="isCommandRefreshing" @click="submit">保存</ElButton>
           <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">取消</ElButton>
         </div>
       </template>
@@ -206,26 +214,6 @@ async function remove() {
   color: var(--color-text-primary);
   font-size: 1rem;
   letter-spacing: -0.03em;
-}
-
-.organization-form {
-  display: grid;
-  gap: 0.8rem;
-}
-
-.organization-form label {
-  display: grid;
-  gap: 0.35rem;
-  color: var(--color-text-secondary);
-  font-size: 0.72rem;
-}
-
-.organization-form select {
-  min-height: 4rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text-primary);
 }
 
 .organization-form__actions {

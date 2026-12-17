@@ -20,4 +20,19 @@ describe('RoleManagePage', () => {
     expect(wrapper.text()).toContain('角色与权限')
     expect(wrapper.text()).toContain('平台管理员')
   })
+
+  it('uses Element Plus form controls and validates role code and name', async () => {
+    const wrapper = mount(RoleManagePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('平台管理员'))
+    await wrapper.get('.page-heading__action').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.el-drawer').exists()).toBe(true))
+
+    expect(wrapper.find('.el-drawer select').exists()).toBe(false)
+    expect(wrapper.findAllComponents({ name: 'ElSelect' }).length).toBeGreaterThan(0)
+    await wrapper.get('#role-edit-form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请输入角色编码'))
+    expect(wrapper.text()).toContain('请输入角色名称')
+  })
 })
