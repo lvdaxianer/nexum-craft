@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDrawer, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import PromptEditDrawer from '../components/PromptEditDrawer.vue'
 import PromptResourceCard from '../components/PromptResourceCard.vue'
@@ -137,7 +137,7 @@ async function deletePrompt(id: string): Promise<void> {
     </div>
     <PromptEditDrawer :open="drawerOpen" :mode="drawerMode" :prompt-id="editId" :submitting="submitting" :error="submitError" @close="closeDrawer" @submit="submitPrompt" />
     <PromptVersionHistoryDrawer :open="versionDrawerOpen" :prompt-id="versionPromptId" @close="closeVersionHistory" />
-    <ElDialog
+    <ElDrawer
       v-if="reviewOpen"
       data-testid="prompt-review-dialog"
       title="驳回 Prompt"
@@ -145,20 +145,22 @@ async function deletePrompt(id: string): Promise<void> {
       :close-on-press-escape="!reviewSubmitting"
       :close-on-click-modal="!reviewSubmitting"
       :show-close="!reviewSubmitting"
-      width="min(100%, 32rem)"
+      size="min(100%, 36rem)"
       @close="handleReviewClose"
     >
-      <ElForm @submit.prevent="confirmReject">
+      <ElForm id="prompt-reject-form" @submit.prevent="confirmReject">
         <ElFormItem label="驳回原因（可选）">
           <ElInput v-model="reviewComment" data-testid="prompt-review-comment" type="textarea" :rows="4" :disabled="reviewSubmitting" placeholder="可选填写处理意见" />
         </ElFormItem>
         <p v-if="reviewError" class="state-error" role="alert">{{ reviewError }}</p>
+      </ElForm>
+      <template #footer>
         <div class="review-actions">
           <ElButton :disabled="reviewSubmitting" @click="handleReviewClose">取消</ElButton>
           <ElButton data-testid="prompt-review-submit-button" type="danger" native-type="button" :loading="reviewSubmitting" :disabled="reviewSubmitting" @click="confirmReject">确认驳回</ElButton>
         </div>
-      </ElForm>
-    </ElDialog>
+      </template>
+    </ElDrawer>
   </section>
 </template>
 

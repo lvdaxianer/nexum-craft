@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shallowRef, useTemplateRef, watch } from 'vue'
-import { ElButton, ElDialog, ElForm, ElIcon, ElUpload } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElIcon, ElUpload } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import type { UploadFile, UploadRawFile } from 'element-plus'
 import type { SkillUploadInput } from '../skill.types'
@@ -52,9 +52,10 @@ function submit(): void {
 </script>
 
 <template>
-  <ElDialog
+  <ElDrawer
     data-testid="skill-upload-dialog"
     :model-value="open"
+    size="min(100%, 36rem)"
     class="skill-upload-dialog"
     :show-close="false"
     :teleported="false"
@@ -75,7 +76,7 @@ function submit(): void {
 
     <p class="skill-upload-dialog__description">上传后先进入待审核，审核通过后才能启用或发布到广场。</p>
 
-    <ElForm data-testid="skill-upload-form" label-position="top" @submit.prevent="submit">
+    <ElForm id="skill-upload-form" data-testid="skill-upload-form" label-position="top" @submit.prevent="submit">
       <div class="skill-upload-dialog__field">
         <span class="skill-upload-dialog__label">Skill ZIP 包 <em aria-hidden="true">*</em></span>
         <ElUpload
@@ -106,32 +107,35 @@ function submit(): void {
 
         <p v-if="validationError || error" class="form-error" role="alert">{{ validationError || error }}</p>
       </div>
+    </ElForm>
 
+    <template #footer>
       <div class="skill-upload-dialog__actions">
         <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton type="primary" native-type="submit" :loading="submitting" :disabled="submitting">{{ submitting ? '提交中…' : '提交审核' }}</ElButton>
+        <ElButton type="primary" native-type="submit" form="skill-upload-form" :loading="submitting" :disabled="submitting">{{ submitting ? '提交中…' : '提交审核' }}</ElButton>
       </div>
-    </ElForm>
-  </ElDialog>
+    </template>
+  </ElDrawer>
 </template>
 
 <style lang="scss" scoped>
-.skill-upload-dialog :deep(.el-dialog) {
-  width: min(100% - 2rem, 30rem);
-  padding: 1.35rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+.skill-upload-dialog :deep(.el-drawer) {
+  border-left: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   box-shadow: var(--shadow-xl);
 }
 
-.skill-upload-dialog :deep(.el-dialog__header) {
+.skill-upload-dialog :deep(.el-drawer__header) {
   margin: 0;
-  padding: 0;
+  padding: 1.15rem 1.35rem;
 }
 
-.skill-upload-dialog :deep(.el-dialog__body) {
-  padding: 0;
+.skill-upload-dialog :deep(.el-drawer__body) {
+  padding: 1.15rem 1.35rem;
+}
+
+.skill-upload-dialog :deep(.el-drawer__footer) {
+  padding: 0.95rem 1.35rem;
 }
 
 .skill-upload-dialog__heading {
@@ -163,7 +167,7 @@ function submit(): void {
 }
 
 .skill-upload-dialog__description {
-  margin: 1rem 0 1.1rem;
+  margin: 0 0 1.1rem;
   color: var(--color-text-secondary);
   font-size: 0.8rem;
   line-height: 1.6;
@@ -296,7 +300,6 @@ function submit(): void {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin-top: 1.3rem;
 }
 
 .skill-upload-dialog__actions .el-button {

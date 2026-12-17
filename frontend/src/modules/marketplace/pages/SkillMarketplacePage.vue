@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTabPane, ElTabs } from 'element-plus'
+import { ElButton, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
@@ -353,9 +353,10 @@ async function switchCurrentVersion(version: number): Promise<void> {
 
     <SkillUploadDialog :open="uploadOpen" :submitting="uploadSubmitting" :error="uploadError" @close="uploadOpen = false" @submit="uploadSkill" />
 
-    <ElDialog
+    <ElDrawer
       data-testid="skill-review-dialog"
       :model-value="reviewOpen"
+      size="min(100%, 36rem)"
       class="skill-review-dialog"
       :show-close="false"
       :teleported="false"
@@ -381,11 +382,13 @@ async function switchCurrentVersion(version: number): Promise<void> {
       <ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="reviewDecision === 'APPROVE' ? '可选：填写审核备注' : '请填写驳回原因'" :disabled="reviewSubmitting" />
       <p v-if="reviewDecision === 'REJECT' && !reviewComment.trim()" class="review-hint">驳回时建议填写清晰的处理意见。</p>
 
-      <div class="skill-review-dialog__actions">
-        <ElButton :disabled="reviewSubmitting" @click="closeReview()">取消</ElButton>
-        <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? '提交中…' : '确认' }}</ElButton>
-      </div>
-    </ElDialog>
+      <template #footer>
+        <div class="skill-review-dialog__actions">
+          <ElButton :disabled="reviewSubmitting" @click="closeReview()">取消</ElButton>
+          <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? '提交中…' : '确认' }}</ElButton>
+        </div>
+      </template>
+    </ElDrawer>
 
     <ElDrawer
       data-testid="skill-version-drawer"
@@ -501,18 +504,19 @@ async function switchCurrentVersion(version: number): Promise<void> {
 .version-row__actions :deep(.el-button.is-disabled) { opacity: 0.45; }
 .version-row__download { color: var(--color-accent); font-size: 0.72rem; font-weight: 700; text-decoration: none; }
 .version-row__download:hover { text-decoration: underline; }
-.skill-review-dialog :deep(.el-dialog) { width: min(100% - 2rem, 28rem); padding: 1.35rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xl); }
-.skill-review-dialog :deep(.el-dialog__header) { margin: 0; padding: 0; }
-.skill-review-dialog :deep(.el-dialog__body) { padding: 0; }
-.skill-review-dialog__heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.skill-review-dialog :deep(.el-drawer) { border-left: 1px solid var(--color-border-strong); background: var(--color-surface); box-shadow: var(--shadow-xl); }
+.skill-review-dialog :deep(.el-drawer__header) { margin: 0; padding: 1.15rem 1.35rem; }
+.skill-review-dialog :deep(.el-drawer__body) { padding: 1.15rem 1.35rem; }
+.skill-review-dialog :deep(.el-drawer__footer) { padding: 0.95rem 1.35rem; }
+.skill-review-dialog__heading { display: flex; flex: 1; align-items: start; justify-content: space-between; gap: 1rem; }
 .skill-review-dialog__heading p { margin: 0 0 0.45rem; color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .skill-review-dialog__heading h2 { margin: 0; color: var(--color-text-primary); font-size: 1.25rem; }
 .skill-review-dialog__heading :deep(.el-button) { padding: 0; color: var(--color-text-muted); font-size: 1.4rem; line-height: 1; }
-.skill-review-dialog__target { display: flex; align-items: center; gap: 0.6rem; margin: 1rem 0 0.85rem; padding: 0.6rem 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
+.skill-review-dialog__target { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.85rem; padding: 0.6rem 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
 .skill-review-dialog__target-badge { padding: 0.25rem 0.45rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.04em; }
 .skill-review-dialog__target strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
 .skill-review-dialog :deep(.el-textarea__inner) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
-.skill-review-dialog__actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.3rem; }
+.skill-review-dialog__actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .skill-review-dialog__actions .el-button { min-height: 2.45rem; padding: 0 0.95rem; border-radius: var(--radius-md); font-weight: 700; }
 .skill-review-dialog__actions .el-button--primary { border: 0; background: var(--color-accent); color: var(--color-on-accent); font-weight: 800; }
 .skill-review-dialog__actions .el-button--primary:hover:not(:disabled) { background: var(--color-accent-strong); }
