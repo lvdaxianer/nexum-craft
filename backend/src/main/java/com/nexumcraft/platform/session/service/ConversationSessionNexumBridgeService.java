@@ -93,7 +93,10 @@ public class ConversationSessionNexumBridgeService {
     }
 
     private ConversationSession required(AuthenticatedUser actor, UUID id) {
-        return sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+        var session = actor.isPlatformAdmin()
+                ? sessionRepository.findByPlatformIdAndId(actor.platformId(), id)
+                : sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
+        return session
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 

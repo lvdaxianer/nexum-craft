@@ -1,5 +1,6 @@
 package com.nexumcraft.platform.workspace.service;
 
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncEntry;
@@ -59,6 +60,13 @@ public class WorkspaceSyncStatusService {
                 .map(scope -> statusFor(workspaceId, scope)).toList();
     }
 
+    /** 按当前主体查询工作区同步状态。 */
+    @Transactional(readOnly = true)
+    public List<WorkspaceSyncStatusResponse> status(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return status(workspaceId);
+    }
+
     /**
      * 重试指定 scope 的失败同步条目。
      *
@@ -73,6 +81,14 @@ public class WorkspaceSyncStatusService {
         String platformId = platformProperties.getPlatformId();
         int retried = worker.retryFailed(platformId, workspaceId, scopeDir);
         return new WorkspaceSyncRetryResponse(scopeDir, retried, statusFor(workspaceId, scopeDir));
+    }
+
+    /** 按当前主体重试工作区同步。 */
+    @Transactional
+    public WorkspaceSyncRetryResponse retry(
+            AuthenticatedUser actor, UUID workspaceId, String scopeDir) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        return retry(workspaceId, scopeDir);
     }
 
     private WorkspaceSyncStatusResponse statusFor(UUID workspaceId, String scopeDir) {

@@ -63,6 +63,12 @@ export const useProjectStore = defineStore('project', () => {
   const projectDetailStates = shallowRef<Record<string, ProjectDetailState>>({})
   const projectCount = computed(() => projectState.value.length)
 
+  function reset() {
+    projectState.value = isHttpApiMode ? [] : [...projectFixtures]
+    projectDetailStates.value = {}
+    errorMessage.value = ''
+  }
+
   function getProjectDetailState(id: string): ProjectDetailState {
     return projectDetailStates.value[id] ?? { loading: false, error: '', revision: 0 }
   }
@@ -184,5 +190,5 @@ export const useProjectStore = defineStore('project', () => {
     return provision
   }
 
-  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, restoreProject, updateProject }
+  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, reset, restoreProject, updateProject }
 })

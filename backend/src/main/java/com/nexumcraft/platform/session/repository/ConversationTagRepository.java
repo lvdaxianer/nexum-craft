@@ -9,6 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** 快速会话标签持久化接口。 */
 public interface ConversationTagRepository extends JpaRepository<ConversationTag, UUID> {
+    List<ConversationTag> findByPlatformIdOrderByNameAsc(String platformId);
+
+    Optional<ConversationTag> findByPlatformIdAndId(String platformId, UUID id);
+
+    List<ConversationTag> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
+
     List<ConversationTag> findByPlatformIdAndOwnerIdOrderByNameAsc(
             String platformId, UUID ownerId);
 

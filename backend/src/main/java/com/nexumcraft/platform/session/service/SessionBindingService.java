@@ -54,7 +54,7 @@ public class SessionBindingService {
 
     @Transactional
     public SessionBinding getOrCreate(AuthenticatedUser actor, UUID workspaceId) {
-        accessPolicy.requireActiveWorkspace(workspaceId);
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
         return bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .map(binding -> reconcile(actor, workspaceId, binding))
                 .orElseGet(() -> create(actor, workspaceId));
@@ -62,7 +62,7 @@ public class SessionBindingService {
 
     @Transactional
     public SessionBinding archive(AuthenticatedUser actor, UUID workspaceId) {
-        accessPolicy.requireActiveWorkspace(workspaceId);
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
         SessionBinding binding = getRequired(actor, workspaceId);
         binding.archive();
         return bindingRepository.save(binding);
@@ -70,7 +70,7 @@ public class SessionBindingService {
 
     @Transactional
     public void recordEventSequence(AuthenticatedUser actor, UUID workspaceId, long sequence) {
-        accessPolicy.requireActiveWorkspace(workspaceId);
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
         bindingRepository.advanceEventSequence(actor.platformId(), workspaceId, sequence);
     }
 
@@ -80,6 +80,7 @@ public class SessionBindingService {
     }
 
     private SessionBinding create(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
         WorkspaceConfiguration workspace = workspaceRepository
                 .findByPlatformIdAndId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -105,6 +106,7 @@ public class SessionBindingService {
     }
 
     private SessionBinding reconcile(AuthenticatedUser actor, UUID workspaceId, SessionBinding binding) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
         WorkspaceConfiguration workspace = workspaceRepository
                 .findByPlatformIdAndId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));

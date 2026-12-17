@@ -34,8 +34,10 @@ public class ConversationTagService {
 
     @Transactional(readOnly = true)
     public List<ConversationTagResponse> list(AuthenticatedUser actor) {
-        return tagRepository.findByPlatformIdAndOwnerIdOrderByNameAsc(actor.platformId(), actor.id())
-                .stream().map(ConversationTagResponse::from).toList();
+        var tags = actor.isPlatformAdmin()
+                ? tagRepository.findByPlatformIdOrderByNameAsc(actor.platformId())
+                : tagRepository.findByPlatformIdAndOwnerIdOrderByNameAsc(actor.platformId(), actor.id());
+        return tags.stream().map(ConversationTagResponse::from).toList();
     }
 
     @Transactional
@@ -94,12 +96,18 @@ public class ConversationTagService {
     }
 
     private ConversationTag required(AuthenticatedUser actor, UUID id) {
-        return tagRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+        var tag = actor.isPlatformAdmin()
+                ? tagRepository.findByPlatformIdAndId(actor.platformId(), id)
+                : tagRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
+        return tag
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 
     private ConversationSession sessionRequired(AuthenticatedUser actor, UUID id) {
-        return sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id)
+        var session = actor.isPlatformAdmin()
+                ? sessionRepository.findByPlatformIdAndId(actor.platformId(), id)
+                : sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
+        return session
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
     }
 

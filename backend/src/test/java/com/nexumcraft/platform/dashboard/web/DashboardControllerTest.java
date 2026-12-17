@@ -248,7 +248,8 @@ class DashboardControllerTest {
                         ModelType.MULTIMODAL, 65536, List.of(ModelCapability.IMAGE_INPUT),
                         "多模态模型", true, "http://localhost:9000/v1", ""), "[]", null));
         return projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, name, "工作台测试项目", ProjectType.BLANK, "空白目录",
+                PLATFORM_ID, userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "admin")
+                        .orElseThrow().getId(), name, "工作台测试项目", ProjectType.BLANK, "空白目录",
                 text.getId(), multimodal.getId()));
     }
 

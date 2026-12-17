@@ -26,7 +26,7 @@ public class DashboardController {
 
     @GetMapping("/stats")
     public ApiResponse<DashboardStatsResponse> stats(@AuthenticationPrincipal AuthenticatedUser actor) {
-        return ApiResponse.success(service.stats());
+        return ApiResponse.success(service.stats(actor));
     }
 
     @GetMapping("/projects")
@@ -34,7 +34,7 @@ public class DashboardController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "3") @Min(1) @Max(100) int pageSize) {
-        return ApiResponse.success(service.projects(page, pageSize));
+        return ApiResponse.success(service.projects(actor, page, pageSize));
     }
 
     @GetMapping("/activities")
@@ -42,6 +42,6 @@ public class DashboardController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "3") @Min(1) @Max(100) int pageSize) {
-        return ApiResponse.success(service.activities(page, pageSize));
+        return ApiResponse.success(service.activities(actor, page, pageSize));
     }
 }

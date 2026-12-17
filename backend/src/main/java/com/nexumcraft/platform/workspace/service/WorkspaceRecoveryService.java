@@ -60,7 +60,9 @@ public class WorkspaceRecoveryService {
     /** 恢复缺失或空的工作区；已有内容时保持幂等并直接返回。 */
     @Transactional(noRollbackFor = WorkspaceRecoveryFailedException.class)
     public WorkspaceRecoveryResponse recover(AuthenticatedUser actor, UUID workspaceId) {
-        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(workspaceId);
+        WorkspaceConfiguration workspace = actor == null
+                ? accessPolicy.requireActiveWorkspace(workspaceId)
+                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
         lockWorkspace(workspaceId);
         Path workspaceRoot = workspaceRoot(workspace);
         if (hasContent(workspaceRoot)) {

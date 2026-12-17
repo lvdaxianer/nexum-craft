@@ -2,6 +2,10 @@ import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { apiClient, isHttpApiMode } from '@/api'
 import { loginRequest, logoutRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
+import { useDashboardStore } from '@/modules/dashboard/stores/dashboard.store'
+import { useProjectStore } from '@/modules/project/stores/project.store'
+import { useSessionStore } from '@/modules/session/stores/session.store'
+import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 
 const AUTH_STORAGE_KEY = 'nexum-craft.mock-user'
 const SUPER_ADMIN_ROLE_CODE = 'platform-admin'
@@ -50,6 +54,10 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     apiClient.setAccessToken(null)
     currentUser.value = null
+    useDashboardStore().reset()
+    useProjectStore().reset()
+    useSessionStore().reset()
+    useWorkspaceStore().reset()
     if (!isHttpApiMode) window.localStorage.removeItem(AUTH_STORAGE_KEY)
   }
 
@@ -99,6 +107,7 @@ export const useAuthStore = defineStore('auth', () => {
     isSubmitting.value = true
 
     try {
+      clearSession()
       const response = await loginRequest(payload)
       applySession(response)
       isInitialized.value = true

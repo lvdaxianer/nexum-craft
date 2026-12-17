@@ -15,6 +15,11 @@ export const useSessionTagStore = defineStore('quick-session-tag', () => {
   const tagError = shallowRef('')
   const tags = computed(() => tagState.value)
 
+  function reset() {
+    tagState.value = []
+    tagError.value = ''
+  }
+
   /**
    * 加载标签并保留上一次可用内容。
    * @return 是否加载成功
@@ -85,5 +90,5 @@ export const useSessionTagStore = defineStore('quick-session-tag', () => {
     return tagState.value.find((tag) => tag.id === id)
   }
 
-  return { createTag, deleteTag, getTagById, loadTags, tagError, tagLoading, tags, updateTag }
+  return { createTag, deleteTag, getTagById, loadTags, reset, tagError, tagLoading, tags, updateTag }
 })

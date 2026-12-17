@@ -57,6 +57,7 @@ class WorkspaceTerminalServiceTest {
         when(accessPolicy.requireActiveWorkspace(TestIds.id(7L))).thenReturn(workspace);
         service = new WorkspaceTerminalService(properties, auditService, accessPolicy);
         actor = mock(AuthenticatedUser.class);
+        when(accessPolicy.requireActiveWorkspace(actor, TestIds.id(7L))).thenReturn(workspace);
     }
 
     private TerminalExecResponse exec(String command, String cwd) {

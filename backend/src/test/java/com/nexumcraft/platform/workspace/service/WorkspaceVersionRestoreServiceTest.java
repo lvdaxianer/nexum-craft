@@ -83,6 +83,7 @@ class WorkspaceVersionRestoreServiceTest {
         when(workspaceRepository.findByPlatformIdAndIdForUpdate(PLATFORM_ID, WORKSPACE_ID))
                 .thenReturn(Optional.of(workspace));
         actor = new AuthenticatedUser(UUID.randomUUID(), PLATFORM_ID, "alice", Set.of(), Set.of());
+        when(accessPolicy.requireActiveWorkspace(actor, WORKSPACE_ID)).thenReturn(workspace);
         target = Mockito.mock(WorkspaceVersion.class);
         when(target.getId()).thenReturn(VERSION_ID);
         when(target.getKind()).thenReturn(WorkspaceVersionKind.MANUAL);

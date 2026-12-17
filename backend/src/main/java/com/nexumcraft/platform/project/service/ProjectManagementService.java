@@ -64,7 +64,7 @@ public class ProjectManagementService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> list(AuthenticatedUser actor) {
-        return projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId()).stream()
+        return visibleProjects(actor).stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -81,7 +81,7 @@ public class ProjectManagementService {
         ensureUniqueName(null, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                platformId(), name, request.description().trim(), request.scenario(), request.type(),
+                platformId(), actor.id(), name, request.description().trim(), request.scenario(), request.type(),
                 request.source().trim(),
                 models.text().getId(), models.multimodal().getId()));
         snapshotService.cloneForProject(platformId(), project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
@@ -201,8 +201,19 @@ public class ProjectManagementService {
     }
 
     private ProjectConfiguration findProject(AuthenticatedUser actor, UUID id) {
-        return projectRepository.findByPlatformIdAndIdAndDeletedFalse(platformId(), id)
+        var project = actor.isPlatformAdmin()
+                ? projectRepository.findByPlatformIdAndIdAndDeletedFalse(platformId(), id)
+                : projectRepository.findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(
+                        platformId(), actor.id(), id);
+        return project
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private List<ProjectConfiguration> visibleProjects(AuthenticatedUser actor) {
+        return actor.isPlatformAdmin()
+                ? projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId())
+                : projectRepository.findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
+                        platformId(), actor.id());
     }
 
     private ModelConfiguration findModel(UUID id) {

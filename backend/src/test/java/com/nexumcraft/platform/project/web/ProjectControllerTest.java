@@ -95,6 +95,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ProjectControllerTest {
     private static final String PLATFORM_ID = "test-platform";
     private static final String PASSWORD = "correct-password";
+    private UUID adminUserId;
 
     @Autowired
     private MockMvc mockMvc;
@@ -199,8 +200,12 @@ class ProjectControllerTest {
         permissionRepository.deleteAll();
         roleRepository.deleteAll();
         PlatformUser admin = saveUser("admin", "平台管理员");
+        adminUserId = admin.getId();
         Role role = roleRepository.saveAndFlush(new Role(
-                PLATFORM_ID, "project-admin", "项目管理员", "项目测试角色", false));
+                PLATFORM_ID, "platform-admin", "平台管理员", "项目测试角色", false));
+        PlatformUser developer = saveUser("developer", "开发者");
+        Role developerRole = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "project-admin", "项目管理员", "项目隔离测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "平台管理", "项目测试权限"));
         Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
@@ -210,6 +215,7 @@ class ProjectControllerTest {
         Permission modelsMenuPermission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, MenuPermissionCatalog.MODELS, "模型广场", "模型菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
+        userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, developer.getId(), developerRole.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
         rolePermissionRepository.saveAndFlush(
@@ -218,6 +224,38 @@ class ProjectControllerTest {
                 new RolePermission(PLATFORM_ID, role.getId(), settingsMenuPermission.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), modelsMenuPermission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, developerRole.getId(), menuPermission.getId()));
+    }
+
+    @Test
+    void shouldIsolateProjectsForOrdinaryUsersButKeepPlatformAdminVisibility() throws Exception {
+        String adminToken = login("admin");
+        ModelConfiguration textModel = saveModel("scope-text-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("scope-vision-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = projectBody(textModel.getId(), multimodalModel.getId());
+        UUID projectId = UUID.fromString(objectMapper.readTree(mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asText());
+
+        String developerToken = login("developer");
+        mockMvc.perform(get("/api/v1/projects")
+                        .header("Authorization", bearer(developerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        mockMvc.perform(get("/api/v1/projects/{id}", projectId)
+                        .header("Authorization", bearer(developerToken)))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/projects")
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(projectId.toString()));
     }
 
     @Test
@@ -528,7 +566,7 @@ class ProjectControllerTest {
         ModelConfiguration textModel = saveModel("text-archive", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
         ModelConfiguration multimodalModel = saveModel("vision-archive", ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "归档级联项目", "归档测试", ProjectType.BLANK, "空白目录",
+                PLATFORM_ID, adminUserId, "归档级联项目", "归档测试", ProjectType.BLANK, "空白目录",
                 textModel.getId(), multimodalModel.getId()));
         workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
                 PLATFORM_ID, project.getId(), "归档工作区一", ProjectType.BLANK,
@@ -576,7 +614,7 @@ class ProjectControllerTest {
         ModelConfiguration multimodalModel = saveModel("vision-metadata-" + System.nanoTime(),
                 ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "资料旧名称", "资料旧描述", ProjectType.BLANK, "",
+                PLATFORM_ID, adminUserId, "资料旧名称", "资料旧描述", ProjectType.BLANK, "",
                 textModel.getId(), multimodalModel.getId()));
 
         mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
@@ -608,10 +646,10 @@ class ProjectControllerTest {
         ModelConfiguration multimodalModel = saveModel("vision-metadata-validation-" + System.nanoTime(),
                 ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration existing = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "资料占用名称", "已有描述", ProjectType.BLANK, "",
+                PLATFORM_ID, adminUserId, "资料占用名称", "已有描述", ProjectType.BLANK, "",
                 textModel.getId(), multimodalModel.getId()));
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "资料待修改", "原始描述", ProjectType.BLANK, "",
+                PLATFORM_ID, adminUserId, "资料待修改", "原始描述", ProjectType.BLANK, "",
                 textModel.getId(), multimodalModel.getId()));
 
         mockMvc.perform(patch("/api/v1/projects/{id}/metadata", project.getId())
@@ -641,7 +679,7 @@ class ProjectControllerTest {
         ModelConfiguration multimodalModel = saveModel("vision-metadata-archived-" + System.nanoTime(),
                 ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "归档资料项目", "归档前描述", ProjectType.BLANK, "",
+                PLATFORM_ID, adminUserId, "归档资料项目", "归档前描述", ProjectType.BLANK, "",
                 textModel.getId(), multimodalModel.getId()));
         project.archive();
         projectRepository.saveAndFlush(project);
@@ -800,7 +838,7 @@ class ProjectControllerTest {
         ModelConfiguration multimodalModel = saveModel(
                 "vision-active-delete", ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "active-delete-guard", "删除保护", ProjectType.BLANK, "空白目录",
+                PLATFORM_ID, adminUserId, "active-delete-guard", "删除保护", ProjectType.BLANK, "空白目录",
                 textModel.getId(), multimodalModel.getId()));
 
         mockMvc.perform(delete("/api/v1/projects/{id}", project.getId())
@@ -826,7 +864,7 @@ class ProjectControllerTest {
         ModelConfiguration multimodalModel = saveModel(
                 "vision-reusable-name", ModelType.MULTIMODAL, true, PLATFORM_ID);
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
-                PLATFORM_ID, "reusable-name", "可复用名称", ProjectType.BLANK, "空白目录",
+                PLATFORM_ID, adminUserId, "reusable-name", "可复用名称", ProjectType.BLANK, "空白目录",
                 textModel.getId(), multimodalModel.getId()));
         WorkspaceConfiguration workspace = workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
                 PLATFORM_ID, project.getId(), "保留工作区", ProjectType.BLANK,

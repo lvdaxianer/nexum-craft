@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
@@ -51,10 +52,9 @@ public class DashboardQueryService {
     }
 
     @Transactional(readOnly = true)
-    public DashboardStatsResponse stats() {
+    public DashboardStatsResponse stats(AuthenticatedUser actor) {
         String platformId = platformId();
-        List<WorkspaceConfiguration> workspaces = workspaceRepository
-                .findByPlatformIdOrderByIdDesc(platformId);
+        List<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor);
         long activeTasks = workspaces.stream()
                 .flatMap(workspace -> taskRepository.findByPlatformIdAndWorkspaceId(
                         platformId, workspace.getId()).stream())
@@ -62,29 +62,27 @@ public class DashboardQueryService {
                         || task.getStatus() == WorkspaceTaskStatus.PROCESSING)
                 .count();
         return new DashboardStatsResponse(
-                projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).size(),
+                visibleProjects(actor).size(),
                 workspaces.size(),
                 activeTasks);
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<DashboardProjectResponse> projects(int page, int pageSize) {
-        String platformId = platformId();
-        List<WorkspaceConfiguration> workspaces = workspaceRepository
-                .findByPlatformIdOrderByIdDesc(platformId);
+    public PageResponse<DashboardProjectResponse> projects(
+            AuthenticatedUser actor, int page, int pageSize) {
+        List<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor);
         Map<UUID, Long> workspaceCounts = workspaces.stream()
                 .collect(Collectors.groupingBy(WorkspaceConfiguration::getProjectId, Collectors.counting()));
-        List<DashboardProjectResponse> items = projectRepository
-                .findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId).stream()
+        List<DashboardProjectResponse> items = visibleProjects(actor).stream()
                 .map(project -> toProjectResponse(project, workspaceCounts))
                 .toList();
         return PageResponse.of(slice(items, page, pageSize), page, pageSize, items.size());
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<DashboardActivityResponse> activities(int page, int pageSize) {
-        List<DashboardActivityResponse> items = auditLogRepository
-                .findByPlatformIdOrderByCreatedAtDescIdDesc(platformId()).stream()
+    public PageResponse<DashboardActivityResponse> activities(
+            AuthenticatedUser actor, int page, int pageSize) {
+        List<DashboardActivityResponse> items = visibleActivities(actor).stream()
                 .map(this::toActivityResponse)
                 .toList();
         return PageResponse.of(slice(items, page, pageSize), page, pageSize, items.size());
@@ -159,5 +157,26 @@ public class DashboardQueryService {
 
     private String platformId() {
         return platformProperties.getPlatformId();
+    }
+
+    private List<ProjectConfiguration> visibleProjects(AuthenticatedUser actor) {
+        return actor.isPlatformAdmin()
+                ? projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId())
+                : projectRepository.findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
+                        platformId(), actor.id());
+    }
+
+    private List<WorkspaceConfiguration> visibleWorkspaces(AuthenticatedUser actor) {
+        return actor.isPlatformAdmin()
+                ? workspaceRepository.findByPlatformIdOrderByIdDesc(platformId())
+                : workspaceRepository.findByPlatformIdAndProjectOwnerIdOrderByIdDesc(
+                        platformId(), actor.id());
+    }
+
+    private List<AuditLog> visibleActivities(AuthenticatedUser actor) {
+        return actor.isPlatformAdmin()
+                ? auditLogRepository.findByPlatformIdOrderByCreatedAtDescIdDesc(platformId())
+                : auditLogRepository.findByPlatformIdAndActorUserIdOrderByCreatedAtDescIdDesc(
+                        platformId(), actor.id());
     }
 }

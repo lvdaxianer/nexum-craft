@@ -40,7 +40,7 @@ class SessionBindingServiceTest {
 
         service.recordEventSequence(actor, workspaceId, 19L);
 
-        verify(accessPolicy).requireActiveWorkspace(workspaceId);
+        verify(accessPolicy).requireActiveWorkspace(actor, workspaceId);
         verify(bindingRepository).advanceEventSequence(actor.platformId(), workspaceId, 19L);
         verify(bindingRepository, never()).findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId);
         verify(bindingRepository, never()).save(org.mockito.ArgumentMatchers.any());
