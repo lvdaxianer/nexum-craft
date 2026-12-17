@@ -1,7 +1,9 @@
 import { mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 import { RouterLinkStub } from '@vue/test-utils'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import { ALL_MENU_PERMISSION_CODES } from '@/modules/auth/menu-permissions'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PlatformLayout from './PlatformLayout.vue'
 
@@ -14,9 +16,21 @@ describe('PlatformLayout', () => {
     await router.push('/')
     await router.isReady()
 
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const authStore = useAuthStore(pinia)
+    authStore.currentUser = {
+      id: 'user-layout',
+      name: '平台管理员',
+      username: 'admin',
+      roleName: '平台管理员',
+      departmentName: '研发中心',
+      permissionCodes: [...ALL_MENU_PERMISSION_CODES],
+    }
+
     const wrapper = mount(PlatformLayout, {
       global: {
-        plugins: [createPinia(), router],
+        plugins: [pinia, router],
         stubs: {
           RouterLink: RouterLinkStub,
           RouterView: true,

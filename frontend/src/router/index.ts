@@ -25,6 +25,14 @@ import ScenarioTemplateMarketplacePage from '@/modules/scenario-template/pages/S
 import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
+import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresAuth?: boolean
+    menuPermission?: MenuPermissionCode
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(),
@@ -43,36 +51,37 @@ const router = createRouter({
           path: '',
           name: 'dashboard',
           component: DashboardPage,
-          meta: { title: '工作台' },
+          meta: { title: '工作台', menuPermission: MENU_PERMISSION.DASHBOARD },
         },
-        { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目' } },
-        { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目' } },
-        { path: 'projects/:id', redirect: (to) => ({ path: '/projects', query: { drawer: String(to.params.id) } }) },
-        { path: 'sessions', name: 'sessions', component: SessionModePage, meta: { title: '会话模式' } },
-        { path: 'sessions/archive', name: 'session-archive', component: SessionModePage, meta: { title: '归档会话' } },
-        { path: 'projects/:projectId/workspaces/:id/session', name: 'project-session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
-        { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区' } },
-        { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区' } },
-        { path: 'workspaces/:id', redirect: (to) => `/workspaces/${String(to.params.id)}/session` },
-        { path: 'workspaces/:id/session', name: 'session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话' } },
-        { path: 'workspaces/:id/versions', name: 'workspace-versions', component: WorkspaceVersionPage, meta: { title: '工作区版本' } },
-        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台' } },
-        { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台' } },
+        { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'projects/:id', redirect: (to) => ({ path: '/projects', query: { drawer: String(to.params.id) } }), meta: { menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'sessions', name: 'sessions', component: SessionModePage, meta: { title: '会话模式', menuPermission: MENU_PERMISSION.SESSIONS } },
+        { path: 'sessions/archive', name: 'session-archive', component: SessionModePage, meta: { title: '归档会话', menuPermission: MENU_PERMISSION.SESSIONS } },
+        { path: 'projects/:projectId/workspaces/:id/session', name: 'project-session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces', name: 'workspaces', component: WorkspaceListPage, meta: { title: '工作区', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/new', name: 'workspace-create', component: WorkspaceCreatePage, meta: { title: '新建工作区', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id', redirect: (to) => `/workspaces/${String(to.params.id)}/session`, meta: { menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/session', name: 'session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/versions', name: 'workspace-versions', component: WorkspaceVersionPage, meta: { title: '工作区版本', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'organization', redirect: '/organization/departments' },
-        { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理' } },
-        { path: 'organization/users', name: 'organization-users', component: UserManagePage, meta: { title: '人员管理' } },
-        { path: 'organization/roles', name: 'organization-roles', component: RoleManagePage, meta: { title: '角色管理' } },
+        { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理', menuPermission: MENU_PERMISSION.DEPARTMENTS } },
+        { path: 'organization/users', name: 'organization-users', component: UserManagePage, meta: { title: '人员管理', menuPermission: MENU_PERMISSION.USERS } },
+        { path: 'organization/roles', name: 'organization-roles', component: RoleManagePage, meta: { title: '角色管理', menuPermission: MENU_PERMISSION.ROLES } },
         { path: 'marketplace', redirect: '/marketplace/skill' },
-        { path: 'marketplace/skill', name: 'marketplace-skill', component: SkillMarketplacePage, meta: { title: 'Skill 广场' } },
-        { path: 'marketplace/mcp', name: 'marketplace-mcp', component: McpMarketplacePage, meta: { title: 'MCP 广场' } },
-        { path: 'marketplace/model', name: 'marketplace-model', component: ModelMarketplacePage, meta: { title: '模型广场' } },
-        { path: 'marketplace/prompt', name: 'marketplace-prompt', component: PromptMarketplacePage, meta: { title: 'Prompt 广场' } },
-        { path: 'marketplace/scenario-template', name: 'marketplace-scenario-template', component: ScenarioTemplateMarketplacePage, meta: { title: '场景模板' } },
-        { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录' } },
-        { path: 'audit/token-usage', name: 'audit-token-usage', component: TokenUsagePage, meta: { title: 'Token 排行榜' } },
-        { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置' } },
+        { path: 'marketplace/skill', name: 'marketplace-skill', component: SkillMarketplacePage, meta: { title: 'Skill 广场', menuPermission: MENU_PERMISSION.SKILLS } },
+        { path: 'marketplace/mcp', name: 'marketplace-mcp', component: McpMarketplacePage, meta: { title: 'MCP 广场', menuPermission: MENU_PERMISSION.MCP } },
+        { path: 'marketplace/model', name: 'marketplace-model', component: ModelMarketplacePage, meta: { title: '模型广场', menuPermission: MENU_PERMISSION.MODELS } },
+        { path: 'marketplace/prompt', name: 'marketplace-prompt', component: PromptMarketplacePage, meta: { title: 'Prompt 广场', menuPermission: MENU_PERMISSION.PROMPTS } },
+        { path: 'marketplace/scenario-template', name: 'marketplace-scenario-template', component: ScenarioTemplateMarketplacePage, meta: { title: '场景模板', menuPermission: MENU_PERMISSION.SCENARIO_TEMPLATES } },
+        { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录', menuPermission: MENU_PERMISSION.AUDIT_LOGS } },
+        { path: 'audit/token-usage', name: 'audit-token-usage', component: TokenUsagePage, meta: { title: 'Token 排行榜', menuPermission: MENU_PERMISSION.TOKEN_USAGE } },
+        { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置', menuPermission: MENU_PERMISSION.SETTINGS } },
       ],
     },
+    { path: '/forbidden', name: 'forbidden', component: FeaturePlaceholderPage, meta: { requiresAuth: true, title: '没有访问权限' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
@@ -87,6 +96,10 @@ router.beforeEach(async (to) => {
 
   if (to.name === 'login' && authStore.isAuthenticated) {
     return { name: 'dashboard' }
+  }
+
+  if (to.meta.menuPermission && !authStore.hasMenuPermission(to.meta.menuPermission)) {
+    return { name: 'forbidden', query: { from: to.fullPath } }
   }
 
   return true
