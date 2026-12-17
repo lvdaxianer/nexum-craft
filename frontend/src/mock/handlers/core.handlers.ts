@@ -91,6 +91,7 @@ export interface MockDatabase {
   departments: Department[]
   organizationUsers: OrganizationUser[]
   roles: OrganizationRole[]
+  rolePermissions: Record<string, string[]>
   projects: ProjectRecord[]
   workspaces: WorkspaceRecord[]
   snapshots: WorkspaceSnapshot[]
@@ -300,6 +301,12 @@ export function createMockDatabase(): MockDatabase {
     departments: clone(organizationDepartmentFixtures),
     organizationUsers: clone(organizationUserFixtures),
     roles: clone(organizationRoleFixtures),
+    rolePermissions: {
+      'role-admin': ['permission-menu-dashboard', 'permission-menu-projects', 'permission-menu-sessions', 'permission-menu-departments', 'permission-menu-users', 'permission-menu-roles', 'permission-menu-skills', 'permission-menu-mcp', 'permission-menu-models', 'permission-menu-prompts', 'permission-menu-scenario-templates', 'permission-menu-audit-logs', 'permission-menu-token-usage', 'permission-menu-settings', 'permission-user-manage', 'permission-project-read'],
+      'role-project-admin': ['permission-menu-dashboard', 'permission-menu-projects', 'permission-menu-sessions', 'permission-project-read'],
+      'role-developer': ['permission-menu-dashboard', 'permission-menu-projects', 'permission-menu-sessions'],
+      'role-viewer': ['permission-menu-dashboard', 'permission-menu-projects'],
+    },
     projects: clone(projectFixtures),
     workspaces: clone(workspaceFixtures),
     snapshots: clone(workspaceSnapshotFixtures),

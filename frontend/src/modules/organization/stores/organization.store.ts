@@ -14,6 +14,7 @@ import {
   getOrganizationPermissions,
   getOrganizationRoles,
   getOrganizationUsers,
+  getRolePermissions,
   replaceRolePermissions,
   updateDepartment,
   updateRole,
@@ -60,6 +61,7 @@ export interface OrganizationRole {
 interface OrganizationResponse {
   departments: PageResult<Department>
   roles: PageResult<OrganizationRole>
+  permissions: PageResult<PermissionRecord>
 }
 
 interface OrganizationStateRefs {
@@ -89,11 +91,12 @@ function getErrorMessage(error: unknown) {
  * @date 2026-12-02
  */
 async function fetchOrganizationData(): Promise<OrganizationResponse> {
-  const [departments, roles] = await Promise.all([
+  const [departments, roles, permissions] = await Promise.all([
     getDepartments(DEFAULT_PAGE, DEPARTMENT_PAGE_SIZE),
     getOrganizationRoles(DEFAULT_PAGE, ROLE_PAGE_SIZE),
+    getOrganizationPermissions(),
   ])
-  return { departments, roles }
+  return { departments, roles, permissions }
 }
 
 /**
@@ -224,12 +227,10 @@ export const useOrganizationStore = defineStore('organization', () => {
     isRefreshing.value = true
     errorMessage.value = ''
     try {
-      const { departments, roles } = await fetchOrganizationData()
+      const { departments, roles, permissions } = await fetchOrganizationData()
       if (currentSequence !== organizationRequestSequence) return false
-      applyOrganizationData({ departments, roles }, { departmentState, roleState, departmentPage, rolePage })
-      void getOrganizationPermissions()
-        .then((result) => { permissionState.value = result.items })
-        .catch(() => undefined)
+      applyOrganizationData({ departments, roles, permissions }, { departmentState, roleState, departmentPage, rolePage })
+      permissionState.value = permissions.items
       if (!isAllDepartmentsSelected.value && !getDepartmentById(activeDepartmentId.value)) {
         activeDepartmentId.value = departments.items[0]?.id ?? ''
       }
@@ -273,7 +274,10 @@ export const useOrganizationStore = defineStore('organization', () => {
   }
 
   function createRoleCommand(input: RoleInput) {
-    return runCommand(() => createRole(input))
+    let createdRole: OrganizationRole | null = null
+    return runCommand(async () => {
+      createdRole = await createRole(input)
+    }).then((success) => success ? createdRole : null)
   }
 
   function updateRoleCommand(id: string, input: RoleInput) {
@@ -300,6 +304,17 @@ export const useOrganizationStore = defineStore('organization', () => {
     return runCommand(() => replaceRolePermissions(roleId, permissionIds))
   }
 
+  async function loadRolePermissions(roleId: string): Promise<string[] | null> {
+    errorMessage.value = ''
+    try {
+      return (await getRolePermissions(roleId)).permissionIds
+    } catch (error) {
+      errorMessage.value = getErrorMessage(error)
+      isPermissionDenied.value = error instanceof ApiError && error.status === 403
+      return null
+    }
+  }
+
   return {
     activeDepartment,
     activeDepartmentId,
@@ -321,6 +336,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     isUsersRefreshing,
     isCommandRefreshing,
     loadOrganization,
+    loadRolePermissions,
     loadUsers,
     permissionState,
     rolePage,
