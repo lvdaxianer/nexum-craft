@@ -9,9 +9,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +67,9 @@ class BearerSecurityIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
@@ -171,9 +176,8 @@ class BearerSecurityIntegrationTest {
         String captchaId = objectMapper.readTree(captchaBody).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"member\",\"password\":\""
-                                + PASSWORD + "\",\"captchaId\":\"" + captchaId
-                                + "\",\"captchaCode\":\"ABCD\"}"))
+                        .content(PasswordEncryptionTestSupport.loginJson(
+                                passwordEncryptionService.publicKey(), "member", PASSWORD, captchaId)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

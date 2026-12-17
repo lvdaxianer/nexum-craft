@@ -79,6 +79,10 @@ nexum:
     captcha-cleanup-interval: ${NEXUM_AUTH_CAPTCHA_CLEANUP_INTERVAL:PT10M}
     login-window: ${NEXUM_AUTH_LOGIN_WINDOW:PT1M}
     login-max-attempts: ${NEXUM_AUTH_LOGIN_MAX_ATTEMPTS:10}
+    password-encryption-private-key: ${NEXUM_AUTH_PASSWORD_ENCRYPTION_PRIVATE_KEY:}
+    password-encryption-key-id: ${NEXUM_AUTH_PASSWORD_ENCRYPTION_KEY_ID:local-dev}
+    password-encryption-clock-skew: ${NEXUM_AUTH_PASSWORD_ENCRYPTION_CLOCK_SKEW:PT5M}
+    password-encryption-cleanup-interval: ${NEXUM_AUTH_PASSWORD_ENCRYPTION_CLEANUP_INTERVAL:PT10M}
     admin:
       username: ${NEXUM_AUTH_ADMIN_USERNAME:}
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:}

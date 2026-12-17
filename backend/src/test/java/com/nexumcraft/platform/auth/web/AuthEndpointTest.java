@@ -13,6 +13,8 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.domain.AuditType;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
@@ -67,6 +69,9 @@ class AuthEndpointTest {
 
     @Autowired
     private AuditLogRepository auditLogRepository;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
@@ -238,10 +243,28 @@ class AuthEndpointTest {
     void shouldRequireCaptchaForLogin() throws Exception {
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"admin\",\"password\":\""
-                                + PASSWORD + "\"}"))
+                        .content("{\"username\":\"admin\",\"password\":"
+                                + PasswordEncryptionTestSupport.encryptedPasswordJson(
+                                        passwordEncryptionService.publicKey(), PASSWORD) + "}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证登录接口拒绝明文密码载荷。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectPlaintextPasswordPayload() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"" + PASSWORD
+                                + "\",\"captchaId\":\"captcha\",\"captchaCode\":\"ABCD\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PASSWORD_ENCRYPTION_REQUIRED"));
     }
 
     /**
@@ -371,9 +394,15 @@ class AuthEndpointTest {
                     .getResponse()
                     .getContentAsString();
             JsonNode captcha = new ObjectMapper().readTree(response);
-            return "{\"username\":\"admin\",\"password\":\"" + password
-                    + "\",\"captchaId\":\"" + captcha.path("data").path("captchaId").asText()
-                    + "\",\"captchaCode\":\"ABCD\",\"rememberMe\":" + rememberMe + "}";
+            ObjectMapper mapper = new ObjectMapper();
+            var request = mapper.createObjectNode();
+            request.put("username", "admin");
+            request.set("password", mapper.valueToTree(
+                    PasswordEncryptionTestSupport.encrypt(passwordEncryptionService.publicKey(), password)));
+            request.put("captchaId", captcha.path("data").path("captchaId").asText());
+            request.put("captchaCode", "ABCD");
+            request.put("rememberMe", rememberMe);
+            return mapper.writeValueAsString(request);
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to create test captcha", exception);
         }

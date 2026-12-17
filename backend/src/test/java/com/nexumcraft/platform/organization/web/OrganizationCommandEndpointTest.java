@@ -17,6 +17,8 @@ import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.organization.domain.Department;
 import com.nexumcraft.platform.organization.domain.Permission;
@@ -65,6 +67,9 @@ class OrganizationCommandEndpointTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @Autowired
     private PlatformUserRepository userRepository;
@@ -197,8 +202,9 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
-                                + "\"displayName\":\"Alice\",\"departmentId\":\"" + departmentId
+                        .content("{\"username\":\"alice\",\"password\":"
+                                + encryptedPasswordJson("Initial-User-123")
+                                + ",\"displayName\":\"Alice\",\"departmentId\":\"" + departmentId
                                 + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.username").value("alice"))
@@ -232,8 +238,9 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"alice\",\"password\":\"alice-password\","
-                                + "\"displayName\":\"Alice\"}"))
+                        .content("{\"username\":\"alice\",\"password\":"
+                                + encryptedPasswordJson("alice-password")
+                                + ",\"displayName\":\"Alice\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("PASSWORD_POLICY_VIOLATION"));
     }
@@ -248,8 +255,9 @@ class OrganizationCommandEndpointTest {
     @Test
     void shouldRejectDuplicateUsername() throws Exception {
         String token = login("operator");
-        String body = "{\"username\":\"member\",\"password\":\"Fresh-Account-123\","
-                + "\"displayName\":\"重复成员\"}";
+        String body = "{\"username\":\"member\",\"password\":"
+                + encryptedPasswordJson("Fresh-Account-123")
+                + ",\"displayName\":\"重复成员\"}";
 
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
@@ -277,8 +285,9 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"alice\",\"password\":\"Initial-User-123\","
-                                + "\"displayName\":\"Alice\",\"departmentId\":"
+                        .content("{\"username\":\"alice\",\"password\":"
+                                + encryptedPasswordJson("Initial-User-123")
+                                + ",\"displayName\":\"Alice\",\"departmentId\":"
                                 + "\"" + foreignDepartmentId + "\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
@@ -399,8 +408,9 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"member\",\"password\":\""
-                                + VALID_NEW_PASSWORD + "\",\"displayName\":\"新成员\"}"))
+                        .content("{\"username\":\"member\",\"password\":"
+                                + encryptedPasswordJson(VALID_NEW_PASSWORD)
+                                + ",\"displayName\":\"新成员\"}"))
                 .andExpect(status().isConflict());
 
         UUID operatorId = userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "operator")
@@ -624,16 +634,28 @@ class OrganizationCommandEndpointTest {
         String captchaId = objectMapper.readTree(captchaResponse).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username
-                                + "\",\"password\":\"" + PASSWORD
-                                + "\",\"captchaId\":\"" + captchaId
-                                + "\",\"captchaCode\":\"ABCD\"}"))
+                        .content(PasswordEncryptionTestSupport.loginJson(
+                                passwordEncryptionService.publicKey(), username, PASSWORD, captchaId)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
         JsonNode response = objectMapper.readTree(body);
         return response.path("data").path("accessToken").asText();
+    }
+
+    /**
+     * 生成加密密码字段 JSON。
+     *
+     * @param password 原始密码
+     * @return 加密密码 JSON
+     * @throws Exception 加密或序列化失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    private String encryptedPasswordJson(String password) throws Exception {
+        return PasswordEncryptionTestSupport.encryptedPasswordJson(
+                passwordEncryptionService.publicKey(), password);
     }
 
     /**

@@ -5,6 +5,7 @@ import type { MockRoute } from './core.handlers'
 const MOCK_ACCESS_TOKEN = 'mock-access-token'
 const MOCK_EXPIRES_AT = '2026-12-03T02:39:00.000Z'
 const MOCK_CAPTCHA_ID = 'mock-captcha'
+const MOCK_PASSWORD_PUBLIC_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs0LKGT/Ei1z2uLrenFCIbX7oy7E/oIIvZR8Q55LhE8GQ0kf6vxIEFSzi9rqQmsM9E01EWRmzrkM5sFvm5OGa8BQOcIkLpGF3ZA2279hB8iNb3TBva39SkD3K93MGhn7rnDoR223+NaopTSn18AL6DqA4vSt8jR25eYQsvQdhasS3fZ2mcQOntePjyADrC9NYnLinj9KoUa9hsJdtCdIifzwpNfNgZhjNte1XQGzraULudEgTGu1XEgO7niyvch26dOvplsIfkv98gC1KJl6kqWjlUG5MqvtT+j5Zvx24a9zk+LKKFzrkCVlmCdckrPq2QIfkOe8WltE3nrEq5zjRFQIDAQAB'
 const MOCK_CAPTCHA_IMAGE = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iNDAiPjxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iNDAiIGZpbGwtPSIjZjNmNGY2Ii8+PHRleHQgeD0iNjAiIHk9IjI3IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LXNpemU9IjE4Ij5BQkNEPC90ZXh0Pjwvc3ZnPg=='
 
 /**
@@ -39,6 +40,10 @@ function handleCaptcha() {
   return { captchaId: MOCK_CAPTCHA_ID, imageData: MOCK_CAPTCHA_IMAGE, expiresAt: MOCK_EXPIRES_AT }
 }
 
+function handlePasswordKey() {
+  return { keyId: 'mock-key', algorithm: 'RSA-OAEP-256', publicKey: MOCK_PASSWORD_PUBLIC_KEY }
+}
+
 function handleMe() {
   return { id: 1, username: demoUser.username, displayName: demoUser.name, departmentName: demoUser.departmentName, roleCodes: [...(demoUser.roleCodes ?? [])], roleNames: [demoUser.roleName], permissionCodes: [...demoUser.permissionCodes] }
 }
@@ -60,6 +65,7 @@ function handleLogout() {
 export function createAuthHandlers(): MockRoute[] {
   return [
     { method: 'GET', pattern: /^\/auth\/captcha$/, handler: handleCaptcha },
+    { method: 'GET', pattern: /^\/auth\/password-key$/, handler: handlePasswordKey },
     { method: 'POST', pattern: /^\/auth\/login$/, handler: handleLogin },
     { method: 'POST', pattern: /^\/auth\/refresh$/, handler: handleRefresh },
     { method: 'GET', pattern: /^\/auth\/me$/, handler: handleMe },

@@ -14,11 +14,13 @@ import static org.hamcrest.Matchers.hasItem;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.PasswordEncryptionTestSupport;
 import com.nexumcraft.platform.auth.domain.PlatformUser;
 import com.nexumcraft.platform.auth.domain.UserStatus;
 import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.auth.repository.UserSessionRepository;
 import com.nexumcraft.platform.auth.service.CaptchaCodeGenerator;
+import com.nexumcraft.platform.auth.service.PasswordEncryptionService;
 import com.nexumcraft.platform.organization.domain.Department;
 import com.nexumcraft.platform.organization.domain.Permission;
 import com.nexumcraft.platform.organization.domain.Role;
@@ -65,6 +67,9 @@ class OrganizationQueryEndpointTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PasswordEncryptionService passwordEncryptionService;
 
     @Autowired
     private PlatformUserRepository userRepository;
@@ -438,10 +443,8 @@ class OrganizationQueryEndpointTest {
         String captchaId = objectMapper.readTree(captchaResponse).path("data").path("captchaId").asText();
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username
-                                + "\",\"password\":\"" + PASSWORD
-                                + "\",\"captchaId\":\"" + captchaId
-                                + "\",\"captchaCode\":\"ABCD\"}"))
+                        .content(PasswordEncryptionTestSupport.loginJson(
+                                passwordEncryptionService.publicKey(), username, PASSWORD, captchaId)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

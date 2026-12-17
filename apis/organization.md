@@ -237,14 +237,19 @@ Content-Type: application/json
 ```json
 {
   "username": "alice",
-  "password": "<PASSWORD>",
+  "password": {
+    "keyId": "<KEY_ID>",
+    "encryptedKey": "<BASE64_RSA_CIPHERTEXT>",
+    "iv": "<BASE64_AES_GCM_IV>",
+    "ciphertext": "<BASE64_AES_GCM_CIPHERTEXT>"
+  },
   "displayName": "Alice",
   "departmentId": 2,
   "roleIds": [3]
 }
 ```
 
-成功返回 `201 Created` 和用户摘要；用户名重复返回 `409 CONFLICT`，部门或角色不属于当前平台返回 `404 NOT_FOUND`。
+成功返回 `201 Created` 和用户摘要；用户名重复返回 `409 CONFLICT`，部门或角色不属于当前平台返回 `404 NOT_FOUND`。密码必须使用认证文档定义的应用层加密对象，明文字符串返回 `400 PASSWORD_ENCRYPTION_REQUIRED`。
 
 ### 6.2 变更用户状态
 
@@ -359,11 +364,16 @@ Content-Type: application/json
   "displayName": "Alice Chen",
   "departmentId": "<DEPARTMENT_ID>",
   "roleIds": ["<ROLE_ID>"],
-  "password": "<OPTIONAL_PASSWORD>"
+  "password": {
+    "keyId": "<KEY_ID>",
+    "encryptedKey": "<BASE64_RSA_CIPHERTEXT>",
+    "iv": "<BASE64_AES_GCM_IV>",
+    "ciphertext": "<BASE64_AES_GCM_CIPHERTEXT>"
+  }
 }
 ```
 
-`displayName` 必填且最长 128 个字符；`departmentId`、`roleIds` 必须属于当前平台；`password` 可省略，省略或为空表示保留原密码，填写时必须满足平台密码策略。用户名不在请求体中，不能通过该接口修改。成功返回 `200 OK` 和用户摘要；跨平台资源返回 `404 NOT_FOUND`，密码不合规返回 `400 PASSWORD_POLICY_VIOLATION`，移除内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`。
+`displayName` 必填且最长 128 个字符；`departmentId`、`roleIds` 必须属于当前平台；`password` 可省略，省略表示保留原密码，填写时必须是加密对象并满足平台密码策略。用户名不在请求体中，不能通过该接口修改。成功返回 `200 OK` 和用户摘要；跨平台资源返回 `404 NOT_FOUND`，明文密码返回 `400 PASSWORD_ENCRYPTION_REQUIRED`，密码不合规返回 `400 PASSWORD_POLICY_VIOLATION`，移除内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`。
 
 请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>` 和 `Content-Type: application/json`；请求 Cookie、幂等键和表单参数不适用。
 
@@ -416,7 +426,7 @@ curl --request GET 'https://<platform-host>/api/v1/organization/users?department
 curl --request POST 'https://<platform-host>/api/v1/admin/users' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
-  --data '{"username":"alice","password":"<PASSWORD>","displayName":"Alice","departmentId":2,"roleIds":[3]}'
+  --data '{"username":"alice","password":{"keyId":"<KEY_ID>","encryptedKey":"<BASE64_RSA_CIPHERTEXT>","iv":"<BASE64_IV>","ciphertext":"<BASE64_CIPHERTEXT>"},"displayName":"Alice","departmentId":2,"roleIds":[3]}'
 ```
 
 ### 8.3 禁用用户 curl
@@ -434,7 +444,7 @@ curl --request PATCH 'https://<platform-host>/api/v1/admin/users/10/status' \
 curl --request PUT 'https://<platform-host>/api/v1/admin/users/<USER_ID>' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
-  --data '{"displayName":"Alice Chen","departmentId":"<DEPARTMENT_ID>","roleIds":["<ROLE_ID>"],"password":"<OPTIONAL_PASSWORD>"}'
+  --data '{"displayName":"Alice Chen","departmentId":"<DEPARTMENT_ID>","roleIds":["<ROLE_ID>"],"password":{"keyId":"<KEY_ID>","encryptedKey":"<BASE64_RSA_CIPHERTEXT>","iv":"<BASE64_IV>","ciphertext":"<BASE64_CIPHERTEXT>"}}'
 ```
 
 成功响应示例：

@@ -22,7 +22,7 @@ class IdentityOrganizationMigrationTest {
     private static final Set<String> REQUIRED_TABLES = Set.of(
             "DEPARTMENTS", "PLATFORM_USERS", "ROLES", "PERMISSIONS",
             "USER_ROLES", "ROLE_PERMISSIONS", "USER_SESSIONS", "LOGIN_CAPTCHAS",
-            "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS");
+            "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS", "PASSWORD_ENCRYPTION_NONCES");
     private static final Set<String> UUID_PRIMARY_KEY_TABLES = Set.of(
             "DEPARTMENTS", "PLATFORM_USERS", "ROLES", "PERMISSIONS", "USER_ROLES",
             "ROLE_PERMISSIONS", "USER_SESSIONS", "USER_SESSION_REFRESH_TOKENS", "AUDIT_LOGS",
@@ -67,7 +67,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(40);
+        assertThat(appliedMigrations).isEqualTo(41);
     }
 
     /** 验证所有平台实体表都使用 UUID 主键，避免新表回退到自增 BIGINT。 */

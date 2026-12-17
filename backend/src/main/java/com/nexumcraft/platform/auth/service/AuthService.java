@@ -61,6 +61,7 @@ public class AuthService {
     private final Clock clock;
     private final SecureRandom secureRandom;
     private final CaptchaService captchaService;
+    private final PasswordEncryptionService passwordEncryptionService;
 
     /**
      * 创建认证服务。
@@ -77,6 +78,7 @@ public class AuthService {
      * @param properties 认证配置
      * @param clock 时间来源
      * @param captchaService 验证码服务
+     * @param passwordEncryptionService 密码应用层解密服务
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
      */
@@ -92,7 +94,8 @@ public class AuthService {
             UserRoleRepository userRoleRepository,
             AuthProperties properties,
             Clock clock,
-            CaptchaService captchaService) {
+            CaptchaService captchaService,
+            PasswordEncryptionService passwordEncryptionService) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.refreshTokenRecordRepository = refreshTokenRecordRepository;
@@ -106,6 +109,7 @@ public class AuthService {
         this.clock = clock;
         this.secureRandom = new SecureRandom();
         this.captchaService = captchaService;
+        this.passwordEncryptionService = passwordEncryptionService;
     }
 
     /**
@@ -121,7 +125,7 @@ public class AuthService {
     public AuthLoginResult login(LoginRequest request, String platformId) {
         captchaService.verifyAndConsume(platformId, request.captchaId(), request.captchaCode());
         PlatformUser user = findUser(platformId, request.username());
-        validateLogin(user, request.password());
+        validateLogin(user, passwordEncryptionService.decrypt(request.password()));
         String accessToken = newAccessToken();
         String refreshToken = newAccessToken();
         Instant accessExpiresAt = clock.instant().plus(properties.getAccessTokenTtl());
