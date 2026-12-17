@@ -11,6 +11,7 @@ import java.util.List;
  * @param username 登录名
  * @param displayName 展示名称
  * @param departmentName 部门名称
+ * @param roleCodes 角色编码
  * @param roleNames 角色名称
  * @param permissionCodes 权限编码
  * @author lvdaxianer@yeah.net
@@ -21,6 +22,7 @@ public record UserSummary(
         String username,
         String displayName,
         String departmentName,
+        List<String> roleCodes,
         List<String> roleNames,
         List<String> permissionCodes) {
     /**
@@ -30,12 +32,14 @@ public record UserSummary(
      * @param username 登录名
      * @param displayName 展示名称
      * @param departmentName 部门名称
+     * @param roleCodes 角色编码
      * @param roleNames 角色名称
      * @param permissionCodes 权限编码
      * @author lvdaxianer@yeah.net
      * @date 2026-12-17
      */
     public UserSummary {
+        roleCodes = roleCodes == null ? List.of() : List.copyOf(roleCodes);
         roleNames = roleNames == null ? List.of() : List.copyOf(roleNames);
         permissionCodes = permissionCodes == null ? List.of() : List.copyOf(permissionCodes);
     }

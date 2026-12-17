@@ -4,6 +4,7 @@ import { apiClient, isHttpApiMode } from '@/api'
 import { loginRequest, logoutRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
 
 const AUTH_STORAGE_KEY = 'nexum-craft.mock-user'
+const SUPER_ADMIN_ROLE_CODE = 'platform-admin'
 
 function readStoredUser(): AuthUser | null {
   if (isHttpApiMode || typeof window === 'undefined') return null
@@ -13,7 +14,11 @@ function readStoredUser(): AuthUser | null {
 
   try {
     const storedUser = JSON.parse(value) as AuthUser
-    return { ...storedUser, permissionCodes: storedUser.permissionCodes ?? [] }
+    return {
+      ...storedUser,
+      roleCodes: storedUser.roleCodes ?? (storedUser.roleName === '平台管理员' ? [SUPER_ADMIN_ROLE_CODE] : []),
+      permissionCodes: storedUser.permissionCodes ?? [],
+    }
   } catch {
     window.localStorage.removeItem(AUTH_STORAGE_KEY)
     return null
@@ -28,6 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
   let initializationPromise: Promise<boolean> | null = null
 
   const isAuthenticated = computed(() => currentUser.value !== null)
+  const isSuperAdmin = computed(() => currentUser.value?.roleCodes?.includes(SUPER_ADMIN_ROLE_CODE) ?? false)
 
   /**
    * 判断当前用户是否拥有指定叶子菜单权限。
@@ -37,7 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
    * @date 2026-12-17
    */
   function hasMenuPermission(permissionCode: string): boolean {
-    return currentUser.value?.permissionCodes.includes(permissionCode) ?? false
+    return isSuperAdmin.value || (currentUser.value?.permissionCodes.includes(permissionCode) ?? false)
   }
 
   function clearSession() {
@@ -124,6 +130,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     currentUser,
     isAuthenticated,
+    isSuperAdmin,
     hasMenuPermission,
     isSubmitting,
     isLoggingOut,

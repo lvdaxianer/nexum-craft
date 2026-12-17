@@ -390,14 +390,15 @@ public class AuthService {
         List<UserRole> userRoles = userRoleRepository
                 .findByPlatformIdAndUserId(user.getPlatformId(), user.getId());
         Set<UUID> roleIds = userRoles.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
-        List<String> roleNames = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds)
-                .stream().map(Role::getName).toList();
+        List<Role> roles = roleRepository.findByPlatformIdAndIdIn(user.getPlatformId(), roleIds);
+        List<String> roleNames = roles.stream().map(Role::getName).toList();
+        List<String> roleCodes = roles.stream().map(Role::getCode).sorted().toList();
         List<String> permissionCodes = permissionRepository
                 .findByPlatformIdAndIdIn(
                         user.getPlatformId(), permissionIds(user.getPlatformId(), roleIds)).stream()
                 .map(Permission::getCode).sorted().toList();
         return new UserSummary(user.getId(), user.getUsername(), user.getDisplayName(),
-                departmentName, roleNames, permissionCodes);
+                departmentName, roleCodes, roleNames, permissionCodes);
     }
 
     /**

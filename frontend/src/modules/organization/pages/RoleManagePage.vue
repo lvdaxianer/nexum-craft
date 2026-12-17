@@ -18,6 +18,7 @@ const selectedPermissionIds = ref<string[]>([])
 const isPermissionLoading = ref(false)
 const permissionLoadFailed = ref(false)
 const isPermissionBusy = computed(() => isPermissionLoading.value || isCommandRefreshing.value)
+const isProtectedRole = computed(() => editingId.value !== null && roleState.value.find((role) => role.id === editingId.value)?.builtIn === true)
 const rules: FormRules<RoleInput> = {
   code: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
   name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
@@ -48,7 +49,7 @@ async function openConfigure(id: string) {
 }
 
 async function submit() {
-  if (isPermissionBusy.value || permissionLoadFailed.value) return
+  if (isPermissionBusy.value || permissionLoadFailed.value || isProtectedRole.value) return
   if (!await formRef.value?.validate().catch(() => false)) return
   const result = editingId.value
     ? await store.updateRole(editingId.value, form.value)
@@ -119,14 +120,16 @@ async function remove() {
           <p v-else-if="permissionLoadFailed" class="permission-load-error" role="alert">
             权限读取失败，请关闭后重试。{{ errorMessage }}
           </p>
+          <p v-if="isProtectedRole" class="permission-protected" role="status">内置超级管理员角色受保护，拥有全部权限且不可修改。</p>
           <RolePermissionSelector v-else v-model="selectedPermissionIds" :permissions="permissionState" />
+          <RolePermissionSelector v-if="isProtectedRole" v-model="selectedPermissionIds" :permissions="permissionState" disabled />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <div class="organization-form__actions">
           <ElButton v-if="editingId" type="danger" plain :disabled="isPermissionBusy" @click="remove">逻辑删除</ElButton>
           <span></span>
-          <ElButton type="primary" :loading="isPermissionBusy" :disabled="permissionLoadFailed" @click="submit">保存</ElButton>
+          <ElButton type="primary" :loading="isPermissionBusy" :disabled="permissionLoadFailed || isProtectedRole" @click="submit">保存</ElButton>
           <ElButton :disabled="isPermissionBusy" @click="showDialog = false">取消</ElButton>
         </div>
       </template>
@@ -231,6 +234,16 @@ async function remove() {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.permission-protected {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
   font-size: 0.72rem;
 }
 

@@ -7,5 +7,6 @@ export const demoUser: AuthUser = {
   username: 'admin',
   roleName: '平台管理员',
   departmentName: '研发中心',
+  roleCodes: ['platform-admin'],
   permissionCodes: [...ALL_MENU_PERMISSION_CODES],
 }

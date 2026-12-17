@@ -93,13 +93,14 @@ function handleRoleCommand(request: ApiRequest, database: MockDatabase) {
   const id = request.path.match(ADMIN_ROLE_PATH)?.[1]
   const body = request.body as { code: string; name: string; description?: string }
   if (request.method === 'POST') {
-    const role = { id: nextId('role', database.roles), code: body.code, name: body.name, scope: '组织级', permissionCount: 0, memberCount: 0, accent: '#6ee7b7' }
+    const role = { id: nextId('role', database.roles), code: body.code, name: body.name, builtIn: false, scope: '组织级', permissionCount: 0, memberCount: 0, accent: '#6ee7b7' }
     database.roles.push(role)
     database.rolePermissions[role.id] = []
     return role
   }
   const role = database.roles.find((item) => item.id === id)
   if (!role) throw new ApiError(404, 'NOT_FOUND', '角色不存在')
+  if (role.builtIn && request.method !== 'DELETE') throw new ApiError(409, 'ORGANIZATION_BUILT_IN_IMMUTABLE', '内置角色及其权限不可修改')
   if (request.method === 'DELETE') {
     if (role.code === 'platform-admin' || role.memberCount > 0) throw new ApiError(409, 'ORGANIZATION_DELETE_BLOCKED', '角色仍有关联数据，无法删除')
     database.roles = database.roles.filter((item) => item.id !== id)
@@ -115,6 +116,7 @@ function handleRolePermissionCommand(request: ApiRequest, database: MockDatabase
   const roleId = request.path.match(ADMIN_ROLE_PERMISSIONS_PATH)?.[1] ?? ''
   const role = database.roles.find((item) => item.id === roleId)
   if (!role) throw new ApiError(404, 'NOT_FOUND', '角色不存在')
+  if (role.builtIn) throw new ApiError(409, 'ORGANIZATION_BUILT_IN_IMMUTABLE', '内置角色及其权限不可修改')
   const body = request.body as { permissionIds?: string[] }
   const permissionIds = [...new Set((body.permissionIds ?? []).filter((id) => permissions.some((permission) => permission.id === id)))]
   database.rolePermissions[roleId] = permissionIds

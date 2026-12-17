@@ -39,6 +39,9 @@ public enum ApiErrorCode {
     /** 内置角色不可删除。 */
     ORGANIZATION_BUILT_IN_PROTECTED(HttpStatus.CONFLICT,
             "ORGANIZATION_BUILT_IN_PROTECTED", "内置角色不可删除"),
+    /** 内置角色及其权限不可修改。 */
+    ORGANIZATION_BUILT_IN_IMMUTABLE(HttpStatus.CONFLICT,
+            "ORGANIZATION_BUILT_IN_IMMUTABLE", "内置角色及其权限不可修改"),
     /** 交付资源不存在。 */
     DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "交付资源不存在"),
     /** 交付状态不允许当前操作。 */

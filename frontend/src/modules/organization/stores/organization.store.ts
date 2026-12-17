@@ -52,6 +52,7 @@ export interface OrganizationRole {
   id: string
   code: string
   name: string
+  builtIn?: boolean
   scope: string
   permissionCount: number
   memberCount: number

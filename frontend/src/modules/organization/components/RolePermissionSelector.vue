@@ -7,6 +7,7 @@ interface PermissionTreeNode {
   id: string
   label: string
   kind: 'group' | 'permission'
+  disabled?: boolean
   permissionId?: string
   children?: PermissionTreeNode[]
 }
@@ -14,9 +15,11 @@ interface PermissionTreeNode {
 const props = withDefaults(defineProps<{
   modelValue: string[]
   permissions: PermissionRecord[]
+  disabled?: boolean
 }>(), {
   modelValue: () => [],
   permissions: () => [],
+  disabled: false,
 })
 
 const emit = defineEmits<{ 'update:modelValue': [permissionIds: string[]] }>()
@@ -36,9 +39,10 @@ const menuTree = computed<PermissionTreeNode[]>(() => {
       id: groupId,
       label: permission.groupName || '菜单权限',
       kind: 'group',
+      disabled: props.disabled,
       children: [],
     }
-    group.children?.push({ id: permission.id, label: permission.name, kind: 'permission', permissionId: permission.id })
+    group.children?.push({ id: permission.id, label: permission.name, kind: 'permission', permissionId: permission.id, disabled: props.disabled })
     groups.set(groupId, group)
   }
   return [...groups.values()]
@@ -100,7 +104,7 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
       <ElTag size="small" type="success">{{ selectedCount }} 项已选</ElTag>
     </div>
 
-    <ElInput v-model="keyword" clearable placeholder="搜索菜单名称" aria-label="搜索菜单权限" />
+    <ElInput v-model="keyword" clearable placeholder="搜索菜单名称" aria-label="搜索菜单权限" :disabled="disabled" />
 
     <div class="role-permission-selector__sections">
       <section class="permission-section" aria-labelledby="menu-permission-title">
@@ -116,7 +120,7 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
           data-testid="role-permission-tree"
           :data="menuTree"
           node-key="id"
-          :props="{ label: 'label', children: 'children' }"
+          :props="{ label: 'label', children: 'children', disabled: 'disabled' }"
           show-checkbox
           default-expand-all
           :check-strictly="false"
@@ -145,7 +149,7 @@ watch(menuTree, () => { void syncTreeSelection() }, { immediate: true })
         <ElCheckboxGroup :model-value="selectedActionIds" @update:model-value="handleActionChange">
           <div v-for="group in actionGroups" :key="group.label" class="action-permission-group">
             <span class="action-permission-group__label">{{ group.label }}</span>
-            <ElCheckbox v-for="permission in group.permissions" :key="permission.id" :value="permission.id">
+            <ElCheckbox v-for="permission in group.permissions" :key="permission.id" :value="permission.id" :disabled="disabled">
               <span>{{ permission.name }}</span>
               <small>{{ permission.code }}</small>
             </ElCheckbox>

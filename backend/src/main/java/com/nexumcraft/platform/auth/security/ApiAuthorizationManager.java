@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ApiAuthorizationManager
         implements AuthorizationManager<RequestAuthorizationContext> {
+    private static final String SUPER_ADMIN_AUTHORITY = "ROLE_PLATFORM-ADMIN";
     private final ApiAuthorizationPolicyRegistry policyRegistry;
 
     /**
@@ -61,6 +62,9 @@ public class ApiAuthorizationManager
         Set<String> authorityCodes = authentication.getAuthorities().stream()
                 .map(authority -> authority.getAuthority())
                 .collect(Collectors.toUnmodifiableSet());
+        if (authorityCodes.contains(SUPER_ADMIN_AUTHORITY)) {
+            return true;
+        }
         boolean hasMenuPermission = policy.menuPermissionCodes().stream()
                 .anyMatch(authorityCodes::contains);
         if (!hasMenuPermission) {

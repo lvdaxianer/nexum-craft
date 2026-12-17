@@ -140,6 +140,7 @@ export function normalizeOrganizationRolePage(response: PageResult<BackendOrgani
     id: String(role.id),
     code: role.code,
     name: role.name,
+    builtIn: role.builtIn,
     scope: role.scope,
     permissionCount: role.permissionCount,
     memberCount: role.memberCount,

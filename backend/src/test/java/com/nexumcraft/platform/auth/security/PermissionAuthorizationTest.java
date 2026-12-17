@@ -106,6 +106,13 @@ class PermissionAuthorizationTest {
         userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "member", passwordEncoder.encode(PASSWORD), "普通成员", null,
                 UserStatus.ENABLED));
+        PlatformUser superAdmin = userRepository.saveAndFlush(new PlatformUser(
+                PLATFORM_ID, "super-admin", passwordEncoder.encode(PASSWORD), "超级管理员", null,
+                UserStatus.ENABLED));
+        Role superAdminRole = roleRepository.saveAndFlush(new Role(
+                PLATFORM_ID, "platform-admin", "平台管理员", "内置超级管理员角色", true));
+        userRoleRepository.saveAndFlush(new UserRole(
+                PLATFORM_ID, superAdmin.getId(), superAdminRole.getId()));
     }
 
     /**
@@ -118,6 +125,22 @@ class PermissionAuthorizationTest {
     @Test
     void shouldAllowUserWithPermission() throws Exception {
         String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/admin/security-probe")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    /**
+     * 验证内置平台管理员不依赖逐项权限记录即可访问已登记接口。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldAllowSuperAdminWithoutExplicitPermissions() throws Exception {
+        String token = login("super-admin");
 
         mockMvc.perform(get("/api/v1/admin/security-probe")
                         .header("Authorization", "Bearer " + token))
@@ -182,6 +205,22 @@ class PermissionAuthorizationTest {
     @Test
     void shouldRejectUnknownProtectedApi() throws Exception {
         String token = login("operator");
+
+        mockMvc.perform(get("/api/v1/not-registered")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证超级管理员访问未登记 API 时仍遵守 fail-closed 边界。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-17
+     */
+    @Test
+    void shouldRejectUnknownProtectedApiForSuperAdmin() throws Exception {
+        String token = login("super-admin");
 
         mockMvc.perform(get("/api/v1/not-registered")
                         .header("Authorization", "Bearer " + token))

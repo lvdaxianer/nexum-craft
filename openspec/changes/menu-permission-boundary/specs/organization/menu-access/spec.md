@@ -49,3 +49,19 @@
 #### Scenario: Protected endpoint has no policy
 - **WHEN** 受保护接口没有可解析的菜单策略
 - **THEN** 系统返回 `403` 或等价的安全拒绝结果，并记录可审计的策略缺失信息
+
+### Requirement: Built-in super administrator has full registered access
+
+系统 SHALL 预置一个绑定稳定角色编码 `platform-admin` 的超级管理员用户，拥有全部已登记菜单和 API 策略访问权限；该内置角色不可被普通角色配置流程修改或清空。
+
+#### Scenario: Super administrator accesses every registered menu API
+- **WHEN** 绑定 `platform-admin` 的用户调用任一已登记菜单策略接口
+- **THEN** 系统允许访问，即使该角色没有逐条保存的权限关系
+
+#### Scenario: Super administrator cannot bypass an unknown protected API
+- **WHEN** 绑定 `platform-admin` 的用户调用未登记策略的受保护 API
+- **THEN** 系统仍返回 `403`，不执行接口业务逻辑
+
+#### Scenario: Built-in super administrator role is immutable
+- **WHEN** 管理员尝试修改或清空 `platform-admin` 角色及其权限
+- **THEN** 系统返回 `409 ORGANIZATION_BUILT_IN_IMMUTABLE` 且授权数据不变
