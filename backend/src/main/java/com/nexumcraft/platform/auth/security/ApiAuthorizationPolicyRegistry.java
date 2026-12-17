@@ -61,7 +61,7 @@ public class ApiAuthorizationPolicyRegistry {
             policy(HttpMethod.GET, "/api/v1/platform/settings", MenuPermissionCatalog.SETTINGS),
             policy(null, "/api/v1/platform/settings", MenuPermissionCatalog.SETTINGS,
                     "platform:user:manage"),
-            policy(null, "/api/v1/platform/root-status", MenuPermissionCatalog.SETTINGS),
+            authenticatedOnly(HttpMethod.GET, "/api/v1/platform/root-status"),
             policy(null, "/api/v1/deliveries/**", MenuPermissionCatalog.PROJECTS));
 
     /**
@@ -80,6 +80,20 @@ public class ApiAuthorizationPolicyRegistry {
                 pathPattern,
                 Set.of(menuPermission),
                 Set.of(operations));
+    }
+
+    /**
+     * 创建只要求已认证身份的非敏感平台状态策略。
+     *
+     * @param method HTTP 方法
+     * @param pathPattern API 路径模式
+     * @return 仅认证策略
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    private static ApiAuthorizationPolicy authenticatedOnly(
+            HttpMethod method, String pathPattern) {
+        return new ApiAuthorizationPolicy(method, pathPattern, Set.of(), Set.of());
     }
 
     /**

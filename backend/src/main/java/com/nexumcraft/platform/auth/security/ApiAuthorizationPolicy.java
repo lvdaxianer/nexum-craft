@@ -12,7 +12,7 @@ import org.springframework.util.StringUtils;
  *
  * @param method HTTP 方法，null 表示全部方法
  * @param pathPattern API 路径模式
- * @param menuPermissionCodes 允许访问的叶子菜单权限编码，任一命中即可
+ * @param menuPermissionCodes 允许访问的叶子菜单权限编码，任一命中即可；为空表示仅要求已认证
  * @param operationPermissionCodes 允许访问的操作权限编码，任一命中即可
  * @author lvdaxianer@yeah.net
  * @date 2026-12-17
@@ -35,8 +35,9 @@ public record ApiAuthorizationPolicy(
                 : Set.copyOf(menuPermissionCodes);
         operationPermissionCodes = operationPermissionCodes == null ? Set.of()
                 : Set.copyOf(operationPermissionCodes);
-        if (menuPermissionCodes.isEmpty()) {
-            throw new IllegalArgumentException("API authorization policy must declare a menu");
+        if (menuPermissionCodes.isEmpty() && !operationPermissionCodes.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Authenticated-only API authorization policy cannot declare an operation");
         }
     }
 
