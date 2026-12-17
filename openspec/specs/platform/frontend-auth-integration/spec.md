@@ -42,7 +42,17 @@
 #### Scenario: Refresh expiry provides a login recovery path
 
 - **WHEN** an idle protected request cannot refresh because the Refresh Cookie is expired, revoked, or unavailable
-- **THEN** the browser clears the in-memory authenticated user, keeps the failed operation recoverable, and directs the user to log in again
+- **THEN** the browser clears the in-memory authenticated user, stops presenting the stale authenticated page, and directs the user to the login page so the failed operation can be retried after authentication
+
+#### Scenario: A protected retry that remains unauthorized provides a login recovery path
+
+- **WHEN** a protected request is retried after refresh and the retry still returns HTTP 401
+- **THEN** the browser clears the in-memory authenticated user and directs the user to the login page without attempting an additional refresh loop
+
+#### Scenario: Authentication bootstrap requests do not trigger a login loop
+
+- **WHEN** the browser calls a login, captcha, or refresh endpoint that is explicitly unauthenticated
+- **THEN** a 401 response is returned to that operation without invoking the protected-session loss redirect
 
 #### Scenario: User logs out through the real API
 
@@ -55,5 +65,6 @@
 - **THEN** the browser remains on the current page, keeps the current session, and does not call the logout API
 
 #### Scenario: Development login uses the shared admin credential
+
 - **WHEN** the real browser authentication test runs against the development backend
 - **THEN** it submits the same administrator password as the development login form default, namely `Thing@123456`

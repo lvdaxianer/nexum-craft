@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
 import { ApiError } from '@/api/client'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
@@ -49,5 +49,18 @@ describe('auth store', () => {
     await expect(store.logout()).resolves.toBeUndefined()
     expect(store.isAuthenticated).toBe(false)
     expect(apiClient.getAccessToken()).toBeNull()
+  })
+
+  it('clears the stale session and invokes login recovery after authentication loss', async () => {
+    const store = useAuthStore()
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD', rememberMe: false })
+    const navigateToLogin = vi.fn()
+    store.setAuthenticationLossNavigation(navigateToLogin)
+
+    apiClient.notifyAuthenticationLost()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(apiClient.getAccessToken()).toBeNull()
+    expect(navigateToLogin).toHaveBeenCalledOnce()
   })
 })

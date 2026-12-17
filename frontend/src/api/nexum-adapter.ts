@@ -29,7 +29,9 @@ export function createAuthenticatedFetch(fetcher: typeof fetch = fetch): typeof 
 
     const refreshedToken = await refreshAuthenticatedRequest()
     if (!refreshedToken) return response
-    return fetcher(retryInput, createAuthenticatedInit(input, init, refreshedToken))
+    const retriedResponse = await fetcher(retryInput, createAuthenticatedInit(input, init, refreshedToken))
+    if (retriedResponse.status === AUTHENTICATION_REQUIRED_STATUS) apiClient.notifyAuthenticationLost()
+    return retriedResponse
   }
 }
 

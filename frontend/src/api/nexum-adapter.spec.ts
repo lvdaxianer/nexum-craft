@@ -6,6 +6,7 @@ describe('authenticated Nexum adapter', () => {
   afterEach(() => {
     apiClient.setAccessToken(null)
     apiClient.setRefreshHandler(null)
+    apiClient.setAuthenticationLostHandler(null)
     vi.unstubAllGlobals()
   })
 
@@ -72,6 +73,21 @@ describe('authenticated Nexum adapter', () => {
 
     expect(response.status).toBe(401)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('notifies the app when the Nexum retry remains unauthorized', async () => {
+    apiClient.setAccessToken('expired-access-token')
+    apiClient.setRefreshHandler(vi.fn().mockResolvedValue('fresh-access-token'))
+    const authenticationLost = vi.fn()
+    apiClient.setAuthenticationLostHandler(authenticationLost)
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)('http://localhost:4096/api/nexum/session/session-1/events')
+
+    expect(response.status).toBe(401)
+    expect(authenticationLost).toHaveBeenCalledOnce()
   })
 
   it('adds the platform access token to permission policy requests', async () => {
