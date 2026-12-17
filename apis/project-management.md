@@ -7,7 +7,7 @@
 | 业务模块 | 项目管理（`project-management`） |
 | 基础 URL / 版本 | `/api/v1` |
 | 模块职责 | 创建、查询、编辑和删除平台项目，支持 CUSTOM 能力组合并持久化模板快照及双模型绑定 |
-| 认证与隔离 | Bearer Access Token；所有项目和模型绑定按 `nexum.platform-id` 隔离 |
+| 认证与隔离 | Bearer Access Token + `menu:projects`；所有项目和模型绑定按 `nexum.platform-id` 隔离 |
 
 ### 1.1 Controller / route 覆盖表
 

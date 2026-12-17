@@ -28,6 +28,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -148,6 +149,14 @@ class OrganizationCommandEndpointTest {
                 PLATFORM_ID, "platform:user:manage", "用户管理", "组织管理权限"));
         Permission readProjects = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "project:read", "项目读取", "项目读取权限"));
+        Permission departmentsMenu = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.DEPARTMENTS, "部门架构", "部门架构菜单权限"));
+        Permission usersMenu = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.USERS, "人员管理", "人员管理菜单权限"));
+        Permission rolesMenu = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.ROLES, "角色管理", "角色管理菜单权限"));
+        Permission auditLogsMenu = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.AUDIT_LOGS, "操作记录", "操作记录菜单权限"));
         Permission foreignPermission = permissionRepository.saveAndFlush(new Permission(
                 OTHER_PLATFORM_ID, "foreign:read", "其他平台读取", "跨平台权限"));
         manageUsersPermissionId = manageUsers.getId();
@@ -157,6 +166,14 @@ class OrganizationCommandEndpointTest {
                 PLATFORM_ID, operator.getId(), operatorRole.getId()));
         rolePermissionRepository.saveAndFlush(new RolePermission(
                 PLATFORM_ID, operatorRole.getId(), manageUsers.getId()));
+        rolePermissionRepository.saveAndFlush(new RolePermission(
+                PLATFORM_ID, operatorRole.getId(), departmentsMenu.getId()));
+        rolePermissionRepository.saveAndFlush(new RolePermission(
+                PLATFORM_ID, operatorRole.getId(), usersMenu.getId()));
+        rolePermissionRepository.saveAndFlush(new RolePermission(
+                PLATFORM_ID, operatorRole.getId(), rolesMenu.getId()));
+        rolePermissionRepository.saveAndFlush(new RolePermission(
+                PLATFORM_ID, operatorRole.getId(), auditLogsMenu.getId()));
         rolePermissionRepository.saveAndFlush(new RolePermission(
                 OTHER_PLATFORM_ID, foreignRole.getId(), foreignPermission.getId()));
     }

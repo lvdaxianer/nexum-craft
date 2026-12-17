@@ -65,6 +65,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import java.util.List;
 import java.util.Map;
 import java.nio.file.Files;
@@ -197,9 +198,21 @@ class ProjectControllerTest {
                 PLATFORM_ID, "project-admin", "项目管理员", "项目测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "平台管理", "项目测试权限"));
+        Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.PROJECTS, "项目", "项目菜单"));
+        Permission settingsMenuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.SETTINGS, "平台设置", "平台设置菜单"));
+        Permission modelsMenuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.MODELS, "模型广场", "模型菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, admin.getId(), role.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), settingsMenuPermission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), modelsMenuPermission.getId()));
     }
 
     @Test

@@ -6,7 +6,7 @@
 | --- | --- |
 | 基础 URL | `/api/v1` |
 | 模块职责 | Prompt 在线编辑、版本审核发布、场景模板组合及新建项目选项查询 |
-| 认证与隔离 | Bearer Access Token；资源按当前认证用户的 `platformId` 隔离 |
+| 认证与隔离 | Bearer Access Token + `menu:marketplace:prompt`；读接口还需要 `platform:skill:read`、`platform:skill:manage` 或 `platform:user:manage`，写接口还需要 `platform:skill:manage` 或 `platform:user:manage`；资源按当前认证用户的 `platformId` 隔离 |
 | 状态边界 | 只有 `APPROVED + PUBLIC + enabled` 的 Prompt/Skill 才能用于模板或 CUSTOM 项目 |
 
 ### 1.1 Controller/route 覆盖

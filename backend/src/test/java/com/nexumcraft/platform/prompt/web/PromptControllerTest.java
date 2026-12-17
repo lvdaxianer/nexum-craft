@@ -15,12 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.prompt.service.PromptAuditService;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.prompt.service.PromptResourceService;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,8 +193,10 @@ class PromptControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken principal(String username, String permission) {
+        Set<String> permissionCodes = new HashSet<>(Set.of(permission));
+        permissionCodes.add(MenuPermissionCatalog.PROMPTS);
         AuthenticatedUser actor = new AuthenticatedUser(
-                TestIds.id(1L), PLATFORM_ID, username, Set.of(), Set.of(permission));
+                TestIds.id(1L), PLATFORM_ID, username, Set.of(), permissionCodes);
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
     }
 }

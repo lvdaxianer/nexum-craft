@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.auth.config;
 
 import com.nexumcraft.platform.auth.security.ApiAccessDeniedHandler;
+import com.nexumcraft.platform.auth.security.ApiAuthorizationManager;
 import com.nexumcraft.platform.auth.security.ApiAuthenticationEntryPoint;
 import com.nexumcraft.platform.auth.security.SessionBearerAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
@@ -8,7 +9,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
@@ -37,9 +37,11 @@ public class AuthEndpointSecurityConfiguration {
             HttpSecurity http,
             SessionBearerAuthenticationFilter bearerFilter,
             ApiAuthenticationEntryPoint entryPoint,
-            ApiAccessDeniedHandler accessDeniedHandler) throws Exception {
+            ApiAccessDeniedHandler accessDeniedHandler,
+            ApiAuthorizationManager apiAuthorizationManager) throws Exception {
         configureDefaults(http);
-        configureAuthorization(http, bearerFilter, entryPoint, accessDeniedHandler);
+        configureAuthorization(
+                http, bearerFilter, entryPoint, accessDeniedHandler, apiAuthorizationManager);
         return http.build();
     }
 
@@ -74,7 +76,8 @@ public class AuthEndpointSecurityConfiguration {
             HttpSecurity http,
             SessionBearerAuthenticationFilter bearerFilter,
             ApiAuthenticationEntryPoint entryPoint,
-            ApiAccessDeniedHandler accessDeniedHandler) throws Exception {
+            ApiAccessDeniedHandler accessDeniedHandler,
+            ApiAuthorizationManager apiAuthorizationManager) throws Exception {
         http.exceptionHandling(exception -> exception
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
@@ -89,51 +92,8 @@ public class AuthEndpointSecurityConfiguration {
                                 "/actuator/health",
                                 "/actuator/info")
                         .permitAll()
-                        .requestMatchers("/api/v1/admin/**")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                "/api/v1/organization/roles",
-                                "/api/v1/organization/permissions",
-                                "/api/v1/organization/roles/*/permissions")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers("/api/v1/audit/logs", "/api/v1/audit/logs/**")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.POST, "/api/v1/models", "/api/v1/models/**")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.PUT, "/api/v1/platform/settings")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.PUT, "/api/v1/models/**")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.DELETE, "/api/v1/models/**")
-                        .hasAuthority("platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.GET, "/api/v1/skills", "/api/v1/skills/**")
-                        .hasAnyAuthority("platform:skill:read", "platform:skill:manage",
-                                "platform:user:manage")
-                        .requestMatchers(
-                                "/api/v1/skills", "/api/v1/skills/**")
-                        .hasAnyAuthority("platform:skill:manage", "platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.GET, "/api/v1/prompts", "/api/v1/prompts/**")
-                        .hasAnyAuthority("platform:skill:read", "platform:skill:manage",
-                                "platform:user:manage")
-                        .requestMatchers(
-                                "/api/v1/prompts", "/api/v1/prompts/**")
-                        .hasAnyAuthority("platform:skill:manage", "platform:user:manage")
-                        .requestMatchers(
-                                HttpMethod.GET, "/api/v1/scenario-templates",
-                                "/api/v1/scenario-templates/**")
-                        .hasAnyAuthority("platform:skill:read", "platform:skill:manage",
-                                "platform:user:manage")
-                        .requestMatchers(
-                                "/api/v1/scenario-templates", "/api/v1/scenario-templates/**")
-                        .hasAnyAuthority("platform:skill:manage", "platform:user:manage")
                         .requestMatchers("/api/v1/**")
-                        .authenticated()
+                        .access(apiAuthorizationManager)
                         .anyRequest()
                         .permitAll());
     }

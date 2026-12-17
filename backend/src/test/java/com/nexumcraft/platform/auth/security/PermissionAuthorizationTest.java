@@ -16,6 +16,7 @@ import com.nexumcraft.platform.organization.repository.PermissionRepository;
 import com.nexumcraft.platform.organization.repository.RolePermissionRepository;
 import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
+import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,9 +94,13 @@ class PermissionAuthorizationTest {
                 PLATFORM_ID, "operator", "用户管理员", "测试角色", false));
         Permission permission = permissionRepository.saveAndFlush(new Permission(
                 PLATFORM_ID, "platform:user:manage", "用户管理", "测试权限"));
+        Permission menuPermission = permissionRepository.saveAndFlush(new Permission(
+                PLATFORM_ID, MenuPermissionCatalog.USERS, "人员管理", "人员菜单"));
         userRoleRepository.saveAndFlush(new UserRole(PLATFORM_ID, user.getId(), role.getId()));
         rolePermissionRepository.saveAndFlush(
                 new RolePermission(PLATFORM_ID, role.getId(), permission.getId()));
+        rolePermissionRepository.saveAndFlush(
+                new RolePermission(PLATFORM_ID, role.getId(), menuPermission.getId()));
         userRepository.saveAndFlush(new PlatformUser(
                 PLATFORM_ID, "member", passwordEncoder.encode(PASSWORD), "普通成员", null,
                 UserStatus.ENABLED));
