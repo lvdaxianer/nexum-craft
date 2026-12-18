@@ -147,6 +147,15 @@ class ScenarioTemplateControllerTest {
                 .andExpect(jsonPath("$.data[1].unavailableReason").value("SKILL_DISABLED"));
     }
 
+    /** 项目用户无需模板广场菜单，也可以读取已发布模板选项。 */
+    @Test
+    void shouldAllowProjectUserToReadTemplateOptions() throws Exception {
+        mockMvc.perform(get("/api/v1/scenario-templates/options")
+                        .with(authentication(projectPrincipal("project-user"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].available").value(true));
+    }
+
     @Test
     void shouldReturnPaginatedTemplateManagementList() throws Exception {
         when(service.list(PLATFORM_ID, 2, 10)).thenReturn(PageResponse.of(List.of(available), 2, 10, 11));
@@ -224,6 +233,15 @@ class ScenarioTemplateControllerTest {
     private static UsernamePasswordAuthenticationToken principal(String username, String permission) {
         Set<String> permissionCodes = new HashSet<>(Set.of(permission));
         permissionCodes.add(MenuPermissionCatalog.SCENARIO_TEMPLATES);
+        return authenticatedPrincipal(username, permissionCodes);
+    }
+
+    private static UsernamePasswordAuthenticationToken projectPrincipal(String username) {
+        return authenticatedPrincipal(username, Set.of(MenuPermissionCatalog.PROJECTS));
+    }
+
+    private static UsernamePasswordAuthenticationToken authenticatedPrincipal(
+            String username, Set<String> permissionCodes) {
         AuthenticatedUser actor = new AuthenticatedUser(
                 TestIds.id(1L), PLATFORM_ID, username, Set.of(), permissionCodes);
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());

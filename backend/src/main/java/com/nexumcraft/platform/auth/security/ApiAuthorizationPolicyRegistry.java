@@ -41,14 +41,17 @@ public class ApiAuthorizationPolicyRegistry {
                     "platform:user:manage"),
             policy(null, "/api/v1/models/**", MenuPermissionCatalog.MODELS,
                     "platform:user:manage"),
+            optionReadPolicy("/api/v1/skills/options", MenuPermissionCatalog.SKILLS),
             policy(HttpMethod.GET, "/api/v1/skills/**", MenuPermissionCatalog.SKILLS,
                     "platform:skill:read", "platform:skill:manage", "platform:user:manage"),
             policy(null, "/api/v1/skills/**", MenuPermissionCatalog.SKILLS,
                     "platform:skill:manage", "platform:user:manage"),
+            optionReadPolicy("/api/v1/prompts/options", MenuPermissionCatalog.PROMPTS),
             policy(HttpMethod.GET, "/api/v1/prompts/**", MenuPermissionCatalog.PROMPTS,
                     "platform:skill:read", "platform:skill:manage", "platform:user:manage"),
             policy(null, "/api/v1/prompts/**", MenuPermissionCatalog.PROMPTS,
                     "platform:skill:manage", "platform:user:manage"),
+            optionReadPolicy("/api/v1/scenario-templates/options", MenuPermissionCatalog.SCENARIO_TEMPLATES),
             policy(HttpMethod.GET, "/api/v1/scenario-templates/**",
                     MenuPermissionCatalog.SCENARIO_TEMPLATES,
                     "platform:skill:read", "platform:skill:manage", "platform:user:manage"),
@@ -80,6 +83,22 @@ public class ApiAuthorizationPolicyRegistry {
                 pathPattern,
                 Set.of(menuPermission),
                 Set.of(operations));
+    }
+
+    /**
+     * 创建项目创建页使用的只读资源选项策略。
+     *
+     * @param pathPattern 选项接口路径
+     * @param marketplaceMenuPermission 对应资源广场菜单权限
+     * @return 项目菜单或资源广场菜单可读取的策略
+     */
+    private static ApiAuthorizationPolicy optionReadPolicy(
+            String pathPattern, String marketplaceMenuPermission) {
+        return new ApiAuthorizationPolicy(
+                HttpMethod.GET,
+                pathPattern,
+                Set.of(MenuPermissionCatalog.PROJECTS, marketplaceMenuPermission),
+                Set.of());
     }
 
     /**
