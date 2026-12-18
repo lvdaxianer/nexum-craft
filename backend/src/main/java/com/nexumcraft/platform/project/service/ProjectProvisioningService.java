@@ -26,6 +26,7 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPromptRenderer.RepositoryContext;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -221,7 +222,9 @@ public class ProjectProvisioningService {
                         actor.platformId(), actor.id(), project.getId(), workspace.getId(), request.scenario(),
                         models.text().getId(), models.multimodal().getId(), workspaceDirectory,
                         workspace.getName(), workspace.getType(),
-                        capabilities.projectPrompt(), null);
+                        capabilities.projectPrompt(), null,
+                        List.of(),
+                        repositoryContexts(project, workspace));
         NexumSessionResult session = templateSessionProvisioner.ensureSession(
                 sessionRequest,
                 existingBinding.map(binding -> new NexumSessionResult(
@@ -267,6 +270,15 @@ public class ProjectProvisioningService {
                 + ",\"model\":\"" + models.multimodal().getModel()
                 + "\",\"provider\":\"" + models.multimodal().getProvider().name()
                 + "\",\"contextWindow\":" + models.multimodal().getContextWindow() + "}}";
+    }
+
+    private List<RepositoryContext> repositoryContexts(
+            ProjectConfiguration project, WorkspaceConfiguration workspace) {
+        return repositoryConfigurationService.responses(project, workspace.getBranch()).stream()
+                .map(repository -> new RepositoryContext(
+                        repository.source(), repository.purpose(), repository.branch(),
+                        repository.directoryName(), repository.status()))
+                .toList();
     }
 
     private String fingerprint(ProjectProvisionRequest request) {

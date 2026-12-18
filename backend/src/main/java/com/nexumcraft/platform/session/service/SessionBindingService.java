@@ -11,6 +11,8 @@ import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.project.service.ProjectTemplateSessionProvisioner;
+import com.nexumcraft.platform.project.service.ProjectRepositoryConfigurationService;
+import com.nexumcraft.platform.project.web.ProjectRepositoryResponse;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
@@ -19,7 +21,9 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPromptRenderer.RepositoryContext;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +38,7 @@ public class SessionBindingService {
     private final SessionBindingRepository bindingRepository;
     private final WorkspaceAccessPolicy accessPolicy;
     private final ProjectTemplateSessionProvisioner templateSessionProvisioner;
+    private final ProjectRepositoryConfigurationService repositoryConfigurationService;
 
     public SessionBindingService(
             PlatformProperties platformProperties,
@@ -42,7 +47,8 @@ public class SessionBindingService {
             ModelConfigurationRepository modelRepository,
             SessionBindingRepository bindingRepository,
             WorkspaceAccessPolicy accessPolicy,
-            ProjectTemplateSessionProvisioner templateSessionProvisioner) {
+            ProjectTemplateSessionProvisioner templateSessionProvisioner,
+            ProjectRepositoryConfigurationService repositoryConfigurationService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -50,6 +56,7 @@ public class SessionBindingService {
         this.bindingRepository = bindingRepository;
         this.accessPolicy = accessPolicy;
         this.templateSessionProvisioner = templateSessionProvisioner;
+        this.repositoryConfigurationService = repositoryConfigurationService;
     }
 
     @Transactional
@@ -79,6 +86,19 @@ public class SessionBindingService {
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
+    /** 返回当前工作区对应的 Git 来源准备状态。 */
+    @Transactional(readOnly = true)
+    public List<ProjectRepositoryResponse> repositories(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        WorkspaceConfiguration workspace = workspaceRepository
+                .findByPlatformIdAndId(actor.platformId(), workspaceId)
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        ProjectConfiguration project = projectRepository
+                .findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), workspace.getProjectId())
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        return repositoryConfigurationService.responses(project, workspace.getBranch());
+    }
+
     private SessionBinding create(AuthenticatedUser actor, UUID workspaceId) {
         accessPolicy.requireActiveWorkspace(actor, workspaceId);
         WorkspaceConfiguration workspace = workspaceRepository
@@ -98,7 +118,9 @@ public class SessionBindingService {
         NexumSessionResult session = templateSessionProvisioner.ensureSession(new NexumSessionRequest(
                 actor.platformId(), actor.id(), project.getId(), workspace.getId(), project.getScenario(),
                 text.getId(), multimodal.getId(), workspaceDirectory, workspace.getName(),
-                workspace.getType(), capabilities.projectPrompt(), null), Optional.empty(), capabilities);
+                workspace.getType(), capabilities.projectPrompt(), null,
+                List.of(),
+                repositoryContexts(project, workspace)), Optional.empty(), capabilities);
         return bindingRepository.saveAndFlush(new SessionBinding(
                 actor.platformId(), project.getId(), workspace.getId(), project.getScenario(),
                 session.sessionId(), text.getId(), multimodal.getId(), modelSnapshot(text, multimodal),
@@ -124,7 +146,9 @@ public class SessionBindingService {
         templateSessionProvisioner.ensureSession(new NexumSessionRequest(
                 actor.platformId(), actor.id(), project.getId(), workspace.getId(), project.getScenario(),
                 text.getId(), multimodal.getId(), workspaceDirectory, workspace.getName(),
-                workspace.getType(), capabilities.projectPrompt(), null),
+                workspace.getType(), capabilities.projectPrompt(), null,
+                List.of(),
+                repositoryContexts(project, workspace)),
                 Optional.of(new NexumSessionResult(binding.getSessionId(), binding.getLastEventSequence())), capabilities);
         return binding;
     }
@@ -142,5 +166,14 @@ public class SessionBindingService {
         return "{\"text\":{\"id\":" + text.getId() + ",\"model\":\""
                 + text.getModel() + "\"},\"multimodal\":{\"id\":" + multimodal.getId()
                 + ",\"model\":\"" + multimodal.getModel() + "\"}}";
+    }
+
+    private List<RepositoryContext> repositoryContexts(
+            ProjectConfiguration project, WorkspaceConfiguration workspace) {
+        return repositoryConfigurationService.responses(project, workspace.getBranch()).stream()
+                .map(repository -> new RepositoryContext(
+                        repository.source(), repository.purpose(), repository.branch(),
+                        repository.directoryName(), repository.status()))
+                .toList();
     }
 }

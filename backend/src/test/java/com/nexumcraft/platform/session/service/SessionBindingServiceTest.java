@@ -11,6 +11,7 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.service.ProjectTemplateSessionProvisioner;
+import com.nexumcraft.platform.project.service.ProjectRepositoryConfigurationService;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
@@ -31,7 +32,8 @@ class SessionBindingServiceTest {
             mock(ModelConfigurationRepository.class),
             bindingRepository,
             accessPolicy,
-            mock(ProjectTemplateSessionProvisioner.class));
+            mock(ProjectTemplateSessionProvisioner.class),
+            mock(ProjectRepositoryConfigurationService.class));
 
     @Test
     void recordsEventSequenceWithAtomicRepositoryUpdate() {

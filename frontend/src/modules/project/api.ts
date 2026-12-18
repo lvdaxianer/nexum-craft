@@ -1,5 +1,6 @@
 import { apiClient } from '@/api'
 import type { ProjectModelSummary, ProjectRecord, ProjectScenario, ProjectType } from './stores/project.store'
+import type { SourcePreparationRepository } from '@/modules/session/source-preparation'
 
 export interface ProjectInput {
   name: string
@@ -43,6 +44,7 @@ export interface ProjectProvisionResponse {
   errorCode?: string
   errorMessage?: string
   retryable: boolean
+  repositories?: SourcePreparationRepository[]
   project?: ProjectRecord
 }
 

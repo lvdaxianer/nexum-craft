@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.domain.ProjectType;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPromptRenderer.RepositoryContext;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -21,10 +22,12 @@ public record NexumSessionRequest(
         ProjectType projectType,
         String projectPrompt,
         String userPrompt,
-        List<NexumSkillGateway.SessionSkillSource> sessionSkills) {
+        List<NexumSkillGateway.SessionSkillSource> sessionSkills,
+        List<RepositoryContext> repositories) {
 
     public NexumSessionRequest {
         sessionSkills = sessionSkills == null ? List.of() : List.copyOf(sessionSkills);
+        repositories = repositories == null ? List.of() : List.copyOf(repositories);
     }
 
     /** 保留既有调用方的构造方式，动态上下文由服务端使用安全默认值补齐。 */
@@ -34,7 +37,7 @@ public record NexumSessionRequest(
             Path workspaceDirectory) {
         this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
                 workspaceDirectory, workspaceId == null ? "" : workspaceId.toString(), null, null, null,
-                List.of());
+                List.of(), List.of());
     }
 
     /** 保留旧调用方的完整构造方式，项目 Prompt 快照默认为空。 */
@@ -44,7 +47,7 @@ public record NexumSessionRequest(
             Path workspaceDirectory, String workspaceName, ProjectType projectType,
             String userPrompt) {
         this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
-                workspaceDirectory, workspaceName, projectType, null, userPrompt, List.of());
+                workspaceDirectory, workspaceName, projectType, null, userPrompt, List.of(), List.of());
     }
 
     /** 保留完整 Prompt 构造方式，默认不绑定 Session Skill。 */
@@ -54,7 +57,19 @@ public record NexumSessionRequest(
             Path workspaceDirectory, String workspaceName, ProjectType projectType,
             String projectPrompt, String userPrompt) {
         this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
-                workspaceDirectory, workspaceName, projectType, projectPrompt, userPrompt, List.of());
+                workspaceDirectory, workspaceName, projectType, projectPrompt, userPrompt, List.of(), List.of());
+    }
+
+    /** 保留完整 Prompt 构造方式，并附带私有 Session Skill。 */
+    public NexumSessionRequest(
+            String platformId, UUID userId, UUID projectId, UUID workspaceId,
+            ProjectScenario scenario, UUID textModelId, UUID multimodalModelId,
+            Path workspaceDirectory, String workspaceName, ProjectType projectType,
+            String projectPrompt, String userPrompt,
+            List<NexumSkillGateway.SessionSkillSource> sessionSkills) {
+        this(platformId, userId, projectId, workspaceId, scenario, textModelId, multimodalModelId,
+                workspaceDirectory, workspaceName, projectType, projectPrompt, userPrompt,
+                sessionSkills, List.of());
     }
 
     /**
@@ -63,6 +78,6 @@ public record NexumSessionRequest(
     public NexumSessionRequest withSessionSkills(List<NexumSkillGateway.SessionSkillSource> skills) {
         return new NexumSessionRequest(platformId, userId, projectId, workspaceId, scenario,
                 textModelId, multimodalModelId, workspaceDirectory, workspaceName, projectType,
-                projectPrompt, userPrompt, skills);
+                projectPrompt, userPrompt, skills, repositories);
     }
 }

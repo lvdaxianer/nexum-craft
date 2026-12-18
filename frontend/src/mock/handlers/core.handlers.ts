@@ -497,6 +497,7 @@ function provisionProject(request: ApiRequest, database: MockDatabase) {
     sessionRoute: `/projects/${project.id}/workspaces/${workspaceId}/session`,
     workspacePath,
     retryable: false,
+    repositories: [],
     project: clone(project),
   }
 }
@@ -522,6 +523,7 @@ function getSessionBinding(request: ApiRequest, database: MockDatabase) {
     lastEventSequence: 0,
     status: database.sessionStatuses[workspaceId || ''] || 'ACTIVE',
     sessionRoute: `/projects/${workspace.projectId}/workspaces/${workspaceId}/session`,
+    repositories: [],
   }
 }
 

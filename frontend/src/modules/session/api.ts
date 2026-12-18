@@ -3,6 +3,7 @@ import { resolveNexumBaseUrl } from '@/api/nexum-url'
 import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from '@/api/nexum-adapter'
 import { Nexum } from 'nexum-ai/client'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import type { SourcePreparationRepository } from './source-preparation'
 
 export interface SessionBindingRecord {
   projectId: string
@@ -15,6 +16,7 @@ export interface SessionBindingRecord {
   lastEventSequence: number
   status: 'ACTIVE' | 'BROKEN' | 'ARCHIVED' | string
   sessionRoute: string
+  repositories: SourcePreparationRepository[]
 }
 
 /** 读取工作区绑定的 Nexum 会话恢复信息。 */

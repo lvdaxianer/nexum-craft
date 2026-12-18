@@ -29,7 +29,7 @@ public class WorkspaceSessionPromptRenderer {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-zA-Z0-9_.-]+)\\}\\}");
     private static final Set<String> ALLOWED_PLACEHOLDERS = Set.of(
             "workspaceName", "workspaceId", "workspacePath", "projectType", "scenario",
-            "directoryRules", "ignoreRules");
+            "directoryRules", "ignoreRules", "repositoryRules");
 
     private final WorkspaceDirectoryCatalog catalog;
     private final String template;
@@ -130,7 +130,26 @@ public class WorkspaceSessionPromptRenderer {
         values.put("scenario", context.scenario());
         values.put("directoryRules", directoryRules());
         values.put("ignoreRules", ignoreRules());
+        values.put("repositoryRules", repositoryRules(context.repositories()));
         return values;
+    }
+
+    private String repositoryRules(List<RepositoryContext> repositories) {
+        if (repositories.isEmpty()) return "- 无 Git 来源准备任务";
+        StringBuilder result = new StringBuilder();
+        for (int index = 0; index < repositories.size(); index++) {
+            RepositoryContext repository = repositories.get(index);
+            result.append(index + 1).append(". ")
+                    .append(repository.source()).append(" → git/")
+                    .append(repository.directoryName()).append("/；分支：")
+                    .append(repository.branch()).append("；状态：")
+                    .append(repository.status()).append("；用途：")
+                    .append(repository.purpose() == null || repository.purpose().isBlank()
+                            ? "未说明" : repository.purpose());
+            if (index + 1 < repositories.size()) result.append('\n');
+        }
+        result.append("\n按列表顺序逐个准备；目标目录已存在且不是对应有效工作树时不得覆盖；成功仓库必须保留，失败时只重试失败仓库。");
+        return result.toString();
     }
 
     private String directoryRules() {
@@ -164,6 +183,20 @@ public class WorkspaceSessionPromptRenderer {
                 || isBlank(context.scenario())) {
             throw new WorkspaceSessionPromptException("工作区会话提示词上下文无效");
         }
+        context.repositories().forEach(this::validateRepositoryContext);
+    }
+
+    private void validateRepositoryContext(RepositoryContext repository) {
+        if (repository == null || isBlank(repository.source()) || isBlank(repository.branch())
+                || isBlank(repository.directoryName()) || !isSafeDirectoryName(repository.directoryName())) {
+            throw new WorkspaceSessionPromptException("工作区 Git 来源准备上下文无效");
+        }
+    }
+
+    private boolean isSafeDirectoryName(String value) {
+        return !value.equals(".") && !value.equals("..")
+                && !value.contains("/") && !value.contains("\\")
+                && value.chars().noneMatch(character -> character < 0x20);
     }
 
     private String normalizeUserPrompt(String userPrompt) {
@@ -215,6 +248,25 @@ public class WorkspaceSessionPromptRenderer {
             String workspaceId,
             String workspacePath,
             String projectType,
-            String scenario) {
+            String scenario,
+            List<RepositoryContext> repositories) {
+        public Context(
+                String workspaceName, String workspaceId, String workspacePath,
+                String projectType, String scenario) {
+            this(workspaceName, workspaceId, workspacePath, projectType, scenario, List.of());
+        }
+
+        public Context {
+            repositories = repositories == null ? List.of() : List.copyOf(repositories);
+        }
+    }
+
+    /** Runtime 会话可见的单条 Git 来源准备边界。 */
+    public record RepositoryContext(
+            String source,
+            String purpose,
+            String branch,
+            String directoryName,
+            String status) {
     }
 }

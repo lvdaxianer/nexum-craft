@@ -13,6 +13,7 @@ import com.nexumcraft.platform.model.service.ModelCredentialCipher;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.workspace.service.WorkspaceSessionPromptRenderer.RepositoryContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -172,6 +173,25 @@ class HttpNexumSessionGatewayTest {
         assertThat(sessionUpdateRequestBody.get()).contains("\"sessionPrompt\"");
         assertThat(sessionUpdateRequestBody.get()).contains("模板提示词");
         assertThat(sessionUpdateRequestBody.get()).doesNotContain("\"systemPrompt\"");
+    }
+
+    @Test
+    void sendsIndependentRepositoryBoundariesToRuntimePrompt() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"), "代码工作区", ProjectType.GIT,
+                null, null, List.of(), List.of(
+                        new RepositoryContext(
+                                "https://git.example.com/team/frontend.git", "前端", "main", "frontend", "PENDING"),
+                        new RepositoryContext(
+                                "https://git.example.com/team/backend.git", "后端", "develop", "backend", "PENDING"))));
+
+        assertThat(sessionRequestBody.get()).contains("git/frontend/");
+        assertThat(sessionRequestBody.get()).contains("git/backend/");
+        assertThat(sessionRequestBody.get()).contains("只重试失败仓库");
     }
 
     @Test
