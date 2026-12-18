@@ -43,6 +43,7 @@ test.describe('Nexum Craft 核心流程', () => {
     await page.getByRole('button', { name: '创建工作区' }).click()
     await expect(page).toHaveURL(/\/projects\?drawer=workspace-/)
     const workspaceId = new URL(page.url()).searchParams.get('drawer')
+    expect(workspaceId).toBeTruthy()
     await page.goto(`/workspaces/${workspaceId}/coding`)
 
     await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()

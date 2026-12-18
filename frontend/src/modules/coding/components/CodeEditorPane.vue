@@ -32,7 +32,31 @@ function updateContent(value: string) {
 }
 
 /**
+ * 判断事件目标是否位于 Monaco 编辑器内部（Monaco 的隐藏 textarea 属于编辑器上下文）。
+ * @param target 事件目标
+ * @return 是否在编辑器内
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function isInsideMonaco(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest('.monaco-editor') !== null
+}
+
+/**
+ * 判断事件目标是否为表单输入元素（Agent 输入框、终端或其他 input/textarea/contenteditable）。
+ * @param target 事件目标
+ * @return 是否为表单输入元素
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function isFormField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.closest('input, textarea, select, [contenteditable="true"]') !== null
+}
+
+/**
  * 监听 Ctrl/Cmd + S 保存当前文件（Monaco 未占用该快捷键，事件可冒泡到 window）。
+ * 焦点位于 Agent 输入框、终端等表单控件时不触发，避免全局劫持输入中的保存快捷键。
  * @param event 键盘事件
  * @return void
  * @author lvdaxianer@yeah.net
@@ -40,6 +64,7 @@ function updateContent(value: string) {
  */
 function handleSaveShortcut(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+  if (!isInsideMonaco(event.target) && isFormField(event.target)) return
   event.preventDefault()
   void store.saveFile()
 }

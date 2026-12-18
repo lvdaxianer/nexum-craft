@@ -110,6 +110,8 @@ export async function createCodeEditor(container: HTMLElement, options: CodeEdit
     dispose() {
       changeSubscription?.dispose()
       editor.dispose()
+      // editor.create 创建的 TextModel 不会随 editor 释放，需显式 dispose 避免泄漏
+      model?.dispose()
     },
   }
 }

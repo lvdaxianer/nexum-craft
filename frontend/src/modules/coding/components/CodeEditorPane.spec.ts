@@ -135,6 +135,28 @@ describe('CodeEditorPane', () => {
     expect(store.activeFile?.saveStatus).toBe('saved')
   })
 
+  it('焦点位于普通输入框时 Ctrl/Cmd + S 不触发保存', async () => {
+    await mountPane()
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    await flushPromises()
+
+    expect(saveWorkspaceFile).not.toHaveBeenCalled()
+    input.remove()
+  })
+
+  it('焦点位于编辑器外非输入区域时 Ctrl/Cmd + S 正常保存', async () => {
+    await mountPane()
+    vi.mocked(saveWorkspaceFile).mockResolvedValue({ ...files[0], saveStatus: 'saved' })
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true }))
+    await flushPromises()
+
+    expect(saveWorkspaceFile).toHaveBeenCalledTimes(1)
+  })
+
   it('二进制文件展示不可编辑状态并锁定适配层', async () => {
     const { wrapper } = await mountPane('file-logo')
 
