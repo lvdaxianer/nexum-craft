@@ -164,12 +164,18 @@ function ensureModelInput(
   database: MockDatabase,
   input: ModelFormValues,
   currentId?: string,
-): asserts input is ModelFormValues & { contextWindow: number } {
+): asserts input is ModelFormValues & { contextWindow: number; maxOutputTokens: number } {
   if (!input.name.trim() || !input.provider || !input.accessUrl.trim() || !input.model.trim()) {
     throw new ApiError(400, 'VALIDATION_ERROR', '模型名称、服务来源、访问 URL 和模型标识不能为空')
   }
   if (typeof input.contextWindow !== 'number' || input.contextWindow < 1) {
     throw new ApiError(400, 'VALIDATION_ERROR', '上下文长度必须大于 0')
+  }
+  if (typeof input.maxOutputTokens !== 'number' || input.maxOutputTokens < 1) {
+    throw new ApiError(400, 'VALIDATION_ERROR', '最大输出 token 数必须大于 0')
+  }
+  if (input.maxOutputTokens > input.contextWindow) {
+    throw new ApiError(400, 'VALIDATION_ERROR', '最大输出 token 数不能超过上下文长度')
   }
   const duplicate = database.models.some((model) => model.id !== currentId && model.model.toLowerCase() === input.model.toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '模型标识已存在')

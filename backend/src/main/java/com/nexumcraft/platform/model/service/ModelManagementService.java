@@ -211,7 +211,7 @@ public class ModelManagementService {
     private ModelConfigurationDraft draft(ModelRequest request) {
         return new ModelConfigurationDraft(
                 request.name().trim(), request.provider(), request.model().trim(),
-                request.type(), request.contextWindow(), request.capabilities(),
+                request.type(), request.contextWindow(), request.maxOutputTokens(), request.capabilities(),
                 request.description().trim(), request.enabled(),
                 request.accessUrl().trim(), request.apiKey());
     }

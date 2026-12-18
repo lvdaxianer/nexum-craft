@@ -108,8 +108,8 @@ class HttpNexumSessionGatewayTest {
                     exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             respond(exchange);
         });
-        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1", 65536);
-        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1", 131072);
+        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1", 65536, 32768);
+        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1", 131072, 65536);
         ModelConfigurationRepository models = mock(ModelConfigurationRepository.class);
         when(models.findByPlatformIdAndId("platform-1", TestIds.id(3L))).thenReturn(Optional.of(text));
         when(models.findByPlatformIdAndId("platform-1", TestIds.id(4L))).thenReturn(Optional.of(multimodal));
@@ -123,8 +123,10 @@ class HttpNexumSessionGatewayTest {
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
-        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":65536"));
-        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":131072"));
+        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":65536")
+                && body.contains("\"maxOutputTokens\":32768"));
+        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":131072")
+                && body.contains("\"maxOutputTokens\":65536"));
     }
 
     /** 创建 Runtime Session 时必须携带服务端渲染的内置提示词，用户内容只能追加。 */
@@ -211,12 +213,18 @@ class HttpNexumSessionGatewayTest {
     }
 
     private ModelConfiguration model(UUID id, String name, String accessUrl, int contextWindow) {
+        return model(id, name, accessUrl, contextWindow, Math.min(contextWindow, 32768));
+    }
+
+    private ModelConfiguration model(
+            UUID id, String name, String accessUrl, int contextWindow, int maxOutputTokens) {
         ModelConfiguration model = mock(ModelConfiguration.class);
         when(model.getId()).thenReturn(id);
         when(model.getModel()).thenReturn(name);
         when(model.getAccessUrl()).thenReturn(accessUrl);
         when(model.getApiKeyCiphertext()).thenReturn(null);
         when(model.getContextWindow()).thenReturn(contextWindow);
+        when(model.getMaxOutputTokens()).thenReturn(maxOutputTokens);
         return model;
     }
 

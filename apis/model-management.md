@@ -38,14 +38,14 @@
 成功返回 `200`：
 
 ```json
-{"items":[{"id":1,"name":"Nexum Code Pro","provider":"company-gateway","model":"nexum-code-pro","type":"text-generation","contextWindow":131072,"capabilities":["code-generation","reasoning"],"description":"面向线上 Coding 的公司统一模型。","enabled":true}],"page":1,"pageSize":20,"total":1,"totalPages":1}
+{"items":[{"id":1,"name":"Nexum Code Pro","provider":"company-gateway","model":"nexum-code-pro","type":"text-generation","contextWindow":131072,"maxOutputTokens":65536,"capabilities":["code-generation","reasoning"],"description":"面向线上 Coding 的公司统一模型。","enabled":true}],"page":1,"pageSize":20,"total":1,"totalPages":1}
 ```
 
 ### 2.2 创建模型
 
 `POST /api/v1/models`
 
-请求体字段：`name`、`provider`、`model`、`contextWindow`、`accessUrl` 为必填字段，其中 `provider` 必须为服务来源枚举；`type` 必须为 `text-generation` 或 `multimodal`；`contextWindow` 为 1 以上整数，前端不提供默认值，必须由调用方手动填写；`accessUrl` 为服务访问 URL；`apiKey` 可选且仅写入服务端密文，不会回显；`capabilities` 为最多 20 个能力枚举值；`description` 最长 500 字符；`enabled` 默认 true。服务端会先访问 `accessUrl` 下的目标模型进行连接、认证和能力探测，探测成功后才在短事务内落库。未知枚举值返回 `400 VALIDATION_ERROR`；探测失败返回 `400 MODEL_PROBE_FAILED` 且不保存模型。同一种类型允许配置多个模型，`platform_id + model` 仍必须唯一。
+请求体字段：`name`、`provider`、`model`、`contextWindow`、`maxOutputTokens`、`accessUrl` 为必填字段，其中 `provider` 必须为服务来源枚举；`type` 必须为 `text-generation` 或 `multimodal`；`contextWindow` 和 `maxOutputTokens` 均为正整数，且 `maxOutputTokens` 不得超过 `contextWindow`；`accessUrl` 为服务访问 URL；`apiKey` 可选且仅写入服务端密文，不会回显；`capabilities` 为最多 20 个能力枚举值；`description` 最长 500 字符；`enabled` 默认 true。兼容旧客户端未传 `maxOutputTokens` 时，服务端按 `min(contextWindow, 65536)` 补齐；新前端表单要求明确填写。服务端会先访问 `accessUrl` 下的目标模型进行连接、认证和能力探测，探测成功后才在短事务内落库。未知枚举值或容量关系非法返回 `400 VALIDATION_ERROR`；探测失败返回 `400 MODEL_PROBE_FAILED` 且不保存模型。同一种类型允许配置多个模型，`platform_id + model` 仍必须唯一。
 
 成功返回 `201`，响应体为单个模型摘要，包含最近一次探测状态、耗时和探测到的能力。重复 `model` 返回 `409 CONFLICT`。
 
@@ -53,7 +53,7 @@
 
 `PUT /api/v1/models/{modelId}`
 
-路径参数 `modelId` 为正整数。请求体字段与创建相同；编辑时 `apiKey` 留空表示沿用已配置凭据。服务端同样会先探测新配置，成功后才更新。不存在返回 `404`，标识冲突返回 `409`，探测失败返回 `400 MODEL_PROBE_FAILED` 且保留原配置。
+路径参数 `modelId` 为正整数。请求体字段与创建相同；编辑时 `apiKey` 留空表示沿用已配置凭据。服务端同样会先探测新配置，成功后才更新。不存在返回 `404`，标识冲突返回 `409`，容量关系非法返回 `400 VALIDATION_ERROR`，探测失败返回 `400 MODEL_PROBE_FAILED` 且保留原配置。
 
 ### 2.4 删除模型
 
@@ -90,14 +90,14 @@ curl --request POST 'http://localhost:8080/api/v1/models' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --data '{"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"accessUrl":"https://gateway.example.com/v1","apiKey":"<API_KEY>","capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true}'
+  --data '{"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"maxOutputTokens":32768,"accessUrl":"https://gateway.example.com/v1","apiKey":"<API_KEY>","capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true}'
 ```
 
 ```http
 HTTP/1.1 201 Created
 Content-Type: application/json
 
-{"id":2,"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true,"accessUrl":"https://gateway.example.com/v1","apiKeyConfigured":true,"apiKeyMasked":"••••••••-KEY","probeStatus":"success","probeLatencyMs":128,"probeAt":"2026-12-03T08:00:00Z","probeMessage":"模型连接正常","probedCapabilities":["text-input"]}
+{"id":2,"name":"Vision Explore","provider":"company-gateway","model":"vision-explore","type":"multimodal","contextWindow":65536,"maxOutputTokens":32768,"capabilities":["text-input","image-input"],"description":"多模态探索模型","enabled":true,"accessUrl":"https://gateway.example.com/v1","apiKeyConfigured":true,"apiKeyMasked":"••••••••-KEY","probeStatus":"success","probeLatencyMs":128,"probeAt":"2026-12-03T08:00:00Z","probeMessage":"模型连接正常","probedCapabilities":["text-input"]}
 ```
 
 ## 5. 数据库兼容策略

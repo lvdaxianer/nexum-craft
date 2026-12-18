@@ -58,6 +58,7 @@ function formatContext(contextWindow: number): string {
     <dl class="model-meta">
       <div><dt>模型标识</dt><dd>{{ model.model }}</dd></div>
       <div><dt>上下文</dt><dd>{{ formatContext(model.contextWindow) }}</dd></div>
+      <div><dt>最大输出</dt><dd>{{ formatContext(model.maxOutputTokens) }}</dd></div>
     </dl>
     <div class="capability-list" aria-label="模型能力">
       <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ MODEL_CAPABILITY_LABELS[capability] }}</ElTag>

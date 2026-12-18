@@ -198,7 +198,8 @@ class ModelControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].model").value(keyword));
+                .andExpect(jsonPath("$.data.items[0].model").value(keyword))
+                .andExpect(jsonPath("$.data.items[0].maxOutputTokens").value(32768));
         org.assertj.core.api.Assertions.assertThat(auditLogRepository
                 .findByPlatformIdOrderByCreatedAtDescIdDesc(PLATFORM_ID))
                 .anyMatch(log -> "MODEL_CREATED".equals(log.getAction()));
@@ -275,6 +276,32 @@ class ModelControllerTest {
                 "model", "invalid-model",
                 "type", "text-generation",
                 "contextWindow", 0,
+                "enabled", true);
+
+        mockMvc.perform(post("/api/v1/models")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    /**
+     * 验证服务端拒绝超过上下文长度的最大输出容量。
+     *
+     * @throws Exception MockMvc 执行失败
+     */
+    @Test
+    void shouldRejectOutputCapacityAboveContextWindow() throws Exception {
+        String token = login("admin");
+        Map<String, Object> body = Map.of(
+                "name", "invalid-output-capacity",
+                "provider", "company-gateway",
+                "model", "invalid-output-capacity",
+                "type", "text-generation",
+                "contextWindow", 65536,
+                "maxOutputTokens", 65537,
+                "accessUrl", "http://localhost:9000/v1",
                 "enabled", true);
 
         mockMvc.perform(post("/api/v1/models")
@@ -441,7 +468,8 @@ class ModelControllerTest {
         return "{\"name\":\"" + model
                 + "\",\"provider\":\"company-gateway\",\"model\":\"" + model
                 + "\",\"type\":\"text-generation\","
-                + "\"contextWindow\":65536,\"capabilities\":[\"code-generation\"],"
+                + "\"contextWindow\":65536,\"maxOutputTokens\":32768,"
+                + "\"capabilities\":[\"code-generation\"],"
                 + "\"description\":\"测试模型\",\"enabled\":" + enabled
                 + ",\"accessUrl\":\"http://localhost:9000/v1\",\"apiKey\":\"test-api-key\"}";
     }

@@ -491,6 +491,7 @@ describe('marketplace pages', () => {
     await wrapper.get('input[placeholder="例如：nexum-code-pro"]').setValue('test-model')
     await wrapper.get('input[placeholder="例如：https://gateway.example.com/v1"]').setValue('http://localhost:9000/v1')
     await wrapper.get('input[type="number"]').setValue('65536')
+    await wrapper.get('input[placeholder="请输入最大输出 token 数"]').setValue('32768')
     await wrapper.get('[data-testid="model-form"]').trigger('submit')
     await flushPromises()
 
