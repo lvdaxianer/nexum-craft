@@ -69,6 +69,12 @@ public enum ApiErrorCode {
     MODEL_PROBE_FAILED(HttpStatus.BAD_REQUEST, "MODEL_PROBE_FAILED", "模型探测失败"),
     /** 项目绑定的模型不满足存在、启用或类型约束。 */
     PROJECT_MODEL_INVALID(HttpStatus.BAD_REQUEST, "PROJECT_MODEL_INVALID", "项目模型绑定无效"),
+    /** 项目 Git 仓库配置缺少有效来源、分支或目录名。 */
+    PROJECT_REPOSITORY_INVALID(HttpStatus.BAD_REQUEST,
+            "PROJECT_REPOSITORY_INVALID", "项目 Git 仓库配置无效"),
+    /** 项目 Git 仓库来源或目标目录发生重复冲突。 */
+    PROJECT_REPOSITORY_CONFLICT(HttpStatus.CONFLICT,
+            "PROJECT_REPOSITORY_CONFLICT", "项目 Git 仓库来源或目录重复"),
     /** CUSTOM 项目必须绑定一个已发布 Prompt。 */
     PROJECT_PROMPT_REQUIRED(HttpStatus.BAD_REQUEST, "PROJECT_PROMPT_REQUIRED", "CUSTOM 项目必须选择已发布 Prompt"),
     /** 项目已归档，不允许执行写操作。 */

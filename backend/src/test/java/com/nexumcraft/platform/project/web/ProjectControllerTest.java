@@ -31,6 +31,7 @@ import com.nexumcraft.platform.model.domain.ModelServiceSource;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepositoryConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectProvisioningRepository;
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotSkillRepository;
@@ -122,6 +123,9 @@ class ProjectControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectRepositoryConfigurationRepository projectRepositoryConfigurationRepository;
+
+    @Autowired
     private ProjectProvisioningRepository projectProvisioningRepository;
 
     @Autowired
@@ -191,6 +195,7 @@ class ProjectControllerTest {
         projectTemplateSnapshotSkillRepository.deleteAll();
         projectTemplateSnapshotRepository.deleteAll();
         projectProvisioningRepository.deleteAll();
+        projectRepositoryConfigurationRepository.deleteAll();
         projectRepository.deleteAll();
         platformSettingRepository.deleteAll();
         modelRepository.deleteAll();
@@ -293,6 +298,110 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()));
+    }
+
+    @Test
+    void shouldPersistMultipleGitRepositoriesInStableOrderAndExposeDerivedDirectories() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("multi-text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("multi-vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "前后端多仓库项目",
+                "description", "前端和后端分开维护",
+                "type", "git",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "repositories", List.of(
+                        Map.of("source", "https://git.example.com/team/frontend.git", "purpose", "前端", "branch", "main"),
+                        Map.of("source", "https://git.example.com/team/backend.git", "purpose", "后端", "branch", "release/stable"))));
+
+        String response = mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.source").value("https://git.example.com/team/frontend.git"))
+                .andExpect(jsonPath("$.data.repositories[0].source").value("https://git.example.com/team/frontend.git"))
+                .andExpect(jsonPath("$.data.repositories[0].purpose").value("前端"))
+                .andExpect(jsonPath("$.data.repositories[0].branch").value("main"))
+                .andExpect(jsonPath("$.data.repositories[0].directoryName").value("frontend"))
+                .andExpect(jsonPath("$.data.repositories[1].source").value("https://git.example.com/team/backend.git"))
+                .andExpect(jsonPath("$.data.repositories[1].directoryName").value("backend"))
+                .andReturn().getResponse().getContentAsString();
+        UUID projectId = UUID.fromString(objectMapper.readTree(response).path("data").path("id").asText());
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of("frontend", "backend"),
+                projectRepositoryConfigurationRepository.findByPlatformIdAndProjectIdOrderBySortOrderAscIdAsc(
+                                PLATFORM_ID, projectId).stream()
+                        .map(configuration -> configuration.getDirectoryName()).toList());
+    }
+
+    @Test
+    void shouldRejectDuplicateRepositorySourceOrDerivedDirectoryBeforeCreatingProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("duplicate-text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("duplicate-vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "重复仓库项目",
+                "description", "不应部分创建",
+                "type", "git",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "repositories", List.of(
+                        Map.of("source", "https://git.example.com/team/A.git", "branch", "main"),
+                        Map.of("source", "ssh://git.example.com/team/A.git", "branch", "main"))));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_REPOSITORY_CONFLICT"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, projectRepository.count());
+        org.junit.jupiter.api.Assertions.assertEquals(0, projectRepositoryConfigurationRepository.count());
+    }
+
+    @Test
+    void shouldRejectUnsafeRepositoryDirectoryWithoutCreatingProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("unsafe-text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("unsafe-vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "不安全仓库项目",
+                "description", "不应执行 Clone",
+                "type", "git",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId(),
+                "repositories", List.of(Map.of("source", "https://git.example.com/team/.git", "branch", "main"))));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PROJECT_REPOSITORY_INVALID"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, projectRepository.count());
+    }
+
+    @Test
+    void shouldExposeLegacySingleSourceProjectAsOneRepository() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("legacy-text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("legacy-vision-" + System.nanoTime(), ModelType.MULTIMODAL, true, PLATFORM_ID);
+        ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "旧单仓库项目", "兼容读取", ProjectType.GIT,
+                "https://git.example.com/team/legacy.git", textModel.getId(), multimodalModel.getId()));
+        workspaceRepository.saveAndFlush(new WorkspaceConfiguration(
+                PLATFORM_ID, project.getId(), "旧工作区", ProjectType.GIT, "release/stable",
+                "/tmp/legacy-project", List.of()));
+
+        mockMvc.perform(get("/api/v1/projects/{id}", project.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.repositories[0].source").value("https://git.example.com/team/legacy.git"))
+                .andExpect(jsonPath("$.data.repositories[0].branch").value("release/stable"))
+                .andExpect(jsonPath("$.data.repositories[0].directoryName").value("legacy"));
     }
 
     @Test

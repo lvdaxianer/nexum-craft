@@ -7,6 +7,7 @@ import com.nexumcraft.platform.project.domain.ProjectTemplateSnapshot;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 项目及其模型绑定响应。
@@ -23,6 +24,7 @@ import java.time.Instant;
  * @param textModel 文本生成模型摘要
  * @param multimodalModel 多模态模型摘要
  * @param archived 是否已归档
+ * @param repositories 项目 Git 仓库配置
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
@@ -41,16 +43,32 @@ public record ProjectResponse(
         Instant updatedAt,
         ModelSummary textModel,
         ModelSummary multimodalModel,
-        boolean archived) {
+        boolean archived,
+        List<ProjectRepositoryResponse> repositories) {
+    public ProjectResponse(
+            UUID id, String name, String description, ProjectScenario scenario, ProjectType type,
+            String source, UUID templateId, Integer templateVersion, String templateName,
+            int workspaceCount, int memberCount, Instant updatedAt, ModelSummary textModel,
+            ModelSummary multimodalModel, boolean archived) {
+        this(id, name, description, scenario, type, source, templateId, templateVersion, templateName,
+                workspaceCount, memberCount, updatedAt, textModel, multimodalModel, archived, List.of());
+    }
+
     public static ProjectResponse from(
             ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel,
-            ProjectTemplateSnapshot templateSnapshot) {
+            ProjectTemplateSnapshot templateSnapshot, List<ProjectRepositoryResponse> repositories) {
         return new ProjectResponse(
                 project.getId(), project.getName(), project.getDescription(), project.getScenario(),
                 project.getType(), project.getSource(),
                 templateSnapshot == null ? null : templateSnapshot.getSourceTemplateId(),
                 templateSnapshot == null ? null : templateSnapshot.getSourceTemplateVersion(),
                 templateSnapshot == null ? null : templateSnapshot.getTemplateName(), 0, 1,
-                project.getUpdatedAt(), textModel, multimodalModel, project.isArchived());
+                project.getUpdatedAt(), textModel, multimodalModel, project.isArchived(), repositories);
+    }
+
+    public static ProjectResponse from(
+            ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel,
+            ProjectTemplateSnapshot templateSnapshot) {
+        return from(project, textModel, multimodalModel, templateSnapshot, List.of());
     }
 }
