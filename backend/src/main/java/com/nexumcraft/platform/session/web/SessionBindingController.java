@@ -30,13 +30,14 @@ public class SessionBindingController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId) {
         SessionBinding binding = bindingService.getOrCreate(actor, workspaceId);
-        return ApiResponse.success(SessionBindingResponse.from(binding));
+        return ApiResponse.success(SessionBindingResponse.from(binding, bindingService.repositories(actor, workspaceId)));
     }
 
     @org.springframework.web.bind.annotation.PostMapping("/{workspaceId}/session/archive")
     public ApiResponse<SessionBindingResponse> archive(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId) {
-        return ApiResponse.success(SessionBindingResponse.from(bindingService.archive(actor, workspaceId)));
+        return ApiResponse.success(SessionBindingResponse.from(
+                bindingService.archive(actor, workspaceId), bindingService.repositories(actor, workspaceId)));
     }
 }

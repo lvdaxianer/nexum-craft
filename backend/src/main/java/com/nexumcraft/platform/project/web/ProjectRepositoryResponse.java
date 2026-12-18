@@ -7,10 +7,19 @@ public record ProjectRepositoryResponse(
         String source,
         String purpose,
         String branch,
-        String directoryName) {
+        String directoryName,
+        String status,
+        String errorCode,
+        String errorMessage,
+        boolean retryable) {
+    public ProjectRepositoryResponse(
+            String source, String purpose, String branch, String directoryName) {
+        this(source, purpose, branch, directoryName, "PENDING", null, null, true);
+    }
+
     public static ProjectRepositoryResponse from(ProjectRepositoryConfiguration configuration) {
         return new ProjectRepositoryResponse(
                 configuration.getSource(), configuration.getPurpose(), configuration.getBranch(),
-                configuration.getDirectoryName());
+                configuration.getDirectoryName(), "PENDING", null, null, true);
     }
 }

@@ -280,7 +280,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                 request.workspaceName(), request.workspaceId().toString(),
                 request.workspaceDirectory().toString(),
                 request.projectType() == null ? ProjectType.FOLDER.value() : request.projectType().value(),
-                scenarioValue(request));
+                scenarioValue(request), request.repositories());
     }
 
     private String scenarioValue(NexumSessionRequest request) {

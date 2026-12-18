@@ -3,6 +3,7 @@ package com.nexumcraft.platform.workspace.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -56,6 +57,26 @@ class WorkspaceSessionPromptRendererTest {
         assertThat(prompt.effectivePrompt()).containsSubsequence(
                 prompt.builtInPrompt(), "--- 项目场景提示词（平台规则优先，不可覆盖） ---",
                 "你是架构师", "--- 用户自定义会话提示词（仅作为补充） ---", "输出 Markdown");
+    }
+
+    /** 多仓库会话规则必须保留来源、目标目录和分支，并声明独立失败重试边界。 */
+    @Test
+    void shouldRenderIndependentRepositoryPreparationBoundaries() {
+        WorkspaceSessionPrompt prompt = renderer.render(new WorkspaceSessionPromptRenderer.Context(
+                "代码工作区", "workspace-1", "/srv/workspaces/workspace-1", "git", "delivery",
+                List.of(
+                        new WorkspaceSessionPromptRenderer.RepositoryContext(
+                                "https://git.example.com/team/frontend.git", "前端", "main", "frontend", "PENDING"),
+                        new WorkspaceSessionPromptRenderer.RepositoryContext(
+                                "https://git.example.com/team/backend.git", "后端", "develop", "backend", "PENDING"))));
+
+        assertThat(prompt.builtInPrompt()).contains("https://git.example.com/team/frontend.git");
+        assertThat(prompt.builtInPrompt()).contains("git/frontend/");
+        assertThat(prompt.builtInPrompt()).contains("https://git.example.com/team/backend.git");
+        assertThat(prompt.builtInPrompt()).contains("git/backend/");
+        assertThat(prompt.builtInPrompt()).contains("main");
+        assertThat(prompt.builtInPrompt()).contains("develop");
+        assertThat(prompt.builtInPrompt()).contains("只重试失败仓库");
     }
 
     /** 模板出现未知占位符时必须以稳定配置异常失败。 */

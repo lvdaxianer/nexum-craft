@@ -137,7 +137,11 @@ async function submit() {
     if (provision.status !== 'READY' || !provision.sessionRoute) {
       throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
     }
-    if (selectedType.value === 'git') saveSourcePreparation(provision.workspaceId, { source: form.source.trim(), branch: branchInput.value.trim() || 'main' })
+    if (selectedType.value === 'git') {
+      saveSourcePreparation(provision.workspaceId, provision.repositories?.length
+        ? { repositories: provision.repositories }
+        : { source: form.source.trim(), branch: branchInput.value.trim() || 'main' })
+    }
     await router.push(provision.sessionRoute)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '项目创建失败，请重试。'

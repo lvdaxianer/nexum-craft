@@ -24,6 +24,7 @@ const archivedBinding = {
   lastEventSequence: 0,
   status: 'ARCHIVED',
   sessionRoute: '/workspaces/workspace-main/session',
+  repositories: [],
 }
 
 describe('SessionWorkbenchPage', () => {
