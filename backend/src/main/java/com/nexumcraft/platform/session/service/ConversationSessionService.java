@@ -248,6 +248,28 @@ public class ConversationSessionService {
         return toResponse(sessionRepository.saveAndFlush(session));
     }
 
+    /**
+     * 永久删除已归档会话及其受控工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    @Transactional
+    public void delete(AuthenticatedUser actor, UUID id) {
+        ConversationSession session = required(actor, id);
+        if (!session.isArchived()) {
+            throw new ConversationSessionException(
+                    ApiErrorCode.CONFLICT, Map.of("reason", "仅归档会话允许永久删除"));
+        }
+        ConversationSessionWorkspace workspace = workspaceRequired(actor, session.getWorkspaceId());
+        runtimeProvisioner.cleanup(actor, workspace, session.getRuntimeSessionId());
+        sessionTagRepository.deleteBySessionId(id);
+        sessionRepository.delete(session);
+        workspaceRepository.delete(workspace);
+    }
+
     private ConversationSession required(AuthenticatedUser actor, UUID id) {
         var session = actor.isPlatformAdmin()
                 ? sessionRepository.findByPlatformIdAndId(actor.platformId(), id)

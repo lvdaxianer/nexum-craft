@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -82,6 +83,22 @@ public class ConversationSessionController {
     public ApiResponse<ConversationSessionResponse> restore(
             @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
         return ApiResponse.success(service.restore(actor, id));
+    }
+
+    /**
+     * 永久删除一个已归档会话及其受控工作区。
+     *
+     * @param actor 当前操作者
+     * @param id 会话标识
+     * @return 无内容成功响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
+        service.delete(actor, id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/fork")

@@ -37,12 +37,18 @@ class HttpNexumSessionGatewayTest {
     private final AtomicReference<String> forkRequestBody = new AtomicReference<>();
     private final List<String> modelSyncRequestBodies = new CopyOnWriteArrayList<>();
     private final AtomicBoolean delayRuntimeResponse = new AtomicBoolean();
+    private final AtomicBoolean deleteReturnsNotFound = new AtomicBoolean();
 
     @BeforeEach
     void setUp() throws IOException {
         runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         runtime.createContext("/api/nexum/session", exchange -> {
             sessionRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if ("DELETE".equals(exchange.getRequestMethod()) && deleteReturnsNotFound.get()) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
             if (delayRuntimeResponse.get()) {
                 try {
                     Thread.sleep(200L);
@@ -193,6 +199,15 @@ class HttpNexumSessionGatewayTest {
 
         assertThat(result.sessionId()).isEqualTo("session-1");
         assertThat(forkRequestBody.get()).contains("/data/fork");
+    }
+
+    @Test
+    void treatsMissingRuntimeSessionAsAlreadyDeleted() {
+        deleteReturnsNotFound.set(true);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.delete("session-1");
     }
 
     @Test

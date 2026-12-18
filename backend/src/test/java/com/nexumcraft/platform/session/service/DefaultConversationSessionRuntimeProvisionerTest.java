@@ -1,14 +1,17 @@
 package com.nexumcraft.platform.session.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelType;
@@ -84,6 +87,45 @@ class DefaultConversationSessionRuntimeProvisionerTest {
         assertThat(Files.readString(target.resolve("references/note.txt")))
                 .isEqualTo("history context");
         verify(gateway).fork("runtime-source", target, "Fork 会话");
+    }
+
+    @Test
+    void cleanupRejectsWorkspaceOutsidePlatformRoot(@TempDir Path root) throws Exception {
+        PlatformProperties properties = properties(root.resolve("platform-root"));
+        Path outside = Files.createTempDirectory(root, "outside-session-");
+        ConversationSessionWorkspace workspace = workspace(TestIds.id(36L), "越界会话");
+        when(workspace.getPath()).thenReturn(outside.toString());
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+
+        assertThatThrownBy(() -> provisioner.cleanup(actor, workspace, "runtime-outside"))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.PATH_OUT_OF_BOUND);
+
+        verify(gateway, never()).delete("runtime-outside");
+        assertThat(Files.exists(outside)).isTrue();
+    }
+
+    @Test
+    void cleanupRemovesTheControlledWorkspace(@TempDir Path root) throws Exception {
+        PlatformProperties properties = properties(root);
+        UUID workspaceId = TestIds.id(37L);
+        Path directory = new com.nexumcraft.platform.workspace.service.WorkspacePathBoundary(root.toString())
+                .sessionDirectory(workspaceId.toString());
+        Files.createDirectories(directory.resolve("references"));
+        Files.writeString(directory.resolve("references/note.txt"), "cleanup me");
+        ConversationSessionWorkspace workspace = workspace(workspaceId, "待删除会话");
+        when(workspace.getPath()).thenReturn(directory.toString());
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+
+        provisioner.cleanup(actor, workspace, "runtime-cleanup");
+
+        verify(gateway).delete("runtime-cleanup");
+        assertThat(Files.exists(directory)).isFalse();
     }
 
     private PlatformProperties properties(Path root) {
