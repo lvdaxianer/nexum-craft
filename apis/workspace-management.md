@@ -19,7 +19,7 @@
 
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
-| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `PATCH /api/v1/workspaces/{id}/name` |
+| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `POST /api/v1/workspaces/{id}/materials` |
 | `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 ## 2. 路由覆盖
@@ -40,6 +40,7 @@
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
 | GET | `/api/v1/workspaces/{id}/sync-status` | 查询 references/artifacts 同步状态 |
 | POST | `/api/v1/workspaces/{id}/sync-retry` | 重试指定 scope 的失败同步条目 |
+| POST | `/api/v1/workspaces/{id}/materials` | 多文件上传到固定的 `references/raw/` 目录并登记同步 outbox |
 | POST | `/api/v1/workspaces/{id}/versions` | 为 references/artifacts 生成 manual 版本 |
 | GET | `/api/v1/workspaces/{id}/versions?scopeDir={scope}&page=0&size=20` | 查询 baseline/manual 版本列表 |
 | GET | `/api/v1/workspaces/{workspaceId}/versions/{versionId}?page=0&size=50` | 查询版本元数据及分页 manifest |
@@ -384,7 +385,90 @@ curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/nam
 
 快照创建会复制工作区当前目录内容并写入快照元数据；恢复会先清理工作区目录，再复制快照内容。工作区删除同时删除其快照目录。
 
-## 5. 异步同步状态
+## 5. 原始资料上传
+
+`POST /api/v1/workspaces/{id}/materials` 供项目用户把需求、接口、数据表等原始资料上传到当前工作区的固定目录 `references/raw/`。接口不接受客户端目录参数；服务端只使用 multipart 文件名的单层文件名，拒绝绝对路径、包含 `/` 或 `\\` 的路径、`.`、`..`、控制字符和超过 128 个字符的名称。
+
+请求要求 Bearer Access Token 和 `menu:projects`，工作区及所属项目必须属于当前平台且处于活动状态。单次最多 20 个文件，单文件大小不得超过 `nexum.workspace.version.max-blob-size`（默认 200 MiB）；空文件、无文件和超过数量上限返回 `400 VALIDATION_ERROR`。请求 Cookie 不适用，`Idempotency-Key` 不适用；同名资料不会覆盖已有文件，而是在该文件的结果中返回 `FAILED/CONFLICT`。
+
+### 5.1 请求
+
+```http
+POST /api/v1/workspaces/{id}/materials
+Content-Type: multipart/form-data
+```
+
+| 参数 | 位置 | 类型 | 必填 | 约束 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | UUID | 是 | 当前用户可访问的活动工作区 | 目标工作区标识 |
+| `files` | multipart form-data | file[] | 是 | 1–20 个；每个文件不能为空且不超过配置大小 | 可重复出现的文件字段 |
+
+请求 Header：`Authorization: Bearer <ACCESS_TOKEN>` 必填；`Content-Type: multipart/form-data` 必填；`Accept: application/json` 可选。请求体不使用 JSON，Query 参数、普通 form 参数和 Cookie 均不适用。
+
+服务端先把每个文件写入同一目录下的临时文件，再使用同一文件系统的原子移动提交；只有原子移动成功且 outbox 条目成功登记后，单文件才返回 `UPLOADED`。同名冲突、路径越界、校验失败和单文件同步失败不会阻止同批其它文件继续处理。同步 worker 后续会把 `references` scope 的条目上传到 blob 存储并生成 checkpoint；失败条目可通过现有 `sync-status`/`sync-retry` 观察和重试。
+
+### 5.2 成功响应
+
+HTTP 状态为 `200 OK`，成功 envelope 的 `data.files` 按上传顺序返回每个文件结果：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "uploadedCount": 1,
+    "failedCount": 1,
+    "files": [
+      {
+        "filename": "需求.md",
+        "path": "references/raw/需求.md",
+        "size": 1024,
+        "status": "UPLOADED",
+        "errorCode": null,
+        "message": null,
+        "retryable": false
+      },
+      {
+        "filename": "需求.md",
+        "path": null,
+        "size": 512,
+        "status": "FAILED",
+        "errorCode": "CONFLICT",
+        "message": "请求冲突",
+        "retryable": false
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 类型 | nullable | 说明 |
+| --- | --- | --- | --- |
+| `data.uploadedCount` | integer | 否 | 已原子落盘并登记 outbox 的文件数 |
+| `data.failedCount` | integer | 否 | 未完成的文件数 |
+| `data.files[].filename` | string | 否 | 客户端文件名；失败时仍用于定位结果 |
+| `data.files[].path` | string | 是 | 成功时固定为 `references/raw/<filename>`，失败为 `null` |
+| `data.files[].size` | integer | 否 | 文件字节数 |
+| `data.files[].status` | enum | 否 | `UPLOADED` 或 `FAILED` |
+| `data.files[].errorCode` | string | 是 | 失败时的稳定错误码 |
+| `data.files[].message` | string | 是 | 失败时的安全中文提示 |
+| `data.files[].retryable` | boolean | 否 | 是否可重新上传该文件 |
+
+### 5.3 错误与调用示例
+
+整体请求错误包括：`401 UNAUTHORIZED`（缺少或失效 Token）、`404 NOT_FOUND`（工作区不存在或当前用户无权访问）、`409 WORKSPACE_ARCHIVED`（工作区或项目已归档）、`400 VALIDATION_ERROR`（没有文件、超过数量、空文件或超过大小），以及 `500 INTERNAL_ERROR`（工作区目录无法访问）。单文件冲突、路径越界和同步失败只写入 `data.files[]`，不会把整个批次转换为 HTTP 错误；文件失败时分别使用 `CONFLICT`、`PATH_OUT_OF_BOUND` 或 `INTERNAL_ERROR`。
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/materials' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json' \
+  --form 'files=@./需求.md' \
+  --form 'files=@./接口.csv'
+```
+
+成功或错误响应均返回 `X-Trace-Id`；错误根结构为 `errorCode`、`message`、`traceId`、`details`，不返回服务器物理路径或异常堆栈。
+
+## 6. 异步同步状态
 
 `GET /api/v1/workspaces/{id}/sync-status` 返回两个受管 scope 的状态，响应仍使用 `code/message/data` envelope：
 
@@ -421,7 +505,7 @@ curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/nam
 
 接口只重试该 scope 的 `failed` entries，返回 `retriedCount` 和重试后的状态。`scopeDir` 只能是 `references` 或 `artifacts`；`git` 不进入版本同步体系。工作区 ID 按当前 `nexum.platform-id` 查询，跨平台或不存在的工作区统一返回 `404 NOT_FOUND`，响应不会暴露物理路径。
 
-## 6. 版本生命周期
+## 7. 版本生命周期
 
 版本能力只覆盖 `references` 与 `artifacts`，`git` 目录不会进入 manifest、版本计数或 blob 存储。每个 scope 首次纳入版本体系时自动创建永久保留的 `baseline` v1；用户生成的版本为 `manual`，按版本号倒序返回，checkpoint 只作为异步恢复点，不出现在这里。
 
@@ -453,7 +537,7 @@ curl --request DELETE \
 
 恢复只替换目标版本所属的 `references` 或 `artifacts` scope，不触碰 `git`。服务端先从 blob 校验并写入临时目录，全部文件成功后再切换目录；任一 blob 不可用时原目录保持不变。成功响应包含 `overwrittenFileCount`、`overwrittenBytes`、可选的 `snapshotVersionId`、已入队变更数和 `checkpointScheduled`。恢复后的 checkpoint 由同步 worker 异步生成，期间可通过 sync-status 观察。
 
-## 7. 版本差异
+## 8. 版本差异
 
 差异接口只接受同一工作区、同一受管目录内的 `current` 或 `vN` 引用；版本按用户可见的 baseline/manual 版本号解析，内部 checkpoint 不可作为比较端点。工作副本侧实时构建临时 manifest，不创建版本记录，也不读取 `git` 目录。
 
@@ -475,7 +559,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 成功响应包含 `fromContent`、`toContent`、`binary`、`truncated`、大小和行数统计。二进制、超大文件或不存在于两侧的路径不会泄露物理目录；跨平台工作区、无效版本引用、绝对路径和 `..` 路径统一返回安全错误。
 
-## 8. 灾备恢复
+## 9. 灾备恢复
 
 `POST /api/v1/workspaces/{workspaceId}/recover` 只在工作区物理目录缺失或为空时执行恢复；已有内容时返回 `status=not_required`，不会覆盖工作副本。服务端按 `references`、`artifacts` 各自最新的内部 checkpoint 读取 manifest，先在临时目录下载并校验全部 blob 的大小与 SHA-256，再原子切换整个工作区目录。
 
@@ -496,7 +580,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 恢复期间工作区状态为 `recovering`。任一 blob 不可读、摘要不匹配或原子切换失败时，原目录保持不变，接口返回 `503 WORKSPACE_RECOVERY_FAILED`，错误详情标明 `retryable=true`；再次调用同一接口即可重试。恢复成功后状态回到 `ready`，该流程不改变现有 WorkspaceSnapshot 的创建与恢复语义。
 
-## 9. 错误契约
+## 10. 错误契约
 
 | HTTP | errorCode | 场景 |
 | --- | --- | --- |
@@ -514,7 +598,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | 401 | `UNAUTHORIZED` | 缺少或失效 Access Token |
 | 500 | `INTERNAL_ERROR` | 目录创建、复制、恢复等服务端 IO 失败 |
 
-## 10. Coding 工作台
+## 11. Coding 工作台
 
 ### 10.1 查询文件和输出
 
@@ -563,7 +647,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-## 11. curl 示例
+## 12. curl 示例
 
 ```bash
 curl --request POST 'http://localhost:8080/api/v1/workspaces' \
