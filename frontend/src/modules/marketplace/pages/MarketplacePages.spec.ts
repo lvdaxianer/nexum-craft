@@ -265,12 +265,18 @@ describe('marketplace pages', () => {
     expect(upload).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('同名 Skill 已启用，不能覆盖')
+
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="skill-upload-file-summary"]').exists()).toBe(true)
   })
 
   it('switches to the pending tab after a successful upload', async () => {
     const pendingSkill = buildSkill({ id: 'skill-new', name: '提交信息助手', reviewStatus: 'PENDING' })
     vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
-    vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockResolvedValue(pendingSkill)
+    vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockResolvedValue([pendingSkill])
     const wrapper = mount(SkillMarketplacePage, {
       global: { plugins: [createPinia()] },
     })
@@ -286,6 +292,30 @@ describe('marketplace pages', () => {
     expect(dialogOverlayStyle(wrapper, 'skill-upload-dialog')).toContain('display: none')
     expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('待审核')
     expect(wrapper.text()).toContain('提交信息助手')
+    expect(document.body.textContent).toContain('成功创建 1 个 Skill：提交信息助手')
+  })
+
+  it('reports every created skill after a multi-skill upload', async () => {
+    const first = buildSkill({ id: 'skill-a', name: '代码审查助手', reviewStatus: 'PENDING' })
+    const second = buildSkill({ id: 'skill-b', name: '文档审查助手', reviewStatus: 'PENDING' })
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockResolvedValue([first, second])
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'multi.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledOnce()
+    expect(dialogOverlayStyle(wrapper, 'skill-upload-dialog')).toContain('display: none')
+    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('待审核')
+    expect(document.body.textContent).toContain('成功创建 2 个 Skill：代码审查助手、文档审查助手')
   })
 
   it('closes the review dialog and switches to the reviewed tab after approval', async () => {

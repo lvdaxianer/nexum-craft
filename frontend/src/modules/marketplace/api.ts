@@ -64,10 +64,24 @@ export function listSkillResourcesRequest(query: SkillListQuery = {}): Promise<P
   }).then(normalizeSkillPage)
 }
 
-export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<SkillResource> {
+type BackendSkillUploadResponse = BackendSkillResource | BackendSkillResource[] | { skills?: BackendSkillResource[] }
+
+/**
+ * 将批量上传响应规范化为 SkillResource 列表。
+ *
+ * 新契约为 `{ skills: [...] }`；为兼容旧后端，单个资源对象或裸数组也会归一为列表。
+ */
+function normalizeSkillUploadResponse(response: BackendSkillUploadResponse): SkillResource[] {
+  if (Array.isArray(response)) return response.map(normalizeSkill)
+  const batch = (response as { skills?: BackendSkillResource[] }).skills
+  if (Array.isArray(batch)) return batch.map(normalizeSkill)
+  return [normalizeSkill(response as BackendSkillResource)]
+}
+
+export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<SkillResource[]> {
   const form = new FormData()
   form.set('file', input.file)
-  return apiClient.post<BackendSkillResource, FormData>('/skills', form).then(normalizeSkill)
+  return apiClient.post<BackendSkillUploadResponse, FormData>('/skills', form).then(normalizeSkillUploadResponse)
 }
 
 export function reviewSkillResourceRequest(id: string, input: SkillReviewInput): Promise<SkillResource> {

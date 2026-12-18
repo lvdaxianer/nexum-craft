@@ -122,10 +122,11 @@ async function uploadSkill(input: SkillUploadInput): Promise<void> {
   uploadSubmitting.value = true
   uploadError.value = ''
   try {
-    await store.uploadSkill(input)
+    const records = await store.uploadSkill(input)
     uploadOpen.value = false
     activeTab.value = 'PENDING'
-    ElMessage.success('Skill 已上传，等待审核。')
+    const names = records.map((record) => record.name).join('、')
+    ElMessage.success(`成功创建 ${records.length} 个 Skill：${names}`)
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : 'Skill 上传失败，请重试。'
   } finally {

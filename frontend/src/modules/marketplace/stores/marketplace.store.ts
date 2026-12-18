@@ -257,10 +257,29 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     }
   }
 
-  async function uploadSkill(input: SkillUploadInput): Promise<SkillResource> {
-    const record = await uploadSkillResourceRequest(input)
-    setSkillRecord(record)
-    return record
+  /**
+   * 按稳定 ID 将多个 Skill 资源合并进列表：同 ID 记录被替换且不重复计数，其他现有资源保持不变。
+   *
+   * @param records - 上传返回的 Skill 资源
+   */
+  function mergeSkillRecords(records: SkillResource[]): void {
+    for (const record of records) {
+      let existed = false
+      for (const tab of [skillTabs.reviewed, skillTabs.pending]) {
+        const previousLength = tab.items.length
+        tab.items = tab.items.filter((skill) => skill.id !== record.id)
+        if (tab.items.length !== previousLength) existed = true
+      }
+      const key = record.reviewStatus === 'PENDING' ? 'pending' : 'reviewed'
+      skillTabs[key].items = [record, ...skillTabs[key].items]
+      if (!existed) skillTabs[key].total += 1
+    }
+  }
+
+  async function uploadSkill(input: SkillUploadInput): Promise<SkillResource[]> {
+    const records = await uploadSkillResourceRequest(input)
+    mergeSkillRecords(records)
+    return records
   }
 
   async function reviewSkill(id: string, input: SkillReviewInput): Promise<SkillResource> {

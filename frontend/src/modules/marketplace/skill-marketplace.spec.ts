@@ -67,11 +67,13 @@ describe('skill marketplace API', () => {
   })
 
   it('uses multipart upload and lock-versioned lifecycle endpoints', async () => {
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(backendSkill)
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ skills: [backendSkill] })
     const remove = vi.spyOn(apiClient, 'delete').mockResolvedValue(null)
     const file = new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })
 
-    await uploadSkillResourceRequest({ file })
+    const uploaded = await uploadSkillResourceRequest({ file })
+    expect(uploaded).toHaveLength(1)
+    expect(uploaded[0]).toMatchObject({ id: '42', tags: ['审查', '质量'] })
     await reviewSkillResourceRequest('42', { decision: 'APPROVE', version: 7 })
     await setSkillResourceEnabledRequest('42', { enabled: false, version: 8 })
     await setSkillResourcePublicationRequest('42', { published: true, version: 9 })
@@ -84,6 +86,33 @@ describe('skill marketplace API', () => {
     expect(form.get('file')).toBe(file)
     expect(post.mock.calls.map(([path]) => path)).toEqual(['/skills', '/skills/42/review', '/skills/42/enabled', '/skills/42/publication'])
     expect(remove).toHaveBeenCalledWith('/skills/42', { query: { version: 10 } })
+  })
+
+  it('normalizes a multi-skill batch response into a stable resource list', async () => {
+    const second: BackendSkillResource = { ...backendSkill, id: '43', name: '文档审查助手', tags: '["文档"]' }
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ skills: [backendSkill, second] })
+    const file = new File(['SKILL.md'], 'multi.zip', { type: 'application/zip' })
+
+    const uploaded = await uploadSkillResourceRequest({ file })
+
+    expect(uploaded).toHaveLength(2)
+    expect(uploaded.map((skill) => skill.id)).toEqual(['42', '43'])
+    expect(uploaded[1]).toMatchObject({ name: '文档审查助手', tags: ['文档'] })
+  })
+
+  it('keeps compatibility with legacy single-object and plain-array upload responses', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+    const file = new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })
+
+    post.mockResolvedValueOnce(backendSkill)
+    const fromSingle = await uploadSkillResourceRequest({ file })
+    expect(fromSingle).toHaveLength(1)
+    expect(fromSingle[0].id).toBe('42')
+
+    post.mockResolvedValueOnce([backendSkill])
+    const fromArray = await uploadSkillResourceRequest({ file })
+    expect(fromArray).toHaveLength(1)
+    expect(fromArray[0].name).toBe('代码审查助手')
   })
 
   it('references and cancels a Skill in the Runtime global registry', async () => {
@@ -120,5 +149,26 @@ describe('skill marketplace store', () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(store.skillTabs.reviewed.items[0].name).toBe('代码审查助手')
     expect(store.skillTabs.pending.items[0].reviewStatus).toBe('PENDING')
+  })
+
+  it('merges batch-uploaded skills by stable id without duplicating existing records', async () => {
+    vi.spyOn(await import('./api'), 'listSkillResourcesRequest').mockResolvedValue(createPageResult<SkillResource>([], 1, 20))
+    const existing = { ...backendSkill, id: '7', tags: ['审查', '质量'], reviewStatus: 'PENDING' as const, enabled: false, publicationStatus: 'OFFLINE' as const }
+    const store = useMarketplaceStore()
+    store.skillTabs.pending.items = [{ ...existing }]
+    store.skillTabs.pending.total = 1
+    const refreshed = { ...existing, name: '代码审查助手 v2', lockVersion: 8, version: 4 }
+    const created = { ...backendSkill, id: '8', name: '文档审查助手', tags: ['文档'], reviewStatus: 'PENDING' as const, enabled: false, publicationStatus: 'OFFLINE' as const }
+    vi.spyOn(await import('./api'), 'uploadSkillResourceRequest').mockResolvedValue([refreshed, created])
+
+    const records = await store.uploadSkill({ file: new File(['SKILL.md'], 'multi.zip', { type: 'application/zip' }) })
+
+    expect(records).toHaveLength(2)
+    const pendingIds = store.skillTabs.pending.items.map((skill) => skill.id)
+    expect(pendingIds.filter((id) => id === '7')).toHaveLength(1)
+    expect(store.skillTabs.pending.items.find((skill) => skill.id === '7')?.name).toBe('代码审查助手 v2')
+    expect(store.skillTabs.pending.items.find((skill) => skill.id === '8')?.name).toBe('文档审查助手')
+    expect(store.skillTabs.pending.total).toBe(2)
+    expect(store.skillTabs.reviewed.items).toHaveLength(0)
   })
 })
