@@ -2,7 +2,7 @@ import { ApiError, type ApiRequest } from '@/api/client'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
-import type { WorkspaceDiffContentResponse, WorkspaceDiffFile, WorkspaceSyncScope, WorkspaceSyncStatusRecord, WorkspaceVersionDetailResponse, WorkspaceVersionFile, WorkspaceVersionListResponse, WorkspaceVersionRestoreResponse, WorkspaceVersionSummary } from '@/modules/workspace/api'
+import type { WorkspaceDiffContentResponse, WorkspaceDiffFile, WorkspaceMaterialRecord, WorkspaceMaterialUploadResponse, WorkspaceSyncScope, WorkspaceSyncStatusRecord, WorkspaceVersionDetailResponse, WorkspaceVersionFile, WorkspaceVersionListResponse, WorkspaceVersionRestoreResponse, WorkspaceVersionSummary } from '@/modules/workspace/api'
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
@@ -32,6 +32,7 @@ const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
 const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/(archive|restore)$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
 const ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/(archive|restore)$/
+const MATERIALS_PATH = /^\/workspaces\/([^/]+)\/materials$/
 const TASK_ACTION_PATH = /^\/workspaces\/([^/]+)\/tasks\/([^/]+)\/(cancel|retry)$/
 const SNAPSHOT_PATH = /^\/workspaces\/([^/]+)\/snapshots$/
 const RESTORE_PATH = /^\/workspaces\/([^/]+)\/snapshots\/([^/]+)\/restore$/
@@ -103,6 +104,7 @@ export interface MockDatabase {
   sessionTags: MockSessionTag[]
   sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
   syncStatuses: Record<string, WorkspaceSyncStatusRecord[]>
+  materialsByWorkspace: Record<string, WorkspaceMaterialRecord[]>
   versions: Record<string, WorkspaceVersionSummary[]>
 }
 
@@ -339,6 +341,7 @@ export function createMockDatabase(): MockDatabase {
     sessionTags: [{ id: 'tag-product', name: '产品', color: '#18a058' }],
     sessionStatuses: {},
     syncStatuses,
+    materialsByWorkspace: Object.fromEntries(workspaceFixtures.map((workspace) => [workspace.id, []])),
     versions,
   }
 }
@@ -800,6 +803,40 @@ function handleSyncRetry(request: ApiRequest, database: MockDatabase) {
   const next: WorkspaceSyncStatusRecord = { ...current, state: 'synced', pendingCount: 0, failedCount: 0, lastSyncedAt: new Date().toISOString() }
   database.syncStatuses[workspaceId] = statuses.map((status) => status.scopeDir === scopeDir ? next : status)
   return { scopeDir, retriedCount, status: clone(next) }
+}
+
+function handleListWorkspaceMaterials(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, MATERIALS_PATH)?.[1] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  return clone(database.materialsByWorkspace[workspaceId] || [])
+}
+
+function handleUploadWorkspaceMaterials(request: ApiRequest, database: MockDatabase): WorkspaceMaterialUploadResponse {
+  const workspaceId = getPathMatch(request.path, MATERIALS_PATH)?.[1] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  const form = request.body instanceof FormData ? request.body : null
+  const files = (form?.getAll('files') || []).filter((file): file is File => file instanceof File)
+  const existing = database.materialsByWorkspace[workspaceId] || []
+  const uploaded = files.map((file) => {
+    const duplicate = existing.some((item) => item.filename === file.name)
+    if (duplicate) {
+      return {
+        filename: file.name, path: '', size: file.size, status: 'FAILED' as const,
+        errorCode: 'CONFLICT', message: '同名资料已存在', retryable: false,
+      }
+    }
+    const material: WorkspaceMaterialRecord = {
+      filename: file.name, path: `references/raw/${file.name}`, size: file.size,
+    }
+    existing.push(material)
+    return { ...material, status: 'UPLOADED' as const, errorCode: null, message: null, retryable: false }
+  })
+  database.materialsByWorkspace[workspaceId] = existing
+  return {
+    files: uploaded,
+    uploadedCount: uploaded.filter((item) => item.status === 'UPLOADED').length,
+    failedCount: uploaded.filter((item) => item.status === 'FAILED').length,
+  }
 }
 
 function versionsFor(database: MockDatabase, workspaceId: string, scopeDir: WorkspaceSyncScope) {
@@ -1458,6 +1495,8 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: RESTORE_PATH, handler: handleRestore },
     { method: 'GET', pattern: SYNC_STATUS_PATH, handler: handleSyncStatus },
     { method: 'POST', pattern: SYNC_RETRY_PATH, handler: handleSyncRetry },
+    { method: 'GET', pattern: MATERIALS_PATH, handler: handleListWorkspaceMaterials },
+    { method: 'POST', pattern: MATERIALS_PATH, handler: handleUploadWorkspaceMaterials },
     { method: 'GET', pattern: VERSION_PATH, handler: handleListVersions },
     { method: 'POST', pattern: VERSION_PATH, handler: handleCreateVersion },
     { method: 'GET', pattern: VERSION_DETAIL_PATH, handler: handleVersionDetail },

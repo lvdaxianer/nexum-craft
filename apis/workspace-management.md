@@ -19,7 +19,7 @@
 
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
-| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `POST /api/v1/workspaces/{id}/materials` |
+| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `GET/POST /api/v1/workspaces/{id}/materials` |
 | `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 ## 2. 路由覆盖
@@ -40,6 +40,7 @@
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
 | GET | `/api/v1/workspaces/{id}/sync-status` | 查询 references/artifacts 同步状态 |
 | POST | `/api/v1/workspaces/{id}/sync-retry` | 重试指定 scope 的失败同步条目 |
+| GET | `/api/v1/workspaces/{id}/materials` | 查询 `references/raw/` 下已经落盘的资料 |
 | POST | `/api/v1/workspaces/{id}/materials` | 多文件上传到固定的 `references/raw/` 目录并登记同步 outbox |
 | POST | `/api/v1/workspaces/{id}/versions` | 为 references/artifacts 生成 manual 版本 |
 | GET | `/api/v1/workspaces/{id}/versions?scopeDir={scope}&page=0&size=20` | 查询 baseline/manual 版本列表 |
@@ -387,11 +388,27 @@ curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/nam
 
 ## 5. 原始资料上传
 
-`POST /api/v1/workspaces/{id}/materials` 供项目用户把需求、接口、数据表等原始资料上传到当前工作区的固定目录 `references/raw/`。接口不接受客户端目录参数；服务端只使用 multipart 文件名的单层文件名，拒绝绝对路径、包含 `/` 或 `\\` 的路径、`.`、`..`、控制字符和超过 128 个字符的名称。
+工作区资料接口供项目用户读取或上传需求、接口、数据表等原始资料。资料固定存放在当前工作区的 `references/raw/`，不接受客户端目录参数；服务端只使用 multipart 文件名的单层文件名，拒绝绝对路径、包含 `/` 或 `\\` 的路径、`.`、`..`、控制字符和超过 128 个字符的名称。
+
+### 5.1 刷新后读取
+
+`GET /api/v1/workspaces/{id}/materials` 返回当前 `references/raw/` 下已经真实落盘的普通文件，前端工作区抽屉在首次打开、重新打开或刷新后调用该接口恢复资料列表。接口不返回临时文件、符号链接或服务器物理路径。
+
+HTTP 状态为 `200 OK`，响应示例：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": [
+    { "filename": "需求.md", "path": "references/raw/需求.md", "size": 1024 }
+  ]
+}
+```
+
+### 5.2 上传请求
 
 请求要求 Bearer Access Token 和 `menu:projects`，工作区及所属项目必须属于当前平台且处于活动状态。单次最多 20 个文件，单文件大小不得超过 `nexum.workspace.version.max-blob-size`（默认 200 MiB）；空文件、无文件和超过数量上限返回 `400 VALIDATION_ERROR`。请求 Cookie 不适用，`Idempotency-Key` 不适用；同名资料不会覆盖已有文件，而是在该文件的结果中返回 `FAILED/CONFLICT`。
-
-### 5.1 请求
 
 ```http
 POST /api/v1/workspaces/{id}/materials
@@ -407,7 +424,7 @@ Content-Type: multipart/form-data
 
 服务端先把每个文件写入同一目录下的临时文件，再使用同一文件系统的原子移动提交；只有原子移动成功且 outbox 条目成功登记后，单文件才返回 `UPLOADED`。同名冲突、路径越界、校验失败和单文件同步失败不会阻止同批其它文件继续处理。同步 worker 后续会把 `references` scope 的条目上传到 blob 存储并生成 checkpoint；失败条目可通过现有 `sync-status`/`sync-retry` 观察和重试。
 
-### 5.2 成功响应
+### 5.3 成功响应
 
 HTTP 状态为 `200 OK`，成功 envelope 的 `data.files` 按上传顺序返回每个文件结果：
 
@@ -454,7 +471,7 @@ HTTP 状态为 `200 OK`，成功 envelope 的 `data.files` 按上传顺序返回
 | `data.files[].message` | string | 是 | 失败时的安全中文提示 |
 | `data.files[].retryable` | boolean | 否 | 是否可重新上传该文件 |
 
-### 5.3 错误与调用示例
+### 5.4 错误与调用示例
 
 整体请求错误包括：`401 UNAUTHORIZED`（缺少或失效 Token）、`404 NOT_FOUND`（工作区不存在或当前用户无权访问）、`409 WORKSPACE_ARCHIVED`（工作区或项目已归档）、`400 VALIDATION_ERROR`（没有文件、超过数量、空文件或超过大小），以及 `500 INTERNAL_ERROR`（工作区目录无法访问）。单文件冲突、路径越界和同步失败只写入 `data.files[]`，不会把整个批次转换为 HTTP 错误；文件失败时分别使用 `CONFLICT`、`PATH_OUT_OF_BOUND` 或 `INTERNAL_ERROR`。
 

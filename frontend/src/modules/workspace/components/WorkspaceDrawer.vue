@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElMessage, ElUpload } from 'element-plus'
+import { ElButton, ElUpload } from 'element-plus'
+import type { UploadFile, UploadFiles } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -9,6 +10,7 @@ import WorkspaceSnapshotPanel from './WorkspaceSnapshotPanel.vue'
 import WorkspaceSyncStatusPanel from './WorkspaceSyncStatusPanel.vue'
 import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 import WorkspaceVersionDrawer from './WorkspaceVersionDrawer.vue'
+import { listWorkspaceMaterialsRequest, uploadWorkspaceMaterialsRequest, type WorkspaceMaterialRecord } from '../api'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
 
 interface Props {
@@ -33,35 +35,49 @@ const deleteError = shallowRef('')
 const versionDrawerOpen = shallowRef(false)
 
 interface SourceMaterial {
-  name: string
-  sizeLabel: string
+  filename: string
+  size: number
+  path: string
 }
 
-const materialStorageKey = computed(() => `nexum-craft.workspace-material.${props.workspaceId}`)
-const sourceMaterial = shallowRef<SourceMaterial | null>(readStoredMaterial())
+type MaterialStatus = 'pending' | 'uploading' | 'uploaded' | 'failed'
+
+interface MaterialItem extends SourceMaterial {
+  id: string
+  sizeLabel: string
+  status: MaterialStatus
+  errorMessage: string
+  retryable: boolean
+  rawFile?: File
+}
+
+const materials = shallowRef<MaterialItem[]>([])
+const materialsLoading = shallowRef(false)
+const materialsError = shallowRef('')
+const materialRevision = shallowRef(0)
+const uploadSubmitting = shallowRef(false)
+const pendingMaterialCount = computed(() => materials.value.filter((item) => item.status === 'pending').length)
+const sourceMaterial = computed<SourceMaterial | null>(() => {
+  const material = materials.value.find((item) => item.status === 'uploaded')
+  return material ? { filename: material.filename, size: material.size, path: material.path } : null
+})
 
 watch(() => props.workspaceId, () => {
   versionDrawerOpen.value = false
-  sourceMaterial.value = readStoredMaterial()
+  materials.value = []
+  materialsError.value = ''
   void loadWorkspaceDetail()
+  void loadMaterials()
 })
 
 async function loadWorkspaceDetail(): Promise<void> {
   await store.loadWorkspaceDetail(props.workspaceId)
 }
 
-onMounted(() => { void loadWorkspaceDetail() })
-
-function readStoredMaterial(): SourceMaterial | null {
-  const stored = window.localStorage.getItem(materialStorageKey.value)
-  if (!stored) return null
-  try {
-    return JSON.parse(stored) as SourceMaterial
-  } catch {
-    window.localStorage.removeItem(materialStorageKey.value)
-    return null
-  }
-}
+onMounted(() => {
+  void loadWorkspaceDetail()
+  void loadMaterials()
+})
 
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -69,12 +85,123 @@ function formatFileSize(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function handleMaterialUpload(uploadFile: { name: string; size?: number }): void {
-  if (sourceMaterial.value) return
-  const material = { name: uploadFile.name, sizeLabel: formatFileSize(uploadFile.size ?? 0) }
-  sourceMaterial.value = material
-  window.localStorage.setItem(materialStorageKey.value, JSON.stringify(material))
-  ElMessage.success('原始需求材料已上传并锁定')
+async function loadMaterials(): Promise<void> {
+  const revision = materialRevision.value + 1
+  materialRevision.value = revision
+  materialsLoading.value = true
+  materialsError.value = ''
+  try {
+    const records = await listWorkspaceMaterialsRequest(props.workspaceId)
+    if (materialRevision.value !== revision) return
+    const transient = materials.value.filter((item) => item.status !== 'uploaded' && item.rawFile)
+    materials.value = [...records.map((record) => toUploadedMaterial(record)), ...transient]
+  } catch (error) {
+    if (materialRevision.value === revision) {
+      materialsError.value = error instanceof Error ? error.message : '资料列表加载失败，请重试。'
+    }
+  } finally {
+    if (materialRevision.value === revision) materialsLoading.value = false
+  }
+}
+
+function toUploadedMaterial(record: WorkspaceMaterialRecord): MaterialItem {
+  return {
+    id: `uploaded-${record.filename}`,
+    filename: record.filename,
+    path: record.path,
+    size: record.size,
+    sizeLabel: formatFileSize(record.size),
+    status: 'uploaded',
+    errorMessage: '',
+    retryable: false,
+  }
+}
+
+function toPendingMaterial(uploadFile: UploadFile): MaterialItem | null {
+  if (!uploadFile.raw) return null
+  return {
+    id: String(uploadFile.uid),
+    filename: uploadFile.name,
+    path: '',
+    size: uploadFile.size ?? uploadFile.raw.size,
+    sizeLabel: formatFileSize(uploadFile.size ?? uploadFile.raw.size),
+    status: 'pending',
+    errorMessage: '',
+    retryable: true,
+    rawFile: uploadFile.raw,
+  }
+}
+
+function handleMaterialChange(_uploadFile: UploadFile, uploadFiles: UploadFiles): void {
+  const knownIds = new Set(materials.value.map((item) => item.id))
+  const additions = uploadFiles
+    .filter((uploadFile) => uploadFile.status === 'ready' && !knownIds.has(String(uploadFile.uid)))
+    .map(toPendingMaterial)
+    .filter((item): item is MaterialItem => Boolean(item))
+  if (additions.length) materials.value = [...materials.value, ...additions]
+}
+
+async function submitMaterials(): Promise<void> {
+  if (uploadSubmitting.value) return
+  const pending = materials.value.filter((item) => item.status === 'pending' && item.rawFile)
+  if (!pending.length) return
+  uploadSubmitting.value = true
+  materials.value = materials.value.map((item) => pending.some((pendingItem) => pendingItem.id === item.id)
+    ? { ...item, status: 'uploading', errorMessage: '' }
+    : item)
+  try {
+    const response = await uploadWorkspaceMaterialsRequest(props.workspaceId, pending.map((item) => item.rawFile!))
+    materialsError.value = ''
+    applyUploadResults(pending, response.files)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '资料上传失败，请重试。'
+    materials.value = materials.value.map((item) => pending.some((pendingItem) => pendingItem.id === item.id)
+      ? { ...item, status: 'failed', errorMessage: message, retryable: true }
+      : item)
+  } finally {
+    uploadSubmitting.value = false
+  }
+}
+
+function applyUploadResults(pending: MaterialItem[], results: Awaited<ReturnType<typeof uploadWorkspaceMaterialsRequest>>['files']): void {
+  const pendingById = new Map(pending.map((item) => [item.id, item]))
+  const resultQueues = new Map<string, typeof results>()
+  results.forEach((result) => resultQueues.set(result.filename, [...(resultQueues.get(result.filename) ?? []), result]))
+  materials.value = materials.value.map((item) => {
+    const pendingItem = pendingById.get(item.id)
+    if (!pendingItem) return item
+    const result = resultQueues.get(pendingItem.filename)?.shift()
+    if (!result) return { ...item, status: 'failed', errorMessage: '服务端未返回该文件结果，请重试。', retryable: true }
+    return {
+      ...item,
+      path: result.path ?? '',
+      size: result.size,
+      sizeLabel: formatFileSize(result.size),
+      status: result.status === 'UPLOADED' ? 'uploaded' : 'failed',
+      errorMessage: result.message ?? '',
+      retryable: result.retryable,
+      rawFile: result.status === 'UPLOADED' ? undefined : item.rawFile,
+    }
+  })
+}
+
+async function retryMaterial(item: MaterialItem): Promise<void> {
+  if (uploadSubmitting.value || !item.rawFile || !item.retryable) return
+  uploadSubmitting.value = true
+  materials.value = materials.value.map((current) => current.id === item.id
+    ? { ...current, status: 'uploading', errorMessage: '' }
+    : current)
+  try {
+    const response = await uploadWorkspaceMaterialsRequest(props.workspaceId, [item.rawFile])
+    materialsError.value = ''
+    applyUploadResults([item], response.files)
+  } catch (error) {
+    materials.value = materials.value.map((current) => current.id === item.id
+      ? { ...current, status: 'failed', errorMessage: error instanceof Error ? error.message : '资料上传失败，请重试。', retryable: true }
+      : current)
+  } finally {
+    uploadSubmitting.value = false
+  }
 }
 
 async function startRequirementConversion(): Promise<void> {
@@ -82,7 +209,7 @@ async function startRequirementConversion(): Promise<void> {
   emit('close')
   await router.push({
     path: `/workspaces/${workspace.value.id}/delivery`,
-    query: { material: sourceMaterial.value.name },
+    query: { material: sourceMaterial.value.filename },
   })
 }
 
@@ -159,30 +286,48 @@ function openVersionDrawer(): void {
         <section class="drawer-section" aria-labelledby="drawer-material-title">
           <div class="drawer-section__heading">
             <h3 id="drawer-material-title">原始需求材料</h3>
-            <span class="drawer-section__note">每个工作区只能上传一次</span>
+            <span class="drawer-section__note">统一保存到 references/raw/</span>
           </div>
           <ElUpload
-            v-if="!sourceMaterial"
             class="material-dropzone"
             drag
+            multiple
             :auto-upload="false"
             :show-file-list="false"
+            :disabled="uploadSubmitting"
             accept=".md,.txt,.pdf,.doc,.docx"
-            :on-change="handleMaterialUpload"
+            :on-change="handleMaterialChange"
             data-testid="material-upload"
           >
             <span class="material-dropzone__icon" aria-hidden="true">＋</span>
-            <strong>上传原始需求文档</strong>
-            <small>支持 Markdown、TXT、PDF、Word。上传后会锁定为本空间的初始依据，可点击或拖拽文件。</small>
+            <strong>选择原始需求文档</strong>
+            <small>支持多选或拖拽文件。文件会写入本工作区的 references/raw/。</small>
           </ElUpload>
-          <div v-else class="material-locked">
-            <div class="material-locked__file">
-              <span class="material-file-icon" aria-hidden="true">DOC</span>
-              <div><strong>{{ sourceMaterial.name }}</strong><small>{{ sourceMaterial.sizeLabel }} · 已锁定为初始依据</small></div>
-            </div>
-            <span class="material-locked__badge">已上传</span>
+          <p v-if="materialsLoading && !materials.length" class="material-status" role="status" aria-live="polite">正在读取已上传资料…</p>
+          <div v-else-if="materialsError" class="material-status material-status--error" role="alert">
+            <span>{{ materialsError }}</span>
+            <ElButton link type="danger" :disabled="materialsLoading" data-testid="material-list-retry" @click="loadMaterials">重试</ElButton>
           </div>
-          <ElButton class="drawer-section__convert" data-testid="convert-requirement" type="primary" :disabled="!sourceMaterial" @click="startRequirementConversion">转换需求文档 →</ElButton>
+          <div v-if="materials.length" class="material-list" data-testid="material-list" aria-live="polite">
+            <div v-for="material in materials" :key="material.id" class="material-locked" :class="`is-${material.status}`">
+              <div class="material-locked__file">
+                <span class="material-file-icon" aria-hidden="true">DOC</span>
+                <div>
+                  <strong>{{ material.filename }}</strong>
+                  <small>{{ material.sizeLabel }} · {{ material.status === 'uploaded' ? material.path : material.status === 'uploading' ? '上传中…' : material.status === 'pending' ? '待上传' : material.errorMessage }}</small>
+                </div>
+              </div>
+              <div class="material-locked__actions">
+                <span class="material-locked__badge">{{ material.status === 'uploaded' ? '已上传' : material.status === 'uploading' ? '上传中' : material.status === 'pending' ? '待上传' : '上传失败' }}</span>
+                <ElButton v-if="material.status === 'failed' && material.retryable" link type="danger" :disabled="uploadSubmitting" :data-testid="`material-retry-${material.filename}`" @click="retryMaterial(material)">重试</ElButton>
+              </div>
+            </div>
+          </div>
+          <div v-if="pendingMaterialCount || uploadSubmitting" class="material-submit-row">
+            <span class="material-submit-row__hint">{{ uploadSubmitting ? '正在上传资料…' : `待上传 ${pendingMaterialCount} 个文件` }}</span>
+            <ElButton class="drawer-section__convert" data-testid="material-upload-submit" type="primary" :loading="uploadSubmitting" :disabled="uploadSubmitting" @click="submitMaterials">上传资料</ElButton>
+          </div>
+          <ElButton class="drawer-section__convert" data-testid="convert-requirement" type="primary" :disabled="!sourceMaterial || uploadSubmitting" @click="startRequirementConversion">转换需求文档 →</ElButton>
         </section>
 
         <WorkspaceTaskStatus :workspace-id="workspace.id" />
@@ -372,7 +517,18 @@ function openVersionDrawer(): void {
 .material-file-icon { display: grid; width: 1.8rem; height: 1.8rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.52rem; font-weight: 800; }
 .material-locked__file strong { display: block; overflow: hidden; color: var(--color-text-primary); font-size: 0.74rem; text-overflow: ellipsis; white-space: nowrap; }
 .material-locked__file small { color: var(--color-text-muted); font-size: 0.62rem; }
+.material-locked__actions { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; }
 .material-locked__badge { flex: 0 0 auto; padding: 0.15rem 0.5rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.6rem; font-weight: 700; }
+.material-locked.is-pending .material-locked__badge,
+.material-locked.is-uploading .material-locked__badge { background: var(--color-fill); color: var(--color-text-muted); }
+.material-locked.is-failed { border-color: var(--color-danger-line); background: var(--color-danger-soft); }
+.material-locked.is-failed .material-locked__badge { background: var(--color-danger-soft); color: var(--color-danger); }
+
+.material-status { margin: 0; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.5; }
+.material-status--error { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--color-danger); }
+.material-list { display: grid; gap: 0.45rem; }
+.material-submit-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.material-submit-row__hint { color: var(--color-text-secondary); font-size: 0.68rem; }
 
 .drawer-section__convert { justify-self: end; }
 

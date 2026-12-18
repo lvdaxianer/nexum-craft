@@ -357,6 +357,14 @@ public class WorkspaceController {
         return ApiResponse.success(recoveryService.recover(actor, workspaceId));
     }
 
+    /** 查询固定 references/raw 目录下已经落盘的原始资料。 */
+    @GetMapping("/{id}/materials")
+    public ApiResponse<List<WorkspaceMaterialRecord>> listMaterials(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        return ApiResponse.success(materialService.list(actor, id));
+    }
+
     /** 上传原始资料到固定的 references/raw 目录。 */
     @PostMapping(value = "/{id}/materials", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<WorkspaceMaterialUploadResponse> uploadMaterials(
