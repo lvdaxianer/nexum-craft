@@ -26,6 +26,7 @@ const multimodalModel: ModelFormValues = {
   model: 'vision-explore',
   type: 'multimodal',
   contextWindow: 65536,
+  maxOutputTokens: 32768,
   capabilities: ['text-input', 'image-input'],
   description: '用于多模态探索。',
   enabled: true,
@@ -67,6 +68,12 @@ describe('marketplace model store', () => {
     const store = useMarketplaceStore()
 
     await expect(store.createModel({ ...multimodalModel, model: 'NEXUM-CODE-PRO' })).rejects.toThrow('模型标识已存在')
+  })
+
+  it('rejects an output capacity larger than the context window', async () => {
+    const store = useMarketplaceStore()
+
+    await expect(store.createModel({ ...multimodalModel, maxOutputTokens: 65537 })).rejects.toThrow('最大输出 token 数不能超过上下文长度')
   })
 
   it('does not let an older model list response erase a completed create', async () => {

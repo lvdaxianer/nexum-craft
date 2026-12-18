@@ -19,6 +19,7 @@ import java.util.List;
  * @param model 模型标识
  * @param type 模型类型
  * @param contextWindow 上下文长度
+ * @param maxOutputTokens 最大输出 token 数
  * @param capabilities 能力标签
  * @param description 模型描述
  * @param enabled 是否启用
@@ -40,6 +41,7 @@ public record ModelResponse(
         String model,
         ModelType type,
         int contextWindow,
+        int maxOutputTokens,
         List<ModelCapability> capabilities,
         String description,
         boolean enabled,
@@ -74,7 +76,7 @@ public record ModelResponse(
             String apiKeyMasked, List<ModelCapability> probedCapabilities) {
         return new ModelResponse(
                 model.getId(), model.getName(), model.getProvider(), model.getModel(),
-                model.getType(), model.getContextWindow(), capabilities, model.getDescription(),
+                model.getType(), model.getContextWindow(), model.getMaxOutputTokens(), capabilities, model.getDescription(),
                 model.isEnabled(), model.getAccessUrl(),
                 model.getApiKeyCiphertext() != null, apiKeyMasked, model.getProbeStatus(),
                 model.getProbeLatencyMs(), model.getProbeAt(), model.getProbeMessage(), probedCapabilities);

@@ -339,6 +339,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         body.put("baseUrl", model.getAccessUrl());
         body.put("model", model.getModel());
         body.put("contextWindow", model.getContextWindow());
+        body.put("maxOutputTokens", model.getMaxOutputTokens());
         String apiKey = credentialCipher.decrypt(model.getApiKeyCiphertext());
         if (apiKey != null && !apiKey.isBlank()) body.put("credential", apiKey);
         sendJson("PUT", MODEL_UPSERT_PATH, body);

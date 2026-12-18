@@ -13,6 +13,7 @@ const modelInput: ModelFormValues = {
   model: 'vision-explore',
   type: 'multimodal',
   contextWindow: 65536,
+  maxOutputTokens: 32768,
   capabilities: ['text-input', 'image-input'],
   description: '用于多模态探索。',
   enabled: true,

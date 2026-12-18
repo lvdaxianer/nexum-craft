@@ -36,6 +36,9 @@ public class ModelConfiguration extends BasePlatformEntity {
     @Column(name = "context_window", nullable = false)
     private int contextWindow;
 
+    @Column(name = "max_output_tokens", nullable = false)
+    private int maxOutputTokens;
+
     @Column(name = "capabilities_json", nullable = false, columnDefinition = "TEXT")
     private String capabilitiesJson;
 
@@ -120,6 +123,7 @@ public class ModelConfiguration extends BasePlatformEntity {
         model = draft.model();
         type = draft.type();
         contextWindow = draft.contextWindow();
+        maxOutputTokens = draft.maxOutputTokens();
         this.capabilitiesJson = capabilitiesJson;
         description = draft.description();
         enabled = draft.enabled();
@@ -155,6 +159,7 @@ public class ModelConfiguration extends BasePlatformEntity {
     public String getModel() { return model; }
     public ModelType getType() { return type; }
     public int getContextWindow() { return contextWindow; }
+    public int getMaxOutputTokens() { return maxOutputTokens; }
     public String getCapabilitiesJson() { return capabilitiesJson; }
     public String getDescription() { return description; }
     public boolean isEnabled() { return enabled; }

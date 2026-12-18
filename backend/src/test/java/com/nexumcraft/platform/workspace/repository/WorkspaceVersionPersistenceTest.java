@@ -59,10 +59,10 @@ class WorkspaceVersionPersistenceTest {
         jdbcTemplate.update("""
                 INSERT INTO model_configurations
                     (id, platform_id, name, provider, model_identifier, model_type,
-                     context_window, capabilities_json, description, enabled, is_default,
+                     context_window, max_output_tokens, capabilities_json, description, enabled, is_default,
                      default_slot, version, created_at, updated_at)
                 VALUES (?, ?, 'test-model', 'LOCAL_MODEL_SERVICE', 'test-model', 'TEXT_GENERATION',
-                        4096, '[]', 'test', TRUE, FALSE, NULL, 0, ?, ?)
+                        4096, 4096, '[]', 'test', TRUE, FALSE, NULL, 0, ?, ?)
                 """, modelId, PLATFORM_ID, now, now);
         jdbcTemplate.update("""
                 INSERT INTO projects

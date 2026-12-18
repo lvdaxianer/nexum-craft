@@ -33,6 +33,17 @@ const rules: FormRules<ModelFormValues> = {
   model: [{ required: true, message: '请输入模型标识', trigger: 'blur' }],
   type: [{ required: true, message: '请选择模型类型', trigger: 'change' }],
   contextWindow: [{ required: true, message: '请输入上下文长度', trigger: 'change' }],
+  maxOutputTokens: [
+    { required: true, message: '请输入最大输出 token 数', trigger: 'change' },
+    {
+      validator: (_rule, value, callback) => {
+        if (typeof value !== 'number' || value < 1) callback(new Error('最大输出 token 数必须大于 0'))
+        else if (typeof modelForm.value.contextWindow === 'number' && value > modelForm.value.contextWindow) callback(new Error('最大输出 token 数不能超过上下文长度'))
+        else callback()
+      },
+      trigger: 'change',
+    },
+  ],
 }
 
 /**
@@ -43,7 +54,7 @@ const rules: FormRules<ModelFormValues> = {
  * @date 2026-12-03
  */
 function createEmptyForm(): ModelFormValues {
-  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: null, capabilities: [], description: '', enabled: true }
+  return { name: '', provider: 'company-gateway', accessUrl: '', apiKey: '', model: '', type: 'text-generation', contextWindow: null, maxOutputTokens: null, capabilities: [], description: '', enabled: true }
 }
 
 /**
@@ -68,7 +79,7 @@ function resetForm(): void {
  * @date 2026-12-03
  */
 function hasRequiredValues(): boolean {
-  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && modelForm.value.accessUrl.trim() && modelForm.value.model.trim() && modelForm.value.type && typeof modelForm.value.contextWindow === 'number' && modelForm.value.contextWindow > 0)
+  return Boolean(modelForm.value.name.trim() && modelForm.value.provider && modelForm.value.accessUrl.trim() && modelForm.value.model.trim() && modelForm.value.type && typeof modelForm.value.contextWindow === 'number' && modelForm.value.contextWindow > 0 && typeof modelForm.value.maxOutputTokens === 'number' && modelForm.value.maxOutputTokens > 0 && modelForm.value.maxOutputTokens <= modelForm.value.contextWindow)
 }
 
 /**
@@ -135,6 +146,7 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
         <div class="form-grid">
           <ElFormItem label="模型类型" prop="type"><ElSelect v-model="modelForm.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
           <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" placeholder="请输入上下文长度" /></ElFormItem>
+          <ElFormItem label="最大输出 token 数" prop="maxOutputTokens"><ElInputNumber v-model="modelForm.maxOutputTokens" :min="1" :max="modelForm.contextWindow ?? undefined" :step="1024" controls-position="right" placeholder="请输入最大输出 token 数" /></ElFormItem>
         </div>
         <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="modelForm.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
         <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="modelForm.accessUrl" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>

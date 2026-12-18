@@ -45,6 +45,7 @@ export interface ModelRecord {
   model: string
   type: ModelType
   contextWindow: number
+  maxOutputTokens: number
   capabilities: ModelCapability[]
   description: string
   enabled: boolean
@@ -68,6 +69,7 @@ export interface ModelFormValues {
   model: string
   type: ModelType
   contextWindow: number | null
+  maxOutputTokens: number | null
   capabilities: ModelCapability[]
   description: string
   enabled: boolean
@@ -109,6 +111,7 @@ interface SkillVersionState {
 }
 
 const MODEL_CONTEXT_MIN = 1
+const MODEL_OUTPUT_MIN = 1
 
 const seedMcps: McpRecord[] = [
   { id: 'mcp-git', name: 'Git 仓库服务', description: '读取仓库、分支和提交信息。', endpoint: 'mcp://git.internal', authorized: true, scope: '平台公共', tools: 8 },
@@ -150,6 +153,8 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
 function validateModelValues(models: ModelRecord[], values: ModelFormValues, currentId?: string): void {
   if (!values.name || !values.provider || !values.accessUrl || !values.model) throw new Error('模型名称、服务来源、访问 URL 和模型标识不能为空')
   if (typeof values.contextWindow !== 'number' || values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
+  if (typeof values.maxOutputTokens !== 'number' || values.maxOutputTokens < MODEL_OUTPUT_MIN) throw new Error('最大输出 token 数必须大于 0')
+  if (values.maxOutputTokens > values.contextWindow) throw new Error('最大输出 token 数不能超过上下文长度')
   const duplicate = models.some((model) => model.id !== currentId && model.model.toLowerCase() === values.model.toLowerCase())
   if (duplicate) throw new Error('模型标识已存在，请更换后重试')
 }
