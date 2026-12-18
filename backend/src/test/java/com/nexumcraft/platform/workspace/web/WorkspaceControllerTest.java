@@ -554,6 +554,18 @@ class WorkspaceControllerTest {
     }
 
     @Test
+    void shouldNotExposeTerminalUploadEndpoint() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "终端上传已移除工作区");
+
+        mockMvc.perform(multipart("/api/v1/workspaces/{id}/terminal/upload", workspaceId)
+                        .file(new MockMultipartFile("file", "demo.txt", "text/plain", "demo".getBytes()))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void shouldReturnNotFoundForSyncStatusOutsideCurrentPlatform() throws Exception {
         String token = login("admin");
 

@@ -90,18 +90,18 @@ describe('WorkspaceTerminal', () => {
     expect(terminal.written).toContain('pwd')
   })
 
-  it('uploads dropped files into the current directory', async () => {
-    const upload = vi.spyOn(sessionApi, 'uploadWorkspaceTerminalRequest')
-      .mockResolvedValue({ path: '/references/竞品分析.pdf', size: 2048 })
+  it('does not expose terminal upload controls or drag-and-drop upload behavior', async () => {
     const wrapper = mountTerminal()
     await flushPromises()
+
+    expect(wrapper.find('[data-testid="workspace-terminal"] [data-testid="terminal-upload-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="workspace-terminal"] [data-testid="terminal-upload-input"]').exists()).toBe(false)
 
     const file = new File(['demo'], '竞品分析.pdf', { type: 'application/pdf' })
     await wrapper.trigger('drop', { dataTransfer: { files: [file] } })
     await flushPromises()
 
-    expect(upload).toHaveBeenCalledWith('workspace-main', file, '/')
-    expect(MockTerminal.last!.written).toContain('✓ 已上传 → /references/竞品分析.pdf (2 KB)')
+    expect(MockTerminal.last!.written).not.toContain('上传')
   })
 
   it('shows API errors inside the terminal instead of crashing', async () => {

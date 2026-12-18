@@ -76,15 +76,6 @@ public class WorkspaceController {
         return ApiResponse.success(terminalService.exec(actor, id, request));
     }
 
-    @PostMapping(value = "/{id}/terminal/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ApiResponse<TerminalUploadResponse> terminalUpload(
-            @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable UUID id,
-            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
-            @RequestParam(value = "cwd", required = false) String cwd) {
-        return ApiResponse.success(terminalService.upload(actor, id, cwd, file));
-    }
-
     @GetMapping("/{id}/coding")
     public ApiResponse<CodingWorkspaceResponse> coding(
             @AuthenticationPrincipal AuthenticatedUser actor,
