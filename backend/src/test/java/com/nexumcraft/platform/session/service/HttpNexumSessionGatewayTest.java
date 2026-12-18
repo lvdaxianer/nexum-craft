@@ -20,8 +20,10 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +35,7 @@ class HttpNexumSessionGatewayTest {
     private final AtomicReference<String> sessionRequestBody = new AtomicReference<>();
     private final AtomicReference<String> sessionUpdateRequestBody = new AtomicReference<>();
     private final AtomicReference<String> forkRequestBody = new AtomicReference<>();
+    private final List<String> modelSyncRequestBodies = new CopyOnWriteArrayList<>();
     private final AtomicBoolean delayRuntimeResponse = new AtomicBoolean();
 
     @BeforeEach
@@ -100,10 +103,13 @@ class HttpNexumSessionGatewayTest {
 
     @Test
     void synchronizesSpringModelsBeforeCreatingSession() {
-        runtime.createContext("/api/experimental/nexum/models", this::respond);
-        runtime.createContext("/api/experimental/nexum/models/3/default", this::respond);
-        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1");
-        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1");
+        runtime.createContext("/api/experimental/nexum/models", exchange -> {
+            modelSyncRequestBodies.add(new String(
+                    exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1", 65536);
+        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1", 131072);
         ModelConfigurationRepository models = mock(ModelConfigurationRepository.class);
         when(models.findByPlatformIdAndId("platform-1", TestIds.id(3L))).thenReturn(Optional.of(text));
         when(models.findByPlatformIdAndId("platform-1", TestIds.id(4L))).thenReturn(Optional.of(multimodal));
@@ -117,6 +123,8 @@ class HttpNexumSessionGatewayTest {
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2")));
 
         assertThat(result.sessionId()).isEqualTo("session-1");
+        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":65536"));
+        assertThat(modelSyncRequestBodies).anyMatch(body -> body.contains("\"contextWindow\":131072"));
     }
 
     /** 创建 Runtime Session 时必须携带服务端渲染的内置提示词，用户内容只能追加。 */
@@ -199,11 +207,16 @@ class HttpNexumSessionGatewayTest {
     }
 
     private ModelConfiguration model(UUID id, String name, String accessUrl) {
+        return model(id, name, accessUrl, 65536);
+    }
+
+    private ModelConfiguration model(UUID id, String name, String accessUrl, int contextWindow) {
         ModelConfiguration model = mock(ModelConfiguration.class);
         when(model.getId()).thenReturn(id);
         when(model.getModel()).thenReturn(name);
         when(model.getAccessUrl()).thenReturn(accessUrl);
         when(model.getApiKeyCiphertext()).thenReturn(null);
+        when(model.getContextWindow()).thenReturn(contextWindow);
         return model;
     }
 
