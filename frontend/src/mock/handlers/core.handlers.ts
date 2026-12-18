@@ -8,6 +8,7 @@ import type { Department, OrganizationRole, OrganizationUser } from '@/modules/o
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
 import type { PlatformSettingsRecord } from '@/modules/settings/api'
 import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '@/modules/project/constants'
+import { deriveRepositoryDirectory } from '@/modules/project/repository-config'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
@@ -469,7 +470,18 @@ function handleProjectMetadataUpdate(request: ApiRequest, database: MockDatabase
  * @return 初始化结果
  */
 function provisionProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'> & { branch?: string }>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'> & {
+    branch?: string
+    repositories?: Array<{ source: string; purpose?: string; branch?: string }>
+  }>(request)
+  const repositories = (body.repositories || []).map((repository) => ({
+    source: repository.source.trim(),
+    purpose: repository.purpose?.trim() || undefined,
+    branch: repository.branch?.trim() || 'main',
+    directoryName: deriveRepositoryDirectory(repository.source),
+    status: 'PENDING',
+    retryable: true,
+  }))
   const project = createProject({ ...request, body: { ...body, scenario: body.scenario || 'delivery' } }, database)
   const workspaceId = createId('workspace')
   const workspacePath = `/data/nexum/${project.id}/${workspaceId}`
@@ -497,7 +509,7 @@ function provisionProject(request: ApiRequest, database: MockDatabase) {
     sessionRoute: `/projects/${project.id}/workspaces/${workspaceId}/session`,
     workspacePath,
     retryable: false,
-    repositories: [],
+    repositories,
     project: clone(project),
   }
 }
