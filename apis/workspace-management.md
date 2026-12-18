@@ -20,7 +20,7 @@
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
 | `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `GET/POST /api/v1/workspaces/{id}/materials` |
-| `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
+| `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive`、`POST /api/v1/workspaces/{workspaceId}/session/restore` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 终端仅保留受控命令执行；终端上传接口、按钮和拖拽入口已移除，文件资料统一使用 `materials` 接口写入 `references/raw/`。
 
@@ -58,12 +58,13 @@
 | POST | `/api/v1/workspaces/{id}/terminal` | Coding 工作台兼容的受控终端命令接口 |
 | GET | `/api/v1/workspaces/{workspaceId}/session` | 获取或创建工作区对应的会话绑定与仓库来源上下文 |
 | POST | `/api/v1/workspaces/{workspaceId}/session/archive` | 归档会话绑定并返回只读恢复信息 |
+| POST | `/api/v1/workspaces/{workspaceId}/session/restore` | 恢复已归档会话绑定并重新允许会话写入 |
 
 项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
 
 ### 2.1 会话绑定与多仓库来源上下文
 
-`SessionBindingController` 使用相同的工作区认证和平台隔离边界：Bearer Access Token + `menu:projects`；不存在、跨平台或无权访问的工作区返回 `404 NOT_FOUND`。两个端点都没有查询参数、表单参数、请求体或幂等键；成功响应使用 `200 OK` 与统一 `code/message/data` envelope。
+`SessionBindingController` 使用相同的工作区认证和平台隔离边界：Bearer Access Token + `menu:projects`；不存在、跨平台或无权访问的工作区返回 `404 NOT_FOUND`。三个端点都没有查询参数、表单参数、请求体或幂等键；成功响应使用 `200 OK` 与统一 `code/message/data` envelope。
 
 两端点共用的请求约束：
 
@@ -150,6 +151,14 @@ POST /api/v1/workspaces/{workspaceId}/session/archive
 
 两个端点都返回以下通用错误：`401 UNAUTHORIZED`（缺少或失效 Access Token）、`404 NOT_FOUND`（工作区不存在、跨平台或当前用户无权访问）、`409 WORKSPACE_ARCHIVED`（工作区已归档且当前操作不允许）以及 `500 INTERNAL_ERROR`。错误响应根结构为 `errorCode`、`message`、`traceId`、`details`，不套入成功 envelope。
 
+#### 恢复会话绑定
+
+```http
+POST /api/v1/workspaces/{workspaceId}/session/restore
+```
+
+该接口将归档的工作区会话绑定恢复为 `ACTIVE`，重复调用保持活动状态；工作区本身必须仍处于可访问状态，响应继续返回 `repositories`，供客户端重新建立会话桥接。
+
 调用示例：
 
 ```bash
@@ -158,6 +167,10 @@ curl --request GET 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/sessi
   --header 'Accept: application/json'
 
 curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/session/archive' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+
+curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/session/restore' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Accept: application/json'
 ```

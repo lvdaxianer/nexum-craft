@@ -75,6 +75,15 @@ public class SessionBindingService {
         return bindingRepository.save(binding);
     }
 
+    /** 恢复已归档的工作区会话绑定，重复恢复保持活动状态。 */
+    @Transactional
+    public SessionBinding restore(AuthenticatedUser actor, UUID workspaceId) {
+        accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        SessionBinding binding = getRequired(actor, workspaceId);
+        binding.markActive();
+        return bindingRepository.save(binding);
+    }
+
     @Transactional
     public void recordEventSequence(AuthenticatedUser actor, UUID workspaceId, long sequence) {
         accessPolicy.requireActiveWorkspace(actor, workspaceId);
