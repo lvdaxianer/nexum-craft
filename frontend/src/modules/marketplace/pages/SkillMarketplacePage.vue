@@ -125,6 +125,10 @@ async function uploadSkill(input: SkillUploadInput): Promise<void> {
     const records = await store.uploadSkill(input)
     uploadOpen.value = false
     activeTab.value = 'PENDING'
+    if (records.length === 0) {
+      ElMessage.info('未创建任何 Skill。')
+      return
+    }
     const names = records.map((record) => record.name).join('、')
     ElMessage.success(`成功创建 ${records.length} 个 Skill：${names}`)
   } catch (error) {

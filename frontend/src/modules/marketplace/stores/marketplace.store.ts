@@ -258,21 +258,25 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   }
 
   /**
-   * 按稳定 ID 将多个 Skill 资源合并进列表：同 ID 记录被替换且不重复计数，其他现有资源保持不变。
+   * 按稳定 ID 将多个 Skill 资源合并进列表：同 ID 记录被替换且不重复计数；
+   * 替换发生在跨审核状态 Tab 时，同步扣减原 Tab 的 total，保证 total 与 items 一致。
    *
    * @param records - 上传返回的 Skill 资源
    */
   function mergeSkillRecords(records: SkillResource[]): void {
     for (const record of records) {
-      let existed = false
-      for (const tab of [skillTabs.reviewed, skillTabs.pending]) {
+      let removedFrom: 'reviewed' | 'pending' | null = null
+      for (const key of ['reviewed', 'pending'] as const) {
+        const tab = skillTabs[key]
         const previousLength = tab.items.length
         tab.items = tab.items.filter((skill) => skill.id !== record.id)
-        if (tab.items.length !== previousLength) existed = true
+        if (tab.items.length !== previousLength) removedFrom = key
       }
       const key = record.reviewStatus === 'PENDING' ? 'pending' : 'reviewed'
       skillTabs[key].items = [record, ...skillTabs[key].items]
-      if (!existed) skillTabs[key].total += 1
+      if (removedFrom === key) continue
+      if (removedFrom) skillTabs[removedFrom].total = Math.max(0, skillTabs[removedFrom].total - 1)
+      skillTabs[key].total += 1
     }
   }
 

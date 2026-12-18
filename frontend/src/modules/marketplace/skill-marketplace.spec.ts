@@ -171,4 +171,21 @@ describe('skill marketplace store', () => {
     expect(store.skillTabs.pending.total).toBe(2)
     expect(store.skillTabs.reviewed.items).toHaveLength(0)
   })
+
+  it('keeps tab totals consistent when a batch upload moves a skill across review tabs', async () => {
+    vi.spyOn(await import('./api'), 'listSkillResourcesRequest').mockResolvedValue(createPageResult<SkillResource>([], 1, 20))
+    const existing = { ...backendSkill, id: '7', tags: ['审查', '质量'] }
+    const store = useMarketplaceStore()
+    store.skillTabs.reviewed.items = [{ ...existing }]
+    store.skillTabs.reviewed.total = 1
+    const moved = { ...existing, tags: ['审查', '质量'], reviewStatus: 'PENDING' as const, enabled: false, publicationStatus: 'OFFLINE' as const }
+    vi.spyOn(await import('./api'), 'uploadSkillResourceRequest').mockResolvedValue([moved])
+
+    await store.uploadSkill({ file: new File(['SKILL.md'], 'multi.zip', { type: 'application/zip' }) })
+
+    expect(store.skillTabs.reviewed.items).toHaveLength(0)
+    expect(store.skillTabs.reviewed.total).toBe(0)
+    expect(store.skillTabs.pending.items.map((skill) => skill.id)).toEqual(['7'])
+    expect(store.skillTabs.pending.total).toBe(1)
+  })
 })

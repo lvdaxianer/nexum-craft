@@ -245,7 +245,7 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('待审核资源：1')
   })
 
-  it('keeps the upload dialog open when the real API rejects the upload', async () => {
+  it('keeps the upload dialog open and shows the error when the upload is rejected', async () => {
     const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockRejectedValue(new Error('同名 Skill 已启用，不能覆盖'))
     const wrapper = mount(SkillMarketplacePage, {
       global: { plugins: [createPinia()] },
@@ -265,12 +265,47 @@ describe('marketplace pages', () => {
     expect(upload).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('同名 Skill 已启用，不能覆盖')
+  })
 
+  it('keeps the selected file and allows retry after a rejected upload', async () => {
+    const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockRejectedValue(new Error('同名 Skill 已启用，不能覆盖'))
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+
+    await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="skill-upload-file-summary"]').exists()).toBe(true)
     await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
     await flushPromises()
 
     expect(upload).toHaveBeenCalledTimes(2)
-    expect(wrapper.find('[data-testid="skill-upload-file-summary"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
+  })
+
+  it('shows a neutral message when the upload creates no skills', async () => {
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const upload = vi.spyOn(marketplaceApi, 'uploadSkillResourceRequest').mockResolvedValue([])
+    const wrapper = mount(SkillMarketplacePage, {
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="skill-upload-button"]').trigger('click')
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'skill.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledOnce()
+    expect(document.body.textContent).toContain('未创建任何 Skill')
+    expect(document.body.textContent).not.toContain('成功创建 0 个 Skill')
   })
 
   it('switches to the pending tab after a successful upload', async () => {
