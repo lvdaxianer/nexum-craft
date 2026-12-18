@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 项目管理（`project-management`） |
 | 基础 URL / 版本 | `/api/v1` |
-| 模块职责 | 创建、查询、编辑和删除平台项目，支持 CUSTOM 能力组合并持久化模板快照及双模型绑定 |
+| 模块职责 | 创建、查询、编辑和删除平台项目，支持 CUSTOM 能力组合、双模型绑定及一个项目下多个 Git 仓库 |
 | 认证与隔离 | Bearer Access Token + `menu:projects`；所有项目和模型绑定按 `nexum.platform-id` 隔离 |
 
 ### 1.1 Controller / route 覆盖表
@@ -38,6 +38,18 @@
   "description": "支付订单服务改造",
   "type": "git",
   "source": "https://git.example.com/group/orders.git",
+  "repositories": [
+    {
+      "source": "https://git.example.com/group/orders-web.git",
+      "purpose": "前端",
+      "branch": "main"
+    },
+    {
+      "source": "https://git.example.com/group/orders-api.git",
+      "purpose": "后端",
+      "branch": "develop"
+    }
+  ],
   "textModelId": 12,
   "multimodalModelId": 15
 }
@@ -45,6 +57,20 @@
 
 `type` 只能是 `git`、`folder`、`blank`；`name` 最长 128 字符；`description` 最长 500 字符；`source` 最长 512 字符。缺少任一模型 ID 返回 `400 VALIDATION_ERROR`；模型不存在或不属于当前平台返回 `404 NOT_FOUND`；模型停用或类型不匹配返回 `400 PROJECT_MODEL_INVALID`。
 同一平台的项目名称不区分大小写且必须唯一；重复创建或改名冲突返回 `409 CONFLICT`。
+
+`repositories` 仅适用于 `type=git`。每个元素的 `source` 必填且最长 512 个字符，`purpose` 和 `branch` 最长 128 个字符；`branch` 缺省为 `main`。服务端按数组顺序保存配置，并从仓库 URL 的最后一段推导只读目录名，例如 `orders-web.git` 对应 `git/orders-web/`。客户端不得提交目录名；目录名必须安全且在同一项目内唯一。
+
+为了兼容旧客户端，`source` 仍表示首个仓库的来源，`branch` 仍表示首个仓库的分支。提交非空 `repositories` 时，服务端以数组为准并将首个元素同步到这两个兼容字段；未提交 `repositories` 时，`type=git` 仍按 `source` 创建一个仓库。`folder` 和 `blank` 项目不得提交仓库数组，否则返回 `400 PROJECT_REPOSITORY_INVALID`。
+
+`repositories[]` 请求字段：
+
+| 字段 | 类型 | 必填 | 默认值/范围 | 说明 |
+| --- | --- | --- | --- | --- |
+| `source` | string | 是 | 最长 512 个字符 | Git 远程仓库地址 |
+| `purpose` | string/null | 否 | null；最长 128 个字符 | 仓库用途，例如前端、后端 |
+| `branch` | string/null | 否 | `main`；最长 128 个字符 | 该仓库要使用的分支 |
+
+`repositories[]` 响应字段在请求字段之上增加 `directoryName`、`status`、`errorCode`、`errorMessage` 和 `retryable`。`directoryName` 由服务端从来源推导；`status` 使用 `PENDING`、`PROCESSING`、`READY`、`FAILED`；客户端只对失败且可重试的元素展示重试入口。完整状态迁移和一次性会话上下文见 [会话来源准备契约](./session-source-preparation.md)。
 
 ## 3. 端点
 
@@ -80,8 +106,20 @@
   "description": "自定义交付能力组合",
   "scenario": "custom",
   "type": "git",
-  "source": "https://git.example.com/group/orders.git",
+  "source": "https://git.example.com/group/orders-web.git",
   "branch": "main",
+  "repositories": [
+    {
+      "source": "https://git.example.com/group/orders-web.git",
+      "purpose": "前端",
+      "branch": "main"
+    },
+    {
+      "source": "https://git.example.com/group/orders-api.git",
+      "purpose": "后端",
+      "branch": "develop"
+    }
+  ],
   "textModelId": "<TEXT_MODEL_ID>",
   "multimodalModelId": "<MULTIMODAL_MODEL_ID>",
   "idempotencyKey": "project-create-20261211-001",
@@ -90,11 +128,53 @@
 }
 ```
 
-`branch` 仅对 `type=git` 生效，缺省时首个工作区使用 `main`；`folder` 和 `blank` 项目忽略该字段，并将工作区分支固定为 `无 Git 分支`。项目创建完成后，Git 源码由进入首个会话的模型通过受控工具克隆到工作区并切换到该分支。
+`branch` 仅对 `type=git` 的兼容单仓库请求生效；多仓库请求应在每个 `repositories[]` 元素中填写分支。项目创建完成后，模型按数组顺序分别处理仓库：第一个仓库位于 `git/orders-web/`，第二个仓库位于 `git/orders-api/`，不会把多个仓库合并到同一个目录。每个仓库的准备状态独立记录；失败仓库可单独重试，已成功的仓库不会重复克隆。`folder` 和 `blank` 项目不使用 Git 仓库数组，并将工作区分支固定为 `无 Git 分支`。
 
 服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合也会固化同样的项目快照。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
 
-响应 `201` 返回 `provisioningId`、`projectId`、`workspaceId`、`sessionId`、`status`、`checkpoint`、`sessionRoute`、`workspacePath`、`retryable` 及可选项目摘要。Skill 下发失败时返回可重试的 `FAILED` 初始化结果与 `SKILL_PROVISION_FAILED`，不会绑定半初始化会话。
+响应 `201` 返回 `provisioningId`、`projectId`、`workspaceId`、`sessionId`、`status`、`checkpoint`、`sessionRoute`、`workspacePath`、`retryable` 和 `repositories`。`repositories[]` 按请求顺序返回 `source`、`purpose`、`branch`、服务端推导的 `directoryName`、`status`、`errorCode`、`errorMessage` 和 `retryable`。当前接口的初始化结果使用 `PENDING`、`PROCESSING`、`READY`、`FAILED` 语义；失败仓库的错误信息只在对应元素中返回。Skill 下发失败时返回可重试的 `FAILED` 初始化结果与 `SKILL_PROVISION_FAILED`，不会绑定半初始化会话。
+
+多仓库成功响应的 `data` 内层示例：
+
+```json
+{
+  "provisioningId": "01JPROVISION0000000000000001",
+  "projectId": "01JPROJECT0000000000000001",
+  "workspaceId": "01JWORKSPACE000000000000001",
+  "sessionId": "session_001",
+  "status": "READY",
+  "checkpoint": "session_bound",
+  "sessionRoute": "/projects/01JPROJECT0000000000000001/workspaces/01JWORKSPACE000000000000001/session",
+  "workspacePath": "/data/nexum/projects/01JPROJECT0000000000000001/01JWORKSPACE000000000000001",
+  "errorCode": null,
+  "errorMessage": null,
+  "retryable": false,
+  "repositories": [
+    {
+      "source": "https://git.example.com/group/orders-web.git",
+      "purpose": "前端",
+      "branch": "main",
+      "directoryName": "orders-web",
+      "status": "READY",
+      "errorCode": null,
+      "errorMessage": null,
+      "retryable": false
+    },
+    {
+      "source": "https://git.example.com/group/orders-api.git",
+      "purpose": "后端",
+      "branch": "develop",
+      "directoryName": "orders-api",
+      "status": "FAILED",
+      "errorCode": "SOURCE_PREPARATION_FAILED",
+      "errorMessage": "仓库准备失败，可重试",
+      "retryable": true
+    }
+  ]
+}
+```
+
+`GET /api/v1/projects/{id}/provisioning` 返回相同的初始化结果结构，因此客户端可以读取 `repositories[]`，只重试 `status=FAILED` 且 `retryable=true` 的仓库；不要删除已经 `READY` 的仓库上下文。
 
 `GET /api/v1/projects/{id}/provisioning` 返回该项目最近一次初始化结果，项目创建后的 Prompt/Skill 配置只读；本接口不支持已有项目中途换绑模板或资源。
 
@@ -102,7 +182,7 @@
 
 `PUT /api/v1/projects/{id}`
 
-请求体与创建相同。模型校验失败时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
+请求体与创建相同，并支持按数组顺序替换当前项目的 Git 仓库配置。提交多仓库时服务端会原子校验所有来源和目录名；任一仓库非法或冲突时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
 
 ### 3.5 编辑项目名称和描述
 
@@ -179,7 +259,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 响应 Header：成功或失败均由服务端返回 `X-Trace-Id`；响应 Cookie：不适用。
 
-成功响应的 `data` 是完整项目响应，至少包含 `id`、`name`、`description`、`source`、`textModel`、`multimodalModel` 和 `archived`。调用方必须以服务端返回值同步项目抽屉、详情缓存和列表。
+成功响应的 `data` 是完整项目响应，至少包含 `id`、`name`、`description`、`source`、`repositories`、`textModel`、`multimodalModel` 和 `archived`。调用方必须以服务端返回值同步项目抽屉、详情缓存和列表。
 
 ```json
 {
@@ -190,6 +270,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
     "name": "订单服务重构",
     "description": "支付订单服务改造",
     "source": "",
+    "repositories": [],
     "archived": false
   }
 }
@@ -316,7 +397,7 @@ curl --request DELETE 'http://localhost:8080/api/v1/projects/<PROJECT_ID>' \
 }
 ```
 
-通用错误：`400 VALIDATION_ERROR`、`400 PROJECT_MODEL_INVALID`、`401 UNAUTHORIZED`、`404 NOT_FOUND`、`409 CONFLICT`、`409 PROJECT_ARCHIVED`、`409 WORKSPACE_ARCHIVED`、`500 INTERNAL_ERROR`。错误响应不返回其它平台的模型名称、ID 或状态。
+通用错误：`400 VALIDATION_ERROR`、`400 PROJECT_MODEL_INVALID`、`400 PROJECT_REPOSITORY_INVALID`、`401 UNAUTHORIZED`、`404 NOT_FOUND`、`409 CONFLICT`、`409 PROJECT_REPOSITORY_CONFLICT`、`409 IDEMPOTENCY_CONFLICT`、`409 PROJECT_ARCHIVED`、`409 WORKSPACE_ARCHIVED`、`503 SKILL_PROVISION_FAILED`、`500 INTERNAL_ERROR`。错误响应不返回其它平台的模型名称、ID 或状态；仓库校验错误可在 `details.field` 中指出 `repositories` 或具体元素字段。
 
 ## 7. curl 示例
 
@@ -325,5 +406,5 @@ curl --request POST 'http://localhost:8080/api/v1/projects' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --data '{"name":"订单服务重构","description":"支付订单服务改造","type":"git","source":"https://git.example.com/group/orders.git","textModelId":12,"multimodalModelId":15}'
+  --data '{"name":"订单服务重构","description":"支付订单服务改造","type":"git","source":"https://git.example.com/group/orders-web.git","repositories":[{"source":"https://git.example.com/group/orders-web.git","purpose":"前端","branch":"main"},{"source":"https://git.example.com/group/orders-api.git","purpose":"后端","branch":"develop"}],"textModelId":12,"multimodalModelId":15}'
 ```

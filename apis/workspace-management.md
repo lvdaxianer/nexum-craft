@@ -20,6 +20,7 @@
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
 | `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `PATCH /api/v1/workspaces/{id}/name` |
+| `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 ## 2. 路由覆盖
 
@@ -50,8 +51,111 @@
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
+| GET | `/api/v1/workspaces/{workspaceId}/session` | 获取或创建工作区对应的会话绑定与仓库来源上下文 |
+| POST | `/api/v1/workspaces/{workspaceId}/session/archive` | 归档会话绑定并返回只读恢复信息 |
 
 项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
+
+### 2.1 会话绑定与多仓库来源上下文
+
+`SessionBindingController` 使用相同的工作区认证和平台隔离边界：Bearer Access Token + `menu:projects`；不存在、跨平台或无权访问的工作区返回 `404 NOT_FOUND`。两个端点都没有查询参数、表单参数、请求体或幂等键；成功响应使用 `200 OK` 与统一 `code/message/data` envelope。
+
+两端点共用的请求约束：
+
+| 项目 | 内容 |
+| --- | --- |
+| Path parameter | `{workspaceId}`：必填 UUID，目标工作区标识 |
+| Query parameter | 不适用 |
+| Form parameter | 不适用 |
+| Request body | 不适用；`POST` 归档动作不接受 JSON body |
+| `Authorization` | 必填，`Bearer <ACCESS_TOKEN>`；缺失或失效返回 `401 UNAUTHORIZED` |
+| `Accept` | 可选，`application/json` |
+| Request Cookie | 不适用 |
+| Idempotency | 不适用；读取按绑定状态幂等，归档重复调用保持归档结果 |
+
+#### 获取或创建会话绑定
+
+```http
+GET /api/v1/workspaces/{workspaceId}/session
+```
+
+接口会返回平台侧保存的 Nexum 会话恢复信息，并在 `data.repositories` 返回该项目的 Git 仓库配置。`repositories` 按项目配置顺序返回，每项包含：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `source` | string | Git 远程来源 |
+| `purpose` | string/null | 仓库用途，例如前端或后端 |
+| `branch` | string | 仓库分支，缺省时为 `main` |
+| `directoryName` | string | 服务端推导的安全目录名；工作区目标为 `git/<directoryName>/` |
+| `status` | string | 来源准备状态字段；当前初始响应为 `PENDING`，运行时可更新为 `PROCESSING`、`READY` 或 `FAILED` |
+| `errorCode` | string/null | 对应仓库失败原因；无失败时为 `null` |
+| `errorMessage` | string/null | 面向调用方的安全失败信息 |
+| `retryable` | boolean | 该仓库是否可以单独重试 |
+
+响应 `data` 内层示例：
+
+```json
+{
+  "projectId": "01JPROJECT0000000000000001",
+  "workspaceId": "01JWORKSPACE000000000000001",
+  "scenario": "delivery",
+  "sessionId": "session_001",
+  "textModelId": "01JMODEL000000000000000001",
+  "multimodalModelId": "01JMODEL000000000000000002",
+  "modelSnapshot": "snapshot_001",
+  "lastEventSequence": 12,
+  "status": "ACTIVE",
+  "sessionRoute": "/projects/01JPROJECT0000000000000001/workspaces/01JWORKSPACE000000000000001/session",
+  "repositories": [
+    {
+      "source": "https://git.example.com/group/orders-web.git",
+      "purpose": "前端",
+      "branch": "main",
+      "directoryName": "orders-web",
+      "status": "PENDING",
+      "errorCode": null,
+      "errorMessage": null,
+      "retryable": true
+    },
+    {
+      "source": "https://git.example.com/group/orders-api.git",
+      "purpose": "后端",
+      "branch": "develop",
+      "directoryName": "orders-api",
+      "status": "READY",
+      "errorCode": null,
+      "errorMessage": null,
+      "retryable": false
+    }
+  ]
+}
+```
+
+成功响应 Header：`Content-Type: application/json`，并由服务端返回 `X-Trace-Id`；响应 Cookie：不适用。调用方应使用服务端返回的 `status`、`sessionRoute` 和 `repositories` 覆盖本地会话缓存，不应仅根据 `message` 判断成功。
+
+响应字段还包括：`projectId`、`workspaceId`、`scenario`、`sessionId`、`textModelId`、`multimodalModelId`、`modelSnapshot`、`lastEventSequence`、`status` 和 `sessionRoute`。其中 `repositories` 为空时仍返回 `[]`。
+
+#### 归档会话绑定
+
+```http
+POST /api/v1/workspaces/{workspaceId}/session/archive
+```
+
+接口将会话绑定归档后返回相同的 `SessionBindingResponse` 结构，仍保留 `repositories`，供归档页展示历史来源和后续恢复时继续使用。归档状态下客户端不得发送会话写入操作；归档或恢复的 UI 行为见 [会话来源准备契约](./session-source-preparation.md)。
+
+两个端点都返回以下通用错误：`401 UNAUTHORIZED`（缺少或失效 Access Token）、`404 NOT_FOUND`（工作区不存在、跨平台或当前用户无权访问）、`409 WORKSPACE_ARCHIVED`（工作区已归档且当前操作不允许）以及 `500 INTERNAL_ERROR`。错误响应根结构为 `errorCode`、`message`、`traceId`、`details`，不套入成功 envelope。
+
+调用示例：
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/session' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+
+curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/session/archive' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
 
 ## 3. 创建请求
 
