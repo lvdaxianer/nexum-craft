@@ -54,7 +54,8 @@
 | POST | `/api/v1/workspaces/{workspaceId}/recover` | 从最近 checkpoint 原子恢复缺失或空工作区 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
-| POST | `/api/v1/workspaces/{id}/terminal` | 执行受控终端命令 |
+| POST | `/api/v1/workspaces/{id}/terminal/exec` | 在虚拟工作区根目录内执行白名单终端命令 |
+| POST | `/api/v1/workspaces/{id}/terminal` | Coding 工作台兼容的受控终端命令接口 |
 | GET | `/api/v1/workspaces/{workspaceId}/session` | 获取或创建工作区对应的会话绑定与仓库来源上下文 |
 | POST | `/api/v1/workspaces/{workspaceId}/session/archive` | 归档会话绑定并返回只读恢复信息 |
 
@@ -619,7 +620,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 ## 11. Coding 工作台
 
-### 10.1 查询文件和输出
+### 11.1 查询文件和输出
 
 `GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
 
@@ -641,7 +642,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 }
 ```
 
-### 10.2 保存文件
+### 11.2 保存文件
 
 `PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
 
@@ -654,7 +655,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
 
-### 10.3 受控终端
+### 11.3 Coding 工作台终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 
@@ -665,6 +666,54 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 ```
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
+
+### 11.4 会话工作区终端
+
+会话页使用更严格的解释器接口，不启动 shell，也不会把命令拼接后交给操作系统执行：
+
+```http
+POST /api/v1/workspaces/{id}/terminal/exec
+Content-Type: application/json
+```
+
+认证要求为 Bearer Access Token 和 `menu:projects`；工作区必须属于当前平台且当前用户可访问。`id` 为必填 UUID；请求体不接受 Query、form 参数、Cookie 或幂等键。
+
+| 字段 | 位置 | 类型 | 必填 | 约束 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | UUID | 是 | 当前用户可访问的工作区 | 目标工作区标识 |
+| `command` | JSON body | string | 是 | 非空，最长 512 字符 | 单条受控命令 |
+| `cwd` | JSON body | string | 否 | 最长 512 字符；缺省为 `/` | 虚拟当前目录，始终限制在工作区根目录内 |
+
+允许的命令及参数范围由服务端解释器固定：`help`、`pwd`、`cd`、`ls`、`cat`、`head`、`tail`、`tree`、`find`、`du`。其中 `head/tail` 的行数最多 500，`tree` 深度最多 5，`find` 最多返回 200 条；输出最多返回 64,000 字符。`clear` 仅由前端本地处理，资料上传统一使用 `POST /materials`，不再提供终端上传命令或接口。
+
+成功响应为 `200 OK`，使用统一 `code/message/data` envelope，`data` 结构如下：
+
+```json
+{
+  "output": "git/\nreferences/\n",
+  "cwd": "/",
+  "exitCode": 0,
+  "truncated": false
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `data.output` | string | 可直接渲染的 ANSI 文本；最多 64,000 字符 |
+| `data.cwd` | string | 命令执行后的虚拟当前目录 |
+| `data.exitCode` | integer | 命令结果；`0` 成功，路径/参数错误通常为 `1`，未知命令为 `127` |
+| `data.truncated` | boolean | 输出是否因长度限制被截断 |
+
+调用示例：
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/terminal/exec' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --data '{"command":"ls -l","cwd":"/"}'
+```
+
+缺少或失效 Token 返回 `401 UNAUTHORIZED`；工作区不存在、跨平台或当前用户无权访问返回 `404 NOT_FOUND`；工作区已归档且操作不允许时返回 `409 WORKSPACE_ARCHIVED`；`command` 为空或字段超长返回 `400 VALIDATION_ERROR`。命令不在白名单、路径不存在或文件读取失败属于命令结果，不会伪装成 HTTP 成功：接口仍返回 `200`，由 `data.exitCode` 和 `data.output` 表达失败；错误响应仍遵循统一错误根结构并包含 `X-Trace-Id`。
 
 ## 12. curl 示例
 
