@@ -10,6 +10,7 @@
 | 初始化状态 | `GET /api/v1/projects/{id}/provisioning` | 返回最近一次初始化结果及仓库列表 |
 | 会话恢复 | `GET /api/v1/workspaces/{workspaceId}/session` | 获取或创建会话绑定，并返回仓库上下文 |
 | 会话归档 | `POST /api/v1/workspaces/{workspaceId}/session/archive` | 归档绑定后仍返回仓库上下文，供历史展示和后续恢复 |
+| 会话恢复 | `POST /api/v1/workspaces/{workspaceId}/session/restore` | 将归档绑定恢复为可写的活动会话，并返回仓库上下文 |
 
 项目接口的完整请求、响应和错误定义见 [项目管理 REST API](./project-management.md)；工作区会话绑定的路由级定义见 [工作区管理 REST API](./workspace-management.md)。本文只定义跨接口共享的来源准备语义。
 

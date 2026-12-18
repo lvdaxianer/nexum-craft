@@ -13,6 +13,9 @@ import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.service.ProjectTemplateSessionProvisioner;
 import com.nexumcraft.platform.project.service.ProjectRepositoryConfigurationService;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
+import com.nexumcraft.platform.session.domain.SessionBinding;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
+import java.util.Optional;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
 import java.util.Set;
@@ -46,5 +49,23 @@ class SessionBindingServiceTest {
         verify(bindingRepository).advanceEventSequence(actor.platformId(), workspaceId, 19L);
         verify(bindingRepository, never()).findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId);
         verify(bindingRepository, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void restoresArchivedBindingAndPersistsActiveState() {
+        SessionBinding binding = new SessionBinding(
+                actor.platformId(), TestIds.id(11L), workspaceId, ProjectScenario.QA,
+                "session-1", TestIds.id(12L), TestIds.id(13L), "{}", 0L);
+        binding.archive();
+        when(bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId))
+                .thenReturn(Optional.of(binding));
+        when(bindingRepository.save(binding)).thenReturn(binding);
+
+        SessionBinding restored = service.restore(actor, workspaceId);
+
+        org.assertj.core.api.Assertions.assertThat(restored.getStatus())
+                .isEqualTo(com.nexumcraft.platform.session.domain.SessionBindingStatus.ACTIVE);
+        verify(accessPolicy).requireActiveWorkspace(actor, workspaceId);
+        verify(bindingRepository).save(binding);
     }
 }

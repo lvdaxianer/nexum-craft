@@ -40,4 +40,12 @@ public class SessionBindingController {
         return ApiResponse.success(SessionBindingResponse.from(
                 bindingService.archive(actor, workspaceId), bindingService.repositories(actor, workspaceId)));
     }
+
+    @org.springframework.web.bind.annotation.PostMapping("/{workspaceId}/session/restore")
+    public ApiResponse<SessionBindingResponse> restore(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID workspaceId) {
+        return ApiResponse.success(SessionBindingResponse.from(
+                bindingService.restore(actor, workspaceId), bindingService.repositories(actor, workspaceId)));
+    }
 }
