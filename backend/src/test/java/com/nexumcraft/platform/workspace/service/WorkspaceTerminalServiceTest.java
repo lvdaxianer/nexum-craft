@@ -130,6 +130,13 @@ class WorkspaceTerminalServiceTest {
     }
 
     @Test
+    void rejectsRemovedUploadCommandWithWhitelistHint() {
+        TerminalExecResponse response = exec("upload", "/");
+        assertEquals(127, response.exitCode());
+        assertTrue(response.output().contains("白名单"));
+    }
+
+    @Test
     void recordsAuditForEveryExecution() {
         exec("ls", "/");
         verify(auditService).record(any(), eq("WORKSPACE_TERMINAL_EXEC"), eq(TestIds.id(7L)), any());

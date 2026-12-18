@@ -22,6 +22,8 @@
 | `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `GET/POST /api/v1/workspaces/{id}/materials` |
 | `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
+终端仅保留受控命令执行；终端上传接口、按钮和拖拽入口已移除，文件资料统一使用 `materials` 接口写入 `references/raw/`。
+
 ## 2. 路由覆盖
 
 | 方法 | 路由 | 说明 |

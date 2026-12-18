@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import { execWorkspaceTerminalRequest, uploadWorkspaceTerminalRequest } from '../api'
+import { execWorkspaceTerminalRequest } from '../api'
 
 interface Props {
   workspaceId: string
@@ -11,9 +11,7 @@ const props = defineProps<Props>()
 const containerRef = useTemplateRef<HTMLElement>('containerRef')
 const isReady = shallowRef(false)
 const isBusy = shallowRef(false)
-const isDragging = shallowRef(false)
 const loadError = shallowRef('')
-const uploadInputRef = useTemplateRef<HTMLInputElement>('uploadInputRef')
 
 let terminal: import('@xterm/xterm').Terminal | null = null
 let fitAddon: import('@xterm/addon-fit').FitAddon | null = null
@@ -120,41 +118,6 @@ function handleData(data: string): void {
   }
 }
 
-async function uploadFiles(files: FileList | File[]): Promise<void> {
-  if (!terminal) return
-  for (const file of Array.from(files)) {
-    writeLine(`${DIM}⬆ 正在上传 ${file.name}…${RESET}\n`)
-    try {
-      const result = await uploadWorkspaceTerminalRequest(props.workspaceId, file, state.cwd)
-      writeLine(`✓ 已上传 → ${result.path} (${formatSize(result.size)})\n`)
-    } catch (error) {
-      writeLine(`✗ 上传失败：${error instanceof Error ? error.message : '请重试。'}\n`)
-    }
-  }
-  writePrompt()
-}
-
-function formatSize(size: number): string {
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function openUploadPicker(): void {
-  uploadInputRef.value?.click()
-}
-
-function handleUploadChange(event: Event): void {
-  const input = event.target as HTMLInputElement
-  if (input.files?.length) void uploadFiles(input.files)
-  input.value = ''
-}
-
-function handleDrop(event: DragEvent): void {
-  isDragging.value = false
-  if (event.dataTransfer?.files.length) void uploadFiles(event.dataTransfer.files)
-}
-
 function safeFit(): void {
   const element = containerRef.value
   if (!element || element.clientWidth === 0 || element.clientHeight === 0) return
@@ -215,23 +178,14 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="workspace-terminal"
-    :class="{ 'workspace-terminal--dragging': isDragging }"
     data-testid="workspace-terminal"
-    @dragover.prevent="isDragging = true"
-    @dragleave.prevent="isDragging = false"
-    @drop.prevent="handleDrop"
   >
     <div class="workspace-terminal__header">
       <span class="workspace-terminal__title">工作区终端</span>
-      <div class="workspace-terminal__actions">
-        <button class="workspace-terminal__upload" type="button" data-testid="terminal-upload-button" @click="openUploadPicker">⬆ 上传文件</button>
-        <!-- 拖拽目标为整个终端面板，ElUpload 无隐形拖放区能力，保留原生 input -->
-        <input ref="uploadInputRef" type="file" multiple hidden data-testid="terminal-upload-input" @change="handleUploadChange" />
-      </div>
     </div>
     <p v-if="loadError" class="workspace-terminal__error" role="alert">{{ loadError }}</p>
     <div v-show="!loadError" ref="containerRef" class="workspace-terminal__screen" aria-label="工作区终端" />
-    <p class="workspace-terminal__hint">拖拽文件到此处上传到当前目录 · 命令仅在工作区内执行</p>
+    <p class="workspace-terminal__hint">命令仅在工作区内执行；资料请通过工作区资料上传</p>
   </div>
 </template>
 
@@ -244,11 +198,6 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   padding: 0.7rem;
   border-radius: var(--radius-md);
-}
-
-.workspace-terminal--dragging {
-  outline: 2px dashed var(--color-accent);
-  outline-offset: -6px;
 }
 
 .workspace-terminal__header {
@@ -264,17 +213,6 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.workspace-terminal__upload {
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--color-accent-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: 0.66rem;
-  font-weight: 800;
 }
 
 .workspace-terminal__screen {

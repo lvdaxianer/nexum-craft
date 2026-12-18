@@ -31,27 +31,11 @@ export interface TerminalExecResult {
   truncated: boolean
 }
 
-export interface TerminalUploadResult {
-  path: string
-  size: number
-}
-
 /** 在工作区虚拟根沙箱内执行白名单终端命令。 */
 export function execWorkspaceTerminalRequest(workspaceId: string, command: string, cwd: string): Promise<TerminalExecResult> {
   return apiClient.post<TerminalExecResult, { command: string; cwd: string }>(
     `/workspaces/${encodeURIComponent(workspaceId)}/terminal/exec`,
     { command, cwd },
-  )
-}
-
-/** 上传文件到工作区终端当前目录。 */
-export function uploadWorkspaceTerminalRequest(workspaceId: string, file: File, cwd: string): Promise<TerminalUploadResult> {
-  const form = new FormData()
-  form.append('file', file)
-  form.append('cwd', cwd)
-  return apiClient.post<TerminalUploadResult, FormData>(
-    `/workspaces/${encodeURIComponent(workspaceId)}/terminal/upload`,
-    form,
   )
 }
 

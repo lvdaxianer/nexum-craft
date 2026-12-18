@@ -46,7 +46,6 @@ const DIFF_FILE_PATH = /^\/workspaces\/([^/]+)\/diff\/file$/
 const CODING_PATH = /^\/workspaces\/([^/]+)\/coding$/
 const TERMINAL_PATH = /^\/workspaces\/([^/]+)\/terminal$/
 const TERMINAL_EXEC_PATH = /^\/workspaces\/([^/]+)\/terminal\/exec$/
-const TERMINAL_UPLOAD_PATH = /^\/workspaces\/([^/]+)\/terminal\/upload$/
 const FILE_PATH = /^\/workspaces\/([^/]+)\/files\/([^/]+)$/
 const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
@@ -1012,7 +1011,7 @@ const TERMINAL_MOCK_FS: MockFsNode = {
   git: { src: { 'App.vue': '<template><div>order</div></template>\n' }, 'README.md': '# order-service\n' },
 }
 
-const TERMINAL_HELP = '可用命令（仅在当前工作区内执行）：\n  ls [-l] [路径]  cd [路径]  pwd  cat <文件>\n  head/tail [-n N] <文件>  tree [路径]  find [路径] -name <模式>\n  upload  clear  help\n'
+const TERMINAL_HELP = '可用命令（仅在当前工作区内执行）：\n  ls [-l] [路径]  cd [路径]  pwd  cat <文件>\n  head/tail [-n N] <文件>  tree [路径]  find [路径] -name <模式>\n  clear  help\n'
 
 function terminalResolve(cwd: string, arg?: string | null): string {
   const segments: string[] = []
@@ -1078,7 +1077,6 @@ function handleTerminalExec(request: ApiRequest, database: MockDatabase) {
     case 'help': return { output: TERMINAL_HELP, cwd, exitCode: 0, truncated: false }
     case 'pwd': return { output: `${cwd}\n`, cwd, exitCode: 0, truncated: false }
     case 'clear': return { output: '', cwd, exitCode: 0, truncated: false }
-    case 'upload': return { output: '请使用面板「⬆ 上传文件」按钮或拖拽文件到终端区域。\n', cwd, exitCode: 0, truncated: false }
     case 'cd': {
       const next = terminalResolve(cwd, args[0] || '/')
       const nextNode = terminalNode(next)
@@ -1124,26 +1122,6 @@ function handleTerminalExec(request: ApiRequest, database: MockDatabase) {
       return { output: `✗ 命令不在白名单内：${name}\n输入 help 查看可用命令。\n`, cwd, exitCode: 127, truncated: false }
   }
 }
-
-/**
- * 上传文件到工作区终端当前目录。
- * @param request 上传请求（multipart）
- * @return 上传结果（虚拟路径与大小）
- */
-function handleTerminalUpload(request: ApiRequest, database: MockDatabase) {
-  const workspaceId = getPathMatch(request.path, TERMINAL_UPLOAD_PATH)?.[1] || 'workspace-main'
-  ensureWorkspaceWritable(database, workspaceId)
-  const form = request.body instanceof FormData ? request.body : null
-  const file = form?.get('file')
-  const cwd = terminalResolve('/', typeof form?.get('cwd') === 'string' ? String(form.get('cwd')) : '/references')
-  const name = file instanceof File ? file.name : 'upload.bin'
-  const size = file instanceof File ? file.size : 0
-  const target = terminalNode(cwd)
-  if (target === null || typeof target === 'string') throw new ApiError(400, 'VALIDATION_ERROR', `目录不存在：${cwd}`)
-  target[name] = 'BINARY'
-  return { path: `${cwd === '/' ? '' : cwd}/${name}`, size }
-}
-
 
 /**
  * 保存工作区文件。
@@ -1507,7 +1485,6 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: CODING_PATH, handler: handleCoding },
     { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
     { method: 'POST', pattern: TERMINAL_EXEC_PATH, handler: handleTerminalExec },
-    { method: 'POST', pattern: TERMINAL_UPLOAD_PATH, handler: handleTerminalUpload },
     { method: 'PUT', pattern: FILE_PATH, handler: handleSaveFile },
   ]
 }

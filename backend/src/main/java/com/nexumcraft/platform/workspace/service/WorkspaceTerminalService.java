@@ -8,12 +8,10 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.web.TerminalExecRequest;
 import com.nexumcraft.platform.workspace.web.TerminalExecResponse;
-import com.nexumcraft.platform.workspace.web.TerminalUploadResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,7 +23,6 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 工作区终端：白名单命令解释器 + 虚拟根路径沙箱。
@@ -37,7 +34,6 @@ import org.springframework.web.multipart.MultipartFile;
 public class WorkspaceTerminalService {
     private static final int MAX_OUTPUT_CHARS = 64_000;
     private static final long MAX_READ_BYTES = 256_000;
-    private static final long MAX_UPLOAD_BYTES = 50L * 1024 * 1024;
     private static final int MAX_FIND_RESULTS = 200;
     private static final int MAX_TREE_ENTRIES = 500;
     private static final int MAX_WALK_FILES = 20_000;
@@ -57,7 +53,6 @@ public class WorkspaceTerminalService {
               tree [路径] [-L 深度]  目录树（默认深度 3）
               find [路径] -name <模式> 按名称查找（最多 200 条）
               du [-sh] [路径]       查看占用空间
-              upload                上传文件到当前目录（也可点上方按钮或拖拽）
               clear                 清空终端（本地执行）
               help                  显示本帮助
             """;
@@ -65,34 +60,21 @@ public class WorkspaceTerminalService {
     private final PlatformProperties platformProperties;
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
-    private final WorkspaceSyncService syncService;
-
-    /** 保留无 outbox 依赖的测试构造方式。 */
-    public WorkspaceTerminalService(
-            PlatformProperties platformProperties,
-            WorkspaceAuditService auditService,
-            WorkspaceAccessPolicy accessPolicy) {
-        this(platformProperties, auditService, accessPolicy, null);
-    }
-
     /**
-     * 创建接入同步 outbox 的终端服务。
+     * 创建工作区终端服务。
      *
      * @param platformProperties 平台配置
      * @param auditService 审计服务
      * @param accessPolicy 工作区访问策略
-     * @param syncService 同步 outbox 服务
      */
     @Autowired
     public WorkspaceTerminalService(
             PlatformProperties platformProperties,
             WorkspaceAuditService auditService,
-            WorkspaceAccessPolicy accessPolicy,
-            WorkspaceSyncService syncService) {
+            WorkspaceAccessPolicy accessPolicy) {
         this.platformProperties = platformProperties;
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
-        this.syncService = syncService;
     }
 
     @Transactional
@@ -120,7 +102,6 @@ public class WorkspaceTerminalService {
             case "tree" -> tree(root, cwd, args);
             case "du" -> du(root, cwd, args);
             case "find" -> find(root, cwd, args);
-            case "upload" -> new CommandResult(DIM + "请使用面板「⬆ 上传文件」按钮或拖拽文件到终端区域。" + RESET + "\n", cwd, 0);
             default -> new CommandResult(
                     RED + "✗ 命令不在白名单内：" + name + RESET + "\n" + DIM + "输入 help 查看可用命令。" + RESET + "\n",
                     cwd, 127);
@@ -131,43 +112,6 @@ public class WorkspaceTerminalService {
         auditService.record(actor, "WORKSPACE_TERMINAL_EXEC", workspaceId,
                 "command=" + name + ",cwd=" + cwd + ",exit=" + result.exitCode());
         return new TerminalExecResponse(output, result.cwd(), result.exitCode(), truncated);
-    }
-
-    @Transactional
-    public TerminalUploadResponse upload(AuthenticatedUser actor, UUID workspaceId, String cwd, MultipartFile file) {
-        WorkspaceConfiguration workspace = actor == null
-                ? accessPolicy.requireActiveWorkspace(workspaceId)
-                : accessPolicy.requireActiveWorkspace(actor, workspaceId);
-        Path root = workspaceRoot(workspace);
-        String base = normalizeVirtual(cwd == null || cwd.isBlank() ? "/references" : cwd);
-        Path directory = resolvePhysical(root, base, null);
-        if (!Files.isDirectory(directory)) {
-            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
-        }
-        String filename = sanitizeFilename(file.getOriginalFilename());
-        if (file.getSize() > MAX_UPLOAD_BYTES) {
-            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
-        }
-        try {
-            Path target = uniqueTarget(directory, filename);
-            Path temp = Files.createTempFile(directory, ".upload-", ".tmp");
-            file.transferTo(temp);
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            String virtualPath = toVirtual(root, target);
-            enqueueFileChange(workspaceId, root, virtualPath);
-            auditService.record(actor, "WORKSPACE_TERMINAL_UPLOAD", workspaceId,
-                    "path=" + virtualPath + ",size=" + file.getSize());
-            return new TerminalUploadResponse(virtualPath, file.getSize());
-        } catch (IOException exception) {
-            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
-        }
-    }
-
-    private void enqueueFileChange(UUID workspaceId, Path root, String virtualPath) {
-        if (syncService != null) {
-            syncService.enqueueFileChange(platformProperties.getPlatformId(), workspaceId, root,
-                    virtualPath, com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation.UPSERT);
-        }
     }
 
     // ---------------------------------------------------------------- 命令实现
@@ -496,27 +440,6 @@ public class WorkspaceTerminalService {
         }
         if (!current.isEmpty()) tokens.add(current.toString());
         return tokens.stream().filter(token -> token.length() <= 256).toList();
-    }
-
-    private String sanitizeFilename(String original) {
-        String name = original == null ? "" : Path.of(original.replace('\\', '/')).getFileName().toString().trim();
-        if (name.isEmpty() || name.chars().anyMatch(Character::isISOControl)) {
-            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
-        }
-        return name.length() > 128 ? name.substring(name.length() - 128) : name;
-    }
-
-    private Path uniqueTarget(Path directory, String filename) {
-        Path candidate = directory.resolve(filename).normalize();
-        if (!Files.exists(candidate)) return candidate;
-        int dot = filename.lastIndexOf('.');
-        String base = dot > 0 ? filename.substring(0, dot) : filename;
-        String ext = dot > 0 ? filename.substring(dot) : "";
-        for (int i = 2; i < 100; i++) {
-            Path next = directory.resolve(base + " (" + i + ")" + ext).normalize();
-            if (!Files.exists(next)) return next;
-        }
-        throw new WorkspaceException(ApiErrorCode.CONFLICT);
     }
 
     private String formatName(Path entry) {
