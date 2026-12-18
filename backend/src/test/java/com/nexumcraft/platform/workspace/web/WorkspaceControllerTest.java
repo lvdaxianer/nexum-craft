@@ -544,6 +544,13 @@ class WorkspaceControllerTest {
                 syncEntryRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByCreatedAtAsc(
                         PLATFORM_ID, id, "references", com.nexumcraft.platform.workspace.domain.WorkspaceSyncStatus.PENDING)
                         .size());
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/materials", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].filename").value("接口.csv"))
+                .andExpect(jsonPath("$.data[0].path").value("references/raw/接口.csv"))
+                .andExpect(jsonPath("$.data[1].filename").value("需求.md"));
     }
 
     @Test

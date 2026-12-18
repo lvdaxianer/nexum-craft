@@ -6,6 +6,7 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation;
 import com.nexumcraft.platform.workspace.web.WorkspaceMaterialUploadFileResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceMaterialRecord;
 import com.nexumcraft.platform.workspace.web.WorkspaceMaterialUploadResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceMaterialUploadStatus;
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.LinkOption;
 import java.util.List;
 import java.util.UUID;
+import java.util.Comparator;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -78,6 +80,26 @@ public class WorkspaceMaterialService {
         auditService.record(actor, UPLOAD_ACTION, workspaceId,
                 "uploaded=" + uploadedCount + ",failed=" + failedCount);
         return new WorkspaceMaterialUploadResponse(results, uploadedCount, failedCount);
+    }
+
+    /**
+     * 查询工作区已经落盘的原始资料，供抽屉重新打开或刷新后恢复展示。
+     *
+     * @param actor 当前操作者
+     * @param workspaceId 工作区标识
+     * @return references/raw 下的普通文件
+     */
+    public List<WorkspaceMaterialRecord> list(AuthenticatedUser actor, UUID workspaceId) {
+        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        Path rawDirectory = rawDirectory(workspaceRoot(workspace));
+        try (var paths = Files.list(rawDirectory)) {
+            return paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .map(path -> materialRecord(path.getFileName().toString(), path))
+                    .toList();
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
     }
 
     private WorkspaceMaterialUploadFileResponse uploadOne(
@@ -207,6 +229,14 @@ public class WorkspaceMaterialService {
         return new WorkspaceMaterialUploadFileResponse(
                 filename, RAW_SCOPE_PATH + filename, size,
                 WorkspaceMaterialUploadStatus.UPLOADED, null, null, false);
+    }
+
+    private WorkspaceMaterialRecord materialRecord(String filename, Path path) {
+        try {
+            return new WorkspaceMaterialRecord(filename, RAW_SCOPE_PATH + filename, Files.size(path));
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
     }
 
     private WorkspaceMaterialUploadFileResponse failed(

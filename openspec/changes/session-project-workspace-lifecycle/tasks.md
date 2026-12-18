@@ -19,7 +19,7 @@
 ## 4. 工作区资料上传
 
 - [x] 4.1 新增固定写入 `references/raw/` 的多文件资料上传 API、路径边界、原子落盘、同名冲突和同步 outbox；范围限定为 workspace service/web/repository、`platform/workspace-material-upload` 和 `workspace-resource-management`，排除终端上传移除；验证后端测试覆盖多文件独立结果、路径越界、同名冲突、失败重试和同步事件。
-- [ ] 4.2 将工作区抽屉的原始材料占位上传改为真实资料上传，支持多文件、pending/success/failed/retry 和刷新后读取；范围限定为 `WorkspaceDrawer`、workspace API/store/mock/tests，排除终端组件；验证 Vitest 覆盖真实 API 调用、状态保留和失败重试。
+- [x] 4.2 将工作区抽屉的原始材料占位上传改为真实资料上传，支持多文件、pending/success/failed/retry 和刷新后读取；范围限定为 `WorkspaceDrawer`、workspace API/store/mock/tests，排除终端组件；验证 Vitest 覆盖真实 API 调用、状态保留和失败重试。
 - [x] 4.3 更新工作区 API 模块文档，记录资料上传端点、multipart 参数、路径约束、错误码和同步语义；验证文档覆盖 `WorkspaceController` 受影响路由。
 
 ## 5. 移除终端上传

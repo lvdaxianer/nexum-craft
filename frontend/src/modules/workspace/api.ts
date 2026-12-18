@@ -27,6 +27,27 @@ export interface WorkspaceSyncRetryResponse {
   status: WorkspaceSyncStatusRecord
 }
 
+export interface WorkspaceMaterialRecord {
+  filename: string
+  path: string
+  size: number
+}
+
+export type WorkspaceMaterialUploadStatus = 'UPLOADED' | 'FAILED'
+
+export interface WorkspaceMaterialUploadFileResponse extends WorkspaceMaterialRecord {
+  status: WorkspaceMaterialUploadStatus
+  errorCode: string | null
+  message: string | null
+  retryable: boolean
+}
+
+export interface WorkspaceMaterialUploadResponse {
+  files: WorkspaceMaterialUploadFileResponse[]
+  uploadedCount: number
+  failedCount: number
+}
+
 export type WorkspaceVersionKind = 'baseline' | 'manual'
 export type WorkspaceVersionRef = `v${number}` | 'current'
 
@@ -324,6 +345,33 @@ export function restoreSnapshotRequest(workspaceId: string, snapshotId: string):
  */
 export function getWorkspaceSyncStatusRequest(workspaceId: string): Promise<WorkspaceSyncStatusRecord[]> {
   return apiClient.get<WorkspaceSyncStatusRecord[]>(`/workspaces/${encodeURIComponent(workspaceId)}/sync-status`)
+}
+
+/**
+ * 查询工作区 references/raw 下的资料。
+ * @param workspaceId 工作区标识
+ * @return 当前已落盘的资料列表
+ */
+export function listWorkspaceMaterialsRequest(workspaceId: string): Promise<WorkspaceMaterialRecord[]> {
+  return apiClient.get<WorkspaceMaterialRecord[]>(`/workspaces/${encodeURIComponent(workspaceId)}/materials`)
+}
+
+/**
+ * 批量上传工作区原始资料。
+ * @param workspaceId 工作区标识
+ * @param files 要上传的文件
+ * @return 每个文件的独立处理结果
+ */
+export function uploadWorkspaceMaterialsRequest(
+  workspaceId: string,
+  files: File[],
+): Promise<WorkspaceMaterialUploadResponse> {
+  const form = new FormData()
+  files.forEach((file) => form.append('files', file, file.name))
+  return apiClient.post<WorkspaceMaterialUploadResponse, FormData>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/materials`,
+    form,
+  )
 }
 
 /**
