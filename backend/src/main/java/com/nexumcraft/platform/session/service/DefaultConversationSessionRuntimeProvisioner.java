@@ -67,14 +67,41 @@ public class DefaultConversationSessionRuntimeProvisioner
     @Override
     public void cleanup(
             AuthenticatedUser actor, ConversationSessionWorkspace workspace, String runtimeSessionId) {
+        Path directory = cleanupPath(workspace);
+        RuntimeException runtimeFailure = null;
         if (runtimeSessionId != null && !runtimeSessionId.isBlank()) {
             try {
                 sessionGateway.delete(runtimeSessionId);
-            } catch (RuntimeException ignored) {
-                // 清理链继续删除本地副本，避免 Runtime 重试失败阻断元数据补偿。
+            } catch (RuntimeException exception) {
+                runtimeFailure = exception;
             }
         }
-        deleteDirectory(workspace.getPath());
+        RuntimeException localFailure = null;
+        try {
+            deleteDirectoryOrThrow(directory);
+        } catch (RuntimeException exception) {
+            localFailure = exception;
+        }
+        if (runtimeFailure != null) throw runtimeFailure;
+        if (localFailure != null) throw localFailure;
+    }
+
+    /**
+     * 校验会话工作区是当前会话的受控目录。
+     *
+     * @param workspace 待清理工作区
+     * @return 已规范化的受控目录
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    private Path cleanupPath(ConversationSessionWorkspace workspace) {
+        Path expected = sessionDirectory(workspace);
+        Path actual = checkedPath(workspace.getPath());
+        if (!actual.equals(expected) || Files.isSymbolicLink(actual)) {
+            throw new ConversationSessionException(
+                    ApiErrorCode.PATH_OUT_OF_BOUND, Map.of("reason", "会话工作区路径不受平台管理"));
+        }
+        return actual;
     }
 
     private Path sessionDirectory(ConversationSessionWorkspace workspace) {
@@ -96,7 +123,13 @@ public class DefaultConversationSessionRuntimeProvisioner
 
     private Path checkedPath(String path) {
         if (path == null || path.isBlank()) throw unavailable("会话工作区路径缺失");
-        return Path.of(path).toAbsolutePath().normalize();
+        Path root = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
+        Path normalized = Path.of(path).toAbsolutePath().normalize();
+        if (!normalized.startsWith(root) || normalized.equals(root)) {
+            throw new ConversationSessionException(
+                    ApiErrorCode.PATH_OUT_OF_BOUND, Map.of("reason", "会话工作区路径越过平台边界"));
+        }
+        return normalized;
     }
 
     private void prepareDirectory(Path directory) {
@@ -144,6 +177,39 @@ public class DefaultConversationSessionRuntimeProvisioner
         }
     }
 
+    /**
+     * 删除工作区目录，并把删除失败转换为可重试的业务异常。
+     *
+     * @param directory 待删除目录
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    private void deleteDirectoryOrThrow(Path directory) {
+        if (!Files.exists(directory)) return;
+        try (var paths = Files.walk(directory)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(this::deletePathOrThrow);
+        } catch (IOException | SecurityException exception) {
+            throw unavailable("会话工作区清理失败");
+        } catch (CleanupRuntimeException exception) {
+            throw unavailable("会话工作区清理失败");
+        }
+    }
+
+    /**
+     * 删除单个工作区路径并保留失败原因。
+     *
+     * @param path 待删除路径
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    private void deletePathOrThrow(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new CleanupRuntimeException(exception);
+        }
+    }
+
     private void deletePath(Path path) {
         try {
             Files.deleteIfExists(path);
@@ -184,6 +250,18 @@ public class DefaultConversationSessionRuntimeProvisioner
 
     private static final class SessionCopyRuntimeException extends RuntimeException {
         private SessionCopyRuntimeException(IOException cause) {
+            super(cause);
+        }
+    }
+
+    /**
+     * 保存目录删除失败以便从流式遍历回调中抛出。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-18
+     */
+    private static final class CleanupRuntimeException extends RuntimeException {
+        private CleanupRuntimeException(IOException cause) {
             super(cause);
         }
     }

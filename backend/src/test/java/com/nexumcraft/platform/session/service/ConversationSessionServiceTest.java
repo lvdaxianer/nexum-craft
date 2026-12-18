@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.session.domain.ConversationSession;
 import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
 import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
@@ -91,6 +94,83 @@ class ConversationSessionServiceTest {
 
         assertThatThrownBy(() -> service.get(actor, sessionId))
                 .isInstanceOf(ConversationSessionException.class);
+    }
+
+    @Test
+    void rejectsPermanentDeletionOfActiveSession() {
+        UUID sessionId = TestIds.id(19L);
+        ConversationSession session = mock(ConversationSession.class);
+        when(session.isArchived()).thenReturn(false);
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+
+        assertThatThrownBy(() -> service.delete(actor, sessionId))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.CONFLICT);
+
+        verify(runtimeProvisioner, never()).cleanup(any(), any(), any());
+        verify(sessionRepository, never()).delete(any(ConversationSession.class));
+    }
+
+    @Test
+    void permanentlyDeletesArchivedSessionAfterRuntimeCleanup() {
+        UUID sessionId = TestIds.id(20L);
+        UUID workspaceId = TestIds.id(21L);
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.isArchived()).thenReturn(true);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getRuntimeSessionId()).thenReturn("runtime-archived");
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaceRepository.findByPlatformIdAndOwnerIdAndId(
+                actor.platformId(), actor.id(), workspaceId)).thenReturn(Optional.of(workspace));
+
+        service.delete(actor, sessionId);
+
+        verify(runtimeProvisioner).cleanup(actor, workspace, "runtime-archived");
+        verify(sessionTagRepository).deleteBySessionId(sessionId);
+        verify(sessionRepository).delete(session);
+        verify(workspaceRepository).delete(workspace);
+    }
+
+    @Test
+    void preservesArchivedMetadataWhenCleanupFails() {
+        UUID sessionId = TestIds.id(22L);
+        UUID workspaceId = TestIds.id(23L);
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.isArchived()).thenReturn(true);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getRuntimeSessionId()).thenReturn("runtime-failed");
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaceRepository.findByPlatformIdAndOwnerIdAndId(
+                actor.platformId(), actor.id(), workspaceId)).thenReturn(Optional.of(workspace));
+        doThrow(new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
+                .when(runtimeProvisioner).cleanup(actor, workspace, "runtime-failed");
+
+        assertThatThrownBy(() -> service.delete(actor, sessionId))
+                .isInstanceOf(ConversationSessionException.class);
+
+        verify(sessionTagRepository, never()).deleteBySessionId(sessionId);
+        verify(sessionRepository, never()).delete(any(ConversationSession.class));
+        verify(workspaceRepository, never()).delete(workspace);
+    }
+
+    @Test
+    void repeatedDeleteReturnsNotFoundWithoutCleanup() {
+        UUID sessionId = TestIds.id(24L);
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(actor, sessionId))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.NOT_FOUND);
+
+        verifyNoInteractions(runtimeProvisioner, workspaceRepository, sessionTagRepository);
     }
 
     @Test

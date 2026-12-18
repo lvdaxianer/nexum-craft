@@ -12,14 +12,21 @@
 
 ### 1.1 Controller / route 覆盖表
 
-| Controller | 对外端点 | 覆盖状态 |
-| --- | --- | --- |
-| `ConversationSessionController` | `POST/GET /api/v1/sessions`、`GET/PATCH /api/v1/sessions/{id}`、`POST /archive`、`POST /restore`、`POST /fork` | 已覆盖 |
-| `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | 已覆盖 |
-| `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | 已覆盖 |
-| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | 已覆盖 |
+| Controller | 对外端点 | 文档章节 | 覆盖状态 |
+| --- | --- | --- | --- |
+| `ConversationSessionController` | `POST /api/v1/sessions` | [创建快速会话](#31-创建快速会话) | 已覆盖 |
+| `ConversationSessionController` | `GET /api/v1/sessions` | [查询会话列表](#32-查询会话列表) | 已覆盖 |
+| `ConversationSessionController` | `GET /api/v1/sessions/{id}` | [查询会话详情](#33-查询会话详情) | 已覆盖 |
+| `ConversationSessionController` | `PATCH /api/v1/sessions/{id}` | [手动重命名](#34-手动重命名) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/{id}/archive` | [归档和恢复](#35-归档和恢复) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/{id}/restore` | [归档和恢复](#35-归档和恢复) | 已覆盖 |
+| `ConversationSessionController` | `DELETE /api/v1/sessions/{id}` | [永久删除已归档会话](#36-永久删除已归档会话) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/{id}/fork` | [Fork 会话](#37-fork-会话) | 已覆盖 |
+| `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | [标签管理](#4-标签管理与绑定) | 已覆盖 |
+| `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | [给会话添加或移除标签](#43-给会话添加或移除标签) | 已覆盖 |
+| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#38-会话同源-chatsse-代理) | 已覆盖 |
 
-除删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
+除会话永久删除、标签删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
 
 ## 2. 公共约定
 
@@ -123,7 +130,27 @@ Accept: application/json
 
 归档不删除 Runtime 历史或标签；普通列表默认排除归档会话，归档管理页用 `status=ARCHIVED` 查询。详情、更新或状态操作涉及不存在/非本人资源时返回 `404 NOT_FOUND`。Runtime 写入拒绝属于后续会话桥接接口的状态校验。
 
-### 3.6 Fork 会话
+### 3.6 永久删除已归档会话
+
+`DELETE /api/v1/sessions/{id}`
+
+永久删除只允许对当前用户可见且状态为 `ARCHIVED` 的会话执行。服务端先校验工作区路径仍是平台为该会话分配的受控目录，再删除 Runtime 会话、会话标签关联、会话元数据和本地工作区目录；不会删除平台根目录之外的任何路径。删除成功返回 `204 No Content`，响应体和响应 Cookie：不适用。
+
+该操作没有额外幂等键。重复删除已不存在的会话返回 `404 NOT_FOUND`；活动会话返回 `409 CONFLICT`，调用方必须先归档。Runtime 或工作区清理失败时返回对应可重试错误，数据库元数据会保留，调用方可重试同一 DELETE；路径越过平台边界返回 `403 PATH_OUT_OF_BOUND`，且不执行 Runtime 或磁盘删除。
+
+```http
+DELETE /api/v1/sessions/<SESSION_ID> HTTP/1.1
+Authorization: Bearer <ACCESS_TOKEN>
+Accept: application/json
+```
+
+成功响应：
+
+```http
+HTTP/1.1 204 No Content
+```
+
+### 3.7 Fork 会话
 
 `POST /api/v1/sessions/{id}/fork`
 

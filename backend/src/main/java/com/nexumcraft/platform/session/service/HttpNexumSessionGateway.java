@@ -180,6 +180,10 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                     buildJsonRequest("DELETE", "/api/nexum/session/"
                             + URLEncoder.encode(sessionId, StandardCharsets.UTF_8), null),
                     HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() == 404) {
+                LOG.debug("Nexum session delete already completed sessionId={}", sessionId);
+                return;
+            }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 LOG.warn("Nexum session delete failed status={} durationMs={}",
                         response.statusCode(), elapsedMs(startedAt));
