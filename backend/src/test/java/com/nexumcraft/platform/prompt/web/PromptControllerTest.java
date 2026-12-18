@@ -139,6 +139,15 @@ class PromptControllerTest {
                 .andExpect(jsonPath("$.data[0].reviewStatus").value("APPROVED"));
     }
 
+    /** 项目用户无需 Prompt 广场菜单，也可以读取已发布 Prompt 选项。 */
+    @Test
+    void shouldAllowProjectUserToReadPromptOptions() throws Exception {
+        mockMvc.perform(get("/api/v1/prompts/options")
+                        .with(authentication(projectPrincipal("project-user"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].publicationStatus").value("PUBLIC"));
+    }
+
     @Test
     void shouldDeletePromptWithExpectedLockVersion() throws Exception {
         mockMvc.perform(delete("/api/v1/prompts/{id}", PROMPT_ID)
@@ -195,6 +204,15 @@ class PromptControllerTest {
     private static UsernamePasswordAuthenticationToken principal(String username, String permission) {
         Set<String> permissionCodes = new HashSet<>(Set.of(permission));
         permissionCodes.add(MenuPermissionCatalog.PROMPTS);
+        return authenticatedPrincipal(username, permissionCodes);
+    }
+
+    private static UsernamePasswordAuthenticationToken projectPrincipal(String username) {
+        return authenticatedPrincipal(username, Set.of(MenuPermissionCatalog.PROJECTS));
+    }
+
+    private static UsernamePasswordAuthenticationToken authenticatedPrincipal(
+            String username, Set<String> permissionCodes) {
         AuthenticatedUser actor = new AuthenticatedUser(
                 TestIds.id(1L), PLATFORM_ID, username, Set.of(), permissionCodes);
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());

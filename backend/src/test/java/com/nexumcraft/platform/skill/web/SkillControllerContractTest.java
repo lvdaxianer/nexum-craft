@@ -178,6 +178,16 @@ class SkillControllerContractTest {
         verify(service).listOptions(PLATFORM_ID);
     }
 
+    /** 项目用户无需资源广场菜单，也可以读取已发布 Skill 选项。 */
+    @Test
+    void shouldAllowProjectUserToReadSkillOptions() throws Exception {
+        mockMvc.perform(get("/api/v1/skills/options")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(projectPrincipal("project-user"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
     /**
      * 上传必须是 multipart，并在成功后返回待审核资源摘要。
      *
@@ -356,6 +366,18 @@ class SkillControllerContractTest {
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
     }
 
+    /** 项目用户可以使用已发布选项，但不能调用资源管理写接口。 */
+    @Test
+    void shouldRejectProjectUserFromSkillMutation() throws Exception {
+        mockMvc.perform(post("/api/v1/skills/" + TestIds.id(7L) + "/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\",\"version\":0}")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(projectPrincipal("project-user"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
     /**
      * 平台管理员已有的平台管理权限可以管理 Skill。
      *
@@ -375,6 +397,15 @@ class SkillControllerContractTest {
             String username, String permission) {
         Set<String> permissionCodes = new HashSet<>(Set.of(permission));
         permissionCodes.add(MenuPermissionCatalog.SKILLS);
+        return authenticatedPrincipal(username, permissionCodes);
+    }
+
+    private static UsernamePasswordAuthenticationToken projectPrincipal(String username) {
+        return authenticatedPrincipal(username, Set.of(MenuPermissionCatalog.PROJECTS));
+    }
+
+    private static UsernamePasswordAuthenticationToken authenticatedPrincipal(
+            String username, Set<String> permissionCodes) {
         AuthenticatedUser actor = new AuthenticatedUser(
                 TestIds.id(1L), PLATFORM_ID, username, Set.of(), permissionCodes);
         return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());

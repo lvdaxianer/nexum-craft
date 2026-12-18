@@ -51,6 +51,23 @@ class ApiAuthorizationPolicyRegistryTest {
                 .isEqualTo(java.util.Set.of());
     }
 
+    /** 项目创建所需的资源选项读取使用项目菜单，不要求进入资源广场。 */
+    @Test
+    void shouldResolveProjectScopedResourceOptionPolicies() {
+        assertThat(registry.find(new MockHttpServletRequest("GET", "/api/v1/prompts/options"))).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of(
+                        MenuPermissionCatalog.PROJECTS, MenuPermissionCatalog.PROMPTS));
+        assertThat(registry.find(new MockHttpServletRequest("GET", "/api/v1/skills/options"))).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of(
+                        MenuPermissionCatalog.PROJECTS, MenuPermissionCatalog.SKILLS));
+        assertThat(registry.find(new MockHttpServletRequest("GET", "/api/v1/scenario-templates/options"))).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of(
+                        MenuPermissionCatalog.PROJECTS, MenuPermissionCatalog.SCENARIO_TEMPLATES));
+    }
+
     /**
      * 未注册的受保护接口不得被策略注册表默认为可访问。
      */
