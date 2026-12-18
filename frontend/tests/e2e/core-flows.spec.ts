@@ -25,7 +25,7 @@ test.describe('Nexum Craft 核心流程', () => {
     await page.evaluate(() => window.localStorage.clear())
   })
 
-  test('登录后可以创建项目、工作区并进入 Coding 工作台', async ({ page }) => {
+  test('登录后可以创建项目、工作区并打开工作区编辑器', async ({ page }) => {
     await login(page)
 
     await page.goto('/projects/new')
@@ -38,11 +38,12 @@ test.describe('Nexum Craft 核心流程', () => {
 
     await page.getByRole('link', { name: /新建工作区/ }).click()
     await expect(page).toHaveURL(/\/workspaces\/new\?project=/)
-    await page.getByLabel('工作区名称').fill('E2E Coding 工作区')
+    await page.getByLabel('工作区名称').fill('E2E 工作区编辑器验收')
     await page.getByLabel('工作区标签').fill('验收, 自动化')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page).toHaveURL(/\/workspaces\/workspace-/)
-    await page.getByRole('link', { name: /进入 Coding 工作台/ }).click()
+    await expect(page).toHaveURL(/\/projects\?drawer=workspace-/)
+    const workspaceId = new URL(page.url()).searchParams.get('drawer')
+    await page.goto(`/workspaces/${workspaceId}/coding`)
 
     await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()
     await expect(page.locator('[data-file-id="file-app"]')).toBeVisible()
@@ -115,7 +116,7 @@ for (const viewport of [
   { name: 'tablet', width: 834, height: 1112 },
   { name: 'mobile', width: 390, height: 844 },
 ]) {
-  test(`Coding 工作台 ${viewport.name} 视口不产生横向溢出`, async ({ page }) => {
+  test(`工作区编辑器 ${viewport.name} 视口不产生横向溢出`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await login(page)
     await page.goto('/workspaces/workspace-main/coding')
