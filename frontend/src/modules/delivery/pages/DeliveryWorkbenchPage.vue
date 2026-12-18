@@ -16,8 +16,6 @@ const route = useRoute()
 const store = useDeliveryStore()
 const useApiDelivery = isHttpApiMode
 
-if (route.query.material) store.materialName = String(route.query.material)
-
 const adapters = new Map<string, ChatProtocolAdapter | MockChatAdapter>()
 
 function adapterFor(roundId: string): ChatProtocolAdapter | MockChatAdapter {
@@ -102,7 +100,7 @@ onMounted(async () => {
   if (!useApiDelivery) return
   try {
     const workspaceId = String(route.params.id)
-    await store.initializeFromApi(workspaceId, String(route.query.material || '需求文档'))
+    await store.initializeFromApi(workspaceId, '需求文档')
     if (!store.activeRound.nexumSessionId) {
       const bound = await createAndBindDeliverySession(
         store.activeRound.id,
