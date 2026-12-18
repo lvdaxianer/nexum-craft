@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElOption, ElSelect, ElSkeleton } from 'element-plus'
+import { ApiError } from '@/api'
 import { listPromptOptionsRequest, listScenarioTemplateOptionsRequest, listSkillOptionsRequest, type PromptOption, type ScenarioTemplateOption, type SkillOption } from '../template-api'
 
 const props = defineProps<{
@@ -24,21 +25,44 @@ const prompts = shallowRef<PromptOption[]>([])
 const skills = shallowRef<SkillOption[]>([])
 const loading = shallowRef(false)
 const error = shallowRef('')
+let optionsRequestSequence = 0
 
 const selectedTemplate = computed(() => templates.value.find((item) => item.id === props.templateId) ?? null)
 
+/**
+ * 将能力选项请求错误转换为项目创建页可恢复的提示。
+ * @param reason 请求失败原因
+ * @returns 面向用户的错误提示
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function capabilityOptionsErrorMessage(reason: unknown): string {
+  if (reason instanceof ApiError && reason.status === 403) return '能力选项暂时不可用，请重试；如果持续失败，请联系管理员检查项目权限。'
+  return reason instanceof Error ? reason.message : '能力选项加载失败，请重试。'
+}
+
+/**
+ * 加载项目创建页可读取的能力选项，并忽略过期请求结果。
+ * @returns 加载完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
 async function loadOptions(): Promise<void> {
+  if (loading.value) return
+  const requestSequence = ++optionsRequestSequence
   loading.value = true
-  error.value = ''
   try {
     const [templateItems, promptItems, skillItems] = await Promise.all([listScenarioTemplateOptionsRequest(), listPromptOptionsRequest(), listSkillOptionsRequest()])
+    if (requestSequence !== optionsRequestSequence) return
+    error.value = ''
     templates.value = templateItems
     prompts.value = promptItems
     skills.value = skillItems
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '能力选项加载失败，请重试。'
+    if (requestSequence !== optionsRequestSequence) return
+    error.value = capabilityOptionsErrorMessage(reason)
   } finally {
-    loading.value = false
+    if (requestSequence === optionsRequestSequence) loading.value = false
   }
 }
 
@@ -74,11 +98,11 @@ onMounted(() => { void loadOptions() })
         <p class="surface-panel__eyebrow">PROMPT + SKILLS</p>
         <h3 id="capability-picker-title">能力组合（二选一）</h3>
       </div>
-      <span v-if="loading" class="field-hint">加载中…</span>
+      <span v-if="loading" class="field-hint" data-testid="capability-options-loading" role="status" aria-live="polite">能力选项加载中…</span>
     </div>
     <p class="capability-picker__note">使用场景模板与手动组合 Prompt、Skill 互斥，创建时会将所选能力克隆为项目快照。</p>
 
-    <ElAlert v-if="error" type="error" show-icon :closable="false"><template #default><span>{{ error }}</span><ElButton text type="danger" @click="loadOptions">重试</ElButton></template></ElAlert>
+    <ElAlert v-if="error" data-testid="capability-options-error" type="error" show-icon :closable="false"><template #default><span>{{ error }}</span><ElButton data-testid="capability-options-retry" text type="danger" :loading="loading" :disabled="loading" @click="loadOptions">重试</ElButton></template></ElAlert>
     <ElSkeleton v-if="loading && templates.length === 0" :rows="3" animated />
     <template v-else>
       <div class="capability-picker__modes" role="radiogroup" aria-label="选择能力组合方式">

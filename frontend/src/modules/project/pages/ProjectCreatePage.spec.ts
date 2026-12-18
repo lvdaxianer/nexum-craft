@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { ElOption, ElSelect } from 'element-plus'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import * as projectApi from '../api'
@@ -14,6 +14,8 @@ describe('ProjectCreatePage', () => {
     resetMockApi()
     mockApiControl.setDelay(0)
   })
+
+  afterEach(() => vi.restoreAllMocks())
 
   it('switches project source fields by project type', async () => {
     const wrapper = mount(ProjectCreatePage, {
@@ -181,6 +183,33 @@ describe('ProjectCreatePage', () => {
 
     expect(wrapper.get('input').element.value).toBe('保留输入的项目')
     expect(wrapper.text()).toContain('模型服务暂不可用')
+  })
+
+  it('keeps project input visible when capability options fail and recover through retry', async () => {
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+    vi.spyOn(templateApi, 'listScenarioTemplateOptionsRequest')
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', '无权限'))
+      .mockResolvedValueOnce([])
+    vi.spyOn(templateApi, 'listPromptOptionsRequest').mockResolvedValue([])
+    vi.spyOn(templateApi, 'listSkillOptionsRequest').mockResolvedValue([])
+
+    const wrapper = mount(ProjectCreatePage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await wrapper.get('[data-testid="project-name-input"]').setValue('保留输入的项目')
+    await wrapper.get('button[data-scenario="custom"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="capability-options-error"]').exists()).toBe(true))
+
+    expect(wrapper.get('[data-testid="project-name-input"]').element).toHaveProperty('value', '保留输入的项目')
+    expect(wrapper.get('[data-testid="capability-options-error"]').text()).not.toContain('无权限')
+
+    await wrapper.get('[data-testid="capability-options-retry"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="capability-options-error"]').exists()).toBe(false))
+    expect(wrapper.get('[data-testid="project-name-input"]').element).toHaveProperty('value', '保留输入的项目')
   })
 
   it('loads template capabilities and submits CUSTOM composition fields', async () => {
