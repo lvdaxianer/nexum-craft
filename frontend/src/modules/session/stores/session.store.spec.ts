@@ -80,4 +80,30 @@ describe('quick session store', () => {
     expect(store.getSessionById('tagged')?.tags[0]).toMatchObject({ name: '新标签', color: '#222222' })
     expect(store.getSessionById('untouched')).toBe(untouchedReference)
   })
+
+  it('removes a deleted archived session only after the API succeeds', async () => {
+    const archived = { ...session('archived', '归档会话'), status: 'ARCHIVED' as const }
+    const store = useSessionStore()
+    store.$patch({ listState: { ...basePage, items: [archived], loading: false, error: '' } })
+    const remove = vi.spyOn(sessionApi, 'deleteQuickSessionRequest').mockResolvedValue(undefined)
+
+    await store.deleteSession('archived')
+
+    expect(remove).toHaveBeenCalledWith('archived')
+    expect(store.items).toEqual([])
+    expect(store.listState.total).toBe(1)
+    expect(store.pendingActions.archived).toBeUndefined()
+  })
+
+  it('keeps the archived session and clears pending state when deletion fails', async () => {
+    const archived = { ...session('archived', '归档会话'), status: 'ARCHIVED' as const }
+    const store = useSessionStore()
+    store.$patch({ listState: { ...basePage, items: [archived], loading: false, error: '' } })
+    vi.spyOn(sessionApi, 'deleteQuickSessionRequest').mockRejectedValue(new Error('磁盘清理失败，请重试'))
+
+    await expect(store.deleteSession('archived')).rejects.toThrow('磁盘清理失败，请重试')
+
+    expect(store.items).toEqual([archived])
+    expect(store.pendingActions.archived).toBeUndefined()
+  })
 })

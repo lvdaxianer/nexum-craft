@@ -2,15 +2,16 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { resetMockApi } from '@/api/mock-api'
 import { useSessionStore } from '../stores/session.store'
 import SessionTagRail from './SessionTagRail.vue'
 
-function mountRail(pinia: ReturnType<typeof createPinia>, selectedTagId = '') {
+function mountRail(pinia: ReturnType<typeof createPinia>, selectedTagId = '', router?: ReturnType<typeof createRouter>) {
   return mount(SessionTagRail, {
     props: { selectedTagId },
     attachTo: document.body,
-    global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: router ? [pinia, router] : [pinia], stubs: { RouterLink: RouterLinkStub } },
   })
 }
 
@@ -87,5 +88,17 @@ describe('SessionTagRail', () => {
     await wrapper.get('[data-testid="save-tag"]').trigger('click')
 
     await vi.waitFor(() => expect(update).toHaveBeenCalledWith('tag-product', { name: '产品', color: '#2f6fde' }))
+  })
+
+  it('shows a back link to active sessions from the archive route', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/sessions/archive', name: 'session-archive', component: { template: '<div />' } }],
+    })
+    await router.push('/sessions/archive')
+    await router.isReady()
+    const wrapper = mountRail(createPinia(), '', router)
+
+    expect(wrapper.get('[data-testid="back-to-active-sessions"]').text()).toContain('会话')
   })
 })

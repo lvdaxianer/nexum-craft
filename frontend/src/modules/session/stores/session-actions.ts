@@ -3,6 +3,7 @@ import {
   archiveQuickSessionRequest,
   attachSessionTagRequest,
   createQuickSessionRequest,
+  deleteQuickSessionRequest,
   detachSessionTagRequest,
   forkQuickSessionRequest,
   renameQuickSessionRequest,
@@ -143,6 +144,25 @@ export function createSessionActions(options: SessionActionOptions) {
   }
 
   /**
+   * 永久删除归档会话并在服务端成功后移除当前列表项。
+   * @param id 会话标识
+   * @return 删除完成
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-18
+   */
+  async function deleteSession(id: string): Promise<void> {
+    if (pendingActions.value[id]) throw new Error('会话操作正在进行，请稍候。')
+    setPending(id, true)
+    try {
+      await deleteQuickSessionRequest(id)
+      removeSession(id)
+      listState.value = { ...listState.value, total: Math.max(0, listState.value.total - 1) }
+    } finally {
+      setPending(id, false)
+    }
+  }
+
+  /**
    * Fork 会话并增量加入活动列表。
    * @param id 源会话标识
    * @return Fork 后的新会话
@@ -276,5 +296,5 @@ export function createSessionActions(options: SessionActionOptions) {
     }
   }
 
-  return { archiveSession, attachTag, createSession, deleteTag, detachTag, forkSession, renameSession, restoreSession, updateTag }
+  return { archiveSession, attachTag, createSession, deleteSession, deleteTag, detachTag, forkSession, renameSession, restoreSession, updateTag }
 }

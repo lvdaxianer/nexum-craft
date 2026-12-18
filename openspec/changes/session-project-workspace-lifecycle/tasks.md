@@ -3,7 +3,7 @@
 ## 1. 会话归档恢复与永久删除
 
 - [x] 1.1 在会话服务、Controller、仓储和 Runtime/工作区清理边界内新增“仅归档可永久删除”的幂等删除流程，并同步会话 API 文档；范围限定为 `backend/src/main/java/com/nexumcraft/platform/session/**`、关联工作区清理服务和 `apis/session-management.md`，排除项目多仓库与上传改造；验证会话服务单测覆盖活动会话拒绝、归档删除成功、磁盘清理失败可重试和重复删除，文档覆盖 `ConversationSessionController` 每个对外路由。
-- [ ] 1.2 在归档列表和会话 store/API 中增加恢复与永久删除的可靠交互；范围限定为 `frontend/src/modules/session/**` 归档相关页面、列表、store、API、mock 和测试，排除项目创建页面；验证 Vitest 覆盖确认框、pending 禁用、恢复回活动列表、删除成功增量移除和失败保留上下文。
+- [x] 1.2 在归档列表和会话 store/API 中增加恢复与永久删除的可靠交互；范围限定为 `frontend/src/modules/session/**` 归档相关页面、列表、store、API、mock 和测试，排除项目创建页面；验证 Vitest 覆盖确认框、pending 禁用、恢复回活动列表、删除成功增量移除和失败保留上下文。
 ## 2. 多 Git 仓库项目来源
 
 - [ ] 2.1 增加项目仓库配置持久化、旧单仓库兼容映射和服务端校验；范围限定为项目 domain/repository/migration/service/web 与 `platform/project-multi-repository`、`scenario-project-creation`、`session-source-preparation` 契约，排除会话删除和资料上传；验证后端测试覆盖目录名派生、重复/越界拒绝、旧数据读取和状态幂等。

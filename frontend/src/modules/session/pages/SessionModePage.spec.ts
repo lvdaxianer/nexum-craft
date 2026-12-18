@@ -44,7 +44,7 @@ function mountPage(router = createTestRouter()) {
         SessionListPane: {
           name: 'SessionListPane',
           props: ['activeSessionId', 'archived', 'createPending'],
-          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button><button data-testid="clear-filters" @click="$emit(\'clear-filters\')">清除筛选</button></section>',
+          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button><button data-testid="clear-filters" @click="$emit(\'clear-filters\')">清除筛选</button><button data-testid="request-delete" @click="$emit(\'delete\', \'quick-session-2\')">删除</button></section>',
         },
         SessionChatPane: {
           name: 'SessionChatPane',
@@ -199,6 +199,51 @@ describe('SessionModePage', () => {
     expect(router.currentRoute.value.query.session).toBe('quick-session-1')
   })
 
+  it('requires confirmation and keeps the delete dialog open when deletion fails', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions/archive?session=quick-session-2')
+    await router.isReady()
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    const deleteSession = vi.spyOn(store, 'deleteSession').mockRejectedValue(new Error('磁盘清理失败，请重试'))
+    const wrapper = mountPageWithPinia(router, pinia)
+
+    await wrapper.get('[data-testid="request-delete"]').trigger('click')
+    expect(wrapper.find('[data-testid="delete-session-dialog"]').exists()).toBe(true)
+    expect(deleteSession).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="confirm-delete-session"]').trigger('click')
+    await flushPromises()
+
+    expect(deleteSession).toHaveBeenCalledWith('quick-session-2')
+    expect(wrapper.get('[data-testid="delete-session-error"]').text()).toContain('磁盘清理失败，请重试')
+    expect(wrapper.find('[data-testid="delete-session-dialog"]').exists()).toBe(true)
+  })
+
+  it('disables repeated permanent-delete confirmation while deletion is pending', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions/archive?session=quick-session-2')
+    await router.isReady()
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    let resolveDelete!: () => void
+    const deleteSession = vi.spyOn(store, 'deleteSession').mockReturnValue(new Promise<void>((resolve) => { resolveDelete = resolve }))
+    const wrapper = mountPageWithPinia(router, pinia)
+
+    await wrapper.get('[data-testid="request-delete"]').trigger('click')
+    const confirmButton = wrapper.get('[data-testid="confirm-delete-session"]')
+    await confirmButton.trigger('click')
+    await wrapper.vm.$nextTick()
+    await confirmButton.trigger('click')
+
+    expect(deleteSession).toHaveBeenCalledOnce()
+    expect(confirmButton.attributes('disabled')).toBeDefined()
+
+    resolveDelete()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+  })
+
   it('shows one success notification only after rename persistence succeeds', async () => {
     const router = createTestRouter()
     await router.push('/sessions')
@@ -265,7 +310,7 @@ function mountPageWithPinia(router: ReturnType<typeof createTestRouter>, pinia: 
         SessionListPane: {
           name: 'SessionListPane',
           props: ['createPending'],
-          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button></section>',
+          template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button><button data-testid="request-delete" @click="$emit(\'delete\', \'quick-session-2\')">删除</button></section>',
         },
         SessionChatPane: { name: 'SessionChatPane', template: '<main data-testid="session-chat-pane">聊天列</main>' },
       },
