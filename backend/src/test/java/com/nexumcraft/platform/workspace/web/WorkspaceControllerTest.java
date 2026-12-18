@@ -5,6 +5,7 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -58,6 +59,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -515,6 +517,33 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.data.scopeDir").value("references"))
                 .andExpect(jsonPath("$.data.retriedCount").value(1))
                 .andExpect(jsonPath("$.data.status.state").value("syncing"));
+    }
+
+    @Test
+    void shouldUploadMultipleWorkspaceMaterialsIntoRawReferencesAndEnqueueSync() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "资料上传工作区");
+
+        mockMvc.perform(multipart("/api/v1/workspaces/{id}/materials", workspaceId)
+                        .file(new MockMultipartFile("files", "需求.md", "text/markdown", "需求内容".getBytes()))
+                        .file(new MockMultipartFile("files", "接口.csv", "text/csv", "id,name".getBytes()))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.uploadedCount").value(2))
+                .andExpect(jsonPath("$.data.failedCount").value(0))
+                .andExpect(jsonPath("$.data.files[0].status").value("UPLOADED"))
+                .andExpect(jsonPath("$.data.files[0].path").value("references/raw/需求.md"))
+                .andExpect(jsonPath("$.data.files[1].path").value("references/raw/接口.csv"));
+
+        UUID id = UUID.fromString(workspaceId);
+        Path raw = Path.of(workspaceRepository.findById(id).orElseThrow().getPath())
+                .resolve("references/raw");
+        org.junit.jupiter.api.Assertions.assertEquals("需求内容", Files.readString(raw.resolve("需求.md")));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+                syncEntryRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByCreatedAtAsc(
+                        PLATFORM_ID, id, "references", com.nexumcraft.platform.workspace.domain.WorkspaceSyncStatus.PENDING)
+                        .size());
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
+import com.nexumcraft.platform.workspace.service.WorkspaceMaterialService;
 import com.nexumcraft.platform.workspace.service.WorkspaceTerminalService;
 import com.nexumcraft.platform.workspace.service.WorkspaceSyncStatusService;
 import com.nexumcraft.platform.workspace.service.WorkspaceVersionLifecycleService;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /** 工作区、任务和快照 REST 接口。 */
 @RestController
@@ -43,6 +45,7 @@ public class WorkspaceController {
     private final WorkspaceVersionRestoreService restoreService;
     private final WorkspaceDiffService diffService;
     private final WorkspaceRecoveryService recoveryService;
+    private final WorkspaceMaterialService materialService;
 
     public WorkspaceController(
             WorkspaceManagementService service,
@@ -52,7 +55,8 @@ public class WorkspaceController {
             WorkspaceVersionLifecycleService versionService,
             WorkspaceVersionRestoreService restoreService,
             WorkspaceDiffService diffService,
-            WorkspaceRecoveryService recoveryService) {
+            WorkspaceRecoveryService recoveryService,
+            WorkspaceMaterialService materialService) {
         this.service = service;
         this.codingService = codingService;
         this.terminalService = terminalService;
@@ -61,6 +65,7 @@ public class WorkspaceController {
         this.restoreService = restoreService;
         this.diffService = diffService;
         this.recoveryService = recoveryService;
+        this.materialService = materialService;
     }
 
     @PostMapping("/{id}/terminal/exec")
@@ -350,5 +355,14 @@ public class WorkspaceController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID workspaceId) {
         return ApiResponse.success(recoveryService.recover(actor, workspaceId));
+    }
+
+    /** 上传原始资料到固定的 references/raw 目录。 */
+    @PostMapping(value = "/{id}/materials", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<WorkspaceMaterialUploadResponse> uploadMaterials(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @RequestParam("files") List<MultipartFile> files) {
+        return ApiResponse.success(materialService.upload(actor, id, files));
     }
 }
