@@ -3,6 +3,7 @@ import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import {
   archiveQuickSessionRequest,
   createQuickSessionRequest,
+  deleteQuickSessionRequest,
   forkQuickSessionRequest,
   listSessionsRequest,
   restoreQuickSessionRequest,
@@ -52,5 +53,10 @@ describe('quick session API', () => {
     expect(forked.id).not.toBe(created.id)
     expect(forked.forkedFromId).toBe(created.id)
     expect(forked.status).toBe('ACTIVE')
+  })
+
+  it('deletes an archived session through the real quick-session endpoint', async () => {
+    await expect(deleteQuickSessionRequest('quick-session-2')).resolves.toBeUndefined()
+    await expect(restoreQuickSessionRequest('quick-session-2')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
   })
 })

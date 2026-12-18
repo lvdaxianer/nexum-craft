@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
+import { ElButton, ElDialog, ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SessionChatPane from '../components/SessionChatPane.vue'
@@ -14,6 +14,9 @@ const sessionStore = useSessionStore()
 const creating = shallowRef(false)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
+const deleteSessionId = shallowRef<string | null>(null)
+const deletePending = shallowRef(false)
+const deleteError = shallowRef('')
 
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
@@ -211,6 +214,54 @@ async function restoreSession(id: string): Promise<void> {
 }
 
 /**
+ * 打开永久删除确认对话框，不直接执行破坏性操作。
+ * @param id 会话标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function requestDeleteSession(id: string): void {
+  deleteSessionId.value = id
+  deleteError.value = ''
+}
+
+/**
+ * 确认永久删除归档会话，失败时保留对话框和重试上下文。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+async function confirmDeleteSession(): Promise<void> {
+  const id = deleteSessionId.value
+  if (!id || deletePending.value) return
+  deletePending.value = true
+  deleteError.value = ''
+  try {
+    await sessionStore.deleteSession(id)
+    if (activeSessionId.value === id) updateQuery({ session: undefined })
+    deleteSessionId.value = null
+    ElMessage.success('归档会话及其工作区已删除')
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : '删除会话失败，请重试。'
+  } finally {
+    deletePending.value = false
+  }
+}
+
+/**
+ * 关闭永久删除确认对话框。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function closeDeleteDialog(): void {
+  if (!deletePending.value) {
+    deleteSessionId.value = null
+    deleteError.value = ''
+  }
+}
+
+/**
  * 手动重命名会话。
  * @param id 会话标识
  * @param title 新标题
@@ -273,11 +324,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @page-change="changePage"
         @archive="archiveSession"
         @restore="restoreSession"
+        @delete="requestDeleteSession"
         @fork="forkSession"
         @rename="renameSession"
       />
       <SessionChatPane :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
     </div>
+    <ElDialog
+      :model-value="Boolean(deleteSessionId)"
+      title="永久删除归档会话"
+      width="min(100% - 2rem, 30rem)"
+      :close-on-click-modal="!deletePending"
+      :close-on-press-escape="!deletePending"
+      :show-close="!deletePending"
+      data-testid="delete-session-dialog"
+      @update:model-value="(visible: boolean) => { if (!visible) closeDeleteDialog() }"
+    >
+      <p>这会永久删除会话历史、Runtime 会话和本地磁盘工作区，删除后无法恢复。</p>
+      <p v-if="deleteError" data-testid="delete-session-error" class="session-delete-error" role="alert">{{ deleteError }}</p>
+      <template #footer>
+        <ElButton :disabled="deletePending" @click="closeDeleteDialog">取消</ElButton>
+        <ElButton type="danger" :loading="deletePending" :disabled="deletePending" data-testid="confirm-delete-session" @click="confirmDeleteSession">
+          {{ deletePending ? '删除中…' : '永久删除' }}
+        </ElButton>
+      </template>
+    </ElDialog>
   </main>
 </template>
 

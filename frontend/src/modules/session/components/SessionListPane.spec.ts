@@ -252,4 +252,19 @@ describe('SessionListPane', () => {
     expect(popperText).not.toContain('归档会话')
     wrapper.unmount()
   })
+
+  it('emits a delete request from the archived dropdown without deleting directly', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [{ ...sessionFixture, status: 'ARCHIVED' }], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    const wrapper = mount(SessionListPane, {
+      props: { activeSessionId: '', archived: true, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'delete')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('delete')).toEqual([['session-1']])
+  })
 })

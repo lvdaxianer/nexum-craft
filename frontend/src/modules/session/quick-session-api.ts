@@ -204,6 +204,17 @@ export function restoreQuickSessionRequest(sessionId: string): Promise<QuickSess
 }
 
 /**
+ * 永久删除已归档快速会话及其工作区。
+ * @param sessionId 会话标识
+ * @return 删除完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+export function deleteQuickSessionRequest(sessionId: string): Promise<void> {
+  return apiClient.delete<null>(`/sessions/${encodeURIComponent(sessionId)}`).then(() => undefined)
+}
+
+/**
  * Fork 快速会话并复制完整上下文。
  * @param sessionId 源会话标识
  * @param idempotencyKey 幂等键

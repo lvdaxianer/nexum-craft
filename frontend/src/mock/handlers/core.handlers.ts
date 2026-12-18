@@ -1262,6 +1262,22 @@ function handleQuickSessionStatus(request: ApiRequest, database: MockDatabase, s
 }
 
 /**
+ * 删除已归档的快速会话 Mock 记录。
+ * @param request 删除请求
+ * @param database Mock 数据库
+ * @return 空响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function handleDeleteQuickSession(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, QUICK_SESSION_ID_PATH)?.[1] ?? ''
+  const session = ensureQuickSession(database, id)
+  if (session.status !== 'ARCHIVED') throw new ApiError(409, 'CONFLICT', '仅归档会话允许永久删除')
+  database.quickSessions = database.quickSessions.filter((item) => item.id !== id)
+  return null
+}
+
+/**
  * Fork 快速会话并保留原会话的完整展示上下文。
  * @param request Fork 请求
  * @param database Mock 数据库
@@ -1394,6 +1410,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: QUICK_SESSION_PATH, handler: handleCreateQuickSession },
     { method: 'GET', pattern: QUICK_SESSION_ID_PATH, handler: handleGetQuickSession },
     { method: 'PATCH', pattern: QUICK_SESSION_ID_PATH, handler: handleRenameQuickSession },
+    { method: 'DELETE', pattern: QUICK_SESSION_ID_PATH, handler: handleDeleteQuickSession },
     { method: 'POST', pattern: QUICK_SESSION_ARCHIVE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ARCHIVED') },
     { method: 'POST', pattern: QUICK_SESSION_RESTORE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ACTIVE') },
     { method: 'POST', pattern: QUICK_SESSION_FORK_PATH, handler: handleForkQuickSession },

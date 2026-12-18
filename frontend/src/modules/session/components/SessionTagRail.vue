@@ -216,6 +216,13 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
         </button>
       </ElTooltip>
       <div class="session-tag-rail__divider" aria-hidden="true"></div>
+      <ElTooltip v-if="isArchiveActive" content="返回活动会话" placement="right" :show-after="180">
+        <RouterLink class="tag-rail-item tag-rail-item--back" to="/sessions" aria-label="返回活动会话" data-testid="back-to-active-sessions">
+          <span aria-hidden="true">←</span>
+          <span class="tag-rail-item__short-text">会话</span>
+          <span class="tag-rail-item__mobile-text">活动会话</span>
+        </RouterLink>
+      </ElTooltip>
       <ElTooltip content="归档会话" placement="right" :show-after="180">
         <RouterLink class="tag-rail-item tag-rail-item--archive" :class="{ 'is-active': isArchiveActive }" to="/sessions/archive" aria-label="归档会话">
           <span aria-hidden="true">□</span>

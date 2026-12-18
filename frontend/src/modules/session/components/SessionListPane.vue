@@ -22,6 +22,7 @@ const emit = defineEmits<{
   create: []
   archive: [sessionId: string]
   restore: [sessionId: string]
+  delete: [sessionId: string]
   fork: [sessionId: string]
   rename: [sessionId: string, title: string]
   'clear-filters': []
@@ -46,6 +47,7 @@ function handleSessionCommand(sessionId: string, command: string): void {
   else if (command === 'tags') toggleTagMenu(session.id)
   else if (command === 'archive') void confirmArchive(session.id)
   else if (command === 'restore') emit('restore', session.id)
+  else if (command === 'delete') emit('delete', session.id)
 }
 
 function tagChipStyle(tag: SessionTagRecord): Record<string, string> {
@@ -288,6 +290,7 @@ async function renameSession(id: string, title: string): Promise<void> {
                     <ElDropdownItem divided command="archive" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">□</span>归档会话</ElDropdownItem>
                   </template>
                   <ElDropdownItem v-else command="restore"><span class="session-menu-icon" aria-hidden="true">↗</span>恢复会话</ElDropdownItem>
+                  <ElDropdownItem v-if="props.archived" divided command="delete" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">×</span>永久删除</ElDropdownItem>
                 </ElDropdownMenu>
               </template>
             </ElDropdown>
