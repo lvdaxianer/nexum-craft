@@ -5,6 +5,7 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { renderMarkdown } from '@/components/editor/markdown'
 import { usePromptStore } from '../stores/prompt.store'
+import { notifyError } from '@/utils/notify'
 
 const props = defineProps<{ open: boolean; promptId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -61,7 +62,7 @@ async function copyMarkdown(): Promise<void> {
     await navigator.clipboard.writeText(content)
     ElMessage.success('已复制 Markdown 原文。')
   } catch {
-    ElMessage.error('复制失败，请手动选择文本复制。')
+    notifyError('复制失败，请手动选择文本复制。')
   }
 }
 

@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { notifyError } from '@/utils/notify'
 
 interface Props {
   selectedTagId: string
@@ -107,7 +108,7 @@ async function deleteTag(tag: SessionTagRecord): Promise<void> {
     if (props.selectedTagId === tag.id) emit('select', '')
     ElMessage.success('标签已删除')
   } catch (error) {
-    if (error instanceof Error) ElMessage.error(error.message)
+    if (error instanceof Error) notifyError(error.message)
   }
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElMessage } from 'element-plus'
+import { ElButton, ElDrawer, ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SessionChatPane from '../components/SessionChatPane.vue'
@@ -7,6 +7,7 @@ import SessionListPane from '../components/SessionListPane.vue'
 import SessionTagRail from '../components/SessionTagRail.vue'
 import type { QuickSessionListQuery } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { notifyError } from '@/utils/notify'
 
 const route = useRoute()
 const router = useRouter()
@@ -157,7 +158,7 @@ async function createSession(): Promise<void> {
     mobilePane.value = 'chat'
     await router.push({ name: 'sessions', query: { session: session.id } })
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '创建会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '创建会话失败，请重试。')
   } finally {
     creating.value = false
   }
@@ -175,7 +176,7 @@ async function forkSession(id: string): Promise<void> {
     const forked = await sessionStore.forkSession(id)
     await router.push({ name: 'sessions', query: { session: forked.id } })
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : 'Fork 会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : 'Fork 会话失败，请重试。')
   }
 }
 
@@ -192,7 +193,7 @@ async function archiveSession(id: string): Promise<void> {
     if (activeSessionId.value === id) updateQuery({ session: undefined })
     ElMessage.success('会话已归档')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '归档会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '归档会话失败，请重试。')
   }
 }
 
@@ -209,7 +210,7 @@ async function restoreSession(id: string): Promise<void> {
     if (archived.value) await router.push({ name: 'sessions', query: { session: id } })
     ElMessage.success('会话已恢复')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '恢复会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '恢复会话失败，请重试。')
   }
 }
 
@@ -274,7 +275,7 @@ async function renameSession(id: string, title: string): Promise<void> {
     await sessionStore.renameSession(id, title)
     ElMessage.success('会话名称已更新')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '重命名会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '重命名会话失败，请重试。')
   }
 }
 
@@ -330,10 +331,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
       />
       <SessionChatPane :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
     </div>
-    <ElDialog
+    <ElDrawer
       :model-value="Boolean(deleteSessionId)"
       title="永久删除归档会话"
-      width="min(100% - 2rem, 30rem)"
+      size="min(100%, 30rem)"
       :close-on-click-modal="!deletePending"
       :close-on-press-escape="!deletePending"
       :show-close="!deletePending"
@@ -348,15 +349,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
           {{ deletePending ? '删除中…' : '永久删除' }}
         </ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
   </main>
 </template>
 
 <style lang="scss" scoped>
 .session-mode-page {
   display: flex;
-  height: calc(100vh - 6.75rem);
-  height: calc(100dvh - 6.75rem);
+  height: calc(100vh - 5.65rem);
+  height: calc(100dvh - 5.65rem);
   min-height: 32rem;
   flex-direction: column;
   gap: 0.65rem;

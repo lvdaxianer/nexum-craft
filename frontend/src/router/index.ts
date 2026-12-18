@@ -5,6 +5,7 @@ import PlatformLayout from '@/layouts/PlatformLayout.vue'
 import LoginPage from '@/modules/auth/pages/LoginPage.vue'
 import DashboardPage from '@/modules/dashboard/pages/DashboardPage.vue'
 import FeaturePlaceholderPage from '@/pages/FeaturePlaceholderPage.vue'
+import ForbiddenPage from '@/pages/ForbiddenPage.vue'
 import DepartmentManagePage from '@/modules/organization/pages/DepartmentManagePage.vue'
 import UserManagePage from '@/modules/organization/pages/UserManagePage.vue'
 import RoleManagePage from '@/modules/organization/pages/RoleManagePage.vue'
@@ -81,7 +82,7 @@ const router = createRouter({
         { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置', menuPermission: MENU_PERMISSION.SETTINGS } },
       ],
     },
-    { path: '/forbidden', name: 'forbidden', component: FeaturePlaceholderPage, meta: { requiresAuth: true, title: '没有访问权限' } },
+    { path: '/forbidden', name: 'forbidden', component: ForbiddenPage, meta: { requiresAuth: true, title: '没有访问权限' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

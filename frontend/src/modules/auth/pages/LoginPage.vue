@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { onMounted, reactive, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElButton, ElCheckbox, ElInput } from 'element-plus'
 import { ApiError } from '@/api'
 import { useSplash } from '@/composables/useSplash'
+import { useI18n } from '@/i18n'
 import { getCaptchaRequest } from '../api'
 import { useAuthStore } from '../stores/auth.store'
 
-const SPLASH_DURATION_MS = 900
+const SPLASH_DURATION_MS = 1200
+const MAX_FAILED_ATTEMPTS = 5
+const COOLDOWN_SECONDS = 30
 
 const router = useRouter()
 const authStore = useAuthStore()
+const { t } = useI18n()
 const { showSplash, hideSplash } = useSplash()
 const defaultPassword = import.meta.env.MODE === 'production' ? '' : 'Thing@123456'
 const form = reactive({ username: 'admin', password: defaultPassword, captchaCode: '', rememberMe: false })
@@ -18,6 +22,27 @@ const errorMessage = shallowRef('')
 const captchaId = shallowRef('')
 const captchaImageData = shallowRef('')
 const isCaptchaLoading = shallowRef(false)
+const cooldownRemaining = shallowRef(0)
+let cooldownTimer: ReturnType<typeof setInterval> | undefined
+let failedAttempts = 0
+
+const isCoolingDown = computed(() => cooldownRemaining.value > 0)
+const submitLabel = computed(() => {
+  if (isCoolingDown.value) return `${t('login.submit')} (${cooldownRemaining.value}s)`
+  return authStore.isSubmitting ? t('login.submitting') : t('login.submit')
+})
+
+function startCooldown() {
+  cooldownRemaining.value = COOLDOWN_SECONDS
+  if (cooldownTimer) clearInterval(cooldownTimer)
+  cooldownTimer = setInterval(() => {
+    cooldownRemaining.value -= 1
+    if (cooldownRemaining.value <= 0 && cooldownTimer) {
+      clearInterval(cooldownTimer)
+      cooldownTimer = undefined
+    }
+  }, 1000)
+}
 
 async function refreshCaptcha() {
   if (isCaptchaLoading.value) return
@@ -28,10 +53,10 @@ async function refreshCaptcha() {
     const captcha = await getCaptchaRequest()
     captchaId.value = captcha.captchaId
     captchaImageData.value = captcha.imageData
-  } catch (error) {
+  } catch {
     captchaId.value = ''
     captchaImageData.value = ''
-    errorMessage.value = error instanceof Error ? error.message : '验证码加载失败，请重试'
+    errorMessage.value = t('login.captchaLoadFailed')
   } finally {
     isCaptchaLoading.value = false
   }
@@ -39,74 +64,88 @@ async function refreshCaptcha() {
 
 async function submit() {
   errorMessage.value = ''
+  if (isCoolingDown.value) return
 
   if (!captchaId.value) {
-    errorMessage.value = '验证码尚未加载，请点击换一张重试'
+    errorMessage.value = t('login.captchaMissing')
     return
   }
 
   try {
     await authStore.login({ ...form, captchaId: captchaId.value })
-    showSplash()
+    failedAttempts = 0
+    showSplash(t('splash.entering'))
     await router.push({ name: 'dashboard' })
     window.setTimeout(hideSplash, SPLASH_DURATION_MS)
   } catch (error) {
     hideSplash()
-    errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试'
-    if (error instanceof ApiError && error.code === 'CAPTCHA_INVALID') await refreshCaptcha()
+    if (error instanceof ApiError && error.code === 'CAPTCHA_INVALID') {
+      errorMessage.value = error.message
+      await refreshCaptcha()
+      return
+    }
+    failedAttempts += 1
+    errorMessage.value = t('login.failed')
+    if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+      failedAttempts = 0
+      startCooldown()
+    }
   }
 }
 
 onMounted(() => { void refreshCaptcha() })
+onBeforeUnmount(() => {
+  if (cooldownTimer) clearInterval(cooldownTimer)
+})
 </script>
 
 <template>
   <main class="login-page">
     <section class="login-card" aria-labelledby="login-title">
       <div class="login-card__heading">
-        <p class="login-card__eyebrow">WELCOME BACK</p>
-        <h1 id="login-title">登录云工位</h1>
-        <p>使用平台管理员分配的账号登录</p>
+        <p class="login-card__eyebrow">{{ t('login.welcomeEyebrow') }}</p>
+        <h1 id="login-title">{{ t('login.title') }}</h1>
+        <p>{{ t('login.subtitle') }}</p>
       </div>
 
       <form class="login-form" @submit.prevent="submit">
         <label class="field">
-          <span>用户名</span>
+          <span>{{ t('login.username') }}</span>
           <ElInput
             v-model="form.username"
             name="username"
             autocomplete="username"
-            placeholder="请输入用户名"
+            :placeholder="t('login.usernamePlaceholder')"
             required
           />
         </label>
 
         <label class="field">
-          <span>密码</span>
+          <span>{{ t('login.password') }}</span>
           <ElInput
             v-model="form.password"
             name="password"
             type="password"
             autocomplete="current-password"
-            placeholder="请输入密码"
+            :placeholder="t('login.passwordPlaceholder')"
             show-password
             required
           />
         </label>
 
         <div class="remember-me">
-          <ElCheckbox v-model="form.rememberMe">记住我（7天内免登录）</ElCheckbox>
-          <span>仅在受信任的设备上使用</span>
+          <ElCheckbox v-model="form.rememberMe">{{ t('login.rememberMe') }}</ElCheckbox>
+          <span>{{ t('login.trustedDevice') }}</span>
         </div>
 
         <label class="field">
-          <span>验证码</span>
+          <span>{{ t('login.captcha') }}</span>
           <div class="captcha-field">
             <ElInput
               v-model="form.captchaCode"
               name="captchaCode"
               autocomplete="one-time-code"
-              placeholder="请输入验证码"
+              :placeholder="t('login.captchaPlaceholder')"
               maxlength="6"
               required
             />
@@ -115,9 +154,9 @@ onMounted(() => { void refreshCaptcha() })
                 v-if="captchaImageData"
                 data-testid="captcha-image"
                 :src="captchaImageData"
-                alt="登录验证码"
+                :alt="t('login.captchaAlt')"
               />
-              <span v-else data-testid="captcha-placeholder">验证码加载中…</span>
+              <span v-else data-testid="captcha-placeholder">{{ t('login.captchaLoading') }}</span>
               <ElButton
                 data-testid="captcha-refresh"
                 native-type="button"
@@ -127,7 +166,7 @@ onMounted(() => { void refreshCaptcha() })
                 :disabled="isCaptchaLoading || authStore.isSubmitting"
                 @click="refreshCaptcha"
               >
-                {{ isCaptchaLoading ? '加载中…' : '换一张' }}
+                {{ isCaptchaLoading ? t('login.captchaRefreshing') : t('login.captchaRefresh') }}
               </ElButton>
             </div>
           </div>
@@ -140,13 +179,13 @@ onMounted(() => { void refreshCaptcha() })
           type="primary"
           native-type="submit"
           :loading="authStore.isSubmitting"
-          :disabled="authStore.isSubmitting"
+          :disabled="authStore.isSubmitting || isCoolingDown"
         >
-          {{ authStore.isSubmitting ? '正在验证…' : '进入工作台' }}
+          {{ submitLabel }}
         </ElButton>
       </form>
 
-      <p class="login-card__note">账号由平台管理员创建和维护</p>
+      <p class="login-card__note">{{ t('login.note') }}</p>
     </section>
   </main>
 </template>
@@ -275,18 +314,15 @@ onMounted(() => { void refreshCaptcha() })
   margin-top: 0.35rem;
   border: 0;
   border-radius: var(--radius-md);
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  box-shadow:
-    0 0.6rem 1.6rem var(--color-accent-soft),
-    var(--highlight-panel);
+  background: var(--color-accent);
   color: var(--color-on-accent);
-  font-weight: 800;
-  transition: filter 160ms ease, opacity 160ms ease;
+  font-size: 0.93rem;
+  font-weight: 600;
+  transition: background 160ms ease, opacity 160ms ease;
 }
 
 .login-form__submit:hover:not(:disabled) {
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  filter: brightness(1.08);
+  background: var(--color-accent-strong);
 }
 
 .login-form__submit:disabled {

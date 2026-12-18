@@ -1,16 +1,62 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElButton, ElInput, ElPopover } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
-import { ElButton } from 'element-plus'
+import { useI18n, type Locale } from '@/i18n'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 
 const emit = defineEmits<{ toggleSidebar: [] }>()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const { locale, setLocale, t } = useI18n()
 const isLogoutDialogOpen = shallowRef(false)
+const isUserMenuOpen = shallowRef(false)
+const searchKeyword = shallowRef('')
 const logoutReference = shallowRef<HTMLElement | null>(null)
+
+const ROUTE_TITLE_KEYS: Record<string, string> = {
+  dashboard: 'nav.dashboard',
+  projects: 'nav.projects',
+  'project-create': 'route.projectCreate',
+  sessions: 'route.sessionMode',
+  'session-archive': 'route.sessionArchive',
+  'project-session-workbench': 'route.cloudSession',
+  workspaces: 'route.workspaces',
+  'workspace-create': 'route.workspaceCreate',
+  'session-workbench': 'route.cloudSession',
+  'workspace-versions': 'route.workspaceVersions',
+  'coding-workbench': 'route.codingWorkbench',
+  'delivery-workbench': 'route.deliveryWorkbench',
+  'organization-departments': 'nav.organization.departments',
+  'organization-users': 'nav.organization.users',
+  'organization-roles': 'nav.organization.roles',
+  'marketplace-skill': 'nav.marketplace.skill',
+  'marketplace-mcp': 'nav.marketplace.mcp',
+  'marketplace-model': 'nav.marketplace.model',
+  'marketplace-prompt': 'nav.marketplace.prompt',
+  'marketplace-scenario-template': 'nav.marketplace.scenarioTemplate',
+  audit: 'nav.audit.logs',
+  'audit-token-usage': 'nav.audit.tokenUsage',
+  settings: 'nav.settings',
+}
+
+const breadcrumbTrail = computed(() => {
+  const path = route.path
+  const routeName = String(route.name ?? '')
+  const pageTitle = ROUTE_TITLE_KEYS[routeName] ? t(ROUTE_TITLE_KEYS[routeName]) : String(route.meta.title || t('nav.dashboard'))
+  let trail: string[]
+  if (path.startsWith('/organization')) trail = [t('nav.section.governance'), t('nav.organization'), pageTitle]
+  else if (path.startsWith('/marketplace')) trail = [t('nav.section.governance'), t('nav.marketplace'), pageTitle]
+  else if (path.startsWith('/audit')) trail = [t('nav.section.governance'), t('nav.audit'), pageTitle]
+  else if (path.startsWith('/projects') || path.startsWith('/workspaces')) trail = [t('nav.section.platform'), t('nav.projects'), pageTitle]
+  else if (path.startsWith('/sessions')) trail = [t('nav.section.platform'), t('nav.sessions'), pageTitle]
+  else if (path.startsWith('/settings')) trail = [t('nav.section.governance'), t('nav.settings')]
+  else trail = [pageTitle]
+  return trail.filter((crumb, index) => index === 0 || crumb !== trail[index - 1])
+})
 
 function openLogoutDialog(event: MouseEvent) {
   if (authStore.isLoggingOut) return
@@ -21,6 +67,7 @@ function openLogoutDialog(event: MouseEvent) {
 function closeLogoutDialog() {
   if (authStore.isLoggingOut) return
   isLogoutDialogOpen.value = false
+  isUserMenuOpen.value = false
   logoutReference.value = null
 }
 
@@ -28,49 +75,126 @@ async function confirmLogout() {
   if (authStore.isLoggingOut) return
   await authStore.logout()
   isLogoutDialogOpen.value = false
+  isUserMenuOpen.value = false
   logoutReference.value = null
   await router.push({ name: 'login' })
+}
+
+function switchLocale(next: Locale) {
+  setLocale(next)
+}
+
+function submitSearch() {
+  const keyword = searchKeyword.value.trim()
+  if (!keyword) return
+  void router.push({ path: '/projects', query: { like: keyword } })
 }
 </script>
 
 <template>
   <header class="app-header">
     <div class="app-header__leading">
-      <ElButton class="menu-button" aria-label="打开导航" @click="emit('toggleSidebar')">
+      <ElButton class="menu-button" :aria-label="t('header.openMenu')" @click="emit('toggleSidebar')">
         <span aria-hidden="true">☰</span>
       </ElButton>
-      <div>
-        <p class="app-header__eyebrow">CLOUDDESK / PRIVATE INSTANCE</p>
-        <h1>{{ route.meta.title || '工作台' }}</h1>
-      </div>
+      <nav class="app-breadcrumb" aria-label="Breadcrumb">
+        <span class="app-breadcrumb__root">CLOUDDESK</span>
+        <template v-for="(crumb, index) in breadcrumbTrail" :key="crumb">
+          <span class="app-breadcrumb__sep" aria-hidden="true">/</span>
+          <span :class="index === breadcrumbTrail.length - 1 ? 'app-breadcrumb__current' : 'app-breadcrumb__item'">
+            {{ crumb }}
+          </span>
+        </template>
+      </nav>
     </div>
 
     <div class="app-header__actions">
-      <span class="env-badge">私有化实例 · 运行中</span>
-      <div class="header-user">
-        <span class="header-user__avatar" aria-hidden="true">{{ authStore.currentUser?.name.slice(0, 1) || '访' }}</span>
-        <div class="header-user__meta">
-          <strong>{{ authStore.currentUser?.name || '访客' }}</strong>
-          <span>{{ authStore.currentUser?.roleName || '未登录' }}</span>
-        </div>
-      </div>
-      <ElButton
-        class="logout-button"
-        data-testid="logout-trigger"
-        :loading="authStore.isLoggingOut"
-        :disabled="authStore.isLoggingOut"
-        @click="openLogoutDialog"
+      <ElInput
+        v-model="searchKeyword"
+        class="header-search"
+        :prefix-icon="Search"
+        clearable
+        :placeholder="t('header.searchPlaceholder')"
+        :aria-label="t('header.searchAria')"
+        @keyup.enter="submitSearch"
+      />
+      <span class="env-badge">{{ t('header.envBadge') }}</span>
+      <ElPopover
+        :visible="isUserMenuOpen"
+        placement="bottom-end"
+        :width="264"
+        :offset="8"
+        :teleported="false"
+        popper-class="header-user-popover"
+        @update:visible="(value: boolean) => { isUserMenuOpen = value }"
       >
-        {{ authStore.isLoggingOut ? '正在退出…' : '退出' }}
-      </ElButton>
+        <template #reference>
+          <button
+            class="header-user"
+            type="button"
+            data-testid="user-menu-trigger"
+            :aria-label="t('header.userMenu')"
+            :aria-expanded="isUserMenuOpen"
+            @click="isUserMenuOpen = !isUserMenuOpen"
+          >
+            <span class="header-user__avatar" aria-hidden="true">{{ authStore.currentUser?.name.slice(0, 1) || t('header.guest').slice(0, 1) }}</span>
+            <span class="header-user__meta">
+              <strong>{{ authStore.currentUser?.name || t('header.guest') }}</strong>
+              <small>{{ authStore.currentUser?.roleName || t('header.notLoggedIn') }}</small>
+            </span>
+          </button>
+        </template>
+
+        <div class="user-menu">
+          <div class="user-menu__profile">
+            <span class="header-user__avatar header-user__avatar--lg" aria-hidden="true">{{ authStore.currentUser?.name.slice(0, 1) || t('header.guest').slice(0, 1) }}</span>
+            <div>
+              <strong>{{ authStore.currentUser?.name || t('header.guest') }}</strong>
+              <span>{{ authStore.currentUser?.roleName || t('header.notLoggedIn') }}</span>
+              <small>{{ t('header.department') }}：{{ authStore.currentUser?.departmentName || t('header.unassigned') }}</small>
+            </div>
+          </div>
+
+          <div class="user-menu__row">
+            <span class="user-menu__label">{{ t('header.language') }}</span>
+            <div class="user-menu__langs" role="group" :aria-label="t('header.language')">
+              <button
+                type="button"
+                :class="{ 'is-active': locale === 'zh' }"
+                data-testid="lang-zh"
+                @click="switchLocale('zh')"
+              >{{ t('header.langZh') }}</button>
+              <button
+                type="button"
+                :class="{ 'is-active': locale === 'en' }"
+                data-testid="lang-en"
+                @click="switchLocale('en')"
+              >{{ t('header.langEn') }}</button>
+            </div>
+          </div>
+
+          <div class="user-menu__footer">
+            <ElButton
+              class="logout-button"
+              data-testid="logout-trigger"
+              text
+              :loading="authStore.isLoggingOut"
+              :disabled="authStore.isLoggingOut"
+              @click="openLogoutDialog"
+            >
+              {{ authStore.isLoggingOut ? t('header.loggingOut') : t('header.logout') }}
+            </ElButton>
+          </div>
+        </div>
+      </ElPopover>
     </div>
   </header>
 
   <ActionConfirmPopover
     :open="isLogoutDialogOpen"
     :reference="logoutReference"
-    title="确认退出登录"
-    description="退出后需要重新登录才能继续使用工作台。"
+    :title="t('header.logoutTitle')"
+    :description="t('header.logoutDesc')"
     :submitting="authStore.isLoggingOut"
     @close="closeLogoutDialog"
     @confirm="confirmLogout"
@@ -79,113 +203,240 @@ async function confirmLogout() {
 
 <style lang="scss" scoped>
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.6rem;
-  padding: 0 clamp(1rem, 3vw, 2.2rem);
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: 0.45rem clamp(0.85rem, 2vw, 1.5rem);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-header);
-  backdrop-filter: blur(1rem);
 }
 
 .app-header__leading,
-.app-header__actions,
-.header-user {
+.app-header__actions {
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 .app-header__leading {
-  gap: 0.9rem;
+  gap: 0.75rem;
 }
 
-.app-header__eyebrow {
-  margin: 0 0 0.35rem;
+.app-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow: hidden;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.app-breadcrumb__root {
   color: var(--color-text-muted);
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
 }
 
-.app-header h1 {
-  margin: 0;
+.app-breadcrumb__sep {
+  color: var(--color-border-strong);
+}
+
+.app-breadcrumb__item {
+  color: var(--color-text-muted);
+}
+
+.app-breadcrumb__current {
+  overflow: hidden;
   color: var(--color-text-primary);
-  font-size: clamp(1.1rem, 2.5vw, 1.3rem);
-  letter-spacing: -0.03em;
-}
-
-.menu-button,
-.logout-button {
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
 .menu-button {
   display: none;
-  width: 2.5rem;
-  height: 2.5rem;
-}
-
-.logout-button {
-  min-height: 2.3rem;
-  padding: 0 0.9rem;
-  font-size: 0.76rem;
-}
-
-.logout-button:hover,
-.menu-button:hover {
-  border-color: var(--color-accent-line);
-  color: var(--color-accent);
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
 }
 
 .app-header__actions {
-  gap: 1.1rem;
+  flex-shrink: 0;
+  gap: 0.75rem;
+}
+
+.header-search {
+  width: min(16rem, 26vw);
+}
+
+.header-search :deep(.el-input__wrapper) {
+  min-height: 2rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  box-shadow: 0 0 0 1px var(--color-border) inset;
+  font-size: 0.8rem;
 }
 
 .env-badge {
-  padding: 0.32rem 0.7rem;
+  padding: 0.25rem 0.6rem;
   border: 1px solid var(--color-accent-line);
   border-radius: var(--radius-pill);
   background: var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .header-user {
-  gap: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.header-user:hover {
+  background: var(--color-fill-subtle);
 }
 
 .header-user__avatar {
   display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.header-user__avatar--lg {
   width: 2.4rem;
   height: 2.4rem;
-  place-items: center;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  color: var(--color-accent);
-  font-weight: 800;
+  font-size: 0.95rem;
 }
 
 .header-user__meta {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.05rem;
 }
 
 .header-user__meta strong {
-  color: var(--color-text-primary);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
+  line-height: 1.3;
 }
 
-.header-user__meta span {
+.header-user__meta small {
   color: var(--color-text-muted);
-  font-size: 0.66rem;
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
+.user-menu {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.user-menu__profile {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.user-menu__profile > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.user-menu__profile strong {
+  color: var(--color-text-primary);
+  font-size: 0.87rem;
+}
+
+.user-menu__profile span,
+.user-menu__profile small {
+  color: var(--color-text-muted);
+  font-size: 0.73rem;
+}
+
+.user-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.user-menu__label {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.user-menu__langs {
+  display: inline-flex;
+  gap: 0.15rem;
+  padding: 0.12rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+}
+
+.user-menu__langs button {
+  padding: 0.25rem 0.55rem;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.73rem;
+}
+
+.user-menu__langs button.is-active {
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.user-menu__footer {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.logout-button {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.logout-button:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+@media (max-width: 64rem) {
+  .header-search {
+    display: none;
+  }
 }
 
 @media (max-width: 56rem) {
@@ -200,9 +451,17 @@ async function confirmLogout() {
 }
 
 @media (max-width: 40rem) {
-  .header-user__meta,
-  .logout-button {
+  .header-user__meta {
     display: none;
   }
+}
+</style>
+
+<style lang="scss">
+.header-user-popover.el-popover.el-popper {
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
 }
 </style>

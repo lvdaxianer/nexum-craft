@@ -1,67 +1,47 @@
+<script setup lang="ts">
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
+
+const features = [
+  { icon: '☁', titleKey: 'auth.features.persistence.title', descKey: 'auth.features.persistence.desc' },
+  { icon: '⚡', titleKey: 'auth.features.scenarios.title', descKey: 'auth.features.scenarios.desc' },
+  { icon: '⌨', titleKey: 'auth.features.controlled.title', descKey: 'auth.features.controlled.desc' },
+  { icon: '📊', titleKey: 'auth.features.token.title', descKey: 'auth.features.token.desc' },
+  { icon: '🧠', titleKey: 'auth.features.rsi.title', descKey: 'auth.features.rsi.desc' },
+  { icon: '⛨', titleKey: 'auth.features.governance.title', descKey: 'auth.features.governance.desc' },
+]
+</script>
+
 <template>
   <div class="auth-layout">
-    <aside class="auth-brand" aria-label="平台介绍">
+    <aside class="auth-brand" :aria-label="t('auth.brandAria')">
       <div class="auth-brand__logo">
         <span class="auth-brand__mark" aria-hidden="true">云</span>
         <div>
-          <strong>云工位</strong>
-          <span>CLOUDDESK</span>
+          <strong>{{ t('brand.name') }}</strong>
+          <span>{{ t('brand.tagline') }}</span>
         </div>
       </div>
 
       <div class="auth-brand__hero">
-        <p class="auth-brand__eyebrow">CLOUD WORKING PLATFORM</p>
-        <h1>云端工作<br />从需求到交付</h1>
-        <p>云端一体化 AI 工作平台：会话、文件与产物全部在服务端持久化，刷新、断线、换一台设备，工作原地继续。</p>
+        <p class="auth-brand__eyebrow">{{ t('auth.eyebrow') }}</p>
+        <h1>{{ t('auth.heroTitle1') }}<br />{{ t('auth.heroTitle2') }}</h1>
+        <p>{{ t('auth.heroDesc') }}</p>
         <div class="auth-brand__features">
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">☁</span>
+          <div v-for="feature in features" :key="feature.titleKey" class="auth-feature">
+            <span class="auth-feature__icon" aria-hidden="true">{{ feature.icon }}</span>
             <div>
-              <strong>云端持久化</strong>
-              <span>会话、资料、产物全在服务端，浏览器只是客户端</span>
-            </div>
-          </div>
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">⚡</span>
-            <div>
-              <strong>多场景工作</strong>
-              <span>代码交付、AI 问答，从需求分析到部署验收</span>
-            </div>
-          </div>
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">⌨</span>
-            <div>
-              <strong>受控执行</strong>
-              <span>工作区隔离、白名单终端，每步操作留痕可审计</span>
-            </div>
-          </div>
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">📊</span>
-            <div>
-              <strong>Token 用量洞察</strong>
-              <span>项目与个人双维度统计，成本去向一目了然</span>
-            </div>
-          </div>
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">🧠</span>
-            <div>
-              <strong>知识飞轮 RSI</strong>
-              <span>审核与执行沉淀为组织知识，平台越用越聪明</span>
-            </div>
-          </div>
-          <div class="auth-feature">
-            <span class="auth-feature__icon" aria-hidden="true">⛨</span>
-            <div>
-              <strong>私有化治理</strong>
-              <span>内网部署数据不出域，组织、角色、审计一体化</span>
+              <strong>{{ t(feature.titleKey) }}</strong>
+              <span>{{ t(feature.descKey) }}</span>
             </div>
           </div>
         </div>
       </div>
 
       <div class="auth-brand__footer">
-        <span>CLOUDDESK V0.1</span>
-        <span>INTERNAL USE ONLY</span>
+        <span>{{ t('auth.version') }}</span>
+        <span>{{ t('auth.internalOnly') }}</span>
       </div>
     </aside>
 
@@ -86,22 +66,12 @@
   gap: 2rem;
   padding: clamp(1.5rem, 3.5vw, 3.5rem) clamp(1.5rem, 3.5vw, 3.5rem) clamp(1.2rem, 2.5vw, 2.5rem);
   overflow: hidden;
-  background:
-    radial-gradient(50rem 30rem at -10% -20%, rgba(34, 197, 94, 0.35), transparent 60%),
-    radial-gradient(40rem 26rem at 110% 110%, rgba(34, 197, 94, 0.22), transparent 60%),
-    linear-gradient(160deg, #0b3d24 0%, #0f5132 55%, #0b3d24 100%);
-  color: #eafff2;
-}
-
-.auth-brand::before {
-  position: absolute;
-  inset: 0;
+  background-color: var(--color-sidebar);
   background-image:
-    linear-gradient(rgba(234, 255, 242, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(234, 255, 242, 0.05) 1px, transparent 1px);
+    linear-gradient(var(--color-sidebar-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-sidebar-border) 1px, transparent 1px);
   background-size: 3rem 3rem;
-  content: '';
-  pointer-events: none;
+  color: var(--color-sidebar-text);
 }
 
 .auth-brand__logo {
@@ -118,9 +88,8 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 0.6rem;
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.3);
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: 1.3rem;
   font-weight: 900;
 }
@@ -133,8 +102,8 @@
 .auth-brand__logo span {
   display: block;
   margin-top: 0.2rem;
-  color: rgba(234, 255, 242, 0.6);
-  font-size: 0.6rem;
+  color: var(--color-sidebar-muted);
+  font-size: 0.68rem;
   letter-spacing: 0.18em;
 }
 
@@ -145,10 +114,10 @@
 
 .auth-brand__eyebrow {
   margin: 0 0 1.1rem;
-  color: #7ef0ac;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.22em;
+  color: var(--color-sidebar-muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
 }
 
 .auth-brand__hero h1 {
@@ -160,8 +129,8 @@
 
 .auth-brand__hero > p {
   margin: 1.1rem 0 0;
-  color: rgba(234, 255, 242, 0.75);
-  font-size: 0.92rem;
+  color: var(--color-sidebar-text);
+  font-size: 0.87rem;
   line-height: 1.7;
 }
 
@@ -177,9 +146,9 @@
   align-items: flex-start;
   gap: 0.7rem;
   padding: 0.8rem 0.85rem;
-  border: 1px solid rgba(234, 255, 242, 0.14);
+  border: 1px solid var(--color-sidebar-border);
   border-radius: 0.7rem;
-  background: rgba(234, 255, 242, 0.05);
+  background: var(--color-sidebar-hover);
 }
 
 .auth-feature__icon {
@@ -188,10 +157,10 @@
   height: 2rem;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid rgba(234, 255, 242, 0.25);
+  border: 1px solid var(--color-sidebar-border);
   border-radius: 0.55rem;
-  background: rgba(234, 255, 242, 0.08);
-  color: #7ef0ac;
+  background: var(--color-sidebar-active);
+  color: var(--color-sidebar-text);
   font-size: 0.8rem;
 }
 
@@ -203,8 +172,8 @@
 .auth-feature span:not(.auth-feature__icon) {
   display: block;
   margin-top: 0.25rem;
-  color: rgba(234, 255, 242, 0.62);
-  font-size: 0.66rem;
+  color: var(--color-sidebar-muted);
+  font-size: 0.73rem;
   line-height: 1.55;
 }
 
@@ -212,8 +181,8 @@
   position: relative;
   display: flex;
   justify-content: space-between;
-  color: rgba(234, 255, 242, 0.45);
-  font-size: 0.66rem;
+  color: var(--color-sidebar-muted);
+  font-size: 0.73rem;
   letter-spacing: 0.08em;
 }
 

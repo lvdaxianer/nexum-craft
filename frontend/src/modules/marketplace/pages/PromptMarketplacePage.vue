@@ -7,6 +7,7 @@ import PromptResourceCard from '../components/PromptResourceCard.vue'
 import PromptVersionHistoryDrawer from '../components/PromptVersionHistoryDrawer.vue'
 import { usePromptStore } from '../stores/prompt.store'
 import type { PromptFormInput, PromptReviewStatus } from '../prompt.types'
+import { notifyError } from '@/utils/notify'
 
 const store = usePromptStore()
 const activeTab = shallowRef<'ALL' | PromptReviewStatus>('ALL')
@@ -69,7 +70,7 @@ async function submitReview(id: string, decision: 'APPROVE' | 'REJECT', comment?
     ElMessage.success(decision === 'APPROVE' ? 'Prompt 已通过审核。' : 'Prompt 已驳回。')
   } catch (error) {
     if (decision === 'REJECT') reviewError.value = error instanceof Error ? error.message : 'Prompt 审核失败，请重试。'
-    else ElMessage.error(error instanceof Error ? error.message : 'Prompt 审核失败，请重试。')
+    else notifyError(error instanceof Error ? error.message : 'Prompt 审核失败，请重试。')
   }
 }
 
@@ -91,8 +92,8 @@ async function confirmReject(): Promise<void> {
     reviewSubmitting.value = false
   }
 }
-async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? 'Prompt 已启用。' : 'Prompt 已停用。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
-async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? 'Prompt 已发布。' : 'Prompt 已下线。') } catch (error) { ElMessage.error(error instanceof Error ? error.message : 'Prompt 发布状态更新失败，请重试。') } }
+async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? 'Prompt 已启用。' : 'Prompt 已停用。') } catch (error) { notifyError(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
+async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? 'Prompt 已发布。' : 'Prompt 已下线。') } catch (error) { notifyError(error instanceof Error ? error.message : 'Prompt 发布状态更新失败，请重试。') } }
 async function deletePrompt(id: string): Promise<void> {
   const prompt = store.findPrompt(id)
   if (!prompt) return
@@ -102,7 +103,7 @@ async function deletePrompt(id: string): Promise<void> {
     ElMessage.success('Prompt 已删除。')
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
-    ElMessage.error(error instanceof Error ? error.message : 'Prompt 删除失败，请重试。')
+    notifyError(error instanceof Error ? error.message : 'Prompt 删除失败，请重试。')
   }
 }
 </script>

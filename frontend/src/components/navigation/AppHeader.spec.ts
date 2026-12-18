@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import { setLocale } from '@/i18n'
 import AppHeader from './AppHeader.vue'
 
 async function mountHeader() {
@@ -33,10 +34,28 @@ async function mountHeader() {
 }
 
 describe('AppHeader', () => {
+  beforeEach(() => {
+    setLocale('zh')
+  })
+
+  it('switches the interface language from the user menu', async () => {
+    const { wrapper } = await mountHeader()
+
+    await wrapper.get('[data-testid="user-menu-trigger"]').trigger('click')
+    await wrapper.get('[data-testid="lang-en"]').trigger('click')
+
+    expect(wrapper.text()).toContain('Dashboard')
+    expect(wrapper.text()).toContain('Language')
+
+    await wrapper.get('[data-testid="lang-zh"]').trigger('click')
+    expect(wrapper.text()).toContain('工作台')
+  })
+
   it('requires confirmation and keeps the session when logout is cancelled', async () => {
     const { authStore, router, wrapper } = await mountHeader()
     const logout = vi.spyOn(authStore, 'logout')
 
+    await wrapper.get('[data-testid="user-menu-trigger"]').trigger('click')
     await wrapper.get('.logout-button').trigger('click')
 
     expect(wrapper.text()).toContain('退出后需要重新登录才能继续使用工作台。')
@@ -53,6 +72,7 @@ describe('AppHeader', () => {
     const { authStore, router, wrapper } = await mountHeader()
     const logout = vi.spyOn(authStore, 'logout').mockResolvedValue()
 
+    await wrapper.get('[data-testid="user-menu-trigger"]').trigger('click')
     await wrapper.get('[data-testid="logout-trigger"]').trigger('click')
     await wrapper.get('[data-testid="action-confirm-submit"]').trigger('click')
     await flushPromises()

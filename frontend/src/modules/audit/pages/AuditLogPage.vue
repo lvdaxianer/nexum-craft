@@ -161,7 +161,7 @@ function getAuditRowLabel(audit: AuditRecord) {
           <ElButton text aria-label="关闭详情" @click="closeDetail">×</ElButton>
         </div>
       </template>
-      <p v-if="isDetailRefreshing" class="detail-drawer__loading" role="status">正在加载详情…</p>
+      <ListSkeleton v-if="isDetailRefreshing" variant="row" :count="4" />
       <dl v-else-if="selectedAudit">
         <div><dt>日志类型</dt><dd>{{ selectedAudit.auditType === 'LOGIN' ? '登录日志' : '操作日志' }}</dd></div>
         <div><dt>动作</dt><dd>{{ selectedAudit.action }}</dd></div>

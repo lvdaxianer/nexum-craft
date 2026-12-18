@@ -6,6 +6,7 @@ import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
+import { notifyError } from '@/utils/notify'
 
 const store = useMarketplaceStore()
 const { mcpState } = storeToRefs(store)
@@ -25,7 +26,7 @@ async function authorize(id: string) {
     store.setMcpAuthorized(id, true)
     ElMessage.success('MCP 已授权，后续工作区可以按作用域使用工具')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : 'MCP 授权失败，请重试。')
+    notifyError(error instanceof Error ? error.message : 'MCP 授权失败，请重试。')
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -54,7 +55,7 @@ async function revoke() {
     ElMessage.success('MCP 授权已撤销')
   } catch (error) {
     revokeError.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
-    ElMessage.error(revokeError.value)
+    notifyError(revokeError.value)
   } finally {
     pendingId.value = null
     stopGlobalLoading()

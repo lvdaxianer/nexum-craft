@@ -41,7 +41,8 @@ const placeholders = computed(() => Array.from({ length: placeholderCount.value 
 }
 
 .list-skeleton--card {
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.33rem), 1fr));
+  gap: 1rem;
 }
 
 .list-skeleton__sr {

@@ -49,7 +49,7 @@ function closeSidebar() {
 }
 
 .platform-layout__main {
-  width: min(100%, 110rem);
+  width: min(100%, 106.67rem);
   min-height: 0;
   flex: 1;
   margin: 0 auto;

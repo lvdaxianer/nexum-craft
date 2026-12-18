@@ -9,6 +9,7 @@ import SkillUploadDialog from '../components/SkillUploadDialog.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import { getSkillVersionContentUrl } from '../api'
 import type { SkillResource, SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
+import { notifyError } from '@/utils/notify'
 
 type ReviewStatusFilter = 'all' | 'APPROVED' | 'REJECTED'
 type EnabledFilter = 'all' | 'enabled' | 'disabled'
@@ -114,7 +115,7 @@ function clearFilters(): void {
 }
 
 function showError(error: unknown, fallback: string): void {
-  ElMessage.error(error instanceof Error ? error.message : fallback)
+  notifyError(error instanceof Error ? error.message : fallback)
 }
 
 async function uploadSkill(input: SkillUploadInput): Promise<void> {

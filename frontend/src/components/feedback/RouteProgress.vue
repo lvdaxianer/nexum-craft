@@ -49,8 +49,7 @@ onBeforeUnmount(() => {
   left: 0;
   width: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-strong));
-  box-shadow: 0 0 0.6rem var(--color-accent-line);
+  background: var(--color-accent);
   pointer-events: none;
 }
 

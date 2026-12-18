@@ -7,7 +7,7 @@ const { splashState } = useSplash()
 <template>
   <Transition name="splash-fade">
     <div v-if="splashState.visible" class="splash-overlay" role="status" aria-live="polite">
-      <span class="splash-overlay__mark" aria-hidden="true">N</span>
+      <span class="splash-overlay__mark" aria-hidden="true">云</span>
       <span class="splash-overlay__bar" aria-hidden="true"></span>
       <span class="splash-overlay__text">{{ splashState.message }}</span>
     </div>
@@ -23,9 +23,7 @@ const { splashState } = useSplash()
   place-content: center;
   justify-items: center;
   gap: 1.1rem;
-  background:
-    radial-gradient(50rem 30rem at 15% -10%, rgba(34, 197, 94, 0.3), transparent 60%),
-    linear-gradient(150deg, #0b3d24, #0f5132 60%, #0a3520);
+  background: var(--color-sidebar);
 }
 
 .splash-overlay__mark {
@@ -34,11 +32,10 @@ const { splashState } = useSplash()
   height: 3.4rem;
   place-items: center;
   border-radius: 0.8rem;
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: 1.5rem;
   font-weight: 900;
-  animation: splash-breathe 1.6s ease-in-out infinite;
 }
 
 .splash-overlay__bar {
@@ -47,7 +44,7 @@ const { splashState } = useSplash()
   height: 3px;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(234, 255, 242, 0.18);
+  background: var(--color-sidebar-active);
 }
 
 .splash-overlay__bar::after {
@@ -56,15 +53,15 @@ const { splashState } = useSplash()
   bottom: 0;
   width: 40%;
   border-radius: 3px;
-  background: linear-gradient(90deg, transparent, #7ef0ac, transparent);
+  background: #4ade80;
   content: '';
   animation: splash-slide 1.2s ease-in-out infinite;
 }
 
 .splash-overlay__text {
-  color: rgba(234, 255, 242, 0.75);
-  font-size: 0.72rem;
-  letter-spacing: 0.25em;
+  color: var(--color-sidebar-text);
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
 }
 
 .splash-fade-enter-active,
@@ -75,11 +72,6 @@ const { splashState } = useSplash()
 .splash-fade-enter-from,
 .splash-fade-leave-to {
   opacity: 0;
-}
-
-@keyframes splash-breathe {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
-  50% { transform: scale(1.06); box-shadow: 0 0 0 1.1rem rgba(34, 197, 94, 0); }
 }
 
 @keyframes splash-slide {

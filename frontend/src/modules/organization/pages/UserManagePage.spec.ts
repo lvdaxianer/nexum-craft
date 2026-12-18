@@ -77,7 +77,8 @@ describe('UserManagePage', () => {
     expect(wrapper.get('.user-table__grid').text()).toContain('平台管理员')
     expect(wrapper.get('.user-table__grid').text()).not.toContain('开发者')
     expect(wrapper.find('[data-testid^="user-edit-"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid^="user-delete-"]').exists()).toBe(true)
+    await wrapper.get('[data-testid^="user-actions-"]').trigger('click')
+    await vi.waitFor(() => expect(document.querySelector('[data-testid^="user-delete-"]')).not.toBeNull())
   })
 
   it('uses Element Plus selects in the create-user drawer and validates required fields', async () => {

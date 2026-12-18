@@ -3,6 +3,7 @@ import { onMounted, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from 'element-plus'
 import { useSettingsStore } from '../stores/settings.store'
+import { notifyError } from '@/utils/notify'
 
 const store = useSettingsStore()
 const { settings } = storeToRefs(store)
@@ -17,7 +18,7 @@ async function loadSettings() {
     await store.loadSettings()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '平台设置加载失败，请稍后重试。'
-    ElMessage.error(errorMessage.value)
+    notifyError(errorMessage.value)
   } finally {
     isLoading.value = false
   }
@@ -32,7 +33,7 @@ async function saveSettings() {
     ElMessage.success('保存成功，新的平台设置已生效。')
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '保存失败，请稍后重试。'
-    ElMessage.error(errorMessage.value)
+    notifyError(errorMessage.value)
   } finally {
     isSaving.value = false
   }

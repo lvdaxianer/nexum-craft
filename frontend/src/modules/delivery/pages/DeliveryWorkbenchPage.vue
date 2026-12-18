@@ -10,6 +10,7 @@ import DiffDrawer from '@/components/diff/DiffDrawer.vue'
 import { createAndBindDeliverySession, createDeliveryNexumAdapter } from '../api/delivery.api'
 import { createMockChatAdapter, type MockChatAdapter } from '../mocks/mock-chat-adapter'
 import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } from '../stores/delivery.store'
+import { notifyError } from '@/utils/notify'
 
 const route = useRoute()
 const store = useDeliveryStore()
@@ -111,7 +112,7 @@ onMounted(async () => {
       adapters.set(store.activeRound.id, bound.adapter)
     }
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '交付后端连接失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '交付后端连接失败，请重试。')
   }
 })
 

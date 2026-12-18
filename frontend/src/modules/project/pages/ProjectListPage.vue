@@ -244,9 +244,8 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 
 .project-filter__item--on {
   background: var(--color-accent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 35%, transparent);
   color: var(--color-on-accent);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .project-filter__item--on strong { color: var(--color-on-accent); }
@@ -309,8 +308,8 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.33rem), 1fr));
+  gap: 1rem;
 }
 
 @media (max-width: 40rem) {

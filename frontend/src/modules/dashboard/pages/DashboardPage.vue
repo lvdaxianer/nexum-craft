@@ -111,8 +111,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 .dashboard-hero__bar {
   width: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--color-accent), transparent 130%);
-  box-shadow: 0 0 1.2rem var(--color-accent-line);
+  background: var(--color-accent);
 }
 
 .dashboard-hero__eyebrow,
@@ -145,15 +144,12 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   gap: 0.55rem;
   border: 0;
   border-radius: var(--radius-sm);
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  box-shadow:
-    0 0.6rem 1.6rem var(--color-accent-soft),
-    var(--highlight-panel);
+  background: var(--color-accent);
   color: var(--color-on-accent);
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-size: 0.93rem;
+  font-weight: 600;
   text-decoration: none;
-  transition: filter 160ms ease;
+  transition: background 160ms ease;
 }
 
 .dashboard-hero__action {
@@ -162,7 +158,7 @@ onMounted(() => { void dashboardStore.loadDashboard() })
 
 .dashboard-hero__action:hover,
 .quick-start__link:hover {
-  filter: brightness(1.08);
+  background: var(--color-accent-strong);
 }
 
 .stats-grid {
@@ -274,10 +270,8 @@ onMounted(() => { void dashboardStore.loadDashboard() })
   justify-content: space-between;
   gap: 1.25rem;
   padding: 1.05rem 1.2rem;
-  border-color: var(--color-accent-line);
-  background:
-    linear-gradient(100deg, var(--color-accent-soft), transparent 55%),
-    var(--color-surface);
+  border-color: var(--color-border);
+  background: var(--color-surface);
 }
 
 .quick-start p:last-child {

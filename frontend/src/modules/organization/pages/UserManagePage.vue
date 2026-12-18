@@ -184,7 +184,7 @@ function handleDelete(user: OrganizationUser) {
       <p class="surface-panel__summary">
         <span>共 {{ store.activeUsers.length }} 位成员</span>
       </p>
-      <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" @edit="openEditDialog" @delete="handleDelete" />
+      <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" @edit="openEditDialog" @delete="handleDelete" @clear-keyword="keyword = ''" />
       <div v-else class="permission-state permission-state--panel" role="status">
         <span>人员目录暂不可见，请联系平台管理员。</span>
       </div>

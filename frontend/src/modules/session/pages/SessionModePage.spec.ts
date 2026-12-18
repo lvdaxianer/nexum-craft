@@ -7,6 +7,7 @@ import type { QuickSessionRecord } from '../quick-session-api'
 import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
 import { useSessionStore } from '../stores/session.store'
+import * as notifyModule from '@/utils/notify'
 
 const sessionFixture: QuickSessionRecord = {
   id: 'created-session',
@@ -241,7 +242,7 @@ describe('SessionModePage', () => {
 
     resolveDelete()
     await flushPromises()
-    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+    expect(wrapper.findComponent({ name: 'ElDrawer' }).props('modelValue')).toBe(false)
   })
 
   it('shows one success notification only after rename persistence succeeds', async () => {
@@ -279,7 +280,7 @@ describe('SessionModePage', () => {
     const sessionStore = useSessionStore(pinia)
     vi.spyOn(sessionStore, 'renameSession').mockRejectedValue(new Error('重命名失败'))
     const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }) as never)
-    const error = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }) as never)
+    const error = vi.spyOn(notifyModule, 'notifyError').mockImplementation(() => ({ close: vi.fn() }) as never)
     const wrapper = mount(SessionModePage, {
       global: {
         plugins: [pinia, router],

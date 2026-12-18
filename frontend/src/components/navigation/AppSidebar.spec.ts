@@ -29,10 +29,12 @@ describe('AppSidebar', () => {
     document.body.innerHTML = ''
   })
 
-  it('starts collapsed and opens a clickable child menu from a collapsed group', async () => {
+  it('keeps a narrow rail and opens a clickable flyout child menu from a group', async () => {
     const wrapper = mountSidebar()
 
-    expect(wrapper.classes()).toContain('app-sidebar--collapsed')
+    expect(wrapper.classes()).toContain('app-sidebar')
+    expect(wrapper.classes()).not.toContain('app-sidebar--collapsed')
+    expect(wrapper.find('.nav-item__icon').exists()).toBe(true)
     const groupButton = wrapper.get('[aria-label="组织管理菜单"]')
     expect(groupButton.attributes('aria-expanded')).toBe('false')
 
@@ -46,9 +48,7 @@ describe('AppSidebar', () => {
       '/organization/users',
       '/organization/roles',
     ])
-
-    await wrapper.get('[aria-label="展开导航"]').trigger('click')
-    expect(wrapper.classes()).not.toContain('app-sidebar--collapsed')
+    expect(wrapper.find('.nav-group__children').exists()).toBe(false)
   })
 
   it('can collapse a navigation section', async () => {
@@ -70,9 +70,10 @@ describe('AppSidebar', () => {
     expect(wrapper.text()).not.toContain('项目列表')
   })
 
-  it('exposes token ranking under the audit records submenu', () => {
+  it('exposes token ranking under the audit records submenu', async () => {
     const wrapper = mountSidebar()
 
+    await wrapper.get('[aria-label="审计记录菜单"]').trigger('click')
     const tokenLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text().includes('Token 排行榜'))
     expect(tokenLink?.props('to')).toBe('/audit/token-usage')
   })
@@ -93,14 +94,16 @@ describe('AppSidebar', () => {
     expect(wrapper.text()).not.toContain('资源广场')
   })
 
-  it('keeps a parent group only when at least one leaf menu is granted', () => {
+  it('keeps a parent group only when at least one leaf menu is granted', async () => {
     const wrapper = mountSidebar(['menu:organization:users'])
 
     expect(wrapper.text()).toContain('组织管理')
-    expect(wrapper.text()).toContain('人员管理')
-    expect(wrapper.text()).not.toContain('部门架构')
-    expect(wrapper.text()).not.toContain('角色管理')
     expect(wrapper.text()).not.toContain('资源广场')
+    await wrapper.get('[aria-label="组织管理菜单"]').trigger('click')
+    const childLabels = wrapper.findAllComponents(RouterLinkStub).map((link) => link.text())
+    expect(childLabels).toContain('人员管理')
+    expect(childLabels).not.toContain('部门架构')
+    expect(childLabels).not.toContain('角色管理')
   })
 
   it('shows every menu to the stable platform-admin role', () => {

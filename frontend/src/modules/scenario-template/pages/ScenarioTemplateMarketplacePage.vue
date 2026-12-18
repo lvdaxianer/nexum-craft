@@ -7,6 +7,7 @@ import ScenarioTemplateFormDrawer from '../components/ScenarioTemplateFormDrawer
 import ScenarioTemplateVersionHistoryDrawer from '../components/ScenarioTemplateVersionHistoryDrawer.vue'
 import { useScenarioTemplateStore } from '../stores/scenario-template.store'
 import type { ScenarioTemplateFormInput, ScenarioTemplateReviewStatus } from '../scenario-template.types'
+import { notifyError } from '@/utils/notify'
 
 const store = useScenarioTemplateStore()
 const activeTab = shallowRef<'ALL' | ScenarioTemplateReviewStatus>('ALL')
@@ -81,7 +82,7 @@ async function review(id: string, decision: 'APPROVE' | 'REJECT'): Promise<void>
     await store.reviewTemplate(id, { decision })
     ElMessage.success(decision === 'APPROVE' ? '场景模板已通过审核。' : '场景模板已驳回。')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '审核失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '审核失败，请重试。')
   }
 }
 
@@ -92,7 +93,7 @@ async function toggleEnabled(id: string): Promise<void> {
     await store.setEnabled(id, !template.enabled)
     ElMessage.success(template.enabled ? '场景模板已停用。' : '场景模板已启用。')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '启停操作失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '启停操作失败，请重试。')
   }
 }
 
@@ -113,7 +114,7 @@ async function togglePublication(id: string): Promise<void> {
     await store.setPublication(id, published)
     ElMessage.success(published ? '场景模板已发布并生成版本。' : '场景模板已下线。')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '发布状态更新失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '发布状态更新失败，请重试。')
   }
 }
 
@@ -128,7 +129,7 @@ async function removeTemplate(id: string): Promise<void> {
     ElMessage.success('场景模板已删除。')
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
-    ElMessage.error(error instanceof Error ? error.message : '场景模板删除失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '场景模板删除失败，请重试。')
   }
 }
 </script>

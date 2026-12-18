@@ -5,6 +5,7 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { notifyError } from '@/utils/notify'
 
 interface Props {
   activeSessionId: string
@@ -163,7 +164,7 @@ async function toggleSessionTag(sessionId: string, tagId: string): Promise<void>
     if (isTagAttached(sessionId, tagId)) await sessionStore.detachTag(sessionId, tagId)
     else await sessionStore.attachTag(sessionId, tagId)
   } catch (error) {
-    if (error instanceof Error) ElMessage.error(error.message)
+    if (error instanceof Error) notifyError(error.message)
   }
 }
 
@@ -212,7 +213,7 @@ async function renameSession(id: string, title: string): Promise<void> {
     })
     emit('rename', id, result.value.trim())
   } catch (error) {
-    if (error instanceof Error) ElMessage.error(error.message)
+    if (error instanceof Error) notifyError(error.message)
   }
 }
 </script>

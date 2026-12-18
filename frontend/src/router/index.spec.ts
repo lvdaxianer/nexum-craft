@@ -72,7 +72,9 @@ describe('scenario template navigation', () => {
     await testRouter.isReady()
     const wrapper = mount(AppSidebar, { props: { open: true }, global: { plugins: [pinia, testRouter] } })
 
-    expect(wrapper.text()).toContain('场景模板')
-    expect(wrapper.find('a[href="/marketplace/scenario-template"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('资源广场')
+    await wrapper.get('[aria-label="资源广场菜单"]').trigger('click')
+    expect(document.querySelector('.nav-flyout')?.textContent).toContain('场景模板')
+    expect(document.querySelector('a[href="/marketplace/scenario-template"]')).not.toBeNull()
   })
 })

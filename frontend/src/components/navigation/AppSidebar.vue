@@ -1,19 +1,30 @@
 <script setup lang="ts">
 import { ElPopover, ElTooltip } from 'element-plus'
+import {
+  ChatDotRound,
+  DataAnalysis,
+  Folder,
+  Grid,
+  Monitor,
+  OfficeBuilding,
+  Setting,
+} from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
 
 interface NavChild {
-  label: string
+  labelKey: string
   path: string
   permissionCode: MenuPermissionCode
 }
 
 interface NavItem {
-  label: string
-  symbol: string
+  key: string
+  labelKey: string
+  icon: typeof Monitor
   path?: string
   permissionCode?: MenuPermissionCode
   children?: NavChild[]
@@ -21,7 +32,7 @@ interface NavItem {
 
 interface NavSection {
   id: 'platform' | 'governance'
-  label: string
+  labelKey: string
   items: NavItem[]
 }
 
@@ -34,47 +45,51 @@ const emit = defineEmits<{ close: [] }>()
 
 const route = useRoute()
 const authStore = useAuthStore()
+const { t } = useI18n()
 
 const navSections: NavSection[] = [
   {
     id: 'platform',
-    label: '工作空间',
+    labelKey: 'nav.section.platform',
     items: [
-      { label: '工作台', path: '/', symbol: '01', permissionCode: MENU_PERMISSION.DASHBOARD },
-      { label: '项目', path: '/projects', symbol: '02', permissionCode: MENU_PERMISSION.PROJECTS },
-      { label: '会话', path: '/sessions', symbol: '03', permissionCode: MENU_PERMISSION.SESSIONS },
+      { key: 'dashboard', labelKey: 'nav.dashboard', path: '/', icon: Monitor, permissionCode: MENU_PERMISSION.DASHBOARD },
+      { key: 'projects', labelKey: 'nav.projects', path: '/projects', icon: Folder, permissionCode: MENU_PERMISSION.PROJECTS },
+      { key: 'sessions', labelKey: 'nav.sessions', path: '/sessions', icon: ChatDotRound, permissionCode: MENU_PERMISSION.SESSIONS },
     ],
   },
   {
     id: 'governance',
-    label: '治理与资源',
+    labelKey: 'nav.section.governance',
     items: [
       {
-        label: '组织管理',
-        symbol: '04',
+        key: 'organization',
+        labelKey: 'nav.organization',
+        icon: OfficeBuilding,
         children: [
-          { label: '部门架构', path: '/organization/departments', permissionCode: MENU_PERMISSION.DEPARTMENTS },
-          { label: '人员管理', path: '/organization/users', permissionCode: MENU_PERMISSION.USERS },
-          { label: '角色管理', path: '/organization/roles', permissionCode: MENU_PERMISSION.ROLES },
+          { labelKey: 'nav.organization.departments', path: '/organization/departments', permissionCode: MENU_PERMISSION.DEPARTMENTS },
+          { labelKey: 'nav.organization.users', path: '/organization/users', permissionCode: MENU_PERMISSION.USERS },
+          { labelKey: 'nav.organization.roles', path: '/organization/roles', permissionCode: MENU_PERMISSION.ROLES },
         ],
       },
       {
-        label: '资源广场',
-        symbol: '05',
+        key: 'marketplace',
+        labelKey: 'nav.marketplace',
+        icon: Grid,
         children: [
-          { label: 'Skill 广场', path: '/marketplace/skill', permissionCode: MENU_PERMISSION.SKILLS },
-          { label: 'MCP 广场', path: '/marketplace/mcp', permissionCode: MENU_PERMISSION.MCP },
-          { label: '模型广场', path: '/marketplace/model', permissionCode: MENU_PERMISSION.MODELS },
-          { label: 'Prompt 广场', path: '/marketplace/prompt', permissionCode: MENU_PERMISSION.PROMPTS },
-          { label: '场景模板', path: '/marketplace/scenario-template', permissionCode: MENU_PERMISSION.SCENARIO_TEMPLATES },
+          { labelKey: 'nav.marketplace.skill', path: '/marketplace/skill', permissionCode: MENU_PERMISSION.SKILLS },
+          { labelKey: 'nav.marketplace.mcp', path: '/marketplace/mcp', permissionCode: MENU_PERMISSION.MCP },
+          { labelKey: 'nav.marketplace.model', path: '/marketplace/model', permissionCode: MENU_PERMISSION.MODELS },
+          { labelKey: 'nav.marketplace.prompt', path: '/marketplace/prompt', permissionCode: MENU_PERMISSION.PROMPTS },
+          { labelKey: 'nav.marketplace.scenarioTemplate', path: '/marketplace/scenario-template', permissionCode: MENU_PERMISSION.SCENARIO_TEMPLATES },
         ],
       },
       {
-        label: '审计记录',
-        symbol: '06',
+        key: 'audit',
+        labelKey: 'nav.audit',
+        icon: DataAnalysis,
         children: [
-          { label: '操作记录', path: '/audit', permissionCode: MENU_PERMISSION.AUDIT_LOGS },
-          { label: 'Token 排行榜', path: '/audit/token-usage', permissionCode: MENU_PERMISSION.TOKEN_USAGE },
+          { labelKey: 'nav.audit.logs', path: '/audit', permissionCode: MENU_PERMISSION.AUDIT_LOGS },
+          { labelKey: 'nav.audit.tokenUsage', path: '/audit/token-usage', permissionCode: MENU_PERMISSION.TOKEN_USAGE },
         ],
       },
     ],
@@ -94,10 +109,8 @@ const visibleNavSections = computed(() => navSections
   }))
   .filter((section) => section.items.length > 0))
 
-const collapsed = shallowRef(true)
 const activeFlyout = shallowRef<string | null>(null)
 const expandedSections = reactive<Record<NavSection['id'], boolean>>({ platform: true, governance: true })
-const expandedMenus = reactive<Record<string, boolean>>({ 组织管理: true, 资源广场: true, 审计记录: true })
 let hoverTimer: ReturnType<typeof setTimeout> | undefined
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -117,34 +130,27 @@ function isMenuActive(item: NavItem) {
   return Boolean(item.children?.some((child) => isPathActive(child.path)))
 }
 
-function scheduleFlyout(label: string): void {
-  if (!collapsed.value) return
+function openFlyout(key: string): void {
+  clearFlyoutTimers()
+  activeFlyout.value = key
+}
+
+function scheduleFlyout(key: string): void {
   if (closeTimer) clearTimeout(closeTimer)
-  hoverTimer = setTimeout(() => { activeFlyout.value = label }, 160)
+  hoverTimer = setTimeout(() => { activeFlyout.value = key }, 120)
 }
 
 function scheduleCloseFlyout(): void {
   if (hoverTimer) clearTimeout(hoverTimer)
-  closeTimer = setTimeout(() => { activeFlyout.value = null }, 140)
+  closeTimer = setTimeout(() => { activeFlyout.value = null }, 120)
 }
 
-function toggleFlyout(label: string): void {
-  if (!collapsed.value) return
-  clearFlyoutTimers()
-  activeFlyout.value = activeFlyout.value === label ? null : label
-}
-
-function onParentClick(item: NavItem) {
-  if (collapsed.value) {
-    toggleFlyout(item.label)
+function toggleFlyout(key: string): void {
+  if (activeFlyout.value === key) {
+    closeFlyout()
     return
   }
-  expandedMenus[item.label] = !expandedMenus[item.label]
-}
-
-function toggleCollapsed() {
-  collapsed.value = !collapsed.value
-  closeFlyout()
+  openFlyout(key)
 }
 
 function closeFlyout() {
@@ -162,18 +168,14 @@ function closeOnMobile() {
 }
 
 watch(() => route?.fullPath, closeFlyout)
-watch(collapsed, (value) => { if (!value) closeFlyout() })
 onBeforeUnmount(clearFlyoutTimers)
 </script>
 
 <template>
-  <aside class="app-sidebar" :class="{ 'app-sidebar--open': open, 'app-sidebar--collapsed': collapsed }" aria-label="平台导航" @keydown="handleKeydown">
+  <aside class="app-sidebar" :class="{ 'app-sidebar--open': open }" :aria-label="t('nav.ariaLabel')" @keydown="handleKeydown">
     <div class="app-sidebar__brand">
       <span class="app-sidebar__mark" aria-hidden="true">云</span>
-      <div class="app-sidebar__brand-text">
-        <strong>云工位</strong>
-        <span>CloudDesk</span>
-      </div>
+      <span class="app-sidebar__brand-name">{{ t('brand.name') }}</span>
     </div>
 
     <nav class="app-sidebar__nav">
@@ -181,38 +183,40 @@ onBeforeUnmount(clearFlyoutTimers)
         <button
           class="nav-section"
           type="button"
+          :aria-label="t(section.labelKey)"
           :aria-expanded="expandedSections[section.id]"
           @click="expandedSections[section.id] = !expandedSections[section.id]"
         >
-          <span>{{ section.label }}</span>
-          <span aria-hidden="true">{{ expandedSections[section.id] ? '−' : '+' }}</span>
+          <span class="nav-section__line" aria-hidden="true"></span>
+          <span class="nav-section__text">{{ t(section.labelKey) }}</span>
         </button>
 
         <div v-show="expandedSections[section.id]" class="nav-section__items">
-          <template v-for="item in section.items" :key="item.label">
-            <ElTooltip v-if="!item.children" :content="item.label" placement="right" :show-after="180" :disabled="!collapsed">
+          <template v-for="item in section.items" :key="item.key">
+            <ElTooltip v-if="!item.children" :content="t(item.labelKey)" placement="right" :show-after="200">
               <RouterLink
                 class="nav-item"
                 :class="{ 'nav-item--exact': item.path === '/' }"
                 :to="item.path || '/'"
-                :aria-label="collapsed ? item.label : undefined"
+                :aria-label="t(item.labelKey)"
                 @click="closeOnMobile"
               >
-                <span class="nav-item__symbol" aria-hidden="true">{{ item.symbol }}</span>
-                <span class="nav-item__label">{{ item.label }}</span>
+                <component :is="item.icon" class="nav-item__icon" aria-hidden="true" />
+                <span class="nav-item__label">{{ t(item.labelKey) }}</span>
               </RouterLink>
             </ElTooltip>
 
             <div
               v-else
               class="nav-group"
-              @mouseenter="scheduleFlyout(item.label)"
+              @mouseenter="scheduleFlyout(item.key)"
               @mouseleave="scheduleCloseFlyout"
             >
               <ElPopover
-                :visible="collapsed && activeFlyout === item.label"
+                :visible="activeFlyout === item.key"
                 placement="right-start"
                 :width="208"
+                :offset="4"
                 :show-arrow="false"
                 :persistent="false"
                 popper-class="sidebar-flyout-popover"
@@ -224,19 +228,18 @@ onBeforeUnmount(clearFlyoutTimers)
                     class="nav-item nav-group__toggle"
                     :class="{ 'is-active': isMenuActive(item) }"
                     type="button"
-                    :aria-label="collapsed ? `${item.label}菜单` : undefined"
-                    :aria-expanded="collapsed ? activeFlyout === item.label : expandedMenus[item.label]"
-                    :aria-haspopup="collapsed ? 'menu' : undefined"
-                    @click="onParentClick(item)"
-                    @focus="collapsed && scheduleFlyout(item.label)"
+                    :aria-label="`${t(item.labelKey)}${t('nav.submenuSuffix')}`"
+                    :aria-expanded="activeFlyout === item.key"
+                    aria-haspopup="menu"
+                    @click="toggleFlyout(item.key)"
+                    @focus="scheduleFlyout(item.key)"
                   >
-                    <span class="nav-item__symbol" aria-hidden="true">{{ item.symbol }}</span>
-                    <span class="nav-item__label">{{ item.label }}</span>
-                    <span class="nav-group__chevron" aria-hidden="true">{{ expandedMenus[item.label] ? '−' : '+' }}</span>
+                    <component :is="item.icon" class="nav-item__icon" aria-hidden="true" />
+                    <span class="nav-item__label">{{ t(item.labelKey) }}</span>
                   </button>
                 </template>
-                <div class="nav-flyout" @mouseenter="scheduleFlyout(item.label)" @mouseleave="scheduleCloseFlyout">
-                  <div class="nav-flyout__title">{{ item.label }}</div>
+                <div class="nav-flyout" @mouseenter="scheduleFlyout(item.key)" @mouseleave="scheduleCloseFlyout">
+                  <div class="nav-flyout__title">{{ t(item.labelKey) }}</div>
                   <RouterLink
                     v-for="child in item.children"
                     :key="child.path"
@@ -246,23 +249,10 @@ onBeforeUnmount(clearFlyoutTimers)
                     @click="closeFlyout"
                   >
                     <span class="nav-child__dot" aria-hidden="true"></span>
-                    <span>{{ child.label }}</span>
+                    <span>{{ t(child.labelKey) }}</span>
                   </RouterLink>
                 </div>
               </ElPopover>
-
-              <div v-show="!collapsed && expandedMenus[item.label]" class="nav-group__children">
-                <RouterLink
-                  v-for="child in item.children"
-                  :key="child.path"
-                  class="nav-child"
-                  :to="child.path"
-                  @click="closeOnMobile"
-                >
-                  <span class="nav-child__dot" aria-hidden="true"></span>
-                  <span class="nav-item__label">{{ child.label }}</span>
-                </RouterLink>
-              </div>
             </div>
           </template>
         </div>
@@ -270,22 +260,15 @@ onBeforeUnmount(clearFlyoutTimers)
     </nav>
 
     <div class="app-sidebar__footer">
-      <ElTooltip :content="collapsed ? '固定展开导航' : '收起导航'" placement="right" :show-after="180" :disabled="!collapsed">
-        <button class="sidebar-collapse" type="button" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="toggleCollapsed">
-          <span aria-hidden="true">{{ collapsed ? '»' : '«' }}</span>
-          <span class="nav-item__label">收起导航</span>
-        </button>
-      </ElTooltip>
-      <ElTooltip content="平台运行正常" placement="right" :show-after="180" :disabled="!collapsed">
-        <div class="workspace-status">
+      <ElTooltip :content="t('nav.statusOk')" placement="right" :show-after="180">
+        <div class="workspace-status" role="status" :aria-label="t('nav.statusOk')">
           <span class="workspace-status__dot" aria-hidden="true"></span>
-          <span class="nav-item__label">平台运行正常</span>
         </div>
       </ElTooltip>
-      <ElTooltip v-if="authStore.hasMenuPermission(MENU_PERMISSION.SETTINGS)" content="平台设置" placement="right" :show-after="180" :disabled="!collapsed">
-        <RouterLink class="sidebar-settings" to="/settings" aria-label="平台设置" @click="closeOnMobile">
-          <span class="nav-item__symbol" aria-hidden="true">07</span>
-          <span class="nav-item__label">平台设置</span>
+      <ElTooltip v-if="authStore.hasMenuPermission(MENU_PERMISSION.SETTINGS)" :content="t('nav.settings')" placement="right" :show-after="180">
+        <RouterLink class="sidebar-settings" to="/settings" :aria-label="t('nav.settings')" @click="closeOnMobile">
+          <Setting class="nav-item__icon" aria-hidden="true" />
+          <span class="nav-item__label">{{ t('nav.settings') }}</span>
         </RouterLink>
       </ElTooltip>
     </div>
@@ -296,128 +279,125 @@ onBeforeUnmount(clearFlyoutTimers)
 .app-sidebar {
   position: sticky;
   top: 0;
+  z-index: 12;
   display: flex;
-  width: 13.5rem;
+  width: 4.8rem;
   height: 100vh;
-  flex: 0 0 13.5rem;
+  flex: 0 0 4.8rem;
   flex-direction: column;
-  padding: 1.1rem 0 0.9rem;
-  border-right: 1px solid var(--color-border);
+  padding: 0.85rem 0 0.75rem;
+  border-right: 1px solid var(--color-sidebar-border);
   background: var(--color-sidebar);
-  transition: width 180ms ease, flex-basis 180ms ease;
+  color: var(--color-sidebar-text);
 }
 
 .app-sidebar__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0 1rem 1.2rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  padding-bottom: 0.85rem;
 }
 
 .app-sidebar__mark {
   display: grid;
   width: 2.2rem;
   height: 2.2rem;
-  flex: 0 0 auto;
   place-items: center;
   border-radius: var(--radius-md);
-  background: linear-gradient(160deg, var(--color-accent-strong), var(--color-accent));
-  box-shadow:
-    0 0.4rem 1.2rem var(--color-accent-soft),
-    var(--highlight-panel);
+  background: var(--color-accent);
   color: var(--color-on-accent);
   font-size: 1rem;
   font-weight: 900;
 }
 
-.app-sidebar__brand-text {
-  display: grid;
-  gap: 0.2rem;
-  min-width: 0;
-}
-
-.app-sidebar__brand-text strong {
-  color: var(--color-text-primary);
-  font-size: 1rem;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-
-.app-sidebar__brand-text span {
-  color: var(--color-text-muted);
+.app-sidebar__brand-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-sidebar-muted);
   font-size: 0.62rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .app-sidebar__nav {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.2rem;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.app-sidebar__nav::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-section {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
   width: 100%;
-  padding: 0.8rem 1rem 0.4rem;
+  padding: 0.45rem 0.25rem 0.25rem;
   border: 0;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-sidebar-muted);
   cursor: pointer;
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-align: left;
-  text-transform: uppercase;
+}
+
+.nav-section__line {
+  width: 1.5rem;
+  height: 1px;
+  background: var(--color-sidebar-border);
+}
+
+.nav-section__text {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.56rem;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-section__items {
   display: grid;
-  gap: 0.12rem;
-}
-
-.nav-group {
-  display: grid;
-  gap: 0.12rem;
+  gap: 0.2rem;
 }
 
 .nav-item,
-.sidebar-settings,
-.sidebar-collapse {
+.sidebar-settings {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-height: 2.3rem;
-  margin: 0 0.5rem;
-  padding: 0.5rem 0.65rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.22rem;
+  width: calc(100% - 0.5rem);
+  min-height: 3.1rem;
+  margin: 0 0.25rem;
+  padding: 0.38rem 0.1rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--color-sidebar-muted);
   cursor: pointer;
-  font-size: 0.85rem;
   text-decoration: none;
   transition: color 160ms ease, background 160ms ease;
 }
 
 .nav-item:hover,
-.sidebar-settings:hover,
-.sidebar-collapse:hover {
-  background: var(--color-fill-subtle);
-  color: var(--color-text-primary);
+.sidebar-settings:hover {
+  background: var(--color-sidebar-hover);
+  color: var(--color-sidebar-text);
 }
 
 .nav-item.router-link-active:not(.nav-item--exact),
 .nav-item.router-link-exact-active,
-.sidebar-settings.router-link-active {
-  background: var(--color-accent-soft);
-  color: var(--color-text-primary);
+.sidebar-settings.router-link-active,
+.nav-group__toggle.is-active {
+  background: var(--color-sidebar-active);
+  color: var(--color-sidebar-text);
   font-weight: 700;
 }
 
@@ -425,176 +405,51 @@ onBeforeUnmount(clearFlyoutTimers)
 .nav-item.router-link-exact-active::before,
 .sidebar-settings.router-link-active::before {
   position: absolute;
-  top: 0.35rem;
-  bottom: 0.35rem;
-  left: -0.5rem;
+  top: 0.45rem;
+  bottom: 0.45rem;
+  left: -0.25rem;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--color-accent);
-  box-shadow: 0 0 0.8rem var(--color-accent-line);
+  background: #4ade80;
   content: '';
 }
 
-.nav-group__toggle {
-  width: calc(100% - 1.2rem);
-  text-align: left;
-}
-
-.nav-group__toggle.is-active {
-  color: var(--color-text-primary);
-  font-weight: 700;
-}
-
-.nav-group__toggle.is-active .nav-item__symbol {
-  border-color: var(--color-accent-line);
-  color: var(--color-accent);
-}
-
-.nav-group__chevron {
-  margin-left: auto;
-  color: var(--color-text-muted);
-  font-size: 0.72rem;
-}
-
-.nav-group__children {
-  display: grid;
-  gap: 0.1rem;
-  padding: 0.1rem 0 0.2rem;
-}
-
-.nav-child {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.2rem;
-  margin: 0 0.5rem 0 1.15rem;
-  padding: 0.4rem 0.65rem;
-  border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
-  font-size: 0.8rem;
-  text-decoration: none;
-  transition: color 160ms ease, background 160ms ease;
-}
-
-.nav-child:hover {
-  background: var(--color-fill-subtle);
-  color: var(--color-text-primary);
-}
-
-.nav-child.router-link-active {
-  background: var(--color-accent-soft);
-  color: var(--color-text-primary);
-  font-weight: 700;
-}
-
-.nav-child__dot {
-  width: 0.32rem;
-  height: 0.32rem;
+.nav-item__icon {
+  width: 1.05rem;
+  height: 1.05rem;
   flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-border-strong);
 }
 
-.nav-child.router-link-active .nav-child__dot {
-  background: var(--color-accent);
-  box-shadow: 0 0 0.5rem var(--color-accent-line);
-}
-
-.nav-item__symbol {
-  display: grid;
-  width: 1.6rem;
-  height: 1.6rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-  font-size: 0.58rem;
-  font-weight: 800;
-}
-
-.router-link-active:not(.nav-item--exact) .nav-item__symbol,
-.router-link-exact-active .nav-item__symbol {
-  border-color: var(--color-accent-line);
-  color: var(--color-accent);
+.nav-item__label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.62rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-sidebar__footer {
   display: grid;
-  gap: 0.3rem;
+  justify-items: center;
+  gap: 0.25rem;
   margin-top: auto;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.sidebar-collapse {
-  font-size: 0.78rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-sidebar-border);
 }
 
 .workspace-status {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2rem;
-  padding: 0.3rem 1.15rem;
-  color: var(--color-text-muted);
-  font-size: 0.72rem;
+  display: grid;
+  width: 100%;
+  min-height: 1.5rem;
+  place-items: center;
 }
 
 .workspace-status__dot {
   width: 0.5rem;
   height: 0.5rem;
-  flex: 0 0 auto;
   border-radius: 50%;
-  background: var(--color-accent-strong);
-  box-shadow: 0 0 0 0.28rem var(--color-accent-soft);
-}
-
-/* 桌面端收起态：仅显示图标 */
-@media (min-width: 56.01rem) {
-  .app-sidebar--collapsed {
-    width: 4.5rem;
-    flex-basis: 4.5rem;
-  }
-
-  .app-sidebar--collapsed .app-sidebar__brand {
-    justify-content: center;
-    padding: 0 0 1.2rem;
-  }
-
-  .app-sidebar--collapsed .app-sidebar__brand-text,
-  .app-sidebar--collapsed .nav-section,
-  .app-sidebar--collapsed .nav-item__label,
-  .app-sidebar--collapsed .nav-group__chevron,
-  .app-sidebar--collapsed .nav-group__children {
-    display: none;
-  }
-
-  .app-sidebar--collapsed .nav-item,
-  .app-sidebar--collapsed .sidebar-settings,
-  .app-sidebar--collapsed .sidebar-collapse {
-    justify-content: center;
-    width: calc(100% - 0.9rem);
-    margin: 0.14rem 0.45rem;
-    padding: 0.5rem 0;
-  }
-
-  .app-sidebar--collapsed .nav-item.router-link-active:not(.nav-item--exact)::before,
-  .app-sidebar--collapsed .nav-item.router-link-exact-active::before,
-  .app-sidebar--collapsed .sidebar-settings.router-link-active::before {
-    left: -0.45rem;
-  }
-
-  .app-sidebar--collapsed .nav-group__toggle[aria-expanded='true'] {
-    background: var(--color-accent-soft);
-    color: var(--color-text-primary);
-  }
-
-  .app-sidebar--collapsed .workspace-status {
-    justify-content: center;
-    padding: 0.35rem 0;
-  }
+  background: #4ade80;
 }
 
 @media (max-width: 56rem) {
@@ -610,7 +465,7 @@ onBeforeUnmount(clearFlyoutTimers)
 
   .app-sidebar--open {
     transform: translateX(0);
-    box-shadow: 1.5rem 0 4rem rgba(0, 0, 0, 0.45);
+    box-shadow: 1.5rem 0 4rem rgba(0, 0, 0, 0.35);
   }
 }
 </style>
@@ -635,9 +490,9 @@ onBeforeUnmount(clearFlyoutTimers)
   border-bottom: 1px solid var(--color-border);
   margin-bottom: 0.2rem;
   color: var(--color-text-muted);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .nav-flyout__link {
@@ -662,11 +517,19 @@ onBeforeUnmount(clearFlyoutTimers)
 
 .nav-flyout__link.router-link-active {
   background: var(--color-accent-soft);
-  color: var(--color-text-primary);
+  color: var(--color-accent);
   font-weight: 700;
 }
 
 .nav-flyout__link.router-link-active .nav-child__dot {
   background: var(--color-accent);
+}
+
+.nav-child__dot {
+  width: 0.32rem;
+  height: 0.32rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-border-strong);
 }
 </style>

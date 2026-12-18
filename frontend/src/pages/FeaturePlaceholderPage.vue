@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from '@/i18n'
 
 const route = useRoute()
-const title = computed(() => String(route.meta.title || '功能页面'))
+const { t } = useI18n()
+const title = computed(() => String(route.meta.title || t('notFound.title')))
 </script>
 
 <template>
   <section class="placeholder-page" aria-labelledby="placeholder-title">
-    <p class="placeholder-page__eyebrow">NEXUM CRAFT / PROTOTYPE</p>
+    <p class="placeholder-page__eyebrow">{{ t('notFound.eyebrow') }}</p>
     <h1 id="placeholder-title">{{ title }}</h1>
-    <p>页面骨架已接入，下一阶段将替换为完整的业务交互。</p>
-    <RouterLink class="placeholder-page__link" to="/">返回工作台 <span aria-hidden="true">→</span></RouterLink>
+    <p>{{ t('notFound.desc') }}</p>
+    <RouterLink class="placeholder-page__link" to="/">{{ t('common.backHome') }} <span aria-hidden="true">→</span></RouterLink>
   </section>
 </template>
 
@@ -24,24 +26,21 @@ const title = computed(() => String(route.meta.title || '功能页面'))
   padding: clamp(1.5rem, 5vw, 3.5rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  background:
-    linear-gradient(120deg, var(--color-accent-soft), transparent 48%),
-    var(--color-surface);
+  background: var(--color-surface);
 }
 
 .placeholder-page__eyebrow {
   margin: 0 0 0.75rem;
-  color: var(--color-accent);
-  font-size: 0.68rem;
-  font-weight: 800;
+  color: var(--color-text-muted);
+  font-size: 0.73rem;
+  font-weight: 700;
   letter-spacing: 0.13em;
 }
 
 .placeholder-page h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(2rem, 6vw, 3.8rem);
-  letter-spacing: -0.07em;
+  font-size: 1.6rem;
 }
 
 .placeholder-page p:not(.placeholder-page__eyebrow) {
@@ -54,8 +53,8 @@ const title = computed(() => String(route.meta.title || '功能页面'))
   gap: 0.5rem;
   margin-top: 1.75rem;
   color: var(--color-accent);
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-size: 0.87rem;
+  font-weight: 600;
   text-decoration: none;
 }
 </style>

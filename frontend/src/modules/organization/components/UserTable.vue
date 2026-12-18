@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElAvatar, ElButton, ElEmpty, ElPagination, ElTable, ElTableColumn } from 'element-plus'
+import { ElAvatar, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElPagination, ElTable, ElTableColumn } from 'element-plus'
+import { MoreFilled } from '@element-plus/icons-vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 import type { OrganizationUser } from '../stores/organization.store'
@@ -12,6 +13,7 @@ const emit = defineEmits<{
   statusChange: [userId: string, status: 'ENABLED' | 'DISABLED']
   edit: [user: OrganizationUser]
   delete: [user: OrganizationUser]
+  clearKeyword: []
 }>()
 const { activeDepartment, activeUsers, isRefreshing, isUsersRefreshing, userPage } = storeToRefs(store)
 const normalizedKeyword = computed(() => props.keyword.trim().toLowerCase())
@@ -21,6 +23,10 @@ const visibleUsers = computed(() => {
     user.name.toLowerCase().includes(normalizedKeyword.value) || user.username.toLowerCase().includes(normalizedKeyword.value))
 })
 const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
+
+function handleRowCommand(command: string | number | object, row: OrganizationUser): void {
+  if (command === 'delete') emit('delete', row)
+}
 </script>
 
 <template>
@@ -63,29 +69,46 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
       <ElTableColumn label="最近活跃" min-width="100">
         <template #default="{ row }"><span class="user-table__time">{{ row.lastActive }}</span></template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="190" align="right">
+      <ElTableColumn label="操作" width="170" align="right">
         <template #default="{ row }">
-          <ElButton
-            link
-            type="primary"
-            :disabled="store.isCommandRefreshing"
-            :data-testid="`user-edit-${row.id}`"
-            @click="emit('edit', row)"
-          >编辑</ElButton>
-          <ElButton
-            link
-            type="danger"
-            :disabled="store.isCommandRefreshing || row.username === 'admin'"
-            :data-testid="`user-delete-${row.id}`"
-            :aria-label="row.username === 'admin' ? '内置管理员不可删除' : `删除${row.name}`"
-            @click="emit('delete', row)"
-          >删除</ElButton>
-          <ElButton
-            link
-            :type="row.status === 'active' ? 'danger' : 'primary'"
-            :disabled="store.isCommandRefreshing"
-            @click="emit('statusChange', row.id, row.status === 'active' ? 'DISABLED' : 'ENABLED')"
-          >{{ row.status === 'active' ? '禁用' : '启用' }}</ElButton>
+          <div class="user-row-actions">
+            <ElButton
+              link
+              type="primary"
+              :disabled="store.isCommandRefreshing"
+              :data-testid="`user-edit-${row.id}`"
+              @click="emit('edit', row)"
+            >编辑</ElButton>
+            <ElButton
+              link
+              :type="row.status === 'active' ? 'danger' : 'primary'"
+              :disabled="store.isCommandRefreshing"
+              @click="emit('statusChange', row.id, row.status === 'active' ? 'DISABLED' : 'ENABLED')"
+            >{{ row.status === 'active' ? '禁用' : '启用' }}</ElButton>
+            <ElDropdown
+              trigger="click"
+              :disabled="store.isCommandRefreshing"
+              @command="handleRowCommand($event, row as OrganizationUser)"
+            >
+              <ElButton
+                link
+                class="user-row-actions__more"
+                :data-testid="`user-actions-${row.id}`"
+                :aria-label="`更多操作：${row.name}`"
+              ><MoreFilled /></ElButton>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem
+                    command="delete"
+                    class="is-danger-item"
+                    :disabled="row.username === 'admin'"
+                    :data-testid="`user-delete-${row.id}`"
+                    :title="row.username === 'admin' ? '内置管理员不可删除' : `删除${row.name}`"
+                  >删除</ElDropdownItem>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
+          </div>
         </template>
       </ElTableColumn>
     </ElTable>
@@ -93,12 +116,14 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
       v-else
       :description="normalizedKeyword ? '没有匹配的成员，请调整搜索关键词' : hasActiveDepartment ? '当前部门暂无成员' : '暂无平台成员'"
       :image-size="72"
-    />
+    >
+      <ElButton v-if="normalizedKeyword" data-testid="user-clear-keyword" @click="emit('clearKeyword')">清空筛选条件</ElButton>
+    </ElEmpty>
     <ElPagination
-      v-if="userPage.totalPages > 1"
+      v-if="visibleUsers.length"
       class="user-pagination"
       background
-      layout="prev, pager, next"
+      layout="total, prev, pager, next, jumper"
       :current-page="userPage.page"
       :page-size="userPage.pageSize"
       :total="userPage.total"
@@ -136,7 +161,27 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 
 .user-table__grid :deep(.el-table__cell) {
   padding: 0.42rem 0;
-  font-size: 0.78rem;
+  font-size: 0.87rem;
+}
+
+.user-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.user-row-actions :deep(.el-dropdown) {
+  vertical-align: middle;
+}
+
+.user-row-actions__more {
+  padding: 0 0.3rem;
+  color: var(--color-text-secondary);
+}
+
+.user-row-actions__more :deep(svg) {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 
 .user-table__grid :deep(.el-table__cell .cell) {
@@ -230,5 +275,16 @@ const hasActiveDepartment = computed(() => Boolean(activeDepartment.value))
 .user-pagination :deep(.el-pager li.is-active) {
   background: var(--color-accent);
   color: var(--color-on-accent);
+}
+</style>
+
+<style lang="scss">
+.el-dropdown-menu__item.is-danger-item {
+  color: var(--color-danger);
+}
+
+.el-dropdown-menu__item.is-danger-item:not(.is-disabled):hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 </style>

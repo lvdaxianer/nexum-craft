@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import SkillMarketplacePage from './SkillMarketplacePage.vue'
 import * as marketplaceApi from '../api'
 import type { SkillResource } from '../skill.types'
+import * as notifyModule from '@/utils/notify'
 
 function buildSkill(overrides: Partial<SkillResource> = {}): SkillResource {
   return {
@@ -67,7 +68,7 @@ describe('Skill global actions', () => {
     const cancel = vi.spyOn(marketplaceApi, 'cancelGlobalSkillResourceRequest')
       .mockRejectedValue(new Error('Runtime 全局 Skill 操作不可用'))
     const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
-    const error = vi.spyOn(ElMessage, 'error').mockImplementation(() => undefined as never)
+    const error = vi.spyOn(notifyModule, 'notifyError').mockImplementation(() => undefined as never)
     const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
     await flushPromises()
 

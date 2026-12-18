@@ -6,6 +6,7 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
 import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
+import { notifyError } from '@/utils/notify'
 
 type ModelTypeFilter = ModelType | 'all'
 type ModelStatusFilter = 'all' | 'enabled' | 'disabled'
@@ -179,9 +180,9 @@ async function probeModel(id: string): Promise<void> {
       ? `模型探测成功，耗时 ${result.probeLatencyMs ?? 0} ms`
       : result.probeMessage || '模型探测失败'
     if (result.probeStatus === 'success') ElMessage.success(message)
-    else ElMessage.error(message)
+    else notifyError(message)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '模型探测失败，请重试。')
+    notifyError(error instanceof Error ? error.message : '模型探测失败，请重试。')
   } finally {
     probingId.value = null
   }

@@ -2,7 +2,7 @@
 @use './mixins';
 
 :root {
-  font-family: 'Avenir Next', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  font-family: var(--font-sans);
   color: var(--color-text-primary);
   background: var(--color-canvas);
   font-synthesis: none;
@@ -23,21 +23,7 @@ body {
   min-width: 20rem;
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(60rem 22rem at 50% -10rem, rgba(22, 163, 74, 0.05), transparent 70%),
-    var(--color-canvas);
-}
-
-body::before {
-  position: fixed;
-  z-index: 0;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(22, 33, 26, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(22, 33, 26, 0.02) 1px, transparent 1px);
-  background-size: 3rem 3rem;
-  content: '';
-  pointer-events: none;
+  background: var(--color-canvas);
 }
 
 #app {
@@ -135,6 +121,36 @@ select:focus-visible {
   --el-pagination-button-bg-color: transparent;
   --el-pagination-button-disabled-bg-color: transparent;
   --el-pagination-hover-color: var(--color-accent);
+  --el-font-family: var(--font-sans);
+}
+
+.el-button,
+.el-input,
+.el-select,
+.el-form-item {
+  font-size: 0.93rem;
+}
+
+.el-table {
+  font-size: 0.87rem;
+}
+
+.el-message {
+  right: 1.25rem;
+  left: auto;
+  top: 1rem;
+  transform: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+}
+
+.el-message.is-center {
+  justify-content: flex-start;
+}
+
+.el-message-fade-enter-from,
+.el-message-fade-leave-to {
+  transform: translateX(1rem);
 }
 
 .el-drawer {
