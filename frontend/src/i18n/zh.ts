@@ -27,7 +27,7 @@ export const zh: Record<string, string> = {
   'route.workspaces': '工作区',
   'route.workspaceCreate': '新建工作区',
   'route.workspaceVersions': '工作区版本',
-  'route.codingWorkbench': 'Coding 工作台',
+  'route.codingWorkbench': '工作区编辑器',
   'route.deliveryWorkbench': '需求交付工作台',
   'nav.ariaLabel': '平台导航',
   'nav.collapse': '收起导航',

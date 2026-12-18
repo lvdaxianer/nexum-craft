@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
 import { useCodingStore } from '../stores/coding.store'
+import { languageForPath } from '../editor-languages'
+import CodeEditorHost from './CodeEditorHost.vue'
 
 interface Props { workspaceId: string }
-const props = defineProps<Props>()
+defineProps<Props>()
 const store = useCodingStore()
-const { activeFile } = storeToRefs(store)
-const draft = ref('')
-
-watch(() => activeFile.value?.id, () => { draft.value = activeFile.value?.content || '' }, { immediate: true })
+const { activeFile, openTabFiles } = storeToRefs(store)
 
 const statusText = computed(() => {
   if (activeFile.value?.saveStatus === 'saving') return '保存中'
@@ -18,19 +17,31 @@ const statusText = computed(() => {
   if (activeFile.value?.saveStatus === 'unsaved') return '未保存'
   return '已保存'
 })
+const editorLanguage = computed(() => (activeFile.value ? languageForPath(activeFile.value.path) : 'plaintext'))
 
 /**
- * 将编辑器输入同步到工作区草稿。
- * @param event 编辑器输入事件
+ * 处理适配层回传的编辑内容，写入 store 草稿并标记未保存。
+ * @param value 最新内容
  * @return void
  * @author lvdaxianer@yeah.net
- * @date 2026-12-02
+ * @date 2026-12-19
  */
-function updateContent(event: Event) {
+function updateContent(value: string) {
   if (!activeFile.value) return
-  const target = event.target as HTMLTextAreaElement
-  draft.value = target.value
-  store.updateFileContent(activeFile.value.id, target.value)
+  store.updateFileContent(activeFile.value.id, value)
+}
+
+/**
+ * 监听 Ctrl/Cmd + S 保存当前文件（Monaco 未占用该快捷键，事件可冒泡到 window）。
+ * @param event 键盘事件
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function handleSaveShortcut(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+  event.preventDefault()
+  void store.saveFile()
 }
 
 /**
@@ -42,18 +53,30 @@ function updateContent(event: Event) {
 function retrySave() {
   void store.saveFile()
 }
+
+onMounted(() => window.addEventListener('keydown', handleSaveShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', handleSaveShortcut))
 </script>
 
 <template>
-  <section class="editor-pane panel-surface" :aria-label="`${props.workspaceId} 编辑器`">
+  <section class="editor-pane panel-surface" :aria-label="`${workspaceId} 编辑器`">
+    <div v-if="openTabFiles.length" class="editor-tabs" role="tablist" aria-label="打开的文件">
+      <span v-for="file in openTabFiles" :key="file.id" class="editor-tab" :class="{ 'is-active': activeFile?.id === file.id }" :data-tab-id="file.id" role="tab" :aria-selected="activeFile?.id === file.id" @click="store.selectFile(file.id)">
+        <span class="editor-tab__name">{{ file.name }}</span>
+        <span v-if="file.saveStatus === 'unsaved'" class="editor-tab__dirty" aria-label="未保存">•</span>
+        <button class="editor-tab__close" type="button" :aria-label="`关闭 ${file.name}`" @click.stop="store.closeTab(file.id)">×</button>
+      </span>
+    </div>
     <div class="editor-heading">
       <div class="editor-heading__file"><span class="file-mark" aria-hidden="true">◇</span><strong id="editor-title">{{ activeFile?.name || '未选择文件' }}</strong><span v-if="activeFile" class="editor-heading__path">{{ activeFile.path }}</span></div>
-      <div class="editor-heading__meta"><span>{{ activeFile?.language || 'text' }}</span><span class="editor-status" :class="`is-${activeFile?.saveStatus || 'saved'}`" role="status">{{ statusText }}</span><ElButton v-if="activeFile?.saveStatus === 'failed'" link type="danger" @click="retrySave">重试</ElButton></div>
+      <div class="editor-heading__meta"><span>{{ activeFile?.language || 'text' }}</span><span class="editor-status" :class="`is-${activeFile?.saveStatus || 'saved'}`" role="status">{{ statusText }}</span><ElButton v-if="activeFile?.saveStatus === 'failed'" data-retry-save link type="danger" @click="retrySave">重试</ElButton></div>
+    </div>
+    <div v-if="activeFile?.binary" class="editor-binary-banner" role="note">
+      <strong>二进制文件不可编辑</strong>
+      <span>{{ activeFile.name }} 不是文本文件，工作区编辑器暂不支持查看或修改，已锁定为只读。</span>
     </div>
     <div v-if="activeFile" class="editor-body">
-      <div class="line-numbers" aria-hidden="true"><span v-for="line in (draft.split('\n').length || 1)" :key="line">{{ line }}</span></div>
-      <!-- 组件库无代码编辑器能力，保留原生 textarea 作为编辑载体 -->
-      <textarea :value="draft" :aria-label="`编辑 ${activeFile.name}`" spellcheck="false" @input="updateContent"></textarea>
+      <CodeEditorHost :model-value="activeFile.content || ''" :language="editorLanguage" :read-only="Boolean(activeFile.binary)" @update:model-value="updateContent" />
     </div>
     <div v-else class="editor-empty"><strong>选择一个文件开始编码</strong><span>从左侧文件树选择文件。</span></div>
   </section>
@@ -62,6 +85,12 @@ function retrySave() {
 <style lang="scss" scoped>
 .panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .editor-pane { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
+.editor-tabs { display: flex; align-items: center; gap: 0.2rem; padding: 0.35rem 0.5rem 0; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.editor-tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.55rem; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; color: var(--color-text-muted); cursor: pointer; font-size: 0.68rem; white-space: nowrap; }
+.editor-tab.is-active { border-color: var(--color-border); background: var(--color-code-bg-raised); color: var(--color-text-primary); }
+.editor-tab__dirty { color: var(--color-warning); }
+.editor-tab__close { padding: 0 0.2rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.72rem; }
+.editor-tab__close:hover { background: var(--color-danger-soft); color: var(--color-danger); }
 .editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 3.1rem; padding: 0 1rem; border-bottom: 1px solid var(--color-border); }
 .editor-heading__file, .editor-heading__meta { display: flex; align-items: center; min-width: 0; gap: 0.55rem; }
 .editor-heading__file strong { overflow: hidden; color: var(--color-text-primary); font-size: 0.78rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -71,9 +100,10 @@ function retrySave() {
 .editor-status { padding: 0.2rem 0.4rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent); }
 .editor-status.is-unsaved, .editor-status.is-saving { background: var(--color-warning-soft); color: var(--color-warning); }
 .editor-status.is-failed { background: var(--color-danger-soft); color: var(--color-danger); }
-.editor-body { display: grid; min-height: 0; flex: 1; grid-template-columns: 2.7rem minmax(0, 1fr); background: var(--color-code-bg-raised); }
-.line-numbers { display: grid; align-content: start; padding: 1rem 0.55rem 1rem 0; color: var(--color-code-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.7rem; line-height: 1.65; text-align: right; user-select: none; }
-.editor-body textarea { width: 100%; min-height: 15rem; padding: 1rem 1rem 1rem 0.4rem; border: 0; outline: 0; background: transparent; color: var(--color-code-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; line-height: 1.65; resize: none; tab-size: 2; }
+.editor-body { display: flex; min-height: 0; flex: 1; background: var(--color-code-bg-raised); }
+.editor-body :deep(.code-editor-host) { flex: 1; }
+.editor-binary-banner { display: grid; gap: 0.25rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--color-warning-line, var(--color-border)); background: var(--color-warning-soft); color: var(--color-warning); font-size: 0.68rem; }
+.editor-binary-banner span { color: var(--color-text-muted); }
 .editor-empty { display: grid; place-items: center; min-height: 20rem; gap: 0.4rem; color: var(--color-text-muted); font-size: 0.78rem; }
 .editor-empty strong { color: var(--color-text-primary); }
 @media (max-width: 40rem) { .editor-heading__path { display: none; } .editor-heading__meta > span:first-child { display: none; } }

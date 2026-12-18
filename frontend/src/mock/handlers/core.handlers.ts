@@ -1144,6 +1144,27 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
 }
 
 /**
+ * 删除工作区文件或目录（目录递归移除）。
+ * @param request 删除请求
+ * @param database Mock 数据库
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function handleDeleteFile(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, FILE_PATH)
+  const workspaceId = match?.[1] || 'workspace-main'
+  const fileId = match?.[2] || ''
+  ensureWorkspaceWritable(database, workspaceId)
+  const files = database.codingFilesByWorkspace[workspaceId] || []
+  const target = files.find((file) => file.id === fileId)
+  if (!target) throw new ApiError(404, 'NOT_FOUND', '文件不存在或已被删除')
+  if (target.path.split('/').includes('.git')) throw new ApiError(400, 'FORBIDDEN_PATH', '不允许删除 .git 元数据')
+  database.codingFilesByWorkspace[workspaceId] = files.filter((file) => file.id !== fileId && !(target.kind === 'folder' && (file.path === target.path || file.path.startsWith(`${target.path}/`))))
+  return null
+}
+
+/**
  * 返回快速会话分页数据，模拟后端的零基页码契约。
  * @param request 会话列表请求
  * @param database Mock 数据库
@@ -1486,5 +1507,6 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: TERMINAL_PATH, handler: handleTerminal },
     { method: 'POST', pattern: TERMINAL_EXEC_PATH, handler: handleTerminalExec },
     { method: 'PUT', pattern: FILE_PATH, handler: handleSaveFile },
+    { method: 'DELETE', pattern: FILE_PATH, handler: handleDeleteFile },
   ]
 }

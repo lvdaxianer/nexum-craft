@@ -27,7 +27,7 @@ export const en: Record<string, string> = {
   'route.workspaces': 'Workspaces',
   'route.workspaceCreate': 'New workspace',
   'route.workspaceVersions': 'Workspace versions',
-  'route.codingWorkbench': 'Coding workbench',
+  'route.codingWorkbench': 'Workspace editor',
   'route.deliveryWorkbench': 'Delivery workbench',
   'nav.ariaLabel': 'Platform navigation',
   'nav.collapse': 'Collapse sidebar',

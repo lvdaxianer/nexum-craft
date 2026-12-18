@@ -2,6 +2,11 @@ import type { CodingFile, DiffLine, TerminalLine } from '@/modules/coding/api'
 
 export const codingFilesByWorkspace: Record<string, CodingFile[]> = {
   'workspace-main': [
+    { id: 'folder-git', name: 'git', path: 'git', kind: 'folder' },
+    { id: 'folder-ai-test', name: 'nexum-ai-test', path: 'git/nexum-ai-test', kind: 'folder' },
+    { id: 'file-ai-readme', name: 'README.md', path: 'git/nexum-ai-test/README.md', kind: 'file', language: 'markdown', content: '# nexum-ai-test\n\nAI 集成测试目录。\n', saveStatus: 'saved' },
+    { id: 'file-ai-index', name: 'index.ts', path: 'git/nexum-ai-test/index.ts', kind: 'file', language: 'typescript', content: 'export const answer = 42\n', saveStatus: 'saved' },
+    { id: 'file-ai-logo', name: 'logo.png', path: 'git/nexum-ai-test/logo.png', kind: 'file', language: 'plaintext', binary: true, saveStatus: 'saved' },
     { id: 'folder-src', name: 'src', path: 'src', kind: 'folder' },
     { id: 'folder-components', name: 'components', path: 'src/components', kind: 'folder' },
     { id: 'file-app', name: 'App.vue', path: 'src/App.vue', kind: 'file', language: 'vue', content: '<script setup lang="ts">\n\nconst workspaceName = \'NexumCraftApp\'\n</script>\n\n<template>\n  <main class="app-shell">\n    <h1>{{ workspaceName }}</h1>\n  </main>\n</template>\n', saveStatus: 'saved' },

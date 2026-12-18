@@ -16,7 +16,6 @@ import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.v
 import WorkspaceVersionPage from '@/modules/workspace/pages/WorkspaceVersionPage.vue'
 import SessionWorkbenchPage from '@/modules/session/pages/SessionWorkbenchPage.vue'
 import SessionModePage from '@/modules/session/pages/SessionModePage.vue'
-import CodingWorkbenchPage from '@/modules/coding/pages/CodingWorkbenchPage.vue'
 import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
 import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
 import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
@@ -65,7 +64,7 @@ const router = createRouter({
         { path: 'workspaces/:id', redirect: (to) => `/workspaces/${String(to.params.id)}/session`, meta: { menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/session', name: 'session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/versions', name: 'workspace-versions', component: WorkspaceVersionPage, meta: { title: '工作区版本', menuPermission: MENU_PERMISSION.PROJECTS } },
-        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: CodingWorkbenchPage, meta: { title: 'Coding 工作台', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: () => import('@/modules/coding/pages/CodingWorkbenchPage.vue'), meta: { title: '工作区编辑器', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'organization', redirect: '/organization/departments' },
         { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理', menuPermission: MENU_PERMISSION.DEPARTMENTS } },

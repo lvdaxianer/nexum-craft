@@ -253,7 +253,7 @@ function openVersionDrawer(): void {
 
     <div class="workspace-drawer__actions">
         <RouterLink class="workspace-drawer__action workspace-drawer__action--primary" :to="`/workspaces/${workspace.id}/session`" @click="emit('close')">进入会话 ↗</RouterLink>
-        <RouterLink v-if="workspace.type === 'git'" class="workspace-drawer__action" :to="`/workspaces/${workspace.id}/coding`" @click="emit('close')">Coding 工作台 ↗</RouterLink>
+        <RouterLink v-if="workspace.type === 'git'" class="workspace-drawer__action" :to="`/workspaces/${workspace.id}/coding`" @click="emit('close')">打开编辑器 ↗</RouterLink>
       </div>
 
       <div class="workspace-drawer__content">

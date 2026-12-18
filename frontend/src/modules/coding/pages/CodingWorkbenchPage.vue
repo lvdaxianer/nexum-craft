@@ -55,9 +55,9 @@ function retryWorkspaceLoad() {
   <div v-if="workspaceId" class="coding-workbench" :data-active-panel="activePanel">
     <section class="workbench-heading">
       <div>
-        <p class="workbench-heading__eyebrow">CODING / NEXUM SESSION</p>
-        <h1>Coding 工作台</h1>
-        <p>在隔离工作区内完成文件编辑、Agent 协作、命令执行和变更检查。</p>
+        <p class="workbench-heading__eyebrow">WORKSPACE EDITOR / NEXUM SESSION</p>
+        <h1>工作区编辑器</h1>
+        <p>在工作区根目录内完成文件编辑、保存与删除，终端与 Agent 面板作为辅助能力。</p>
       </div>
       <span class="workbench-heading__hint">桌面三栏 · 移动端面板切换</span>
     </section>
@@ -66,11 +66,11 @@ function retryWorkspaceLoad() {
     <p v-if="codingStore.isLoading" class="workbench-feedback" role="status">正在同步工作区文件…</p>
     <p v-if="codingStore.loadError" class="workbench-feedback workbench-feedback--error" role="alert">{{ codingStore.loadError }} <ElButton link type="primary" @click="retryWorkspaceLoad">重试</ElButton></p>
 
-    <nav class="mobile-panel-tabs" aria-label="Coding 面板切换" role="tablist">
+    <nav class="mobile-panel-tabs" aria-label="工作区编辑器面板切换" role="tablist">
       <button v-for="panel in workbenchPanels" :key="panel.id" :data-panel-tab="panel.id" type="button" role="tab" :aria-selected="activePanel === panel.id" @click="layout.selectPanel(panel.id)">{{ panel.label }}</button>
     </nav>
 
-    <section class="workbench-grid" aria-label="Coding 工作区">
+    <section class="workbench-grid" aria-label="工作区编辑器">
       <div class="panel-region panel-region--files" :class="{ 'is-mobile-active': activePanel === 'files' }"><WorkspaceFileTree :workspace-id="workspaceId" /></div>
       <div class="workbench-column workbench-column--editor">
         <div class="panel-region panel-region--editor" :class="{ 'is-mobile-active': activePanel === 'editor' }"><CodeEditorPane :workspace-id="workspaceId" /></div>

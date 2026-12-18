@@ -44,11 +44,12 @@ test.describe('Nexum Craft 核心流程', () => {
     await expect(page).toHaveURL(/\/workspaces\/workspace-/)
     await page.getByRole('link', { name: /进入 Coding 工作台/ }).click()
 
-    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: 'Coding 工作台' })).toBeVisible()
+    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()
     await expect(page.locator('[data-file-id="file-app"]')).toBeVisible()
     await page.locator('[data-file-id="file-app"]').click()
-    await page.getByLabel('编辑 App.vue').fill('const e2eReady = true')
-    await page.getByRole('button', { name: '保存' }).click()
+    await page.locator('.monaco-editor .view-lines').click()
+    await page.keyboard.type('const e2eReady = true')
+    await page.keyboard.press('Control+s')
     await expect(page.locator('.editor-status').filter({ hasText: '已保存' })).toBeVisible()
     await page.getByRole('button', { name: '运行检查' }).click()
     await expect(page.getByText('命令执行完成')).toBeVisible()
@@ -118,7 +119,7 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await login(page)
     await page.goto('/workspaces/workspace-main/coding')
-    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: 'Coding 工作台' })).toBeVisible()
+    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()
 
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,

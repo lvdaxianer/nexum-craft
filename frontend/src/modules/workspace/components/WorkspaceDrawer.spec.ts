@@ -32,7 +32,7 @@ describe('WorkspaceDrawer', () => {
     expect(wrapper.text()).toContain('/data/nexum/projects/nexum/workspaces/main')
     expect(wrapper.text()).toContain('develop')
     expect(wrapper.text()).toContain('进入会话')
-    expect(wrapper.text()).toContain('Coding 工作台')
+    expect(wrapper.text()).toContain('打开编辑器')
   })
 
   it('loads workspace detail and snapshots when opened', async () => {
