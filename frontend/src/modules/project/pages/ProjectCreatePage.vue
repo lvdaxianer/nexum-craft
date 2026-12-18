@@ -5,6 +5,7 @@ import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { listModelsRequest } from '@/modules/marketplace/api'
 import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
 import { getPlatformRootStatusRequest, type PlatformRootStatus } from '../api'
+import { createProjectRepositoryDraft, deriveRepositoryDirectory, isProjectRepositoryDraftValid, toProjectRepositoryInputs, type ProjectRepositoryDraft } from '../repository-config'
 import ProjectCapabilityPicker from '../components/ProjectCapabilityPicker.vue'
 import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
 import { saveSourcePreparation } from '@/modules/session/source-preparation'
@@ -25,14 +26,21 @@ const models = shallowRef<ModelRecord[]>([])
 const rootStatus = shallowRef<PlatformRootStatus | null>(null)
 const rootLoading = shallowRef(false)
 const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
-const branchInput = shallowRef('main')
+let repositorySequence = 0
+const repositories = reactive<ProjectRepositoryDraft[]>([createProjectRepositoryDraft(`repository-${++repositorySequence}`)])
 const idempotencyKey = shallowRef('')
 
 const textModels = computed(() => models.value.filter((model) => model.type === 'text-generation' && model.enabled))
 const multimodalModels = computed(() => models.value.filter((model) => model.type === 'multimodal' && model.enabled))
+const repositoryRows = repositories
+const hasValidGitRepositories = computed(() => repositories.length > 0 && repositories.every(isProjectRepositoryDraftValid))
+const hasValidSource = computed(() => {
+  if (selectedScenario.value === 'qa' || selectedType.value === 'blank') return true
+  return selectedType.value === 'git' ? hasValidGitRepositories.value : Boolean(form.source.trim())
+})
 const canSubmit = computed(() => Boolean(
   form.name.trim()
-  && (selectedScenario.value === 'qa' || selectedType.value === 'blank' || form.source.trim())
+  && hasValidSource.value
   && form.textModelId
   && form.multimodalModelId
   && (selectedScenario.value !== 'custom' || Boolean(selectedTemplateId.value ? selectedTemplateVersion.value : selectedPromptId.value))
@@ -71,6 +79,40 @@ function selectScenario(scenario: ProjectScenario): void {
   }
 }
 
+/**
+ * 在项目创建表单末尾追加一个 Git 仓库草稿。
+ * @returns void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function addRepository(): void {
+  repositories.push(createProjectRepositoryDraft(`repository-${++repositorySequence}`))
+}
+
+/**
+ * 删除指定 Git 仓库草稿，并保留至少一行输入。
+ * @param id 仓库草稿标识
+ * @returns void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function removeRepository(id: string): void {
+  if (repositories.length <= 1) return
+  const index = repositories.findIndex((repository) => repository.id === id)
+  if (index >= 0) repositories.splice(index, 1)
+}
+
+/**
+ * 获取仓库草稿在当前列表中的位置。
+ * @param id 仓库草稿标识
+ * @returns 从零开始的列表位置
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+function repositoryPosition(id: string): number {
+  return repositories.findIndex((repository) => repository.id === id)
+}
+
 async function loadModels() {
   modelLoading.value = true
   modelError.value = ''
@@ -98,7 +140,7 @@ async function loadRootStatus() {
 onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
-  () => [form.name, form.description, form.source, branchInput.value, form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
+  () => [form.name, form.description, form.source, repositories.map((repository) => `${repository.source}|${repository.branch}|${repository.purpose}`).join(','), form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
   () => {
     if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
   },
@@ -119,13 +161,15 @@ async function submit() {
   }
 
   try {
+    const gitRepositories = selectedType.value === 'git' ? toProjectRepositoryInputs(repositories) : undefined
+    const primaryRepository = gitRepositories?.[0]
     const provision = await store.provisionProject({
       name: form.name.trim(),
       description: form.description.trim() || '暂无项目描述',
       scenario: selectedScenario.value,
       type: selectedType.value,
-      source: form.source.trim(),
-      branch: selectedType.value === 'git' ? branchInput.value.trim() || 'main' : undefined,
+      source: selectedType.value === 'git' ? primaryRepository?.source || '' : form.source.trim(),
+      branch: selectedType.value === 'git' ? primaryRepository?.branch || 'main' : undefined,
       textModelId: form.textModelId,
       multimodalModelId: form.multimodalModelId,
       idempotencyKey: idempotencyKey.value || undefined,
@@ -133,6 +177,7 @@ async function submit() {
       templateVersion: selectedScenario.value === 'custom' && selectedTemplateId.value ? selectedTemplateVersion.value ?? undefined : undefined,
       promptId: selectedScenario.value === 'custom' && !selectedTemplateId.value ? selectedPromptId.value || undefined : undefined,
       skillIds: selectedScenario.value === 'custom' && !selectedTemplateId.value ? selectedSkillIds.value : undefined,
+      repositories: gitRepositories,
     })
     if (provision.status !== 'READY' || !provision.sessionRoute) {
       throw new Error(provision.errorMessage || '项目初始化未完成，请重试。')
@@ -140,7 +185,7 @@ async function submit() {
     if (selectedType.value === 'git') {
       saveSourcePreparation(provision.workspaceId, provision.repositories?.length
         ? { repositories: provision.repositories }
-        : { source: form.source.trim(), branch: branchInput.value.trim() || 'main' })
+        : { source: primaryRepository?.source || '', branch: primaryRepository?.branch || 'main' })
     }
     await router.push(provision.sessionRoute)
   } catch (error) {
@@ -274,18 +319,69 @@ async function submit() {
           <p v-if="modelLoading" class="field-hint">正在加载平台可用模型…</p>
           <p v-else-if="modelError" class="form-error" role="alert">{{ modelError }} 可重试后继续，当前输入已保留。</p>
           <p v-else-if="textModels.length === 0 || multimodalModels.length === 0" class="field-hint">平台需要同时配置启用的文本生成模型和多模态模型。</p>
-          <label v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType !== 'blank'" class="field field--full">
-            <span>{{ selectedType === 'git' ? '远程 Git 仓库地址' : '项目目录名称' }}</span>
-            <ElInput
-              v-model="form.source"
-              data-testid="project-source-input"
-              required
-              :placeholder="selectedType === 'git' ? 'https://git.example.com/group/repository.git' : '例如：payment-exploration'"
-            />
-          </label>
-          <label v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'git'" class="field field--full">
-            <span>初始 Git 分支</span>
-            <ElInput v-model="branchInput" data-testid="project-branch-input" required placeholder="例如：main" />
+          <div v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'git'" class="field field--full">
+            <div class="repository-heading">
+              <span>Git 仓库列表 <em>至少一个</em></span>
+              <span class="field-hint-inline">代码会分别准备到 `git/&lt;仓库名&gt;/`</span>
+            </div>
+            <div class="repository-list" data-testid="git-repository-list">
+              <!-- @vue-ignore -->
+              <div v-for="repo in repositoryRows" :key="repo.id" class="repository-row" :data-testid="`project-repository-row-${repo.id}`">
+                <div class="repository-row__index" aria-hidden="true">{{ repositoryPosition(repo.id) + 1 }}</div>
+                <div class="repository-row__fields">
+                  <label class="field field--full">
+                    <span>仓库地址</span>
+                    <!-- @vue-ignore -->
+                    <ElInput
+                      v-model="repo.source"
+                      :data-testid="repositoryPosition(repo.id) === 0 ? 'project-source-input' : 'project-repository-source'"
+                      data-repository-field="source"
+                      required
+                      placeholder="https://git.example.com/group/repository.git"
+                    />
+                  </label>
+                  <label class="field">
+                    <span>分支</span>
+                    <!-- @vue-ignore -->
+                    <ElInput
+                      v-model="repo.branch"
+                      :data-testid="repositoryPosition(repo.id) === 0 ? 'project-branch-input' : 'project-repository-branch'"
+                      data-repository-field="branch"
+                      required
+                      placeholder="例如：main"
+                    />
+                  </label>
+                  <label class="field">
+                    <span>用途 <small>可选</small></span>
+                    <!-- @vue-ignore -->
+                    <ElInput v-model="repo.purpose" data-testid="project-repository-purpose" data-repository-field="purpose" placeholder="例如：前端应用" />
+                  </label>
+                  <!-- @vue-ignore -->
+                  <p class="repository-row__target" data-testid="repository-target">
+                    本地目录：
+                    <!-- @vue-ignore -->
+                    <code v-text="`git/${deriveRepositoryDirectory(repo.source) || '未命名仓库'}/`"></code>
+                  </p>
+                </div>
+                <!-- @vue-ignore -->
+                <button
+                  v-if="repositories.length > 1"
+                  type="button"
+                  class="repository-row__remove"
+                  data-testid="remove-git-repository"
+                  :aria-label="`删除第 ${repositoryPosition(repo.id) + 1} 个 Git 仓库`"
+                  @click="removeRepository(repo.id)"
+                >删除</button>
+              </div>
+            </div>
+            <button type="button" class="repository-add" data-testid="add-git-repository" @click="addRepository">＋ 添加 Git 仓库</button>
+            <p v-if="!hasValidGitRepositories" class="field-hint">请填写每个仓库的来源和分支；目录名会从仓库地址自动推导。</p>
+          </div>
+          <!-- @vue-ignore -->
+          <label v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'folder'" class="field field--full">
+            <span>项目目录名称</span>
+            <!-- @vue-ignore -->
+            <ElInput v-model="form.source" data-testid="project-source-input" required placeholder="例如：payment-exploration" />
           </label>
           <p v-if="(selectedScenario === 'delivery' || selectedScenario === 'custom') && selectedType === 'blank'" class="field-hint">系统会在平台根目录下创建项目工作区，并自动进入首个会话。</p>
         </div>
@@ -585,6 +681,105 @@ async function submit() {
   font-style: normal;
 }
 
+.field small {
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.repository-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.field-hint-inline {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.repository-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+}
+
+.repository-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.repository-row__index {
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.repository-row__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 0.6rem 0.8rem;
+  min-width: 0;
+}
+
+.repository-row__fields .field--full,
+.repository-row__target {
+  grid-column: 1 / -1;
+}
+
+.repository-row__target {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.repository-row__target code {
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.repository-row__remove {
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-danger);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.repository-row__remove:hover {
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+}
+
+.repository-add {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px dashed var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent-strong);
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
 .field-hint {
   margin: 0;
   padding: 0.8rem;
@@ -631,7 +826,8 @@ async function submit() {
   }
 
   .source-list,
-  .form-fields {
+  .form-fields,
+  .repository-row__fields {
     grid-template-columns: 1fr;
   }
 }

@@ -23,7 +23,7 @@ describe('ProjectCreatePage', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('远程 Git 仓库地址')
+    expect(wrapper.text()).toContain('Git 仓库列表')
 
     await wrapper.get('button[data-type="folder"]').trigger('click')
 
@@ -62,6 +62,70 @@ describe('ProjectCreatePage', () => {
     await flushPromises()
 
     expect(provision).toHaveBeenCalledWith(expect.objectContaining({ type: 'git', branch: 'develop' }))
+  })
+
+  it('adds and removes Git repositories while showing their workspace directories', async () => {
+    const wrapper = mount(ProjectCreatePage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    expect(wrapper.findAll('[data-testid^="project-repository-row-"]')).toHaveLength(1)
+    await wrapper.get('[data-testid="add-git-repository"]').trigger('click')
+
+    expect(wrapper.findAll('[data-testid^="project-repository-row-"]')).toHaveLength(2)
+    expect(wrapper.text()).toContain('git/未命名仓库/')
+
+    const secondSource = wrapper.findAll('[data-repository-field="source"]')[1]
+    await secondSource.setValue('https://git.example.com/team/backend.git')
+    expect(wrapper.text()).toContain('git/backend/')
+
+    await wrapper.findAll('[data-testid="remove-git-repository"]')[1].trigger('click')
+    expect(wrapper.findAll('[data-testid^="project-repository-row-"]')).toHaveLength(1)
+  })
+
+  it('submits ordered repository payload and preserves input after a provisioning failure', async () => {
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+    const provision = vi.spyOn(projectApi, 'provisionProjectRequest').mockRejectedValue(new ApiError(400, 'PROJECT_REPOSITORY_CONFLICT', '仓库目录重复'))
+    const wrapper = mount(ProjectCreatePage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await wrapper.get('[data-testid="project-name-input"]').setValue('多仓库项目')
+    await wrapper.get('[data-repository-field="source"]').setValue('https://git.example.com/team/frontend.git')
+    await wrapper.get('[data-repository-field="branch"]').setValue('main')
+    await wrapper.get('[data-repository-field="purpose"]').setValue('前端应用')
+    await wrapper.get('[data-testid="add-git-repository"]').trigger('click')
+    const sources = wrapper.findAll('[data-repository-field="source"]')
+    const branches = wrapper.findAll('[data-repository-field="branch"]')
+    const purposes = wrapper.findAll('[data-testid="project-repository-purpose"]')
+    await sources[1].setValue('https://git.example.com/team/backend.git')
+    await branches[1].setValue('develop')
+    await purposes[1].setValue('后端服务')
+    const [textSelect, multimodalSelect] = wrapper.findAllComponents(ElSelect)
+    textSelect.vm.$emit('update:modelValue', 'model-nexum')
+    multimodalSelect.vm.$emit('update:modelValue', 'model-local')
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('form.create-layout').trigger('submit')
+    await flushPromises()
+
+    expect(provision).toHaveBeenCalledWith(expect.objectContaining({
+      source: 'https://git.example.com/team/frontend.git',
+      branch: 'main',
+      repositories: [
+        { source: 'https://git.example.com/team/frontend.git', branch: 'main', purpose: '前端应用' },
+        { source: 'https://git.example.com/team/backend.git', branch: 'develop', purpose: '后端服务' },
+      ],
+    }))
+    expect(wrapper.text()).toContain('仓库目录重复')
+    expect((wrapper.get('[data-repository-field="source"]').element as HTMLInputElement).value).toBe('https://git.example.com/team/frontend.git')
+    expect(wrapper.findAll('[data-repository-field="source"]')).toHaveLength(2)
   })
 
   it('switches to a reference-only QA project and keeps the first-session action', async () => {

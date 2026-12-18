@@ -9,6 +9,13 @@ export interface ProjectInput {
   source: string
   textModelId: string
   multimodalModelId: string
+  repositories?: ProjectRepositoryInput[]
+}
+
+export interface ProjectRepositoryInput {
+  source: string
+  purpose?: string
+  branch?: string
 }
 
 export interface ProjectMetadataInput {
@@ -30,6 +37,7 @@ export interface ProjectProvisionInput {
   templateVersion?: number
   promptId?: string
   skillIds?: string[]
+  repositories?: ProjectRepositoryInput[]
 }
 
 export interface ProjectProvisionResponse {
