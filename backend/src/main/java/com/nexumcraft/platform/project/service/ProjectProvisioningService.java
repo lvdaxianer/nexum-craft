@@ -15,6 +15,7 @@ import com.nexumcraft.platform.project.repository.ProjectProvisioningRepository;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.web.ProjectProvisionRequest;
 import com.nexumcraft.platform.project.web.ProjectProvisionResponse;
+import com.nexumcraft.platform.project.web.ProjectRepositoryResponse;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
 import com.nexumcraft.platform.session.service.NexumSessionRequest;
@@ -53,6 +54,7 @@ public class ProjectProvisioningService {
     private final ProjectAuditService projectAuditService;
     private final ProjectTemplateSnapshotService snapshotService;
     private final ProjectTemplateSessionProvisioner templateSessionProvisioner;
+    private final ProjectRepositoryConfigurationService repositoryConfigurationService;
 
     public ProjectProvisioningService(
             PlatformProperties platformProperties,
@@ -64,7 +66,8 @@ public class ProjectProvisioningService {
             SessionBindingRepository sessionBindingRepository,
             ProjectAuditService projectAuditService,
             ProjectTemplateSnapshotService snapshotService,
-            ProjectTemplateSessionProvisioner templateSessionProvisioner) {
+            ProjectTemplateSessionProvisioner templateSessionProvisioner,
+            ProjectRepositoryConfigurationService repositoryConfigurationService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.provisioningRepository = provisioningRepository;
@@ -75,6 +78,7 @@ public class ProjectProvisioningService {
         this.projectAuditService = projectAuditService;
         this.snapshotService = snapshotService;
         this.templateSessionProvisioner = templateSessionProvisioner;
+        this.repositoryConfigurationService = repositoryConfigurationService;
     }
 
     @Transactional
@@ -82,6 +86,8 @@ public class ProjectProvisioningService {
         String platformId = actor.platformId();
         String idempotencyKey = request.idempotencyKey().trim();
         String fingerprint = fingerprint(request);
+        List<ProjectRepositoryConfigurationService.RepositorySpec> repositories = repositoryConfigurationService
+                .resolve(request.type(), request.source(), request.repositories());
         ProjectProvisioning existing = provisioningRepository
                 .findByPlatformIdAndIdempotencyKey(platformId, idempotencyKey)
                 .orElse(null);
@@ -92,7 +98,7 @@ public class ProjectProvisioningService {
             if (existing.getStatus() == ProjectProvisioningStatus.FAILED) {
                 return retrySessionBinding(actor, request, existing);
             }
-            return ProjectProvisionResponse.from(existing, workspacePath(existing));
+            return response(existing, workspacePath(existing));
         }
 
         Path root = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
@@ -107,7 +113,9 @@ public class ProjectProvisioningService {
 
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 platformId, actor.id(), request.name().trim(), request.description().trim(), request.scenario(),
-                request.type(), request.source().trim(), models.text().getId(), models.multimodal().getId()));
+                request.type(), repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
+                models.text().getId(), models.multimodal().getId()));
+        repositoryConfigurationService.replace(project, repositories);
         snapshotService.cloneForProject(platformId, project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
                 request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
         projectRepository.saveAndFlush(project);
@@ -153,7 +161,7 @@ public class ProjectProvisioningService {
         } catch (ProjectException exception) {
             provisioning.fail(exception.getErrorCode().code(), exception.getMessage(), true);
             provisioningRepository.saveAndFlush(provisioning);
-            return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
+            return response(provisioning, workspaceDirectory.toString());
         }
     }
 
@@ -163,7 +171,7 @@ public class ProjectProvisioningService {
         ProjectProvisioning provisioning = provisioningRepository
                 .findTopByPlatformIdAndProjectIdOrderByIdDesc(actor.platformId(), projectId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
-        return ProjectProvisionResponse.from(provisioning, workspacePath(provisioning));
+        return response(provisioning, workspacePath(provisioning));
     }
 
     private ProjectProvisionResponse retrySessionBinding(
@@ -172,6 +180,9 @@ public class ProjectProvisioningService {
         WorkspacePathBoundary boundary = new WorkspacePathBoundary(root.toString());
         ModelPair models = validateModels(actor.platformId(), request.textModelId(), request.multimodalModelId());
         ProjectConfiguration project = findProject(actor, provisioning.getProjectId());
+        List<ProjectRepositoryConfigurationService.RepositorySpec> repositories = repositoryConfigurationService
+                .resolve(request.type(), request.source(), request.repositories());
+        repositoryConfigurationService.replace(project, repositories);
         WorkspaceConfiguration workspace = workspaceRepository.findByPlatformIdAndId(
                         actor.platformId(), provisioning.getWorkspaceId())
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
@@ -182,7 +193,7 @@ public class ProjectProvisioningService {
         } catch (ProjectException exception) {
             provisioning.fail(exception.getErrorCode().code(), exception.getMessage(), true);
             provisioningRepository.saveAndFlush(provisioning);
-            return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
+            return response(provisioning, workspaceDirectory.toString());
         }
     }
 
@@ -226,7 +237,7 @@ public class ProjectProvisioningService {
         provisioningRepository.saveAndFlush(provisioning);
         projectAuditService.record(actor, "PROJECT_PROVISIONED", project.getId(),
                 "scenario=" + request.scenario().value() + ",sessionId=" + session.sessionId());
-        return ProjectProvisionResponse.from(provisioning, workspaceDirectory.toString());
+        return response(provisioning, workspaceDirectory.toString());
     }
 
     private ModelPair validateModels(String platformId, UUID textModelId, UUID multimodalModelId) {
@@ -264,7 +275,11 @@ public class ProjectProvisioningService {
                 request.textModelId().toString(), request.multimodalModelId().toString(),
                 String.valueOf(request.templateId()), String.valueOf(request.templateVersion()),
                 String.valueOf(request.promptId()),
-                request.skillIds().stream().map(UUID::toString).sorted().toList().toString());
+                request.skillIds().stream().map(UUID::toString).sorted().toList().toString(),
+                request.repositories().stream()
+                        .map(repository -> String.join("~", repository.source(),
+                                String.valueOf(repository.purpose()), repository.branch()))
+                        .toList().toString());
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));
@@ -289,6 +304,23 @@ public class ProjectProvisioningService {
         return new WorkspacePathBoundary(platformProperties.getRootDirectory())
                 .workspaceDirectory(provisioning.getProjectId().toString(), provisioning.getWorkspaceId().toString())
                 .toString();
+    }
+
+    /** 返回初始化结果并附带项目的有效多仓库配置。 */
+    private ProjectProvisionResponse response(ProjectProvisioning provisioning, String workspacePath) {
+        List<ProjectRepositoryResponse> repositories = provisioning.getProjectId() == null
+                ? List.of()
+                : projectRepository.findById(provisioning.getProjectId())
+                        .map(project -> repositoryConfigurationService.responses(
+                                project, legacyBranch(provisioning)))
+                        .orElse(List.of());
+        return ProjectProvisionResponse.from(provisioning, workspacePath, repositories);
+    }
+
+    private String legacyBranch(ProjectProvisioning provisioning) {
+        return provisioning.getWorkspaceId() == null ? "main"
+                : workspaceRepository.findByPlatformIdAndId(provisioning.getPlatformId(), provisioning.getWorkspaceId())
+                        .map(WorkspaceConfiguration::getBranch).orElse("main");
     }
 
     private record ModelPair(ModelConfiguration text, ModelConfiguration multimodal) {

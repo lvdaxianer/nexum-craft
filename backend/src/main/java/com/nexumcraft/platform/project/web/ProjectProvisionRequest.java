@@ -7,7 +7,6 @@ import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -29,11 +28,13 @@ public record ProjectProvisionRequest(
         UUID templateId,
         Integer templateVersion,
         UUID promptId,
-        List<UUID> skillIds) {
+        List<UUID> skillIds,
+        List<ProjectRepositoryRequest> repositories) {
     public ProjectProvisionRequest {
         description = description == null ? "" : description;
         source = source == null ? "" : source;
         branch = branch == null ? "" : branch;
         skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
+        repositories = repositories == null ? List.of() : List.copyOf(repositories);
     }
 }

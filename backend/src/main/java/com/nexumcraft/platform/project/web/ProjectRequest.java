@@ -7,7 +7,6 @@ import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -17,7 +16,8 @@ import jakarta.validation.constraints.Size;
  * @param description 项目描述
  * @param scenario 云端工作场景
  * @param type 项目类型
- * @param source 项目来源
+ * @param source 旧单仓库或普通目录来源
+ * @param repositories Git 仓库配置列表
  * @param textModelId 文本生成模型 ID
  * @param multimodalModelId 多模态模型 ID
  * @author lvdaxianer@yeah.net
@@ -28,17 +28,19 @@ public record ProjectRequest(
         @Size(max = 500) String description,
         ProjectScenario scenario,
         @NotNull ProjectType type,
-        @NotBlank @Size(max = 512) String source,
+        @Size(max = 512) String source,
         @NotNull UUID textModelId,
         @NotNull UUID multimodalModelId,
         UUID templateId,
         Integer templateVersion,
         UUID promptId,
-        List<UUID> skillIds) {
+        List<UUID> skillIds,
+        List<ProjectRepositoryRequest> repositories) {
     public ProjectRequest {
         description = description == null ? "" : description;
         scenario = scenario == null ? ProjectScenario.DELIVERY : scenario;
         source = source == null ? "" : source;
         skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
+        repositories = repositories == null ? List.of() : List.copyOf(repositories);
     }
 }

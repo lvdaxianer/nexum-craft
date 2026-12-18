@@ -32,7 +32,7 @@ class IdentityOrganizationMigrationTest {
             "PROJECT_PROVISIONINGS", "NEXUM_SESSION_BINDINGS", "PLATFORM_SETTINGS",
             "DELIVERY_IDEMPOTENCY_RECORDS", "PROMPT_RESOURCES", "PROMPT_VERSIONS",
             "SCENARIO_TEMPLATES", "SCENARIO_TEMPLATE_SKILLS", "PROJECT_TEMPLATE_SNAPSHOTS",
-            "PROJECT_TEMPLATE_SNAPSHOT_SKILLS");
+            "PROJECT_TEMPLATE_SNAPSHOT_SKILLS", "PROJECT_REPOSITORIES");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -67,7 +67,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(43);
+        assertThat(appliedMigrations).isEqualTo(44);
     }
 
     /** 验证所有平台实体表都使用 UUID 主键，避免新表回退到自增 BIGINT。 */

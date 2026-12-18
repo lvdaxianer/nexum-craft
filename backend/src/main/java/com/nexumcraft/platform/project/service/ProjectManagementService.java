@@ -44,6 +44,7 @@ public class ProjectManagementService {
     private final ProjectAuditService auditService;
     private final ProjectTemplateSnapshotService snapshotService;
     private final ProjectTemplateSnapshotRepository templateSnapshotRepository;
+    private final ProjectRepositoryConfigurationService repositoryConfigurationService;
 
     public ProjectManagementService(
             PlatformProperties platformProperties,
@@ -52,7 +53,8 @@ public class ProjectManagementService {
             WorkspaceRepository workspaceRepository,
             ProjectAuditService auditService,
             ProjectTemplateSnapshotService snapshotService,
-            ProjectTemplateSnapshotRepository templateSnapshotRepository) {
+            ProjectTemplateSnapshotRepository templateSnapshotRepository,
+            ProjectRepositoryConfigurationService repositoryConfigurationService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.modelRepository = modelRepository;
@@ -60,6 +62,7 @@ public class ProjectManagementService {
         this.auditService = auditService;
         this.snapshotService = snapshotService;
         this.templateSnapshotRepository = templateSnapshotRepository;
+        this.repositoryConfigurationService = repositoryConfigurationService;
     }
 
     @Transactional(readOnly = true)
@@ -80,10 +83,13 @@ public class ProjectManagementService {
         String name = request.name().trim();
         ensureUniqueName(null, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
+        List<ProjectRepositoryConfigurationService.RepositorySpec> repositories = repositoryConfigurationService
+                .resolve(request.type(), request.source(), request.repositories());
         ProjectConfiguration project = projectRepository.saveAndFlush(new ProjectConfiguration(
                 platformId(), actor.id(), name, request.description().trim(), request.scenario(), request.type(),
-                request.source().trim(),
+                repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
                 models.text().getId(), models.multimodal().getId()));
+        repositoryConfigurationService.replace(project, repositories);
         snapshotService.cloneForProject(platformId(), project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
                 request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
         projectRepository.saveAndFlush(project);
@@ -99,10 +105,14 @@ public class ProjectManagementService {
         String name = request.name().trim();
         ensureUniqueName(id, name);
         ModelPair models = validateModels(request.textModelId(), request.multimodalModelId());
+        List<ProjectRepositoryConfigurationService.RepositorySpec> repositories = repositoryConfigurationService
+                .resolve(request.type(), request.source(), request.repositories());
         project.updateFields(
                 name, request.description().trim(), request.scenario(), request.type(),
-                request.source().trim(), models.text().getId(), models.multimodal().getId());
+                repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
+                models.text().getId(), models.multimodal().getId());
         ProjectConfiguration saved = projectRepository.saveAndFlush(project);
+        repositoryConfigurationService.replace(saved, repositories);
         auditService.record(actor, PROJECT_UPDATED, id,
                 "textModelId=" + models.text().getId() + ",multimodalModelId=" + models.multimodal().getId());
         return toResponse(saved, models);
@@ -191,13 +201,20 @@ public class ProjectManagementService {
         ModelConfiguration text = findModel(project.getTextModelId());
         ModelConfiguration multimodal = findModel(project.getMultimodalModelId());
         return ProjectResponse.from(project, ModelSummary.from(text), ModelSummary.from(multimodal),
-                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null));
+                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null),
+                repositoryConfigurationService.responses(project, legacyBranch(project)));
     }
 
     private ProjectResponse toResponse(ProjectConfiguration project, ModelPair models) {
         return ProjectResponse.from(
                 project, ModelSummary.from(models.text()), ModelSummary.from(models.multimodal()),
-                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null));
+                templateSnapshotRepository.findByProjectId(project.getId()).orElse(null),
+                repositoryConfigurationService.responses(project, legacyBranch(project)));
+    }
+
+    private String legacyBranch(ProjectConfiguration project) {
+        return workspaceRepository.findByPlatformIdAndProjectIdOrderByIdDesc(platformId(), project.getId())
+                .stream().findFirst().map(WorkspaceConfiguration::getBranch).orElse("main");
     }
 
     private ProjectConfiguration findProject(AuthenticatedUser actor, UUID id) {
