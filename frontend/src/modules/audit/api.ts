@@ -76,6 +76,24 @@ function resolveTargetTypeLabel(item: BackendAuditLog): string {
 }
 
 /**
+ * 将后端时间戳格式化为本地年月日时分秒。
+ *
+ * @param value 后端原始时间字符串
+ * @returns YYYY-MM-DD HH:mm:ss 格式时间
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-18
+ */
+export function formatAuditTimestamp(value: string): string {
+  if (!value) return '-'
+  const parsed = new Date(value)
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(value) && !Number.isNaN(parsed.getTime())) {
+    const pad = (num: number) => String(num).padStart(2, '0')
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`
+  }
+  return value.replace('T', ' ').replace(/\.\d+/, '').slice(0, 19)
+}
+
+/**
  * 将后端审计记录转换为页面展示模型。
  *
  * @param item 后端审计记录
@@ -91,7 +109,7 @@ function normalizeAudit(item: BackendAuditLog): AuditRecord {
   return {
     id: String(item.id),
     auditType,
-    time: item.createdAt.replace('T', ' ').replace(/\.\d{3}Z$/, ''),
+    time: formatAuditTimestamp(item.createdAt),
     actor: item.actorName || '未知操作者',
     actorAccount: item.actorAccount || '未知账号',
     actionCode,

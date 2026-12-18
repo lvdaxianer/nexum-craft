@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
-import { getAuditLogs } from './api'
+import { formatAuditTimestamp, getAuditLogs } from './api'
 
 describe('audit API', () => {
   afterEach(() => {
@@ -95,5 +95,20 @@ describe('audit API', () => {
       details: '无详情',
     })
     expect(page.items[0].target).not.toBe('UNKNOWN_TARGET')
+  })
+
+  it('formats nanosecond UTC timestamps to local YYYY-MM-DD HH:mm:ss', () => {
+    const formatted = formatAuditTimestamp('2026-12-17T15:21:51.0805642Z')
+    const date = new Date('2026-12-17T15:21:51.0805642Z')
+    const pad = (num: number) => String(num).padStart(2, '0')
+    const expected = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+
+    expect(formatted).toBe(expected)
+    expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  })
+
+  it('strips fractional seconds from timezone-less timestamps and handles empty input', () => {
+    expect(formatAuditTimestamp('2026-12-16 09:10:11.123456')).toBe('2026-12-16 09:10:11')
+    expect(formatAuditTimestamp('')).toBe('-')
   })
 })
