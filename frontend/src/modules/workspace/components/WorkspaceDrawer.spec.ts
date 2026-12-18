@@ -3,12 +3,13 @@ import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
+import WorkspaceCard from './WorkspaceCard.vue'
 import WorkspaceDrawer from './WorkspaceDrawer.vue'
+import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 
-const pushMock = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: {}, query: {} }),
-  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
 describe('WorkspaceDrawer', () => {
@@ -16,7 +17,6 @@ describe('WorkspaceDrawer', () => {
     resetMockApi()
     mockApiControl.setDelay(0)
     window.localStorage.clear()
-    pushMock.mockClear()
   })
 
   function mountDrawer(workspaceId = 'workspace-main') {
@@ -43,26 +43,30 @@ describe('WorkspaceDrawer', () => {
     expect(requestSpy.mock.calls.some(([request]) => request.path === '/workspaces/workspace-main/snapshots')).toBe(true)
   })
 
-  it('uploads multiple selected materials and keeps each successful result visible', async () => {
+  it('accepts arbitrary file types including markdown, text, pdf, image and zip into the upload queue', async () => {
     const wrapper = mountDrawer()
     const input = wrapper.get('[data-testid="material-upload"] input[type="file"]')
     const files = [
       new File(['需求正文'], '原始需求.md', { type: 'text/markdown' }),
       new File(['接口内容'], '接口.txt', { type: 'text/plain' }),
+      new File(['%PDF-1.4'], '需求说明.pdf', { type: 'application/pdf' }),
+      new File(['png-bytes'], '架构图.png', { type: 'image/png' }),
+      new File(['zip-bytes'], '参考资料.zip', { type: 'application/zip' }),
     ]
     Object.defineProperty(input.element, 'files', { value: files })
 
     await input.trigger('change')
-    expect(wrapper.text()).toContain('待上传 2 个文件')
+    expect(wrapper.text()).toContain('待上传 5 个文件')
 
     await wrapper.get('[data-testid="material-upload-submit"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('已上传'))
 
     expect(wrapper.text()).toContain('原始需求.md')
     expect(wrapper.text()).toContain('接口.txt')
-    expect(wrapper.text()).toContain('已上传')
+    expect(wrapper.text()).toContain('需求说明.pdf')
+    expect(wrapper.text()).toContain('架构图.png')
+    expect(wrapper.text()).toContain('参考资料.zip')
     expect(wrapper.find('[data-testid="material-upload-submit"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="convert-requirement"]').attributes('disabled')).toBeUndefined()
   })
 
   it('keeps failed files actionable and retries only the failed file', async () => {
@@ -122,6 +126,21 @@ describe('WorkspaceDrawer', () => {
     await wrapper.get('[data-testid="drawer-delete-workspace"]').trigger('click')
 
     expect(wrapper.text()).toContain('确认删除工作区？')
+  })
+
+  it('no longer renders the requirement conversion entry or task status in drawer and card', () => {
+    const wrapper = mountDrawer()
+
+    expect(wrapper.text()).not.toContain('转换需求文档')
+    expect(wrapper.find('[data-testid="convert-requirement"]').exists()).toBe(false)
+    expect(wrapper.findComponent(WorkspaceTaskStatus).exists()).toBe(false)
+
+    const card = mount(WorkspaceCard, {
+      props: { workspaceId: 'workspace-main' },
+      global: { plugins: [createPinia()], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    expect(card.findComponent(WorkspaceTaskStatus).exists()).toBe(false)
+    expect(card.find('[data-task-status]').exists()).toBe(false)
   })
 
   it('opens the version drawer above the workspace drawer and returns to it on close', async () => {

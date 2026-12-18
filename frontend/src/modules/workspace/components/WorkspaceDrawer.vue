@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElButton, ElUpload } from 'element-plus'
 import type { UploadFile, UploadFiles } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
@@ -8,7 +7,6 @@ import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceSnapshotPanel from './WorkspaceSnapshotPanel.vue'
 import WorkspaceSyncStatusPanel from './WorkspaceSyncStatusPanel.vue'
-import WorkspaceTaskStatus from './WorkspaceTaskStatus.vue'
 import WorkspaceVersionDrawer from './WorkspaceVersionDrawer.vue'
 import { listWorkspaceMaterialsRequest, uploadWorkspaceMaterialsRequest, type WorkspaceMaterialRecord } from '../api'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
@@ -22,7 +20,6 @@ const props = withDefaults(defineProps<Props>(), { zIndex: 40 })
 const emit = defineEmits<{ close: []; deleted: [] }>()
 const VERSION_DRAWER_Z_INDEX_OFFSET = 6
 
-const router = useRouter()
 const store = useWorkspaceStore()
 const workspaceDetailState = computed(() => store.getWorkspaceDetailState(props.workspaceId))
 const workspace = computed(() => workspaceDetailState.value.workspace ?? store.getWorkspaceById(props.workspaceId))
@@ -34,15 +31,12 @@ const isDeleting = shallowRef(false)
 const deleteError = shallowRef('')
 const versionDrawerOpen = shallowRef(false)
 
-interface SourceMaterial {
+type MaterialStatus = 'pending' | 'uploading' | 'uploaded' | 'failed'
+
+interface MaterialItem {
   filename: string
   size: number
   path: string
-}
-
-type MaterialStatus = 'pending' | 'uploading' | 'uploaded' | 'failed'
-
-interface MaterialItem extends SourceMaterial {
   id: string
   sizeLabel: string
   status: MaterialStatus
@@ -57,10 +51,6 @@ const materialsError = shallowRef('')
 const materialRevision = shallowRef(0)
 const uploadSubmitting = shallowRef(false)
 const pendingMaterialCount = computed(() => materials.value.filter((item) => item.status === 'pending').length)
-const sourceMaterial = computed<SourceMaterial | null>(() => {
-  const material = materials.value.find((item) => item.status === 'uploaded')
-  return material ? { filename: material.filename, size: material.size, path: material.path } : null
-})
 
 watch(() => props.workspaceId, () => {
   versionDrawerOpen.value = false
@@ -204,15 +194,6 @@ async function retryMaterial(item: MaterialItem): Promise<void> {
   }
 }
 
-async function startRequirementConversion(): Promise<void> {
-  if (!workspace.value || !sourceMaterial.value) return
-  emit('close')
-  await router.push({
-    path: `/workspaces/${workspace.value.id}/delivery`,
-    query: { material: sourceMaterial.value.filename },
-  })
-}
-
 function requestDeleteWorkspace(event: MouseEvent): void {
   showDeleteConfirm.value = true
   deleteReference.value = event.currentTarget as HTMLElement
@@ -285,7 +266,7 @@ function openVersionDrawer(): void {
 
         <section class="drawer-section" aria-labelledby="drawer-material-title">
           <div class="drawer-section__heading">
-            <h3 id="drawer-material-title">原始需求材料</h3>
+            <h3 id="drawer-material-title">工作区资料</h3>
             <span class="drawer-section__note">统一保存到 references/raw/</span>
           </div>
           <ElUpload
@@ -295,12 +276,11 @@ function openVersionDrawer(): void {
             :auto-upload="false"
             :show-file-list="false"
             :disabled="uploadSubmitting"
-            accept=".md,.txt,.pdf,.doc,.docx"
             :on-change="handleMaterialChange"
             data-testid="material-upload"
           >
             <span class="material-dropzone__icon" aria-hidden="true">＋</span>
-            <strong>选择原始需求文档</strong>
+            <strong>选择文件</strong>
             <small>支持多选或拖拽文件。文件会写入本工作区的 references/raw/。</small>
           </ElUpload>
           <p v-if="materialsLoading && !materials.length" class="material-status" role="status" aria-live="polite">正在读取已上传资料…</p>
@@ -327,10 +307,8 @@ function openVersionDrawer(): void {
             <span class="material-submit-row__hint">{{ uploadSubmitting ? '正在上传资料…' : `待上传 ${pendingMaterialCount} 个文件` }}</span>
             <ElButton class="drawer-section__convert" data-testid="material-upload-submit" type="primary" :loading="uploadSubmitting" :disabled="uploadSubmitting" @click="submitMaterials">上传资料</ElButton>
           </div>
-          <ElButton class="drawer-section__convert" data-testid="convert-requirement" type="primary" :disabled="!sourceMaterial || uploadSubmitting" @click="startRequirementConversion">转换需求文档 →</ElButton>
         </section>
 
-        <WorkspaceTaskStatus :workspace-id="workspace.id" />
         <WorkspaceSyncStatusPanel :workspace-id="workspace.id" @open-versions="openVersionDrawer" />
         <WorkspaceSnapshotPanel :workspace-id="workspace.id" />
 

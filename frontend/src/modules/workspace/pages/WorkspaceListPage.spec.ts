@@ -82,14 +82,8 @@ describe('WorkspaceListPage', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('排队中')
-    expect(wrapper.text()).toContain('处理中')
-    expect(wrapper.text()).toContain('已完成')
-    expect(wrapper.text()).toContain('失败')
-    expect(wrapper.find('[data-action="task-cancel"]').exists()).toBe(true)
-    expect(wrapper.find('[data-action="task-retry"]').exists()).toBe(true)
-
-    await wrapper.get('[data-action="task-cancel"]').trigger('click')
-    expect(wrapper.text()).toContain('确认取消任务？')
+    expect(wrapper.find('[data-task-status]').exists()).toBe(false)
+    expect(wrapper.find('[data-action="task-cancel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-action="task-retry"]').exists()).toBe(false)
   })
 })

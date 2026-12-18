@@ -357,7 +357,7 @@ export function listWorkspaceMaterialsRequest(workspaceId: string): Promise<Work
 }
 
 /**
- * 批量上传工作区原始资料。
+ * 批量上传工作区资料。
  * @param workspaceId 工作区标识
  * @param files 要上传的文件
  * @return 每个文件的独立处理结果
