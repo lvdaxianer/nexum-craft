@@ -191,7 +191,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
               @click="emit('select', tag.id)"
             >
               <span class="tag-dot__circle" :style="{ backgroundColor: tag.color }" aria-hidden="true"></span>
-              <span class="tag-dot__label" :style="props.selectedTagId === tag.id ? { color: tag.color } : undefined">{{ tag.name }}</span>
+              <span class="tag-dot__label">{{ tag.name }}</span>
             </button>
           </template>
           <div class="tag-actions" @mouseenter="cancelHideTagActions" @mouseleave="scheduleHideTagActions">
@@ -287,7 +287,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
   gap: 0.55rem;
   padding: 0.9rem 0.4rem;
   border-right: 1px solid var(--color-border);
-  background: var(--color-sidebar);
+  background: var(--color-surface-inset);
 }
 
 .tag-rail-item {
@@ -336,7 +336,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
   height: 0.95rem;
   border: 2px solid currentcolor;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-sidebar);
+  box-shadow: inset 0 0 0 2px var(--color-surface-inset);
   background: currentcolor;
 }
 
@@ -438,7 +438,8 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 }
 
 .tag-dot.is-active .tag-dot__label {
-  font-weight: 800;
+  color: var(--color-text-primary);
+  font-weight: 700;
 }
 
 .tag-rail-tag__mobile-name {
