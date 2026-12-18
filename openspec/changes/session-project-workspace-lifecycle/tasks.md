@@ -9,7 +9,7 @@
 - [x] 2.1 增加项目仓库配置持久化、旧单仓库兼容映射和服务端校验；范围限定为项目 domain/repository/migration/service/web 与 `platform/project-multi-repository`、`scenario-project-creation`、`session-source-preparation` 契约，排除会话删除和资料上传；验证后端测试覆盖目录名派生、重复/越界拒绝、旧数据读取和状态幂等。
 - [x] 2.2 将项目初始化和来源准备扩展为按仓库顺序执行的独立状态，保留成功仓库并只重试失败仓库；范围限定为 project provisioning、session source preparation 和相关 prompt/tool 边界，排除前端样式重构；验证后端/Runtime bridge 测试覆盖 A/B 成功 C 失败、目标目录冲突和重复进入不重复准备。
 - [x] 2.3 将项目创建页改为可添加多个 Git 仓库的表单，自动展示 `git/<repo-name>`，并同步 store/API/mock；范围限定为 `frontend/src/modules/project/**` 创建流程和测试，排除工作区资料上传；验证 Vitest 覆盖前后端仓库、分支、删除仓库、提交 payload 和错误恢复。
-- [ ] 2.4 更新 `apis/projects.md` 与 `apis/session-source-preparation.md`，覆盖多仓库请求/响应、兼容字段、失败状态和重试；验证每个受影响 Controller 的模块文档覆盖完整。
+- [x] 2.4 更新项目与工作区模块文档及 `apis/session-source-preparation.md`，覆盖多仓库请求/响应、兼容字段、失败状态和重试；验证每个受影响 Controller 的模块文档覆盖完整。
 
 ## 3. 资源选项权限修复
 
