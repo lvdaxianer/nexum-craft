@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton } from 'element-plus'
 import { useCodingStore } from '../stores/coding.store'
@@ -81,6 +81,20 @@ function retrySave() {
 
 onMounted(() => window.addEventListener('keydown', handleSaveShortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', handleSaveShortcut))
+
+const editorHostRef = ref<InstanceType<typeof CodeEditorHost> | null>(null)
+
+/**
+ * 外部触发 Monaco 重新布局（抽屉全屏/打开动画完成后由父级调用）。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function relayout() {
+  editorHostRef.value?.relayout()
+}
+
+defineExpose({ relayout })
 </script>
 
 <template>
@@ -101,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleSaveShortcut))
       <span>{{ activeFile.name }} 不是文本文件，工作区编辑器暂不支持查看或修改，已锁定为只读。</span>
     </div>
     <div v-if="activeFile" class="editor-body">
-      <CodeEditorHost :model-value="activeFile.content || ''" :language="editorLanguage" :read-only="Boolean(activeFile.binary)" @update:model-value="updateContent" />
+      <CodeEditorHost ref="editorHostRef" :model-value="activeFile.content || ''" :language="editorLanguage" :read-only="Boolean(activeFile.binary)" @update:model-value="updateContent" />
     </div>
     <div v-else class="editor-empty"><strong>选择一个文件开始编码</strong><span>从左侧文件树选择文件。</span></div>
   </section>

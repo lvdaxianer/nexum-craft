@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
@@ -23,6 +23,8 @@ import { sendStoredSourcePreparation } from '../source-preparation'
 const route = useRoute()
 const router = useRouter()
 const workspaceStore = useWorkspaceStore()
+// 编辑器抽屉异步加载： Monaco 本体本就走动态 import，抽屉壳也不阻塞会话页首屏
+const WorkspaceEditorDrawer = defineAsyncComponent(() => import('@/modules/coding/components/WorkspaceEditorDrawer.vue'))
 const cloneFlow = useWorkspaceClone()
 const {
   branches: cloneBranches,
@@ -55,6 +57,7 @@ const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
 const VERSION_DRAWER_Z_INDEX = 46
 const resourceOpen = shallowRef(false)
+const editorOpen = shallowRef(false)
 const workspaceDrawerOpen = shallowRef(false)
 const versionDrawerOpen = shallowRef(false)
 const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
@@ -330,6 +333,14 @@ async function archiveSession(): Promise<void> {
         @click="rightOpen = !rightOpen"
       >⌨ 终端</button>
       <button
+        class="session-topbar__toggle"
+        :class="{ 'session-topbar__toggle--on': editorOpen }"
+        type="button"
+        data-testid="toggle-editor"
+        :aria-pressed="editorOpen"
+        @click="editorOpen = !editorOpen"
+      >✎ 编辑器</button>
+      <button
         v-if="sessionBinding"
         class="session-topbar__archive"
         type="button"
@@ -439,6 +450,8 @@ async function archiveSession(): Promise<void> {
         :z-index="VERSION_DRAWER_Z_INDEX"
         @close="versionDrawerOpen = false"
       />
+
+      <WorkspaceEditorDrawer v-if="workspaceId" v-model="editorOpen" :workspace-id="workspaceId" />
 
       <Transition name="terminal-drawer">
         <aside

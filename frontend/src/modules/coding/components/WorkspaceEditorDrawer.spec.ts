@@ -1,0 +1,107 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deleteWorkspaceFile, getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile } from '../api'
+import { useCodingStore } from '../stores/coding.store'
+import WorkspaceEditorDrawer from './WorkspaceEditorDrawer.vue'
+
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api')>()
+  return {
+    ...actual,
+    getCodingWorkspace: vi.fn(),
+    saveWorkspaceFile: vi.fn(),
+    deleteWorkspaceFile: vi.fn(),
+    runTerminalRequest: vi.fn(),
+  }
+})
+
+export const editorHandles: Array<{ layout: ReturnType<typeof vi.fn> }> = []
+
+vi.mock('../monaco-adapter', () => ({
+  createCodeEditor: vi.fn(async (_container: HTMLElement, _options: Record<string, unknown>) => {
+    const handle = { layout: vi.fn(), setValue: vi.fn(), getValue: vi.fn(() => ''), setLanguage: vi.fn(), setReadOnly: vi.fn(), focus: vi.fn(), dispose: vi.fn() }
+    editorHandles.push(handle)
+    return handle
+  }),
+}))
+
+const files: CodingFile[] = [
+  { id: 'folder-git', name: 'git', path: 'git', kind: 'folder' },
+  { id: 'file-ai-index', name: 'index.ts', path: 'git/index.ts', kind: 'file', language: 'typescript', content: 'export const answer = 42\n', saveStatus: 'saved' },
+]
+
+async function mountDrawer() {
+  setActivePinia(createPinia())
+  const store = useCodingStore()
+  vi.mocked(getCodingWorkspace).mockResolvedValue({ files: files.map((file) => ({ ...file })), terminalLines: [], diffLines: [] })
+  const wrapper = mount(WorkspaceEditorDrawer, { props: { workspaceId: 'ws-1', modelValue: true } })
+  await flushPromises()
+  return { wrapper, store }
+}
+
+describe('WorkspaceEditorDrawer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    editorHandles.length = 0
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    while (mountedWrappers.length) mountedWrappers.pop()!.unmount()
+  })
+
+  it('抽屉内渲染文件树、编辑区与变更预览', async () => {
+    const { wrapper } = await mountDrawer()
+    mountedWrappers.push(wrapper)
+    await vi.advanceTimersByTimeAsync(400)
+
+    expect(wrapper.find('[data-testid="workspace-editor-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-file-id="file-ai-index"]').exists()).toBe(true)
+    expect(wrapper.find('.editor-pane').exists()).toBe(true)
+    expect(wrapper.find('.diff-panel').exists()).toBe(true)
+    expect(wrapper.text()).toContain('变更预览')
+  })
+
+  it('抽屉打开完成后与全屏切换后都触发 Monaco layout', async () => {
+    const { wrapper } = await mountDrawer()
+    mountedWrappers.push(wrapper)
+    await vi.advanceTimersByTimeAsync(400)
+    const handle = editorHandles[0]
+    expect(handle).toBeTruthy()
+    expect(handle.layout).toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="editor-fullscreen-toggle"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(400)
+
+    expect(wrapper.get('[data-testid="workspace-editor-drawer"]').attributes('data-fullscreen')).toBe('true')
+    expect(handle.layout.mock.calls.length).toBeGreaterThanOrEqual(2)
+
+    await wrapper.get('[data-testid="editor-fullscreen-toggle"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(400)
+    expect(wrapper.get('[data-testid="workspace-editor-drawer"]').attributes('data-fullscreen')).toBe('false')
+    expect(handle.layout.mock.calls.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('关闭再打开后未保存草稿与状态保留', async () => {
+    const { wrapper, store } = await mountDrawer()
+    mountedWrappers.push(wrapper)
+    await vi.advanceTimersByTimeAsync(400)
+
+    store.selectFile('file-ai-index')
+    store.updateFileContent('file-ai-index', 'export const answer = 43\n')
+    await flushPromises()
+    expect(wrapper.find('[data-tab-id="file-ai-index"] .editor-tab__dirty').exists()).toBe(true)
+
+    await wrapper.setProps({ modelValue: false })
+    await flushPromises()
+    expect(store.activeFile?.saveStatus).toBe('unsaved')
+
+    await wrapper.setProps({ modelValue: true })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(store.activeFile?.content).toBe('export const answer = 43\n')
+    expect(wrapper.find('[data-tab-id="file-ai-index"] .editor-tab__dirty').exists()).toBe(true)
+  })
+})
+
+const mountedWrappers: VueWrapper[] = []

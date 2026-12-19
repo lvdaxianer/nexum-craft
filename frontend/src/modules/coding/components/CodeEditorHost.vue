@@ -43,6 +43,18 @@ onBeforeUnmount(() => {
   editorHandle?.dispose()
   editorHandle = null
 })
+
+/**
+ * 外部触发 Monaco 重新布局：抽屉全屏切换、打开动画完成后调用，避免编辑器空白/错位。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function relayout() {
+  editorHandle?.layout()
+}
+
+defineExpose({ relayout })
 </script>
 
 <template>

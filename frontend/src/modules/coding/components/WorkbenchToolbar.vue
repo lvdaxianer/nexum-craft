@@ -7,7 +7,7 @@ import { useCodingStore } from '../stores/coding.store'
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
-const emit = defineEmits<{ save: []; run: [] }>()
+const emit = defineEmits<{ save: [] }>()
 const workspaceStore = useWorkspaceStore()
 const codingStore = useCodingStore()
 const { activeFile } = storeToRefs(codingStore)
@@ -31,7 +31,6 @@ const saveLabel = computed(() => {
     <div class="workbench-toolbar__actions">
       <ElTag class="save-state" :type="activeFile?.saveStatus === 'failed' ? 'danger' : activeFile?.saveStatus === 'unsaved' ? 'warning' : 'success'" effect="plain">{{ saveLabel }}</ElTag>
       <ElButton class="toolbar-button" :disabled="!activeFile || activeFile.saveStatus === 'saved' || activeFile.saveStatus === 'saving'" :loading="activeFile?.saveStatus === 'saving'" @click="emit('save')">{{ saveLabel }}</ElButton>
-      <ElButton class="toolbar-button toolbar-button--primary" type="primary" @click="emit('run')">运行检查</ElButton>
     </div>
   </header>
 </template>

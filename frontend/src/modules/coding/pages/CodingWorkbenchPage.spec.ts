@@ -23,6 +23,7 @@ vi.mock('../monaco-adapter', () => ({
     setLanguage: vi.fn(),
     setReadOnly: vi.fn(),
     focus: vi.fn(),
+    layout: vi.fn(),
     dispose: vi.fn(),
   })),
 }))
@@ -60,14 +61,15 @@ describe('CodingWorkbenchPage', () => {
     vi.mocked(saveWorkspaceFile).mockResolvedValue({ ...files[2], saveStatus: 'saved' })
   })
 
-  it('展示工作区编辑器区域，并按嵌套路径渲染文件树，点击文件打开编辑器', async () => {
+  it('展示工作区编辑器区域，按嵌套路径渲染文件树，且不再渲染 Agent/终端面板', async () => {
     const wrapper = await mountPage()
 
     expect(wrapper.get('h1').text()).toBe('工作区编辑器')
     expect(wrapper.text()).toContain('文件树')
-    expect(wrapper.text()).toContain('Agent')
-    expect(wrapper.text()).toContain('终端')
     expect(wrapper.text()).toContain('变更预览')
+    expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'TerminalPanel' }).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('运行检查')
 
     expect(wrapper.get('[data-dir-path="git"]').text()).toContain('git')
     expect(wrapper.get('[data-dir-path="git/nexum-ai-test"]').text()).toContain('nexum-ai-test')
@@ -82,18 +84,9 @@ describe('CodingWorkbenchPage', () => {
     const wrapper = await mountPage()
 
     await wrapper.get('[data-file-id="file-ai-readme"]').trigger('click')
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
     await flushPromises()
 
     expect(saveWorkspaceFile).toHaveBeenCalledWith('workspace-main', expect.objectContaining({ id: 'file-ai-readme' }))
-  })
-
-  it('使用移动端面板切换器一次只展示一个工作区区域', async () => {
-    const wrapper = await mountPage()
-
-    await wrapper.get('[data-panel-tab="agent"]').trigger('click')
-
-    expect(wrapper.get('[data-active-panel]').attributes('data-active-panel')).toBe('agent')
-    expect(wrapper.get('[data-panel-tab="agent"]').attributes('aria-selected')).toBe('true')
   })
 })

@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { ElDrawer } from 'element-plus'
+import WorkspaceEditorBody from './WorkspaceEditorBody.vue'
+
+/**
+ * 工作区编辑器抽屉：从右侧滑出，承载整个编辑器界面（文件树 + 编辑区 + 变更预览）。
+ * 内容随抽屉关闭保留（不销毁组件），草稿由 coding store 继续持有；
+ * 打开动画完成与全屏切换后都会触发 Monaco layout()。
+ */
+interface Props {
+  workspaceId: string
+  modelValue: boolean
+}
+const props = defineProps<Props>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+
+const FULLSCREEN_RELAYOUT_DELAY_MS = 320
+const visible = computed({
+  get: () => props.modelValue,
+  set: (value: boolean) => emit('update:modelValue', value),
+})
+const isFullscreen = ref(false)
+const hasBeenOpened = ref(false)
+const drawerSize = computed(() => (isFullscreen.value ? '100%' : '72%'))
+
+const bodyRef = ref<InstanceType<typeof WorkspaceEditorBody> | null>(null)
+
+/**
+ * 触发编辑器重新布局：等 DOM 与过渡完成后再调用，避免 Monaco 量到错误尺寸。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function scheduleRelayout() {
+  void nextTick().then(() => {
+    window.setTimeout(() => bodyRef.value?.relayout(), FULLSCREEN_RELAYOUT_DELAY_MS)
+  })
+}
+
+/**
+ * 抽屉打开动画完成后重新布局 Monaco。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function handleOpened() {
+  scheduleRelayout()
+}
+
+/**
+ * 全屏/还原切换：尺寸变化过渡结束后重新布局 Monaco。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function toggleFullscreen() {
+  isFullscreen.value = !isFullscreen.value
+  scheduleRelayout()
+}
+
+watch(visible, (open) => {
+  if (!open) return
+  // 首次打开后才挂载编辑器主体，之后关闭仅隐藏不销毁，保证草稿与标签不丢
+  hasBeenOpened.value = true
+  scheduleRelayout()
+}, { immediate: true })
+</script>
+
+<template>
+  <ElDrawer
+    v-model="visible"
+    data-testid="workspace-editor-drawer"
+    :data-fullscreen="isFullscreen ? 'true' : 'false'"
+    :title="`工作区编辑器 · ${props.workspaceId}`"
+    :size="drawerSize"
+    :teleported="false"
+    :destroy-on-close="false"
+    :modal="false"
+    class="workspace-editor-drawer"
+    @opened="handleOpened"
+  >
+    <template #header>
+      <div class="workspace-editor-drawer__heading">
+        <strong>工作区编辑器</strong>
+        <span class="workspace-editor-drawer__path">{{ props.workspaceId }}</span>
+        <button class="workspace-editor-drawer__fullscreen" data-testid="editor-fullscreen-toggle" type="button" @click="toggleFullscreen">
+          {{ isFullscreen ? '还原' : '全屏' }}
+        </button>
+        <button class="workspace-editor-drawer__close" data-testid="editor-drawer-close" type="button" aria-label="关闭编辑器抽屉" @click="visible = false">✕</button>
+      </div>
+    </template>
+    <div class="workspace-editor-drawer__body">
+      <WorkspaceEditorBody v-if="hasBeenOpened" ref="bodyRef" :workspace-id="props.workspaceId" />
+    </div>
+  </ElDrawer>
+</template>
+
+<style lang="scss" scoped>
+/* 抽屉内联渲染（teleported=false）时脱离会话布局层叠上下文，需高于 sticky 页头（z-index: 10） */
+.workspace-editor-drawer { position: fixed; z-index: 60; }
+.workspace-editor-drawer__heading { display: flex; align-items: center; min-width: 0; gap: 0.6rem; color: var(--color-text-primary); font-size: 0.85rem; }
+.workspace-editor-drawer__path { overflow: hidden; color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-editor-drawer__fullscreen { margin-left: auto; padding: 0.3rem 0.7rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 0.7rem; font-weight: 800; }
+.workspace-editor-drawer__fullscreen:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.workspace-editor-drawer__close { padding: 0.3rem 0.55rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.78rem; }
+.workspace-editor-drawer__close:hover { background: var(--color-danger-soft); color: var(--color-danger); }
+.workspace-editor-drawer__body { display: flex; min-height: 0; height: 100%; }
+.workspace-editor-drawer__body > * { width: 100%; }
+:deep(.el-drawer) { transition: width 0.3s ease; }
+</style>

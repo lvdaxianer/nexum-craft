@@ -9,6 +9,7 @@ export interface CodeEditorHandle {
   setLanguage(language: string): void
   setReadOnly(readOnly: boolean): void
   focus(): void
+  layout(): void
   dispose(): void
 }
 
@@ -107,6 +108,7 @@ export async function createCodeEditor(container: HTMLElement, options: CodeEdit
       editor.updateOptions({ readOnly })
     },
     focus: () => editor.focus(),
+    layout: () => editor.layout(),
     dispose() {
       changeSubscription?.dispose()
       editor.dispose()

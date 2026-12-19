@@ -8,6 +8,18 @@ import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 
+vi.mock('@/modules/coding/monaco-adapter', () => ({
+  createCodeEditor: vi.fn(async (_container: HTMLElement, options: Record<string, unknown>) => ({
+    setValue: vi.fn(),
+    getValue: vi.fn(() => String(options.value ?? '')),
+    setLanguage: vi.fn(),
+    setReadOnly: vi.fn(),
+    focus: vi.fn(),
+    layout: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}))
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'workspace-main' }, query: {} }),
   useRouter: () => ({ push: vi.fn() }),
@@ -47,6 +59,24 @@ describe('SessionWorkbenchPage', () => {
     expect(wrapper.text()).toContain('服务端持久化')
     expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
     expect(wrapper.text()).toContain('workspace-main')
+  })
+
+  it('opens the workspace editor drawer from the topbar toggle', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    expect(wrapper.find('[data-testid="toggle-editor"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="workspace-editor-drawer"] .tree-root').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="toggle-editor"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-editor-drawer"]').exists()).toBe(true))
+    const drawer = wrapper.get('[data-testid="workspace-editor-drawer"]')
+    expect(drawer.text()).toContain('工作区编辑器')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-editor-drawer"] .tree-root').exists()).toBe(true))
   })
 
   it('opens resources as a right drawer and keeps the terminal drawer independent', async () => {
