@@ -171,6 +171,8 @@ pnpm typecheck
 - Modify: `frontend/src/modules/coding/components/CodeEditorPane.vue`
 - Modify: `frontend/src/modules/coding/components/WorkspaceFileTree.vue`
 - Modify: `frontend/src/modules/coding/pages/CodingWorkbenchPage.vue`
+- Modify or create: `frontend/src/modules/coding/components/WorkspaceEditorDrawer.vue`（编辑器抽屉容器，从云端会话工具栏打开）
+- Modify: `frontend/src/modules/session/pages/SessionPage.vue`（工具栏增加"编辑器"入口，与资源/终端并排）
 - Modify: `frontend/src/modules/workspace/components/WorkspaceDrawer.vue`
 - Modify: `frontend/src/modules/workspace/components/WorkspaceCard.vue`
 - Test: `frontend/src/modules/coding/pages/CodingWorkbenchPage.spec.ts`
@@ -194,7 +196,10 @@ pnpm typecheck
 - 用 Monaco 替换 `CodeEditorPane.vue` 的原生 textarea，启用行号、代码折叠、查找替换、基础快捷键、深色主题和最小化缩略图配置。
 - store 维护当前文件、打开标签、每个文件的草稿和保存状态；切换文件前保留未保存标识。
 - 文件树构建目录节点，提供文件选择和文件/目录删除操作；删除前用 Element Plus 确认弹窗。
-- 保留工作区终端为辅助面板，将旧的“Coding 工作台”文案收敛为“工作区编辑器”；入口打开整个工作区根目录。
+- **编辑器就是编辑器**：移除右侧 Agent 面板与终端面板（云端会话页已有同等能力），编辑界面只保留文件树、编辑区和变更预览。
+- **主入口为右侧抽屉**：从云端会话页工具栏（与“资源”“终端”并排）打开“编辑器”，以右侧抽屉呈现整个工作区编辑界面；抽屉支持放大到全屏，全屏/还原时 Monaco 必须重新 `layout()`，抽屉打开动画完成后也要触发一次 `layout()`，避免编辑器空白或错位。
+- 独立路由页保留为深链形态，复用同一编辑器组件，但不作为主要入口；`WorkspaceDrawer`/`WorkspaceCard` 的入口可改为打开抽屉或跳转深链（以会话页抽屉为主）。
+- 将旧的“Coding 工作台”文案收敛为“工作区编辑器”；入口打开整个工作区根目录。
 - 不把 `.git/` 作为普通节点展示，但展示和操作普通 `git/` 目录。
 - 真实 Monaco 交互（光标、补全、主题）由 Playwright e2e 覆盖，不放入 Vitest。
 
