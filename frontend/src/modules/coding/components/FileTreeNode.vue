@@ -7,17 +7,25 @@ interface Props {
   activeFileId: string
 }
 const props = defineProps<Props>()
-const emit = defineEmits<{ select: [id: string]; remove: [node: FileTreeNode] }>()
+const emit = defineEmits<{
+  select: [id: string]
+  remove: [node: FileTreeNode]
+  folderContextmenu: [payload: { node: FileTreeNode; x: number; y: number }]
+}>()
+
+function handleFolderContextmenu(event: MouseEvent) {
+  emit('folderContextmenu', { node: props.node, x: event.clientX, y: event.clientY })
+}
 </script>
 
 <template>
   <li :data-depth="props.depth" :class="props.node.kind === 'folder' ? 'tree-dir' : 'tree-leaf'" role="treeitem" :aria-expanded="props.node.kind === 'folder' ? 'true' : undefined" :aria-selected="props.node.kind === 'file' ? props.activeFileId === props.node.id : undefined">
-    <div v-if="props.node.kind === 'folder'" class="tree-row is-folder" :data-dir-path="props.node.path" :data-depth="props.depth">
+    <div v-if="props.node.kind === 'folder'" class="tree-row is-folder" :data-dir-path="props.node.path" :data-depth="props.depth" @contextmenu.prevent.stop="handleFolderContextmenu">
       <span class="tree-row__icon" aria-hidden="true">⌄</span>
       <span class="tree-row__name">{{ props.node.name }}</span>
       <button class="tree-row__delete" :data-delete="`folder:${props.node.id}`" type="button" :aria-label="`删除目录 ${props.node.path}`" @click="emit('remove', props.node)">×</button>
     </div>
-    <div v-else class="tree-row is-file" :class="{ 'is-active': props.activeFileId === props.node.id }" :data-file-id="props.node.id" :data-file-path="props.node.path" :data-depth="props.depth" role="button" tabindex="0" @click="emit('select', props.node.id)" @keydown.enter="emit('select', props.node.id)">
+    <div v-else class="tree-row is-file" :class="{ 'is-active': props.activeFileId === props.node.id }" :data-file-id="props.node.id" :data-file-path="props.node.path" :data-depth="props.depth" :title="props.node.path" role="button" tabindex="0" @click="emit('select', props.node.id)" @keydown.enter="emit('select', props.node.id)">
       <span class="tree-row__icon" aria-hidden="true">{{ props.node.language === 'vue' ? '◇' : props.node.language === 'typescript' ? 'TS' : props.node.binary ? 'B' : '·' }}</span>
       <span class="tree-row__name">{{ props.node.name }}</span>
       <span v-if="props.node.binary" class="tree-row__badge">二进制</span>
@@ -25,7 +33,7 @@ const emit = defineEmits<{ select: [id: string]; remove: [node: FileTreeNode] }>
       <button class="tree-row__delete" :data-delete="`file:${props.node.id}`" type="button" :aria-label="`删除文件 ${props.node.path}`" @click.stop="emit('remove', props.node)">×</button>
     </div>
     <ul v-if="props.node.children.length" class="tree-children" role="group">
-      <FileTreeNode v-for="child in props.node.children" :key="child.id" :node="child" :depth="props.depth + 1" :active-file-id="props.activeFileId" @select="emit('select', $event)" @remove="emit('remove', $event)" />
+      <FileTreeNode v-for="child in props.node.children" :key="child.id" :node="child" :depth="props.depth + 1" :active-file-id="props.activeFileId" @select="emit('select', $event)" @remove="emit('remove', $event)" @folder-contextmenu="emit('folderContextmenu', $event)" />
     </ul>
   </li>
 </template>

@@ -108,4 +108,65 @@ describe('WorkspaceEditorBody 终端面板', () => {
     await flushPromises()
     expect(handle.layout.mock.calls.length).toBeGreaterThan(callsAfterOpen)
   })
+
+  it('右侧抽屉的关闭按钮可直接收起终端面板', async () => {
+    const { wrapper } = await mountBody()
+
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="editor-dock-close"]').attributes('aria-label')).toBe('关闭工作区终端面板')
+
+    await wrapper.get('[data-testid="editor-dock-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-terminal-panel"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="terminal-toggle"]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('终端与变更预览切换时保留终端实例，文件树可折叠展开', async () => {
+    const { wrapper } = await mountBody()
+
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
+    await flushPromises()
+    const terminalInstance = MockTerminal.last
+    expect(terminalInstance).toBeTruthy()
+
+    await wrapper.get('[data-testid="diff-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.diff-panel').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="editor-terminal-panel"]').attributes('style')).toContain('display: none')
+
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
+    await flushPromises()
+    expect(MockTerminal.last).toBe(terminalInstance)
+    expect(wrapper.get('[data-testid="editor-terminal-panel"]').attributes('style') || '').not.toContain('display: none')
+
+    expect(wrapper.find('.file-tree').exists()).toBe(true)
+    await wrapper.get('[data-testid="file-tree-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.file-tree').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="file-tree-toggle"]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('统一提供上传资料、自动同步、版本管理和工作区详情入口（含终端内上传入口）', async () => {
+    const { wrapper } = await mountBody()
+
+    await wrapper.get('[data-testid="upload-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="material-upload"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="terminal-upload-entry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="material-upload"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="sync-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.sync-status-panel').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="editor-versions-entry"]').trigger('click')
+    await wrapper.get('[data-testid="editor-detail-entry"]').trigger('click')
+    expect(wrapper.emitted('openVersions')).toBeTruthy()
+    expect(wrapper.emitted('openDetail')).toBeTruthy()
+  })
 })

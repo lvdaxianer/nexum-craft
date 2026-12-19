@@ -1139,7 +1139,10 @@ function handleSaveFile(request: ApiRequest, database: MockDatabase) {
   ensureWorkspaceWritable(database, workspaceId)
   const files = database.codingFilesByWorkspace[workspaceId] || []
   const savedFile = { ...body, saveStatus: 'saved' as const }
-  database.codingFilesByWorkspace[workspaceId] = files.map((file) => file.id === match?.[2] ? savedFile : file)
+  const exists = files.some((file) => file.id === savedFile.id || file.path === savedFile.path)
+  database.codingFilesByWorkspace[workspaceId] = exists
+    ? files.map((file) => (file.id === match?.[2] || file.path === savedFile.path) ? savedFile : file)
+    : [...files, savedFile]
   return clone(savedFile)
 }
 

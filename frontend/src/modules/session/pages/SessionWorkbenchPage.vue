@@ -1,45 +1,23 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
-import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
-import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneDialog.vue'
-import WorkspaceContextMenu from '@/modules/workspace/components/WorkspaceContextMenu.vue'
-import WorkspaceRenameDialog from '@/modules/workspace/components/WorkspaceRenameDialog.vue'
-import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVersionDrawer.vue'
-import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 import { sendStoredSourcePreparation } from '../source-preparation'
 
 const route = useRoute()
-const router = useRouter()
 const workspaceStore = useWorkspaceStore()
 // 编辑器抽屉异步加载： Monaco 本体本就走动态 import，抽屉壳也不阻塞会话页首屏
 const WorkspaceEditorDrawer = defineAsyncComponent(() => import('@/modules/coding/components/WorkspaceEditorDrawer.vue'))
-const cloneFlow = useWorkspaceClone()
-const {
-  branches: cloneBranches,
-  branchesLoading: cloneBranchesLoading,
-  branchError: cloneBranchError,
-  cloneError,
-  confirm: confirmCloneRequest,
-  currentBranch: cloneCurrentBranch,
-  dialogProjectType,
-  isCloning,
-  open: openCloneRequest,
-  close: closeCloneRequest,
-  retryBranches: retryCloneBranchesRequest,
-  source: cloneSource,
-} = cloneFlow
 const workspaceId = computed(() => String(route.params.id ?? ''))
 const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
@@ -55,25 +33,21 @@ const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
 const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
-const VERSION_DRAWER_Z_INDEX = 46
-const resourceOpen = shallowRef(false)
-const editorOpen = shallowRef(false)
+const VERSION_DRAWER_Z_INDEX = 80
+const WORKSPACE_DRAWER_Z_INDEX = 80
+const editorOpen = shallowRef(Boolean(route.query.editor))
+watch(() => route.query.editor, (value) => {
+  if (value) editorOpen.value = true
+})
 const workspaceDrawerOpen = shallowRef(false)
 const versionDrawerOpen = shallowRef(false)
-const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
-const renameWorkspaceId = shallowRef<string | null>(null)
-const renameSubmitting = shallowRef(false)
-const renameError = shallowRef('')
+
 const currentWorkspace = computed(() => workspaceStore.getWorkspaceById(workspaceId.value))
-const contextMenuWorkspaceName = computed(() => {
-  const workspace = contextMenu.value ? workspaceStore.getWorkspaceById(contextMenu.value.workspaceId) : undefined
-  return workspace?.name ?? '工作区'
-})
+
 
 function openWorkspaceDrawer(): void {
   if (!workspaceStore.workspaceState.length) void workspaceStore.loadWorkspaces()
   workspaceDrawerOpen.value = true
-  resourceOpen.value = false
   versionDrawerOpen.value = false
 }
 
@@ -135,12 +109,6 @@ function resetTerminalWidth(): void {
   window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(terminalWidth.value))
 }
 
-const resourceSlots = [
-  { key: 'references', icon: '📁', label: 'references/', detail: '需求与资料' },
-  { key: 'artifacts', icon: '🗂️', label: 'artifacts/', detail: '阶段产物' },
-  { key: 'git', icon: '⎇', label: 'git/', detail: '代码工作树（可选）' },
-]
-
 async function loadSession(): Promise<void> {
   const targetWorkspaceId = workspaceId.value
   if (!targetWorkspaceId) return
@@ -178,74 +146,6 @@ async function sendInitialSourcePreparation(
   }
 }
 
-function openWorkspaceContextMenu(payload: { workspaceId: string; x: number; y: number }): void {
-  contextMenu.value = payload
-}
-
-function closeWorkspaceContextMenu(): void {
-  contextMenu.value = null
-}
-
-function openRenameFromWorkspaceContextMenu(): void {
-  const workspaceIdToRename = contextMenu.value?.workspaceId
-  closeWorkspaceContextMenu()
-  if (!workspaceIdToRename) return
-  renameWorkspaceId.value = workspaceIdToRename
-  renameError.value = ''
-}
-
-function closeRenameDialog(): void {
-  if (renameSubmitting.value) return
-  renameWorkspaceId.value = null
-  renameError.value = ''
-}
-
-async function confirmRename(name: string): Promise<void> {
-  const workspaceIdToRename = renameWorkspaceId.value
-  if (!workspaceIdToRename || renameSubmitting.value) return
-  renameSubmitting.value = true
-  renameError.value = ''
-  try {
-    await workspaceStore.renameWorkspace(workspaceIdToRename, name)
-    renameWorkspaceId.value = null
-  } catch (error) {
-    renameError.value = error instanceof Error ? error.message : '工作区重命名失败，请重试。'
-  } finally {
-    renameSubmitting.value = false
-  }
-}
-
-async function cloneFromWorkspaceContextMenu(): Promise<void> {
-  const workspaceIdToClone = contextMenu.value?.workspaceId
-  closeWorkspaceContextMenu()
-  if (workspaceIdToClone) await openCloneRequest(workspaceIdToClone)
-}
-
-function handleWindowPointerDown(): void {
-  closeWorkspaceContextMenu()
-}
-
-function handleWindowKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeWorkspaceContextMenu()
-}
-
-function closeClone(): void {
-  closeCloneRequest()
-}
-
-function retryCloneBranches(): void {
-  void retryCloneBranchesRequest()
-}
-
-async function confirmClone(payload: { name: string; branch?: string }): Promise<void> {
-  try {
-    const clone = await confirmCloneRequest(payload)
-    if (clone) await router.push(`/workspaces/${clone.id}/session`)
-  } catch {
-    // 克隆错误由共享流程保留在当前表单状态中。
-  }
-}
-
 async function restoreSession(): Promise<void> {
   if (restoreLoading.value) return
   restoreLoading.value = true
@@ -266,22 +166,9 @@ watch(workspaceId, (id, previousId) => {
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
-    closeWorkspaceContextMenu()
-    closeCloneRequest()
-    closeRenameDialog()
   }
   void loadSession()
 }, { immediate: true })
-
-onMounted(() => {
-  window.addEventListener('pointerdown', handleWindowPointerDown)
-  window.addEventListener('keydown', handleWindowKeydown)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', handleWindowPointerDown)
-  window.removeEventListener('keydown', handleWindowKeydown)
-})
 
 async function archiveSession(): Promise<void> {
   if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
@@ -318,14 +205,6 @@ async function archiveSession(): Promise<void> {
       </span>
       <button
         class="session-topbar__toggle"
-        :class="{ 'session-topbar__toggle--on': resourceOpen }"
-        type="button"
-        data-testid="toggle-resources"
-        :aria-pressed="resourceOpen"
-        @click="resourceOpen = !resourceOpen"
-      >📁 资源</button>
-      <button
-        class="session-topbar__toggle"
         :class="{ 'session-topbar__toggle--on': rightOpen }"
         type="button"
         data-testid="toggle-terminal"
@@ -355,42 +234,7 @@ async function archiveSession(): Promise<void> {
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
 
-    <WorkspaceTabStrip :workspace-id="workspaceId" @contextmenu="openWorkspaceContextMenu" />
-
-    <WorkspaceContextMenu
-      v-if="contextMenu"
-      :open="true"
-      :x="contextMenu.x"
-      :y="contextMenu.y"
-      :workspace-name="contextMenuWorkspaceName"
-      @rename="openRenameFromWorkspaceContextMenu"
-      @clone="cloneFromWorkspaceContextMenu"
-      @close="closeWorkspaceContextMenu"
-    />
-
-    <WorkspaceRenameDialog
-      :open="Boolean(renameWorkspaceId)"
-      :workspace-id="renameWorkspaceId || ''"
-      :submitting="renameSubmitting"
-      :error="renameError"
-      @close="closeRenameDialog"
-      @confirm="confirmRename"
-    />
-
-    <WorkspaceCloneDialog
-      :open="Boolean(cloneSource)"
-      :workspace-name="cloneSource?.name || ''"
-      :project-type="dialogProjectType"
-      :current-branch="cloneCurrentBranch"
-      :branches="cloneBranches"
-      :branches-loading="cloneBranchesLoading"
-      :branch-error="cloneBranchError"
-      :error="cloneError"
-      :submitting="isCloning"
-      @close="closeClone"
-      @confirm="confirmClone"
-      @retry-branches="retryCloneBranches"
-    />
+    <WorkspaceTabStrip :workspace-id="workspaceId" />
 
     <section class="session-layout" aria-label="云端工作台">
       <div class="chat-column">
@@ -412,34 +256,10 @@ async function archiveSession(): Promise<void> {
         <AgentPanel v-else :workspace-id="workspaceId" />
       </div>
 
-      <AppDrawer
-        v-if="resourceOpen"
-        eyebrow="WORKSPACE RESOURCES"
-        title="工作区资源"
-        width="22rem"
-        :z-index="28"
-        data-testid="resource-drawer"
-        @close="resourceOpen = false"
-      >
-        <ul class="resource-list">
-          <li v-for="resource in resourceSlots" :key="resource.key" class="resource-item">
-            <span class="resource-item__icon" aria-hidden="true">{{ resource.icon }}</span>
-            <span class="resource-item__body">
-              <strong>{{ resource.label }}</strong>
-              <small>{{ resource.detail }}</small>
-            </span>
-            <span class="resource-item__state" aria-hidden="true"></span>
-          </li>
-        </ul>
-        <WorkspaceSyncStatusPanel :workspace-id="workspaceId" @open-versions="openVersionDrawer" />
-        <button class="resource-link" type="button" data-testid="open-workspace-drawer" @click="openWorkspaceDrawer">查看工作区详情 →</button>
-        <p class="resource-hint">Agent 只能在当前工作区边界内操作；刷新、断线后从服务端恢复。</p>
-      </AppDrawer>
-
       <WorkspaceDrawer
         v-if="workspaceDrawerOpen"
         :workspace-id="workspaceId"
-        :z-index="46"
+        :z-index="WORKSPACE_DRAWER_Z_INDEX"
         @close="closeWorkspaceDrawer"
         @deleted="closeWorkspaceDrawer"
       />
@@ -451,7 +271,13 @@ async function archiveSession(): Promise<void> {
         @close="versionDrawerOpen = false"
       />
 
-      <WorkspaceEditorDrawer v-if="workspaceId" v-model="editorOpen" :workspace-id="workspaceId" />
+      <WorkspaceEditorDrawer
+        v-if="workspaceId"
+        v-model="editorOpen"
+        :workspace-id="workspaceId"
+        @open-versions="openVersionDrawer"
+        @open-detail="openWorkspaceDrawer"
+      />
 
       <Transition name="terminal-drawer">
         <aside
@@ -707,75 +533,6 @@ async function archiveSession(): Promise<void> {
 }
 
 .panel-heading__collapse:hover { color: var(--color-accent); }
-
-.resource-list {
-  display: grid;
-  gap: 0.45rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.resource-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-inset);
-}
-
-.resource-item__icon { font-size: 0.9rem; }
-
-.resource-item__body {
-  display: grid;
-  min-width: 0;
-  gap: 0.1rem;
-}
-
-.resource-item__body strong {
-  color: var(--color-text-primary);
-  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.resource-item__body small {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 0.62rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.resource-item__state {
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-left: auto;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-accent);
-}
-
-.resource-link {
-  width: fit-content;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.resource-link:hover { text-decoration: underline; }
-
-.resource-hint {
-  margin: auto 0 0;
-  color: var(--color-text-muted);
-  font-size: 0.64rem;
-  line-height: 1.5;
-}
 
 .chat-column {
   display: flex;

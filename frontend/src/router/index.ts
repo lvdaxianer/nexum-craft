@@ -64,7 +64,7 @@ const router = createRouter({
         { path: 'workspaces/:id', redirect: (to) => `/workspaces/${String(to.params.id)}/session`, meta: { menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/session', name: 'session-workbench', component: SessionWorkbenchPage, meta: { title: '云端会话', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/versions', name: 'workspace-versions', component: WorkspaceVersionPage, meta: { title: '工作区版本', menuPermission: MENU_PERMISSION.PROJECTS } },
-        { path: 'workspaces/:id/coding', name: 'coding-workbench', component: () => import('@/modules/coding/pages/CodingWorkbenchPage.vue'), meta: { title: '工作区编辑器', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'workspaces/:id/coding', name: 'coding-workbench', redirect: (to) => ({ path: `/workspaces/${String(to.params.id)}/session`, query: { editor: '1' } }), meta: { title: '工作区编辑器', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'workspaces/:id/delivery', name: 'delivery-workbench', component: DeliveryWorkbenchPage, meta: { title: '需求交付工作台', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'organization', redirect: '/organization/departments' },
         { path: 'organization/departments', name: 'organization-departments', component: DepartmentManagePage, meta: { title: '组织管理', menuPermission: MENU_PERMISSION.DEPARTMENTS } },

@@ -124,11 +124,12 @@ defineExpose({ relayout })
 <style lang="scss" scoped>
 .panel-surface { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .editor-pane { display: flex; min-height: 0; flex-direction: column; overflow: hidden; }
-.editor-tabs { display: flex; align-items: center; gap: 0.2rem; padding: 0.35rem 0.5rem 0; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
-.editor-tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.55rem; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; color: var(--color-text-muted); cursor: pointer; font-size: 0.68rem; white-space: nowrap; }
-.editor-tab.is-active { border-color: var(--color-border); background: var(--color-code-bg-raised); color: var(--color-text-primary); }
+.editor-tabs { display: flex; align-items: center; gap: 0.25rem; padding: 0.35rem 0.55rem 0; border-bottom: 1px solid var(--color-border); background: var(--color-surface-inset); overflow-x: auto; }
+.editor-tab { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; padding: 0.3rem 0.55rem; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; color: var(--color-text-muted); cursor: pointer; font-size: 0.7rem; white-space: nowrap; }
+.editor-tab:hover:not(.is-active) { background: var(--color-fill-subtle); color: var(--color-text-primary); }
+.editor-tab.is-active { border-color: var(--color-border); border-top: 2px solid var(--color-accent); background: var(--color-surface); color: var(--color-text-primary); font-weight: 700; }
 .editor-tab__dirty { color: var(--color-warning); }
-.editor-tab__close { padding: 0 0.2rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.72rem; }
+.editor-tab__close { display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.78rem; line-height: 1; }
 .editor-tab__close:hover { background: var(--color-danger-soft); color: var(--color-danger); }
 .editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 3.1rem; padding: 0 1rem; border-bottom: 1px solid var(--color-border); }
 .editor-heading__file, .editor-heading__meta { display: flex; align-items: center; min-width: 0; gap: 0.55rem; }

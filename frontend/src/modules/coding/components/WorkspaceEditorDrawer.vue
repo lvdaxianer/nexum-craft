@@ -13,7 +13,7 @@ interface Props {
   modelValue: boolean
 }
 const props = defineProps<Props>()
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean]; openVersions: []; openDetail: [] }>()
 
 const RELAYOUT_FALLBACK_MS = 320
 const visible = computed({
@@ -22,7 +22,7 @@ const visible = computed({
 })
 const isFullscreen = ref(false)
 const hasBeenOpened = ref(false)
-const drawerSize = computed(() => (isFullscreen.value ? '100%' : '72%'))
+const drawerSize = computed(() => '100%')
 
 const bodyRef = ref<InstanceType<typeof WorkspaceEditorBody> | null>(null)
 let fallbackTimer: number | undefined
@@ -118,6 +118,7 @@ watch(visible, (open) => {
     :modal="false"
     :show-close="false"
     class="workspace-editor-drawer"
+    :class="{ 'workspace-editor-drawer--fullscreen': isFullscreen }"
     @opened="handleOpened"
     @transitionend="handleTransitionEnd"
   >
@@ -132,14 +133,40 @@ watch(visible, (open) => {
       </div>
     </template>
     <div class="workspace-editor-drawer__body">
-      <WorkspaceEditorBody v-if="hasBeenOpened" ref="bodyRef" :workspace-id="props.workspaceId" />
+      <WorkspaceEditorBody
+        v-if="hasBeenOpened"
+        ref="bodyRef"
+        :workspace-id="props.workspaceId"
+        @open-versions="emit('openVersions')"
+        @open-detail="emit('openDetail')"
+      />
     </div>
   </ElDrawer>
 </template>
 
 <style lang="scss" scoped>
-/* 抽屉内联渲染（teleported=false）时脱离会话布局层叠上下文，需高于 sticky 页头（z-index: 10） */
-.workspace-editor-drawer { position: fixed; z-index: 60; }
+/* 默认铺满左侧全局导航右侧、顶栏下方的主工作区；全屏时再覆盖整个视口 */
+.workspace-editor-drawer {
+  position: fixed;
+  z-index: 60;
+  top: 3.5rem !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 4.8rem !important;
+  width: calc(100vw - 4.8rem) !important;
+  height: calc(100vh - 3.5rem) !important;
+  background: var(--color-surface);
+  transition: width 0.25s ease, left 0.25s ease, top 0.25s ease, height 0.25s ease;
+}
+.workspace-editor-drawer--fullscreen {
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
+@media (max-width: 48rem) {
+  .workspace-editor-drawer { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; }
+}
 .workspace-editor-drawer__heading { display: flex; align-items: center; min-width: 0; gap: 0.6rem; color: var(--color-text-primary); font-size: 0.85rem; }
 .workspace-editor-drawer__path { overflow: hidden; color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-editor-drawer__fullscreen { margin-left: auto; padding: 0.3rem 0.7rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 0.7rem; font-weight: 800; }

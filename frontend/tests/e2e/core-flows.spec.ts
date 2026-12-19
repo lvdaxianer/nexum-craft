@@ -46,7 +46,8 @@ test.describe('Nexum Craft 核心流程', () => {
     expect(workspaceId).toBeTruthy()
     await page.goto(`/workspaces/${workspaceId}/coding`)
 
-    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceId}/session\\?editor=1`))
+    await expect(page.locator('[data-testid="workspace-editor-drawer"]')).toBeVisible()
     await expect(page.locator('[data-file-id="file-app"]')).toBeVisible()
     await page.locator('[data-file-id="file-app"]').click()
     await page.locator('.monaco-editor .view-lines').click()
@@ -121,7 +122,7 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await login(page)
     await page.goto('/workspaces/workspace-main/coding')
-    await expect(page.locator('.platform-layout__main').getByRole('heading', { name: '工作区编辑器' })).toBeVisible()
+    await expect(page.locator('[data-testid="workspace-editor-drawer"]')).toBeVisible()
 
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,

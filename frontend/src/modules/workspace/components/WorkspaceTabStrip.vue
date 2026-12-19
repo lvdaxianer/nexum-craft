@@ -8,7 +8,6 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ contextmenu: [payload: { workspaceId: string; x: number; y: number }] }>()
 const router = useRouter()
 const store = useWorkspaceStore()
 
@@ -69,11 +68,6 @@ function switchWorkspace(id: string): void {
   void router.push(`/workspaces/${id}/session`)
 }
 
-function handleContextMenu(event: MouseEvent, id: string): void {
-  event.preventDefault()
-  emit('contextmenu', { workspaceId: id, x: event.clientX, y: event.clientY })
-}
-
 let resizeObserver: ResizeObserver | null = null
 
 watch(() => props.workspaceId, () => { void load() }, { immediate: true })
@@ -126,7 +120,6 @@ onBeforeUnmount(() => {
         :aria-current="workspace.id === workspaceId ? 'page' : undefined"
         :title="`${workspace.name} · ${workspaceStatusLabels[workspace.status]}`"
         @click="switchWorkspace(workspace.id)"
-        @contextmenu="handleContextMenu($event, workspace.id)"
       >
         <span class="status-dot" :class="`is-${workspace.status}`" aria-hidden="true"></span>
         <span class="ws-tab__name">{{ workspace.name }}</span>

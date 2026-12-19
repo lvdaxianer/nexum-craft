@@ -16,14 +16,12 @@ export interface FileTreeNode {
 }
 
 /**
- * 判断相对路径是否落在 `.git/` 元数据目录内（前端防御性过滤，后端也不会返回）。
+ * 判断路径中是否包含点开头的隐藏文件或隐藏目录（如 .git、.nexum、.env）。
  * @param path 工作区相对路径
- * @return 是否属于 .git 元数据
- * @author lvdaxianer@yeah.net
- * @date 2026-12-19
+ * @return 是否属于隐藏路径
  */
-function isGitMetadataPath(path: string): boolean {
-  return path.split('/').some((segment) => segment === '.git')
+function isHiddenFilePath(path: string): boolean {
+  return path.split('/').some((segment) => segment.startsWith('.'))
 }
 
 /**
@@ -34,7 +32,7 @@ function isGitMetadataPath(path: string): boolean {
  * @date 2026-12-19
  */
 export function buildFileTree(files: CodingFile[]): FileTreeNode[] {
-  const visible = files.filter((file) => !isGitMetadataPath(file.path))
+  const visible = files.filter((file) => !isHiddenFilePath(file.path))
   const nodeByPath = new Map<string, FileTreeNode>()
   const roots: FileTreeNode[] = []
 
@@ -74,6 +72,22 @@ export function buildFileTree(files: CodingFile[]): FileTreeNode[] {
   return roots
 }
 
+function encodeFileId(path: string): string {
+  const bytes = new TextEncoder().encode(path)
+  let binary = ''
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte) })
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function detectLanguage(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  const map: Record<string, string> = {
+    md: 'markdown', ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
+    vue: 'vue', json: 'json', html: 'html', css: 'css', scss: 'scss', py: 'python', java: 'java', yml: 'yaml', yaml: 'yaml',
+  }
+  return map[ext] ?? 'text'
+}
+
 export const useCodingStore = defineStore('coding', () => {
   const workspaceId = shallowRef(isHttpApiMode ? '' : 'workspace-main')
   const fileState = shallowRef<CodingFile[]>(isHttpApiMode ? [] : codingFilesByWorkspace[workspaceId.value].map((file) => ({ ...file })))
@@ -111,8 +125,9 @@ export const useCodingStore = defineStore('coding', () => {
     try {
       const data = await getCodingWorkspace(id)
       if (currentRun !== loadRun) return
-      fileState.value = data.files
-      activeFileId.value = data.files.find((file) => file.kind === 'file' && !file.binary)?.id || ''
+      const visibleFiles = data.files.filter((file) => !isHiddenFilePath(file.path))
+      fileState.value = visibleFiles
+      activeFileId.value = visibleFiles.find((file) => file.kind === 'file' && !file.binary)?.id || ''
       openTabs.value = activeFileId.value ? [activeFileId.value] : []
       diffState.value = data.diffLines
     } catch (error) {
@@ -220,5 +235,48 @@ export const useCodingStore = defineStore('coding', () => {
 
 
 
-  return { activeFile, activeFileId, closeTab, deleteNode, diffState, fileState, fileTree, isLoading, loadError, loadWorkspace, openTabFiles, openTabs, saveFile, selectFile, updateFileContent }
+  /**
+   * 在工作区相对路径下新建空文件并保存到服务端，成功后打开该文件。
+   * @param rawPath 相对工作区根目录的文件路径（支持多级目录，父目录由后端自动创建）
+   * @return 新建的文件
+   */
+  async function createFile(rawPath: string): Promise<CodingFile> {
+    const normalized = rawPath.trim().replace(/^\/+/, '')
+    const segments = normalized.split('/')
+    if (!normalized || segments.some((segment) => !segment || segment === '.' || segment === '..' || segment === '.git')) {
+      throw new Error('请输入有效的相对文件路径（不能包含 .git、.. 或空目录名）')
+    }
+    const path = segments.join('/')
+    if (fileState.value.some((file) => file.path === path)) throw new Error(`该路径已存在：${path}`)
+    const name = segments[segments.length - 1]
+    const draft: CodingFile = {
+      id: encodeFileId(path),
+      name,
+      path,
+      kind: 'file',
+      language: detectLanguage(name),
+      content: '',
+      saveStatus: 'saved',
+    }
+    const saved = await saveWorkspaceFile(workspaceId.value, draft)
+    const created: CodingFile = { ...draft, ...saved, saveStatus: 'saved' }
+    fileState.value = [...fileState.value, created]
+    selectFile(created.id)
+    return created
+  }
+
+  /**
+   * 上传资料后刷新磁盘文件列表，保留当前打开标签和未保存草稿。
+   */
+  async function refreshFiles(): Promise<void> {
+    if (!workspaceId.value) return
+    const data = await getCodingWorkspace(workspaceId.value)
+    const drafts = fileState.value.filter((file) => file.saveStatus === 'unsaved' || file.saveStatus === 'failed')
+    const draftPaths = new Set(drafts.map((file) => file.path))
+    fileState.value = [...data.files.filter((file) => !isHiddenFilePath(file.path) && !draftPaths.has(file.path)), ...drafts]
+    openTabs.value = openTabs.value.filter((id) => fileStateById.value.has(id))
+    if (activeFileId.value && !fileStateById.value.has(activeFileId.value)) activeFileId.value = openTabs.value[0] || ''
+  }
+
+  return { activeFile, activeFileId, closeTab, createFile, deleteNode, diffState, fileState, fileTree, isLoading, loadError, loadWorkspace, openTabFiles, openTabs, refreshFiles, saveFile, selectFile, updateFileContent }
 })

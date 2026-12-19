@@ -28,4 +28,18 @@ describe('coding store', () => {
     vi.useRealTimers()
   })
 
+  it('creates a nested new file via save API and opens it', async () => {
+    const store = useCodingStore()
+    await store.loadWorkspace('workspace-main')
+
+    const created = await store.createFile('docs/new-note.md')
+
+    expect(created.path).toBe('docs/new-note.md')
+    expect(created.language).toBe('markdown')
+    expect(store.fileState.some((file) => file.path === 'docs/new-note.md')).toBe(true)
+    expect(store.activeFileId).toBe(created.id)
+    expect(store.openTabs).toContain(created.id)
+    await expect(store.createFile('docs/../escape.md')).rejects.toThrow()
+  })
+
 })

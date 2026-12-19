@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="loadError" class="workspace-terminal__error" role="alert">{{ loadError }}</p>
     <div v-show="!loadError" ref="containerRef" class="workspace-terminal__screen" aria-label="工作区终端" />
-    <p class="workspace-terminal__hint">命令仅在工作区内执行；资料请通过工作区资料上传</p>
+    <p class="workspace-terminal__hint">命令仅在工作区内执行；可点上方「上传资料」或文件树「上传资料」传文件到 references/raw</p>
   </div>
 </template>
 

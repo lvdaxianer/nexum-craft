@@ -50,17 +50,27 @@ describe('WorkspaceEditorDrawer', () => {
     while (mountedWrappers.length) mountedWrappers.pop()!.unmount()
   })
 
-  it('抽屉内渲染文件树、编辑区与变更预览', async () => {
+  it('抽屉默认铺满主工作区打开，变更预览与终端收纳进可关闭的右侧抽屉', async () => {
     const { wrapper } = await mountDrawer()
     mountedWrappers.push(wrapper)
     await vi.advanceTimersByTimeAsync(400)
 
     expect(wrapper.find('[data-testid="workspace-editor-drawer"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="workspace-editor-drawer"]').classes()).not.toContain('workspace-editor-drawer--fullscreen')
+    expect(wrapper.get('[data-testid="workspace-editor-drawer"]').attributes('style')).toContain('width: 100%')
     expect(wrapper.find('[data-file-id="file-ai-index"]').exists()).toBe(true)
     expect(wrapper.find('.editor-pane').exists()).toBe(true)
-    expect(wrapper.find('.diff-panel').exists()).toBe(true)
-    expect(wrapper.text()).toContain('变更预览')
+    expect(wrapper.find('.diff-panel').exists()).toBe(false)
     expect(wrapper.find('[data-testid="editor-terminal-panel"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="diff-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-dock"] .diff-panel').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="editor-dock-close"]').text()).toContain('关闭')
+
+    await wrapper.get('[data-testid="editor-dock-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-dock"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="terminal-toggle"]').exists()).toBe(true)
   })
 
