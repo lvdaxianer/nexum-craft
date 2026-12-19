@@ -5,7 +5,10 @@ import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import { useServiceWorker } from '@/composables/useServiceWorker'
 import './styles/global.scss'
+
+useServiceWorker()
 
 const pinia = createPinia()
 const authStore = useAuthStore(pinia)
