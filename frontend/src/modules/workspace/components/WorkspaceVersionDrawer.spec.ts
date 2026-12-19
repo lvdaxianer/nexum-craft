@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import WorkspaceVersionDrawer from './WorkspaceVersionDrawer.vue'
 
@@ -15,6 +15,8 @@ describe('WorkspaceVersionDrawer', () => {
         },
       },
     })
+
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="embedded-workspace-version-timeline"]').text()).toBe('workspace-main:true')

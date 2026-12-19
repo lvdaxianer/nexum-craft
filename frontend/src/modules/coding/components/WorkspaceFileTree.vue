@@ -107,7 +107,7 @@ async function requestDelete(node: TreeNode) {
       <button type="button" class="tree-create-btn" data-testid="tree-upload-entry" title="上传资料到 references/raw" @click="emit('upload')">⇪ 上传资料</button>
     </div>
     <div class="tree-search">
-      <input v-model="searchQuery" type="search" placeholder="搜索文件名或路径…" aria-label="搜索文件" data-testid="file-search-input" />
+      <input v-model="searchQuery" type="text" placeholder="搜索文件名或路径…" aria-label="搜索文件" data-testid="file-search-input" />
       <button v-if="searchQuery" type="button" aria-label="清空搜索" @click="searchQuery = ''">×</button>
     </div>
     <p v-if="searchQuery.trim() && !filteredFileTree.length" class="tree-empty-hint">没有匹配“{{ searchQuery.trim() }}”的文件</p>

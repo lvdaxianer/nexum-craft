@@ -147,7 +147,7 @@ describe('WorkspaceEditorBody 终端面板', () => {
     expect(wrapper.get('[data-testid="file-tree-toggle"]').attributes('aria-pressed')).toBe('false')
   })
 
-  it('统一提供上传资料、自动同步、版本管理和工作区详情入口（含终端内上传入口）', async () => {
+  it('统一提供上传资料、自动同步和版本管理入口（含终端内上传入口）', async () => {
     const { wrapper } = await mountBody()
 
     await wrapper.get('[data-testid="upload-toggle"]').trigger('click')
@@ -165,8 +165,7 @@ describe('WorkspaceEditorBody 终端面板', () => {
     expect(wrapper.find('.sync-status-panel').exists()).toBe(true)
 
     await wrapper.get('[data-testid="editor-versions-entry"]').trigger('click')
-    await wrapper.get('[data-testid="editor-detail-entry"]').trigger('click')
     expect(wrapper.emitted('openVersions')).toBeTruthy()
-    expect(wrapper.emitted('openDetail')).toBeTruthy()
+    expect(wrapper.find('[data-testid="editor-detail-entry"]').exists()).toBe(false)
   })
 })

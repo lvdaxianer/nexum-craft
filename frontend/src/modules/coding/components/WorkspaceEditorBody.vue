@@ -14,7 +14,7 @@ import { useCodingStore } from '../stores/coding.store'
  */
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
-const emit = defineEmits<{ openVersions: []; openDetail: [] }>()
+const emit = defineEmits<{ openVersions: [] }>()
 const store = useCodingStore()
 
 watch(() => props.workspaceId, (id) => {
@@ -138,13 +138,6 @@ defineExpose({ relayout })
             data-testid="editor-versions-entry"
             @click="emit('openVersions')"
           >版本管理</button>
-          <button
-            type="button"
-            class="editor-body-grid__action"
-            data-testid="editor-detail-entry"
-            title="工作区详情"
-            @click="emit('openDetail')"
-          >详情</button>
         </div>
         <div class="editor-body-grid__actions-right">
           <button

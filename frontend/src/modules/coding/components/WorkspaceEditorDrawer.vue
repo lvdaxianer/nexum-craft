@@ -13,7 +13,7 @@ interface Props {
   modelValue: boolean
 }
 const props = defineProps<Props>()
-const emit = defineEmits<{ 'update:modelValue': [value: boolean]; openVersions: []; openDetail: [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean]; openVersions: [] }>()
 
 const RELAYOUT_FALLBACK_MS = 320
 const visible = computed({
@@ -138,7 +138,6 @@ watch(visible, (open) => {
         ref="bodyRef"
         :workspace-id="props.workspaceId"
         @open-versions="emit('openVersions')"
-        @open-detail="emit('openDetail')"
       />
     </div>
   </ElDrawer>

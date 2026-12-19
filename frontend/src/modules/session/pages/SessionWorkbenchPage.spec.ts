@@ -111,12 +111,30 @@ describe('SessionWorkbenchPage', () => {
     await wrapper.get('[data-testid="editor-versions-entry"]').trigger('click')
 
     expect(wrapper.find('[data-testid="workspace-editor-drawer"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="workspace-version-drawer"]').classes()).toContain('version-drawer-over-editor')
 
     await wrapper.get('[data-testid="workspace-version-drawer"] .app-drawer__close').trigger('click')
 
     expect(wrapper.find('[data-testid="workspace-version-drawer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="workspace-editor-drawer"]').exists()).toBe(true)
+  })
+
+  it('opens the workspace detail drawer from the session topbar instead of the editor toolbar', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await wrapper.get('[data-testid="toggle-editor"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="editor-detail-entry"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="session-detail-entry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="workspace-drawer"]').exists()).toBe(true)
   })
 
   it('shows a read-only archived state with a restore action instead of a composer', async () => {

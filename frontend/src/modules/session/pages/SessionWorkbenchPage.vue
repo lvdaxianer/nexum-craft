@@ -33,8 +33,8 @@ const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
 const TERMINAL_DEFAULT_WIDTH = 704
 const TERMINAL_MIN_WIDTH = 352
-const VERSION_DRAWER_Z_INDEX = 80
-const WORKSPACE_DRAWER_Z_INDEX = 80
+// Element Plus 抽屉共用自动递增 z-index；详情抽屉在顶栏后打开时也会排在编辑器之上
+const WORKSPACE_DRAWER_Z_INDEX = 3200
 const editorOpen = shallowRef(Boolean(route.query.editor))
 watch(() => route.query.editor, (value) => {
   if (value) editorOpen.value = true
@@ -71,6 +71,7 @@ function closeWorkspaceDrawer(): void {
  * @date 2026-12-15
  */
 function openVersionDrawer(): void {
+  editorOpen.value = true
   versionDrawerOpen.value = true
 }
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
@@ -220,6 +221,12 @@ async function archiveSession(): Promise<void> {
         @click="editorOpen = !editorOpen"
       >✎ 编辑器</button>
       <button
+        class="session-topbar__toggle"
+        type="button"
+        data-testid="session-detail-entry"
+        @click="openWorkspaceDrawer"
+      >详情</button>
+      <button
         v-if="sessionBinding"
         class="session-topbar__archive"
         type="button"
@@ -267,7 +274,7 @@ async function archiveSession(): Promise<void> {
       <WorkspaceVersionDrawer
         v-if="versionDrawerOpen"
         :workspace-id="workspaceId"
-        :z-index="VERSION_DRAWER_Z_INDEX"
+        over-editor
         @close="versionDrawerOpen = false"
       />
 
@@ -276,7 +283,6 @@ async function archiveSession(): Promise<void> {
         v-model="editorOpen"
         :workspace-id="workspaceId"
         @open-versions="openVersionDrawer"
-        @open-detail="openWorkspaceDrawer"
       />
 
       <Transition name="terminal-drawer">
