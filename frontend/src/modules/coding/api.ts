@@ -41,18 +41,6 @@ export interface CodingWorkspaceResponse {
 }
 
 /**
- * 执行工作区终端命令。
- * @param workspaceId 工作区标识
- * @param command 待执行命令
- * @return 终端输出
- * @author lvdaxianer@yeah.net
- * @date 2026-12-02
- */
-export function runTerminalRequest(workspaceId: string, command: string): Promise<TerminalLine[]> {
-  return apiClient.post<TerminalLine[], { command: string }>(`/workspaces/${workspaceId}/terminal`, { command })
-}
-
-/**
  * 获取工作区的 Coding 初始数据。
  * @param workspaceId 工作区标识
  * @return Coding 工作区数据

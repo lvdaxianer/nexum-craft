@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElDrawer } from 'element-plus'
 import WorkspaceEditorBody from './WorkspaceEditorBody.vue'
 
@@ -15,7 +15,7 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
-const FULLSCREEN_RELAYOUT_DELAY_MS = 320
+const RELAYOUT_FALLBACK_MS = 320
 const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value),
@@ -25,17 +25,60 @@ const hasBeenOpened = ref(false)
 const drawerSize = computed(() => (isFullscreen.value ? '100%' : '72%'))
 
 const bodyRef = ref<InstanceType<typeof WorkspaceEditorBody> | null>(null)
+const drawerRef = ref<InstanceType<typeof ElDrawer> | null>(null)
+let fallbackTimer: number | undefined
 
 /**
- * 触发编辑器重新布局：等 DOM 与过渡完成后再调用，避免 Monaco 量到错误尺寸。
+ * 抽屉面板根元素（属性透传落在面板上）。
+ * @return 面板元素或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function drawerEl(): HTMLElement | undefined {
+  return (drawerRef.value as unknown as { $el?: HTMLElement } | null)?.$el
+}
+
+function relayoutNow() {
+  bodyRef.value?.relayout()
+}
+
+/**
+ * 清除挂起的兜底重布局定时器。
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function clearFallbackTimer() {
+  if (fallbackTimer === undefined) return
+  window.clearTimeout(fallbackTimer)
+  fallbackTimer = undefined
+}
+
+/**
+ * 触发编辑器重新布局：优先等抽屉宽度过渡结束（transitionend），
+ * 定时器仅作为无过渡场景（首次打开、过渡被取消）的兜底。
  * @return void
  * @author lvdaxianer@yeah.net
  * @date 2026-12-19
  */
 function scheduleRelayout() {
   void nextTick().then(() => {
-    window.setTimeout(() => bodyRef.value?.relayout(), FULLSCREEN_RELAYOUT_DELAY_MS)
+    clearFallbackTimer()
+    fallbackTimer = window.setTimeout(relayoutNow, RELAYOUT_FALLBACK_MS)
   })
+}
+
+/**
+ * 抽屉宽度过渡结束后立即重布局，并取消兜底定时器。
+ * @param event 过渡事件
+ * @return void
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-19
+ */
+function handleTransitionEnd(event: TransitionEvent) {
+  if (event.propertyName !== 'width' || event.target !== drawerEl()) return
+  clearFallbackTimer()
+  relayoutNow()
 }
 
 /**
@@ -49,7 +92,7 @@ function handleOpened() {
 }
 
 /**
- * 全屏/还原切换：尺寸变化过渡结束后重新布局 Monaco。
+ * 全屏/还原切换：尺寸变化过渡结束后重新布局 Monaco（兜底定时器覆盖无过渡场景）。
  * @return void
  * @author lvdaxianer@yeah.net
  * @date 2026-12-19
@@ -59,8 +102,20 @@ function toggleFullscreen() {
   scheduleRelayout()
 }
 
+onMounted(() => {
+  drawerEl()?.addEventListener('transitionend', handleTransitionEnd)
+})
+
+onBeforeUnmount(() => {
+  clearFallbackTimer()
+  drawerEl()?.removeEventListener('transitionend', handleTransitionEnd)
+})
+
 watch(visible, (open) => {
-  if (!open) return
+  if (!open) {
+    clearFallbackTimer()
+    return
+  }
   // 首次打开后才挂载编辑器主体，之后关闭仅隐藏不销毁，保证草稿与标签不丢
   hasBeenOpened.value = true
   scheduleRelayout()
@@ -69,6 +124,7 @@ watch(visible, (open) => {
 
 <template>
   <ElDrawer
+    ref="drawerRef"
     v-model="visible"
     data-testid="workspace-editor-drawer"
     :data-fullscreen="isFullscreen ? 'true' : 'false'"
@@ -77,6 +133,7 @@ watch(visible, (open) => {
     :teleported="false"
     :destroy-on-close="false"
     :modal="false"
+    :show-close="false"
     class="workspace-editor-drawer"
     @opened="handleOpened"
   >

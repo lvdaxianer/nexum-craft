@@ -1,7 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteWorkspaceFile, getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile } from '../api'
+import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile } from '../api'
 import { useCodingStore } from '../stores/coding.store'
 import { languageForPath } from '../editor-languages'
 import CodeEditorPane from './CodeEditorPane.vue'
@@ -13,7 +13,6 @@ vi.mock('../api', async (importOriginal) => {
     getCodingWorkspace: vi.fn(),
     saveWorkspaceFile: vi.fn(),
     deleteWorkspaceFile: vi.fn(),
-    runTerminalRequest: vi.fn(),
   }
 })
 

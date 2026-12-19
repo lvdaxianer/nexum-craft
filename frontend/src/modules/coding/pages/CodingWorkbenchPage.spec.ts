@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteWorkspaceFile, getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile } from '../api'
+import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile } from '../api'
 import CodingWorkbenchPage from './CodingWorkbenchPage.vue'
 
 vi.mock('../api', async (importOriginal) => {
@@ -12,7 +12,6 @@ vi.mock('../api', async (importOriginal) => {
     getCodingWorkspace: vi.fn(),
     saveWorkspaceFile: vi.fn(),
     deleteWorkspaceFile: vi.fn(),
-    runTerminalRequest: vi.fn(),
   }
 })
 
@@ -37,7 +36,6 @@ const files: CodingFile[] = [
 async function mountPage() {
   setActivePinia(createPinia())
   vi.mocked(getCodingWorkspace).mockResolvedValue({ files: files.map((file) => ({ ...file })), terminalLines: [], diffLines: [] })
-  vi.mocked(runTerminalRequest).mockResolvedValue([])
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/workspaces/:id/coding', component: CodingWorkbenchPage }],

@@ -1,8 +1,8 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { deleteWorkspaceFile, getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus, type TerminalLine } from '../api'
-import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '@/mock/fixtures/coding.fixture'
+import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus } from '../api'
+import { codingFilesByWorkspace, diffFixtures } from '@/mock/fixtures/coding.fixture'
 
 export interface FileTreeNode {
   id: string
@@ -79,9 +79,7 @@ export const useCodingStore = defineStore('coding', () => {
   const fileState = shallowRef<CodingFile[]>(isHttpApiMode ? [] : codingFilesByWorkspace[workspaceId.value].map((file) => ({ ...file })))
   const activeFileId = shallowRef(isHttpApiMode ? '' : 'file-app')
   const openTabs = shallowRef<string[]>(isHttpApiMode ? [] : ['file-app'])
-  const terminalState = shallowRef<TerminalLine[]>(isHttpApiMode ? [] : terminalFixtures.map((line) => ({ ...line })))
-  const diffState = shallowRef<DiffLine[]>(isHttpApiMode ? [] : diffFixtures.map((line) => ({ ...line })))
-  const terminalStatus = shallowRef<'idle' | 'running' | 'success' | 'failed'>(isHttpApiMode ? 'idle' : 'success')
+    const diffState = shallowRef<DiffLine[]>(isHttpApiMode ? [] : diffFixtures.map((line) => ({ ...line })))
   const isLoading = shallowRef(false)
   const loadError = shallowRef('')
   let loadRun = 0
@@ -92,7 +90,7 @@ export const useCodingStore = defineStore('coding', () => {
   const openTabFiles = computed(() => openTabs.value.map((id) => fileStateById.value.get(id)).filter((file): file is CodingFile => Boolean(file)))
 
   /**
-   * 加载工作区文件、终端和 Diff Mock 数据。
+   * 加载工作区文件与 Diff 数据。
    * @param id 工作区标识
    * @return void
    * @author lvdaxianer@yeah.net
@@ -105,9 +103,7 @@ export const useCodingStore = defineStore('coding', () => {
       fileState.value = []
       activeFileId.value = ''
       openTabs.value = []
-      terminalState.value = []
       diffState.value = []
-      terminalStatus.value = 'idle'
     }
     workspaceId.value = id
     isLoading.value = true
@@ -118,7 +114,6 @@ export const useCodingStore = defineStore('coding', () => {
       fileState.value = data.files
       activeFileId.value = data.files.find((file) => file.kind === 'file' && !file.binary)?.id || ''
       openTabs.value = activeFileId.value ? [activeFileId.value] : []
-      terminalState.value = data.terminalLines
       diffState.value = data.diffLines
     } catch (error) {
       if (currentRun === loadRun) loadError.value = error instanceof Error ? error.message : 'Coding 工作区加载失败，请重试。'
@@ -223,37 +218,7 @@ export const useCodingStore = defineStore('coding', () => {
     fileState.value = fileState.value.map((file) => file.id === id ? { ...file, saveStatus } : file)
   }
 
-  /**
-   * 运行一条终端命令并追加结果输出。
-   * @param command 待运行命令
-   * @return 命令执行 Promise
-   * @author lvdaxianer@yeah.net
-   * @date 2026-12-02
-   */
-  async function runTerminal(command = 'pnpm test') {
-    if (terminalStatus.value === 'running') return
-    terminalStatus.value = 'running'
-    terminalState.value = [...terminalState.value, { id: `terminal-${Date.now()}`, type: 'command', content: `$ ${command}` }]
-    try {
-      const output = await runTerminalRequest(workspaceId.value, command)
-      terminalState.value = [...terminalState.value, ...output]
-      terminalStatus.value = 'success'
-    } catch (error) {
-      terminalState.value = [...terminalState.value, { id: `terminal-${Date.now()}-error`, type: 'error', content: error instanceof Error ? error.message : '命令执行失败，请重试' }]
-      terminalStatus.value = 'failed'
-    }
-  }
 
-  /**
-   * 清空终端输出并恢复空闲状态。
-   * @return void
-   * @author lvdaxianer@yeah.net
-   * @date 2026-12-02
-   */
-  function clearTerminal() {
-    terminalState.value = []
-    terminalStatus.value = 'idle'
-  }
 
-  return { activeFile, activeFileId, clearTerminal, closeTab, deleteNode, diffState, fileState, fileTree, isLoading, loadError, loadWorkspace, openTabFiles, openTabs, runTerminal, saveFile, selectFile, terminalState, terminalStatus, updateFileContent }
+  return { activeFile, activeFileId, closeTab, deleteNode, diffState, fileState, fileTree, isLoading, loadError, loadWorkspace, openTabFiles, openTabs, saveFile, selectFile, updateFileContent }
 })

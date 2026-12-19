@@ -28,19 +28,4 @@ describe('coding store', () => {
     vi.useRealTimers()
   })
 
-  it('prevents duplicate terminal runs and appends the completed output', async () => {
-    vi.useFakeTimers()
-    const store = useCodingStore()
-
-    const firstRun = store.runTerminal('pnpm test')
-    const duplicateRun = store.runTerminal('pnpm lint')
-    expect(store.terminalStatus).toBe('running')
-    await vi.advanceTimersByTimeAsync(300)
-    await Promise.all([firstRun, duplicateRun])
-
-    expect(store.terminalStatus).toBe('success')
-    expect(store.terminalState.at(-1)?.content).toContain('命令执行完成')
-    expect(store.terminalState.filter((line) => line.type === 'command')).toHaveLength(2)
-    vi.useRealTimers()
-  })
 })

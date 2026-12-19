@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { ElMessageBox, type MessageBoxData } from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteWorkspaceFile, getCodingWorkspace, runTerminalRequest, saveWorkspaceFile, type CodingFile } from '../api'
+import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile } from '../api'
 import { useCodingStore } from '../stores/coding.store'
 import WorkspaceFileTree from './WorkspaceFileTree.vue'
 
@@ -13,7 +13,6 @@ vi.mock('../api', async (importOriginal) => {
     getCodingWorkspace: vi.fn(),
     saveWorkspaceFile: vi.fn(),
     deleteWorkspaceFile: vi.fn(),
-    runTerminalRequest: vi.fn(),
   }
 })
 
