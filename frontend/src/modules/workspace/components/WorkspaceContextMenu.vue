@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -46,18 +49,18 @@ watch(() => props.open, (open) => {
       class="workspace-context-menu__item"
       type="button"
       role="menuitem"
-      :aria-label="`重命名工作区：${workspaceName}`"
+      :aria-label="t('ws.renameAria', { name: workspaceName })"
       data-testid="workspace-context-rename"
       @click="emit('rename')"
-    >重命名</button>
+    >{{ t('ws.rename') }}</button>
     <button
       ref="cloneButton"
       class="workspace-context-menu__item"
       type="button"
       role="menuitem"
-      :aria-label="`克隆会话：${workspaceName}`"
+      :aria-label="t('ws.cloneSessionAria', { name: workspaceName })"
       @click="emit('clone')"
-    >克隆会话</button>
+    >{{ t('ws.cloneSession') }}</button>
   </div>
 </template>
 

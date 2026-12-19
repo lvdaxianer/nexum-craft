@@ -6,6 +6,9 @@ import { ElButton, ElDrawer, ElInput, ElOption, ElPagination, ElSelect } from 'e
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useAuditStore } from '../stores/audit.store'
 import type { AuditRecord, AuditResult, AuditType } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -68,7 +71,7 @@ function closeDetail() {
  * @date 2026-12-17
  */
 function getAuditTypeLabel(type: AuditType) {
-  return type === 'LOGIN' ? '登录' : '操作'
+  return type === 'LOGIN' ? t('au.typeLogin') : t('au.typeOperation')
 }
 
 /**
@@ -80,7 +83,7 @@ function getAuditTypeLabel(type: AuditType) {
  * @date 2026-12-17
  */
 function getAuditRowLabel(audit: AuditRecord) {
-  return `查看${getAuditTypeLabel(audit.auditType)}日志：${audit.actor}，${audit.action}，${audit.target}，${audit.result === 'success' ? '成功' : '失败'}`
+  return t('au.auditDetailSummary', { type: getAuditTypeLabel(audit.auditType), actor: audit.actor, action: audit.action, target: audit.target, result: audit.result === 'success' ? t('au.resultSuccess') : t('au.resultFailed') })
 }
 </script>
 
@@ -89,38 +92,38 @@ function getAuditRowLabel(audit: AuditRecord) {
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">AUDIT / PLATFORM ACTIVITY</p>
-        <h1>审计记录</h1>
+        <h1>{{ t('au.pageTitle') }}</h1>
       </div>
-      <p class="page-heading__desc">记录登录会话与人员、项目、工作区和资源权限的关键操作。<span>保留策略：180 天</span></p>
+      <p class="page-heading__desc">{{ t('au.pageDesc') }}<span>{{ t('au.retention') }}</span></p>
     </section>
 
-    <p v-if="errorMessage" class="audit-error" role="alert">{{ errorMessage }} <ElButton data-testid="audit-retry" link type="primary" :disabled="isRefreshing" @click="store.loadAudits({ auditType: activeType, keyword, result: result || undefined, page: currentPage, pageSize: store.pageSize })">重试</ElButton></p>
+    <p v-if="errorMessage" class="audit-error" role="alert">{{ errorMessage }} <ElButton data-testid="audit-retry" link type="primary" :disabled="isRefreshing" @click="store.loadAudits({ auditType: activeType, keyword, result: result || undefined, page: currentPage, pageSize: store.pageSize })">{{ t('common.retry') }}</ElButton></p>
 
-    <section id="audit-log-panel" class="audit-panel" aria-label="审计记录列表" role="tabpanel">
+    <section id="audit-log-panel" class="audit-panel" :aria-label="t('au.panelAria')" role="tabpanel">
       <div class="audit-panel__toolbar">
-        <div class="audit-tabs" role="tablist" aria-label="审计日志类型">
-          <button data-testid="audit-tab-login" class="audit-tab" :class="{ 'is-active': activeType === 'LOGIN' }" type="button" role="tab" :aria-selected="activeType === 'LOGIN'" aria-controls="audit-log-panel" @click="changeAuditType('LOGIN')">登录日志</button>
-          <button data-testid="audit-tab-operation" class="audit-tab" :class="{ 'is-active': activeType === 'OPERATION' }" type="button" role="tab" :aria-selected="activeType === 'OPERATION'" aria-controls="audit-log-panel" @click="changeAuditType('OPERATION')">操作日志</button>
+        <div class="audit-tabs" role="tablist" :aria-label="t('au.tabsAria')">
+          <button data-testid="audit-tab-login" class="audit-tab" :class="{ 'is-active': activeType === 'LOGIN' }" type="button" role="tab" :aria-selected="activeType === 'LOGIN'" aria-controls="audit-log-panel" @click="changeAuditType('LOGIN')">{{ t('au.loginTab') }}</button>
+          <button data-testid="audit-tab-operation" class="audit-tab" :class="{ 'is-active': activeType === 'OPERATION' }" type="button" role="tab" :aria-selected="activeType === 'OPERATION'" aria-controls="audit-log-panel" @click="changeAuditType('OPERATION')">{{ t('au.operationTab') }}</button>
         </div>
-        <div class="audit-toolbar" aria-label="审计筛选">
-          <ElInput v-model="keyword" class="audit-toolbar__search" clearable placeholder="搜索操作者、动作或对象" aria-label="搜索操作者、动作或对象" />
-          <ElSelect v-model="result" class="audit-toolbar__result" placeholder="全部结果" aria-label="筛选结果">
-            <ElOption value="" label="全部结果" />
-            <ElOption value="success" label="成功" />
-            <ElOption value="failed" label="失败" />
+        <div class="audit-toolbar" :aria-label="t('au.filterAria')">
+          <ElInput v-model="keyword" class="audit-toolbar__search" clearable :placeholder="t('au.searchPlaceholder')" :aria-label="t('au.searchPlaceholder')" />
+          <ElSelect v-model="result" class="audit-toolbar__result" :placeholder="t('au.allResults')" :aria-label="t('au.colResult')">
+            <ElOption value="" :label="t('au.allResults')" />
+            <ElOption value="success" :label="t('au.resultSuccess')" />
+            <ElOption value="failed" :label="t('au.resultFailed')" />
           </ElSelect>
-          <span class="audit-count">共 {{ pageData.total }} 条记录</span>
+          <span class="audit-count">{{ t('au.totalRecords', { count: pageData.total }) }}</span>
         </div>
       </div>
 
       <div class="audit-table__header" aria-hidden="true">
-        <span>类型</span>
-        <span>动作</span>
-        <span>操作者</span>
-        <span>对象</span>
-        <span>时间</span>
+        <span>{{ t('au.colType') }}</span>
+        <span>{{ t('au.colAction') }}</span>
+        <span>{{ t('au.colActor') }}</span>
+        <span>{{ t('au.colTarget') }}</span>
+        <span>{{ t('au.colTime') }}</span>
         <span>IP / TraceId</span>
-        <span class="audit-table__result">结果</span>
+        <span class="audit-table__result">{{ t('au.colResult') }}</span>
       </div>
 
       <ListSkeleton v-if="isRefreshing && !pageData.total" variant="row" :count="5" />
@@ -142,13 +145,13 @@ function getAuditRowLabel(audit: AuditRecord) {
             <span class="audit-trace" :title="audit.traceId">TraceId：{{ audit.traceId }}</span>
           </span>
           <span class="audit-cell audit-cell--result">
-            <span class="result-badge" :class="`is-${audit.result}`"><i aria-hidden="true"></i>{{ audit.result === 'success' ? '成功' : '失败' }}</span>
+            <span class="result-badge" :class="`is-${audit.result}`"><i aria-hidden="true"></i>{{ audit.result === 'success' ? t('au.resultSuccess') : t('au.resultFailed') }}</span>
             <span class="audit-arrow" aria-hidden="true">›</span>
           </span>
         </button>
       </div>
-      <div v-else class="empty-state"><strong>没有匹配的审计记录</strong><span>调整搜索关键词或结果筛选后重试。</span><ElButton link type="primary" @click="keyword = ''; result = ''">清除筛选</ElButton></div>
-      <footer class="pagination"><span>第 {{ pageData.page }} 页 / 共 {{ pageData.totalPages }} 页</span><ElPagination :current-page="pageData.page" :page-size="store.pageSize" :total="pageData.total" layout="prev, pager, next" @current-change="(page: number) => { currentPage = page }" /></footer>
+      <div v-else class="empty-state"><strong>{{ t('au.emptyTitle') }}</strong><span>{{ t('au.emptyDesc') }}</span><ElButton link type="primary" @click="keyword = ''; result = ''">{{ t('common.clearFilters') }}</ElButton></div>
+      <footer class="pagination"><span>{{ t('au.pageInfo', { page: pageData.page, totalPages: pageData.totalPages }) }}</span><ElPagination :current-page="pageData.page" :page-size="store.pageSize" :total="pageData.total" layout="prev, pager, next" @current-change="(page: number) => { currentPage = page }" /></footer>
     </section>
 
     <ElDrawer :model-value="Boolean(selectedAudit) || isDetailRefreshing" size="min(100%, 34rem)" :show-close="false" destroy-on-close class="audit-detail-drawer" @close="closeDetail">
@@ -156,23 +159,23 @@ function getAuditRowLabel(audit: AuditRecord) {
         <div class="detail-drawer__heading">
           <div>
             <span class="page-heading__eyebrow">AUDIT EVENT</span>
-            <h2>{{ selectedAudit?.auditType === 'LOGIN' ? '登录详情' : '操作详情' }}</h2>
+            <h2>{{ selectedAudit?.auditType === 'LOGIN' ? t('au.loginDetail') : t('au.operationDetail') }}</h2>
           </div>
-          <ElButton text aria-label="关闭详情" @click="closeDetail">×</ElButton>
+          <ElButton text :aria-label="t('au.closeDetail')" @click="closeDetail">×</ElButton>
         </div>
       </template>
       <ListSkeleton v-if="isDetailRefreshing" variant="row" :count="4" />
       <dl v-else-if="selectedAudit">
-        <div><dt>日志类型</dt><dd>{{ selectedAudit.auditType === 'LOGIN' ? '登录日志' : '操作日志' }}</dd></div>
-        <div><dt>动作</dt><dd>{{ selectedAudit.action }}</dd></div>
-        <div><dt>操作者</dt><dd>{{ selectedAudit.actor }} · {{ selectedAudit.actorAccount }}</dd></div>
-        <div><dt>客户端 IP</dt><dd>{{ selectedAudit.ip }}</dd></div>
-        <div><dt>客户端</dt><dd>{{ selectedAudit.userAgent }}</dd></div>
-        <div><dt>对象</dt><dd>{{ selectedAudit.target }}</dd></div>
-        <div><dt>作用域</dt><dd>{{ selectedAudit.scope }}</dd></div>
-        <div><dt>时间</dt><dd>{{ selectedAudit.time }}</dd></div>
-        <div><dt>追踪标识</dt><dd class="detail-drawer__mono">{{ selectedAudit.traceId }}</dd></div>
-        <div><dt>详情</dt><dd class="detail-drawer__mono">{{ selectedAudit.details }}</dd></div>
+        <div><dt>{{ t('au.logType') }}</dt><dd>{{ selectedAudit.auditType === 'LOGIN' ? t('au.loginTab') : t('au.operationTab') }}</dd></div>
+        <div><dt>{{ t('au.colAction') }}</dt><dd>{{ selectedAudit.action }}</dd></div>
+        <div><dt>{{ t('au.colActor') }}</dt><dd>{{ selectedAudit.actor }} · {{ selectedAudit.actorAccount }}</dd></div>
+        <div><dt>{{ t('au.clientIp') }}</dt><dd>{{ selectedAudit.ip }}</dd></div>
+        <div><dt>{{ t('au.client') }}</dt><dd>{{ selectedAudit.userAgent }}</dd></div>
+        <div><dt>{{ t('au.colTarget') }}</dt><dd>{{ selectedAudit.target }}</dd></div>
+        <div><dt>{{ t('au.scope') }}</dt><dd>{{ selectedAudit.scope }}</dd></div>
+        <div><dt>{{ t('au.colTime') }}</dt><dd>{{ selectedAudit.time }}</dd></div>
+        <div><dt>{{ t('au.traceId') }}</dt><dd class="detail-drawer__mono">{{ selectedAudit.traceId }}</dd></div>
+        <div><dt>{{ t('au.details') }}</dt><dd class="detail-drawer__mono">{{ selectedAudit.details }}</dd></div>
       </dl>
     </ElDrawer>
   </div>

@@ -2,6 +2,9 @@
 import { computed, nextTick, ref } from 'vue'
 import { ElButton, ElInput, ElRadioButton, ElRadioGroup, ElTooltip, type InputInstance } from 'element-plus'
 import { applyMarkdownAction, renderMarkdown, type MarkdownAction } from './markdown'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -10,7 +13,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   maxlength?: number
 }>(), {
-  placeholder: '支持 Markdown 语法，可点击工具栏快速插入标题、列表或代码块',
+  placeholder: '',
   rows: 13,
   disabled: false,
   maxlength: 20000,
@@ -22,15 +25,15 @@ const textareaRef = ref<InputInstance>()
 const previewHtml = computed(() => renderMarkdown(props.modelValue))
 
 const toolbarActions: Array<{ action: MarkdownAction; label: string; text: string; testId: string }> = [
-  { action: 'heading', label: '二级标题', text: 'H2', testId: 'md-action-heading' },
-  { action: 'bold', label: '加粗（Ctrl/⌘+B）', text: 'B', testId: 'md-action-bold' },
-  { action: 'italic', label: '斜体（Ctrl/⌘+I）', text: 'I', testId: 'md-action-italic' },
-  { action: 'ul', label: '无序列表', text: '• 列表', testId: 'md-action-ul' },
-  { action: 'ol', label: '有序列表', text: '1. 列表', testId: 'md-action-ol' },
-  { action: 'quote', label: '引用', text: '❝ 引用', testId: 'md-action-quote' },
-  { action: 'code', label: '行内代码', text: '</>', testId: 'md-action-code' },
-  { action: 'codeBlock', label: '代码块', text: '{ } 代码块', testId: 'md-action-code-block' },
-  { action: 'link', label: '链接', text: '🔗 链接', testId: 'md-action-link' },
+  { action: 'heading', get label() { return t('cp.mdHeading') }, text: 'H2', testId: 'md-action-heading' },
+  { action: 'bold', get label() { return t('cp.mdBold') }, text: 'B', testId: 'md-action-bold' },
+  { action: 'italic', get label() { return t('cp.mdItalic') }, text: 'I', testId: 'md-action-italic' },
+  { action: 'ul', get label() { return t('cp.mdUl') }, get text() { return t('cp.mdUlText') }, testId: 'md-action-ul' },
+  { action: 'ol', get label() { return t('cp.mdOl') }, get text() { return t('cp.mdOlText') }, testId: 'md-action-ol' },
+  { action: 'quote', get label() { return t('cp.mdQuote') }, get text() { return t('cp.mdQuoteText') }, testId: 'md-action-quote' },
+  { action: 'code', get label() { return t('cp.mdCode') }, text: '</>', testId: 'md-action-code' },
+  { action: 'codeBlock', get label() { return t('cp.mdCodeBlock') }, get text() { return t('cp.mdCodeBlockText') }, testId: 'md-action-code-block' },
+  { action: 'link', get label() { return t('cp.mdLink') }, get text() { return t('cp.mdLinkText') }, testId: 'md-action-link' },
 ]
 
 function getNativeTextarea(): HTMLTextAreaElement | undefined {
@@ -74,7 +77,7 @@ defineExpose({ focus })
 <template>
   <div class="markdown-editor" :class="{ 'markdown-editor--disabled': disabled }">
     <div class="markdown-editor__bar">
-      <div class="markdown-editor__tools" role="toolbar" aria-label="Markdown 格式化工具栏">
+      <div class="markdown-editor__tools" role="toolbar" :aria-label="t('cp.mdToolbarAria')">
         <ElTooltip v-for="item in toolbarActions" :key="item.action" :content="item.label" :show-after="300" placement="top">
           <ElButton
             class="markdown-editor__tool"
@@ -88,9 +91,9 @@ defineExpose({ focus })
           >{{ item.text }}</ElButton>
         </ElTooltip>
       </div>
-      <ElRadioGroup v-model="mode" size="small" aria-label="编辑或预览">
-        <ElRadioButton value="edit" data-testid="md-mode-edit">编辑</ElRadioButton>
-        <ElRadioButton value="preview" data-testid="md-mode-preview">预览</ElRadioButton>
+      <ElRadioGroup v-model="mode" size="small" :aria-label="t('cp.mdModeAria')">
+        <ElRadioButton value="edit" data-testid="md-mode-edit">{{ t('cp.mdEdit') }}</ElRadioButton>
+        <ElRadioButton value="preview" data-testid="md-mode-preview">{{ t('cp.mdPreview') }}</ElRadioButton>
       </ElRadioGroup>
     </div>
     <ElInput
@@ -101,7 +104,7 @@ defineExpose({ focus })
       type="textarea"
       :model-value="modelValue"
       :rows="rows"
-      :placeholder="placeholder"
+      :placeholder="placeholder || t('cp.mdPlaceholder')"
       :disabled="disabled"
       :maxlength="maxlength"
       resize="vertical"
@@ -117,10 +120,10 @@ defineExpose({ focus })
     >
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div v-if="modelValue.trim()" class="markdown-body" v-html="previewHtml" />
-      <p v-else class="markdown-editor__empty">暂无内容，切换到「编辑」输入提示词。</p>
+      <p v-else class="markdown-editor__empty">{{ t('cp.mdEmpty') }}</p>
     </div>
     <div class="markdown-editor__footer">
-      <span>支持 Markdown 语法</span>
+      <span>{{ t('cp.mdSupport') }}</span>
       <span>{{ modelValue.length }} / {{ maxlength }}</span>
     </div>
   </div>

@@ -9,6 +9,9 @@ import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useProjectStore()
 const { projectState } = storeToRefs(store)
@@ -102,39 +105,39 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">PROJECTS / SOURCE BOUNDARIES</p>
-        <h1>项目</h1>
-        <p>项目是工作区的归属单位；点击卡片直接进入工作区，更多管理收在抽屉里。</p>
+        <h1>{{ t('pj.listTitle') }}</h1>
+        <p>{{ t('pj.listDesc') }}</p>
       </div>
-      <RouterLink class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink class="page-heading__action" to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
-    <section class="project-toolbar" aria-label="项目筛选">
-      <span class="project-filter" role="tablist" aria-label="项目归档筛选">
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">进行中 <strong>{{ activeProjects.length }}</strong></button>
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">已归档 <strong>{{ archivedProjects.length }}</strong></button>
+    <section class="project-toolbar" :aria-label="t('pj.toolbarAria')">
+      <span class="project-filter" role="tablist" :aria-label="t('pj.filterAria')">
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">{{ t('pj.activeFilter') }} <strong>{{ activeProjects.length }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">{{ t('pj.archivedFilter') }} <strong>{{ archivedProjects.length }}</strong></button>
       </span>
       <ElInput
         class="project-search"
         data-testid="project-keyword-input"
         :model-value="keyword"
         :prefix-icon="Search"
-        aria-label="按项目名称搜索"
+        :aria-label="t('pj.searchByName')"
         clearable
-        placeholder="按项目名称搜索"
+        :placeholder="t('pj.searchByName')"
         @update:model-value="syncKeywordQuery"
       />
-      <span class="project-toolbar__note">数据来自当前私有化平台实例</span>
-      <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+      <span class="project-toolbar__note">{{ t('pj.dataNote') }}</span>
+      <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? t('common.refreshing') : t('common.refresh') }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
-    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">重试</ElButton></p>
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">{{ t('common.retry') }}</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !projectState.length" variant="card" />
-    <section v-else-if="visibleProjects.length" class="project-grid" aria-label="项目列表">
+    <section v-else-if="visibleProjects.length" class="project-grid" :aria-label="t('pj.projectsAria')">
       <ProjectCard v-for="project in visibleProjects" :key="project.id" :project-id="project.id" @open-drawer="openDrawer" />
     </section>
-    <ListEmpty v-else-if="!store.errorMessage" :title="hasKeyword ? '没有匹配的项目' : (projectFilter === 'archived' ? '没有已归档的项目' : '暂无项目')" :description="hasKeyword ? '没有找到名称匹配的项目，请调整关键字或清除筛选。' : (projectFilter === 'archived' ? '归档后的项目会出现在这里，可随时恢复。' : '项目是工作区的归属单位，先创建一个项目，再为它添加独立的工作区。')">
-      <ElButton v-if="hasKeyword" link data-testid="project-keyword-clear" @click="clearKeyword">清除筛选</ElButton>
+    <ListEmpty v-else-if="!store.errorMessage" :title="hasKeyword ? t('pj.noMatchTitle') : (projectFilter === 'archived' ? t('pj.noArchived') : t('pj.empty'))" :description="hasKeyword ? t('pj.noMatchDesc') : (projectFilter === 'archived' ? t('pj.noArchivedDesc') : t('pj.emptyDesc'))">
+      <ElButton v-if="hasKeyword" link data-testid="project-keyword-clear" @click="clearKeyword">{{ t('common.clearFilters') }}</ElButton>
       <RouterLink v-else-if="projectFilter === 'active'" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
 

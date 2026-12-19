@@ -7,6 +7,9 @@ import ModelCard from '../components/ModelCard.vue'
 import ModelFormDrawer from '../components/ModelFormDrawer.vue'
 import { MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelFormValues, type ModelType } from '../stores/marketplace.store'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 type ModelTypeFilter = ModelType | 'all'
 type ModelStatusFilter = 'all' | 'enabled' | 'disabled'
@@ -29,14 +32,14 @@ const togglingModelReference = shallowRef<HTMLElement | null>(null)
 const toggleError = shallowRef('')
 
 const typeOptions: Array<{ value: ModelTypeFilter; label: string }> = [
-  { value: 'all', label: '全部类型' },
+  { value: 'all', label: t('mk.allTypes') },
   { value: 'text-generation', label: MODEL_TYPE_LABELS['text-generation'] },
   { value: 'multimodal', label: MODEL_TYPE_LABELS.multimodal },
 ]
 const statusOptions: Array<{ value: ModelStatusFilter; label: string }> = [
-  { value: 'all', label: '全部状态' },
-  { value: 'enabled', label: '已启用' },
-  { value: 'disabled', label: '已停用' },
+  { value: 'all', label: t('mk.allStatus') },
+  { value: 'enabled', label: t('mk.enabledLabel') },
+  { value: 'disabled', label: t('mk.disabledLabel') },
 ]
 
 const filteredModelIds = computed(() => store.modelState.filter((model) => {
@@ -47,7 +50,7 @@ const filteredModelIds = computed(() => store.modelState.filter((model) => {
   return matchesKeyword && matchesType && matchesStatus
 }).map((model) => model.id))
 const hasActiveFilters = computed(() => Boolean(filters.keyword.trim()) || filters.type !== 'all' || filters.status !== 'all')
-const deleteTitle = computed(() => `确认删除“${store.findModel(deletingModelId.value ?? '')?.name ?? '该模型'}”？`)
+const deleteTitle = computed(() => t('mk.deleteModelTitle', { name: store.findModel(deletingModelId.value ?? '')?.name ?? t('mk.modelFallback') }))
 
 /**
  * 创建延迟，用于模拟后端操作的等待状态。
@@ -110,16 +113,16 @@ async function saveModel(values: ModelFormValues): Promise<void> {
   try {
     if (drawerMode.value === 'create') {
       await store.createModel(values)
-      ElMessage.success('模型已探测并保存')
+      ElMessage.success(t('mk.probedSaved'))
     } else if (editingModelId.value) {
       await store.updateModel(editingModelId.value, values)
-      ElMessage.success('模型已探测并更新')
+      ElMessage.success(t('mk.probedUpdated'))
     } else {
-      throw new Error('缺少待编辑的模型')
+      throw new Error(t('mk.noEditingTarget'))
     }
     drawerOpen.value = false
   } catch (error) {
-    formError.value = error instanceof Error ? error.message : '模型保存失败，请重试。'
+    formError.value = error instanceof Error ? error.message : t('mk.modelSaveFailed')
   } finally {
     formSubmitting.value = false
   }
@@ -144,9 +147,9 @@ async function toggleEnabled(id: string): Promise<void> {
   pendingId.value = id
   try {
     await store.setModelEnabled(id, !model.enabled)
-    ElMessage.success(model.enabled ? '模型已停用' : '模型已启用')
+    ElMessage.success(model.enabled ? t('mk.modelDisabledToast') : t('mk.modelEnabledToast'))
   } catch (error) {
-    toggleError.value = error instanceof Error ? error.message : '模型状态更新失败，请重试。'
+    toggleError.value = error instanceof Error ? error.message : t('mk.toggleFailed')
   } finally {
     pendingId.value = null
     if (shouldDisable && !toggleError.value) closeToggleConfirm()
@@ -177,12 +180,12 @@ async function probeModel(id: string): Promise<void> {
   try {
     const result = await store.probeModel(id)
     const message = result.probeStatus === 'success'
-      ? `模型探测成功，耗时 ${result.probeLatencyMs ?? 0} ms`
-      : result.probeMessage || '模型探测失败'
+      ? t('mk.probeOkToast', { ms: result.probeLatencyMs ?? 0 })
+      : result.probeMessage || t('mk.probeFailedMsg')
     if (result.probeStatus === 'success') ElMessage.success(message)
     else notifyError(message)
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '模型探测失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('mk.probeFailedErr'))
   } finally {
     probingId.value = null
   }
@@ -225,10 +228,10 @@ async function confirmDelete(): Promise<void> {
   deleteError.value = ''
   try {
     await store.removeModel(deletingModelId.value)
-    ElMessage.success('模型已删除')
+    ElMessage.success(t('mk.modelDeleted'))
     closeDeleteConfirm()
   } catch (error) {
-    deleteError.value = error instanceof Error ? error.message : '模型删除失败，请重试。'
+    deleteError.value = error instanceof Error ? error.message : t('mk.modelDeleteFailed')
   } finally {
     deleteSubmitting.value = false
   }
@@ -257,20 +260,20 @@ onMounted(() => {
     <header class="resource-view__heading">
       <div>
         <span class="resource-kicker">MODEL MARKETPLACE</span>
-        <h2>模型广场</h2>
-        <p>统一管理公司 Key 下可用模型和上下文能力。</p>
+        <h2>{{ t('mk.modelTitle') }}</h2>
+        <p>{{ t('mk.modelDesc') }}</p>
       </div>
       <div class="resource-view__header-actions">
-        <span class="resource-view__policy">Key 由平台统一托管</span>
-        <ElButton data-testid="model-create-button" type="primary" @click="openCreateDrawer">新建模型</ElButton>
+        <span class="resource-view__policy">{{ t('mk.keyManaged') }}</span>
+        <ElButton data-testid="model-create-button" type="primary" @click="openCreateDrawer">{{ t('mk.createModel') }}</ElButton>
       </div>
     </header>
 
-    <section class="model-toolbar" aria-label="模型筛选">
-      <ElInput v-model="filters.keyword" clearable placeholder="搜索模型名称、标识或来源" />
-      <ElSelect v-model="filters.type" aria-label="模型类型筛选"><ElOption v-for="option in typeOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
-      <ElSelect v-model="filters.status" aria-label="模型状态筛选"><ElOption v-for="option in statusOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
-      <ElButton v-if="hasActiveFilters" text @click="clearFilters">清除筛选</ElButton>
+    <section class="model-toolbar" :aria-label="t('mk.filterToolbarAria')">
+      <ElInput v-model="filters.keyword" clearable :placeholder="t('mk.searchModel')" />
+      <ElSelect v-model="filters.type" :aria-label="t('mk.typeFilterAria')"><ElOption v-for="option in typeOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
+      <ElSelect v-model="filters.status" :aria-label="t('mk.statusFilterAria')"><ElOption v-for="option in statusOptions" :key="option.value" :value="option.value" :label="option.label" /></ElSelect>
+      <ElButton v-if="hasActiveFilters" text @click="clearFilters">{{ t('common.clearFilters') }}</ElButton>
     </section>
 
     <p v-if="store.modelError" class="notice notice--error" role="alert">{{ store.modelError }}</p>
@@ -289,9 +292,9 @@ onMounted(() => {
       />
     </div>
     <div v-else-if="!store.modelLoading" class="empty-state">
-      <strong>没有匹配的模型</strong>
-      <span>调整筛选条件，或新建一个模型配置。</span>
-      <ElButton v-if="hasActiveFilters" text type="primary" @click="clearFilters">清除筛选</ElButton>
+      <strong>{{ t('mk.noMatchModel') }}</strong>
+      <span>{{ t('mk.noMatchModelDesc') }}</span>
+      <ElButton v-if="hasActiveFilters" text type="primary" @click="clearFilters">{{ t('common.clearFilters') }}</ElButton>
     </div>
 
     <ModelFormDrawer
@@ -307,7 +310,7 @@ onMounted(() => {
       :open="Boolean(deletingModelId)"
       :reference="deletingModelReference"
       :title="deleteTitle"
-      description="删除后模型将从平台目录移除。"
+      :description="t('mk.modelRemovedDesc')"
       :submitting="deleteSubmitting"
       :error="deleteError"
       danger
@@ -317,8 +320,8 @@ onMounted(() => {
     <ActionConfirmPopover
       :open="Boolean(togglingModelId)"
       :reference="togglingModelReference"
-      title="确认停用模型？"
-      description="停用后，新的 Agent 会话将不能选择此模型。"
+      :title="t('mk.disableModelTitle')"
+      :description="t('mk.disableModelDesc')"
       :submitting="pendingId === togglingModelId"
       :error="toggleError"
       danger

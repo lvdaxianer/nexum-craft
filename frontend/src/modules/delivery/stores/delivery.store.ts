@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { normalizeDiffInput, type DiffInput } from 'dinghai-diff-viewer'
 import { deliveryApi, type DeliveryApiResponse } from '../api/delivery.api'
 import { isHttpApiMode } from '@/api'
+import { translate } from '@/i18n'
 
 export interface DeliveryStage {
   key: string
@@ -12,12 +13,12 @@ export interface DeliveryStage {
 }
 
 export const DELIVERY_STAGES: readonly DeliveryStage[] = [
-  { key: 'requirement', label: '需求分析', caption: '理解原材料与目标', artifactLabel: '需求理解纪要' },
-  { key: 'prd', label: 'PRD', caption: '形成可评审方案', artifactLabel: 'PRD' },
-  { key: 'openspec', label: 'OpenSpec', caption: '拆解研发变更', artifactLabel: 'OpenSpec' },
-  { key: 'development', label: '研发', caption: '实现与验证', artifactLabel: '变更集' },
-  { key: 'testing', label: '测试', caption: '质量与证据', artifactLabel: '测试报告' },
-  { key: 'deployment', label: '部署与验收', caption: '发布、冒烟与确认', artifactLabel: '验收报告' },
+  { key: 'requirement', get label() { return translate('dl.stageRequirement') }, get caption() { return translate('dl.stageRequirementCaption') }, get artifactLabel() { return translate('dl.stageRequirementArtifact') } },
+  { key: 'prd', get label() { return 'PRD' }, get caption() { return translate('dl.stagePrdCaption') }, get artifactLabel() { return 'PRD' } },
+  { key: 'openspec', get label() { return 'OpenSpec' }, get caption() { return translate('dl.stageOpenspecCaption') }, get artifactLabel() { return 'OpenSpec' } },
+  { key: 'development', get label() { return translate('dl.stageDev') }, get caption() { return translate('dl.stageDevCaption') }, get artifactLabel() { return translate('dl.stageDevArtifact') } },
+  { key: 'testing', get label() { return translate('dl.stageTesting') }, get caption() { return translate('dl.stageTestingCaption') }, get artifactLabel() { return translate('dl.stageTestingArtifact') } },
+  { key: 'deployment', get label() { return translate('dl.stageDeployment') }, get caption() { return translate('dl.stageDeploymentCaption') }, get artifactLabel() { return translate('dl.stageDeploymentArtifact') } },
 ]
 
 export type ArtifactStatus = '未生成' | '生成中' | '待人工审核' | '已审核'
@@ -60,27 +61,27 @@ export interface DiffDrawerState {
 
 const STAGE_CONTENT: Record<string, (version: number) => { summary: readonly string[]; content: string }> = {
   requirement: (v) => ({
-    summary: ['提炼 4 项核心目标', '识别 2 类用户角色', '记录 3 条对话决策'],
+    summary: [translate('dl.sumReq1'), translate('dl.sumReq2'), translate('dl.sumReq3')],
     content: `# 需求理解纪要 v${v}\n\n## 目标\n- 统一 AI Coding 交付入口，覆盖需求到部署\n- 阶段产物全部可追溯、可复现\n- 人工审核作为阶段闸门\n\n## 依据\n- 原材料第 1 节"项目背景"\n- 对话消息 #2、#5`,
   }),
   prd: (v) => ({
-    summary: ['目标与范围：4 项核心目标', '用户故事：7 条可验证场景', '待确认问题：2 项需要人工决策'],
+    summary: [translate('dl.sumPrd1'), translate('dl.sumPrd2'), translate('dl.sumPrd3')],
     content: `# PRD v${v} · 支付平台需求\n\n## 1. 目标与范围\n为内部研发团队提供统一的 AI Coding 交付工作台，覆盖需求到部署的六个阶段。${v > 1 ? '本期新增：审核人角色支持平台管理员单级审核，预留多人扩展。' : ''}\n\n## 2. 用户故事\n已整理 7 条可验证场景，其中 2 条来自对话补充。\n\n## 3. 待确认问题\n${v > 1 ? '待确认项从 2 项减少为 1 项：变更轮次的回退边界。' : '还有 2 项需要人工决策：审核人角色定义、变更轮次的回退边界。'}`,
   }),
   openspec: (v) => ({
-    summary: ['变更提案 3 个', '能力清单 5 项', '影响面：后端 2 模块 + 前端 1 模块'],
+    summary: [translate('dl.sumSpec1'), translate('dl.sumSpec2'), translate('dl.sumSpec3')],
     content: `# OpenSpec v${v}\n\n## 变更提案\n1. reviewer-role：审核人角色字段与校验\n2. review-flow：审核通过/驳回状态机\n3. evidence-log：审核证据记录\n\n## 能力清单\n- 审核人解析（平台管理员）\n- 审核状态流转\n- 证据链写入\n- 驳回后重新生成\n- 版本只读归档`,
   }),
   development: (v) => ({
-    summary: ['4 个文件变更', '+193 −75', '单测 6/6 通过'],
+    summary: [translate('dl.sumDev1'), '+193 −75', translate('dl.sumDev3')],
     content: `diff --git a/src/modules/review/review.service.ts b/src/modules/review/review.service.ts\n--- a/src/modules/review/review.service.ts\n+++ b/src/modules/review/review.service.ts\n@@ -32,4 +32,7 @@\n   async approve(id: string, actor: User) {\n-    await this.guard.assertAdmin(actor)\n+    await this.guard.assertReviewer(actor, artifact)\n+    const role = resolveReviewerRole(actor)\n+    this.evidence.record({ actor, role, artifact: id })\n     artifact.status = 'approved'\n`,
   }),
   testing: (v) => ({
-    summary: ['用例 24/24 通过', '覆盖率 87%', '契约测试 6/6'],
+    summary: [translate('dl.sumTest1'), translate('dl.sumTest2'), '6/6'],
     content: `# 测试报告 v${v}\n\n## 结果\n- 单元测试：24/24 通过\n- 契约测试：6/6 通过\n- 覆盖率：87%（行）/ 82%（分支）\n\n## 结论\n满足 OpenSpec v${v} 的全部验收标准，建议进入部署。`,
   }),
   deployment: (v) => ({
-    summary: ['冒烟验证 5/5 通过', '健康检查 200 · 18ms', '错误率基线 0.02%'],
+    summary: [translate('dl.sumDeploy1'), '200 · 18ms', '0.02%'],
     content: `# 验收报告 v${v}\n\n## 发布记录\n- 镜像 nexum-craft:a3f8c2d 构建并推送成功\n- 滚动更新 2/2 副本，旧版本 v1.3.1 保留可回滚\n\n## 冒烟验证\n- 登录 / 创建工作区 / 审核流 5 条关键路径全部通过\n- P95 延迟较上版 +12ms（阈值内，建议观察）`,
   }),
 }
@@ -105,10 +106,10 @@ function buildRound(index: number, title: string): DeliveryRound {
 }
 
 export const useDeliveryStore = defineStore('delivery', () => {
-  const rounds = reactive<DeliveryRound[]>([buildRound(1, '初始需求交付')])
+  const rounds = reactive<DeliveryRound[]>([buildRound(1, translate('dl.roundOneTitle'))])
   const activeRoundId = shallowRef(rounds[0].id)
-  const materialName = shallowRef('支付平台需求说明.md')
-  const materialMeta = shallowRef('Markdown · 24 KB · 已锁定')
+  const materialName = shallowRef(translate('dl.materialName'))
+  const materialMeta = shallowRef(translate('dl.materialMetaFull'))
   const isGenerating = shallowRef(false)
   const notice = shallowRef('')
   const agentNotifier = shallowRef<((content: string) => void) | null>(null)
@@ -135,12 +136,12 @@ export const useDeliveryStore = defineStore('delivery', () => {
     ),
   )
   const evidenceItems = computed(() => {
-    const items = [{ kind: 'source', title: '原材料引用', detail: `${materialName.value} · 第 1 节` }]
+    const items = [{ kind: 'source', title: translate('dl.sourceRef'), detail: `${materialName.value} · ${translate('dl.materialSection')}` }]
     for (const round of rounds) {
       for (const stage of DELIVERY_STAGES) {
         const artifact = round.artifacts[stage.key]
         if (artifact && artifact.status !== '未生成') {
-          items.push({ kind: 'artifact', title: `${stage.artifactLabel} v${artifact.version}`, detail: `轮次 ${round.index} · ${artifact.status}` })
+          items.push({ kind: 'artifact', title: `${stage.artifactLabel} v${artifact.version}`, detail: `${translate('dl.roundIndex', { n: round.index })} · ${artifactStatusLabel(artifact.status)}` })
         }
       }
     }
@@ -152,6 +153,17 @@ export const useDeliveryStore = defineStore('delivery', () => {
     if (status === 'GENERATING') return '生成中'
     if (status === 'APPROVED') return '已审核'
     return '未生成'
+  }
+
+  function artifactStatusLabel(status: string): string {
+    if (status === '待人工审核') return translate('dl.stPending')
+    if (status === '生成中') return translate('dl.stGenerating')
+    if (status === '已审核') return translate('dl.stApproved')
+    return translate('dl.stNotGenerated')
+  }
+
+  function roundStatusLabel(status: string): string {
+    return status === '已完成' ? translate('dl.roundDone') : translate('dl.roundActive')
   }
 
   function contentSummary(content: string): readonly string[] {
@@ -190,7 +202,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
     activeRoundId.value = round.id
     materialName.value = response.material.title
     apiMaterialContent.value = response.material.content
-    materialMeta.value = 'Markdown · 已锁定'
+    materialMeta.value = translate('dl.materialLocked')
   }
 
   function notifyAgent(content: string): void {
@@ -220,8 +232,8 @@ export const useDeliveryStore = defineStore('delivery', () => {
         })
         const response = await deliveryApi.generate(round.id, stage.key, content)
         syncFromApi(response)
-        notice.value = `${stage.artifactLabel} v${artifactVersion.value} 已生成，等待人工审核`
-        notifyAgent(`我已生成 ${stage.artifactLabel} v${artifactVersion.value}，等待你审核。`)
+        notice.value = translate('dl.artifactGenerated', { label: stage.artifactLabel, version: artifactVersion.value })
+        notifyAgent(translate('dl.artifactGeneratedAgent', { label: stage.artifactLabel, version: artifactVersion.value }))
       } finally {
         isGenerating.value = false
       }
@@ -248,7 +260,7 @@ export const useDeliveryStore = defineStore('delivery', () => {
     }
     isGenerating.value = false
     notice.value = `${stage.artifactLabel} v${version} 已生成，等待人工审核`
-    notifyAgent(`我已生成 ${stage.artifactLabel} v${version}，等待你审核。你可以直接通过，也可以继续对话让我调整后重新生成。`)
+    notifyAgent(translate('dl.artifactGeneratedAgent2', { label: stage.artifactLabel, version }))
   }
 
   async function approveCurrentArtifact(): Promise<void> {
@@ -257,21 +269,21 @@ export const useDeliveryStore = defineStore('delivery', () => {
     const artifact = round.artifacts[stage.key]
     if (!artifact || artifact.status !== '待人工审核') return
     if (deliveryApiMode) {
-      const response = await deliveryApi.review(round.id, stage.key, artifact.version, true, '人工审核通过')
+      const response = await deliveryApi.review(round.id, stage.key, artifact.version, true, translate('dl.approvePassed'))
       syncFromApi(response)
-      notice.value = stage.key === 'deployment' ? `轮次 ${round.index} 已完成验收并归档` : `${stage.artifactLabel} 审核通过`
+      notice.value = stage.key === 'deployment' ? translate('dl.roundAccepted', { n: round.index }) : translate('dl.nextStageApproved', { label: stage.artifactLabel })
       return
     }
     artifact.status = '已审核'
     if (round.activeStage >= DELIVERY_STAGES.length - 1) {
       round.status = '已完成'
-      notice.value = `轮次 ${round.index} 已完成验收并归档，可随时开启新一轮`
-      notifyAgent(`验收通过。轮次 ${round.index} 已归档，产物与证据链均已保留，你可以在左侧开启新一轮。`)
+      notice.value = translate('dl.roundAccepted', { n: round.index })
+      notifyAgent(translate('dl.roundAcceptedAgent', { n: round.index }))
       return
     }
     round.activeStage += 1
     const next = DELIVERY_STAGES[round.activeStage]
-    notice.value = `${stage.artifactLabel} 审核通过，进入${next.label}阶段`
+    notice.value = translate('dl.nextStage', { label: stage.artifactLabel, next: next.label })
     notifyAgent(`${stage.artifactLabel} v${artifact.version} 已审核通过。现在进入${next.label}阶段，历史对话与产物仍可回看。`)
   }
 
@@ -368,6 +380,8 @@ export const useDeliveryStore = defineStore('delivery', () => {
     currentStage,
     currentArtifact,
     artifactStatus,
+    artifactStatusLabel,
+    roundStatusLabel,
     artifactVersion,
     roundProgress,
     artifactLibrary,

@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, readonly, shallowRef } from 'vue'
 import { getWorkspaceSyncStatusRequest, retryWorkspaceSyncRequest, type WorkspaceSyncScope, type WorkspaceSyncStatusRecord } from '../api'
+import { translate } from '@/i18n'
 
 const MANAGED_SCOPES: WorkspaceSyncScope[] = ['references', 'artifacts']
 
@@ -59,7 +60,7 @@ export function useWorkspaceSyncStatus(workspaceId: string) {
       hasLoaded.value = true
     } catch (error) {
       if (requestSequence.value === sequence) {
-        errorMessage.value = error instanceof Error ? error.message : '同步状态加载失败，请重试。'
+        errorMessage.value = error instanceof Error ? error.message : translate('ws.syncStatusLoadFailed')
       }
     } finally {
       if (activeLoadSequence.value === sequence) {
@@ -85,7 +86,7 @@ export function useWorkspaceSyncStatus(workspaceId: string) {
       hasLoaded.value = true
     } catch (error) {
       if (requestSequence.value === sequence) {
-        errorMessage.value = error instanceof Error ? error.message : '同步重试失败，请稍后再试。'
+        errorMessage.value = error instanceof Error ? error.message : translate('ws.syncRetryFailed')
       }
     } finally {
       if (activeRetrySequence.value === sequence) {

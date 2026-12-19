@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
 import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore } from '../stores/marketplace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   modelId: string
@@ -20,13 +23,13 @@ const store = useMarketplaceStore()
 const model = computed(() => store.findModel(props.modelId))
 const CONTEXT_UNIT = 1024
 const probeStatusLabels: Record<string, string> = {
-  success: '连接正常',
-  'auth-failed': '认证失败',
-  'model-not-found': '模型不存在',
-  unreachable: '服务不可达',
-  timeout: '探测超时',
-  unsupported: '协议不支持',
-  failed: '探测失败',
+  get success() { return t('mk.probeOk') },
+  get 'auth-failed'() { return t('mk.probeAuthFailed') },
+  get 'model-not-found'() { return t('mk.probeNotFound') },
+  get unreachable() { return t('mk.probeUnreachable') },
+  get timeout() { return t('mk.probeTimeout') },
+  get unsupported() { return t('mk.probeUnsupported') },
+  get failed() { return t('mk.probeFailed') },
 }
 
 /**
@@ -52,30 +55,30 @@ function formatContext(contextWindow: number): string {
         </div>
         <p class="model-card__provider">{{ MODEL_SERVICE_SOURCE_LABELS[model.provider] }} · {{ MODEL_TYPE_LABELS[model.type] }}</p>
       </div>
-      <span class="scope-badge" :class="{ 'is-off': !model.enabled }">{{ model.enabled ? '可用' : '已停用' }}</span>
+      <span class="scope-badge" :class="{ 'is-off': !model.enabled }">{{ model.enabled ? t('mk.modelEnabled') : t('mk.disabledLabel') }}</span>
     </header>
     <p class="model-card__description">{{ model.description }}</p>
     <dl class="model-meta">
-      <div><dt>模型标识</dt><dd>{{ model.model }}</dd></div>
-      <div><dt>上下文</dt><dd>{{ formatContext(model.contextWindow) }}</dd></div>
-      <div><dt>最大输出</dt><dd>{{ formatContext(model.maxOutputTokens) }}</dd></div>
+      <div><dt>{{ t('mk.modelId') }}</dt><dd>{{ model.model }}</dd></div>
+      <div><dt>{{ t('mk.context') }}</dt><dd>{{ formatContext(model.contextWindow) }}</dd></div>
+      <div><dt>{{ t('mk.maxOutput') }}</dt><dd>{{ formatContext(model.maxOutputTokens) }}</dd></div>
     </dl>
-    <div class="capability-list" aria-label="模型能力">
+    <div class="capability-list" :aria-label="t('mk.capabilitiesAria')">
       <ElTag v-for="capability in model.capabilities" :key="capability" size="small" effect="plain">{{ MODEL_CAPABILITY_LABELS[capability] }}</ElTag>
     </div>
     <div class="probe-row" :class="{ 'is-success': model.probeStatus === 'success', 'is-failed': model.probeStatus && model.probeStatus !== 'success' }">
       <span class="probe-row__dot" aria-hidden="true"></span>
       <span class="probe-row__text">
-        <strong>{{ model.probeStatus ? probeStatusLabels[model.probeStatus] : '尚未探测' }}</strong>
+        <strong>{{ model.probeStatus ? probeStatusLabels[model.probeStatus] : t('mk.notProbed') }}</strong>
         <template v-if="model.probeLatencyMs !== null && model.probeLatencyMs !== undefined"> · {{ model.probeLatencyMs }} ms</template>
         <template v-if="model.probeMessage"> · {{ model.probeMessage }}</template>
       </span>
-      <ElButton data-testid="model-probe-button" text type="primary" :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? '探测中…' : '探测' }}</ElButton>
+      <ElButton data-testid="model-probe-button" text type="primary" :loading="probePending" :disabled="probePending || pending" @click="emit('probe', model.id)">{{ probePending ? t('mk.probeProbing') : t('mk.probe') }}</ElButton>
     </div>
     <footer class="model-card__actions">
-      <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">编辑</ElButton>
-      <ElButton data-testid="model-toggle-enabled-button" class="secondary-action" text :disabled="pending" @click="emit('toggleEnabled', model.id, $event)">{{ model.enabled ? '停用' : '启用' }}</ElButton>
-      <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending" @click="emit('remove', model.id, $event)">删除</ElButton>
+      <ElButton data-testid="model-edit-button" text :disabled="pending" @click="emit('edit', model.id)">{{ t('mk.editModel') }}</ElButton>
+      <ElButton data-testid="model-toggle-enabled-button" class="secondary-action" text :disabled="pending" @click="emit('toggleEnabled', model.id, $event)">{{ model.enabled ? t('mk.disable') : t('mk.enable') }}</ElButton>
+      <ElButton data-testid="model-delete-button" class="danger-action" text :disabled="pending" @click="emit('remove', model.id, $event)">{{ t('common.delete') }}</ElButton>
     </footer>
   </article>
 </template>

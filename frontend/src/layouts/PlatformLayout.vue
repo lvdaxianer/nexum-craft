@@ -2,6 +2,9 @@
 import { shallowRef } from 'vue'
 import AppHeader from '@/components/navigation/AppHeader.vue'
 import AppSidebar from '@/components/navigation/AppSidebar.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const sidebarOpen = shallowRef(false)
 
@@ -17,7 +20,7 @@ function closeSidebar() {
       v-if="sidebarOpen"
       class="platform-layout__scrim"
       type="button"
-      aria-label="关闭导航"
+      :aria-label="t('cp.closeNav')"
       @click="closeSidebar"
     ></button>
     <div class="platform-layout__body">

@@ -1,4 +1,5 @@
 export type MarkdownAction = 'bold' | 'italic' | 'heading' | 'quote' | 'ul' | 'ol' | 'code' | 'codeBlock' | 'link'
+import { translate } from '@/i18n'
 
 export interface MarkdownEditResult {
   text: string
@@ -7,10 +8,10 @@ export interface MarkdownEditResult {
 }
 
 const INLINE_WRAPPERS: Record<string, { prefix: string; suffix: string; placeholder: string }> = {
-  bold: { prefix: '**', suffix: '**', placeholder: '加粗文本' },
-  italic: { prefix: '*', suffix: '*', placeholder: '斜体文本' },
-  code: { prefix: '`', suffix: '`', placeholder: '代码' },
-  link: { prefix: '[', suffix: '](https://)', placeholder: '链接文字' },
+  bold: { prefix: '**', suffix: '**', placeholder: translate('cp.phBold') },
+  italic: { prefix: '*', suffix: '*', placeholder: translate('cp.phItalic') },
+  code: { prefix: '`', suffix: '`', placeholder: translate('cp.phCode') },
+  link: { prefix: '[', suffix: '](https://)', placeholder: translate('cp.phLink') },
 }
 
 const LINE_PREFIXES: Record<string, string> = {
@@ -48,7 +49,7 @@ export function applyMarkdownAction(
   const selected = source.slice(start, end)
 
   if (action === 'codeBlock') {
-    const body = selected || '代码内容'
+    const body = selected || translate('cp.phCodeBody')
     const block = `\`\`\`\n${body}\n\`\`\``
     const text = source.slice(0, start) + block + source.slice(end)
     return { text, selectionStart: start + 4, selectionEnd: start + 4 + body.length }

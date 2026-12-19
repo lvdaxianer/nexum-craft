@@ -6,6 +6,9 @@ import DiffViewer from '@/components/diff/DiffViewer.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { useWorkspaceDiff } from '../composables/useWorkspaceDiff'
 import type { WorkspaceSyncScope, WorkspaceVersionRef, WorkspaceVersionSummary } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -46,34 +49,34 @@ function formatBytes(value: number) { return value < 1024 ? `${value} B` : `${(v
 <template>
   <section class="workspace-diff-panel" aria-labelledby="workspace-diff-title">
     <header class="workspace-diff-panel__header">
-      <div><span class="workspace-version-timeline__eyebrow">COMPARE / FILE DIFF</span><h2 id="workspace-diff-title">差异对比</h2></div>
-      <div class="workspace-diff-panel__selectors" aria-label="选择对比版本">
-        <label>从 <select data-testid="workspace-diff-from" :value="from" @change="changeFrom(($event.target as HTMLSelectElement).value)"><option value="current">当前工作副本</option><option v-for="version in versionOptions" :key="`from-${version}`" :value="version">{{ version }}</option></select></label>
+      <div><span class="workspace-version-timeline__eyebrow">COMPARE / FILE DIFF</span><h2 id="workspace-diff-title">{{ t('ws.diffTitle') }}</h2></div>
+      <div class="workspace-diff-panel__selectors" :aria-label="t('ws.diffSelectorsAria')">
+        <label>{{ t('ws.diffFrom') }} <select data-testid="workspace-diff-from" :value="from" @change="changeFrom(($event.target as HTMLSelectElement).value)"><option value="current">{{ t('ws.currentCopy') }}</option><option v-for="version in versionOptions" :key="`from-${version}`" :value="version">{{ version }}</option></select></label>
         <span aria-hidden="true">→</span>
-        <label>到 <select data-testid="workspace-diff-to" :value="to" @change="changeTo(($event.target as HTMLSelectElement).value)"><option value="current">当前工作副本</option><option v-for="version in versionOptions" :key="`to-${version}`" :value="version">{{ version }}</option></select></label>
+        <label>{{ t('ws.diffTo') }} <select data-testid="workspace-diff-to" :value="to" @change="changeTo(($event.target as HTMLSelectElement).value)"><option value="current">{{ t('ws.currentCopy') }}</option><option v-for="version in versionOptions" :key="`to-${version}`" :value="version">{{ version }}</option></select></label>
       </div>
     </header>
 
-    <p v-if="errorMessage" class="workspace-diff-panel__error" role="alert">{{ errorMessage }} <ElButton link type="primary" @click="diff.load(diffPage)">重试</ElButton></p>
+    <p v-if="errorMessage" class="workspace-diff-panel__error" role="alert">{{ errorMessage }} <ElButton link type="primary" @click="diff.load(diffPage)">{{ t('common.retry') }}</ElButton></p>
     <div data-testid="workspace-diff-files" class="workspace-diff-panel__files" aria-live="polite">
-      <div v-if="diffIsLoading && !diffResponse.items.length" class="workspace-diff-panel__status">正在计算文件差异…</div>
-      <ListEmpty v-else-if="!diffResponse.items.length" title="两个版本完全一致" description="选择另一组版本，或先生成一个新的手动版本。" />
+      <div v-if="diffIsLoading && !diffResponse.items.length" class="workspace-diff-panel__status">{{ t('ws.diffComputing') }}</div>
+      <ListEmpty v-else-if="!diffResponse.items.length" :title="t('ws.diffIdenticalTitle')" :description="t('ws.diffIdenticalDesc')" />
       <button v-for="file in diffResponse.items" v-else :key="file.path" :data-testid="`workspace-diff-file-${file.path}`" class="workspace-diff-file" :class="{ 'is-selected': selectedPath === file.path }" type="button" @click="diff.selectFile(file.path)">
-        <span class="workspace-diff-file__type" :class="`is-${file.changeType}`">{{ file.changeType === 'added' ? '新增' : file.changeType === 'deleted' ? '删除' : '修改' }}</span>
+        <span class="workspace-diff-file__type" :class="`is-${file.changeType}`">{{ file.changeType === 'added' ? t('ws.changeAdded') : file.changeType === 'deleted' ? t('ws.changeDeleted') : t('ws.changeModified') }}</span>
         <span class="workspace-diff-file__path">{{ file.path }}</span>
-        <span v-if="file.binary" class="workspace-diff-file__meta">二进制 · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
+        <span v-if="file.binary" class="workspace-diff-file__meta">{{ t('ws.binaryMeta', { from: formatBytes(file.sizeFrom), to: formatBytes(file.sizeTo) }) }}</span>
         <span v-else class="workspace-diff-file__meta">+{{ file.addLines }} −{{ file.delLines }} · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
       </button>
     </div>
     <ElPagination v-if="diffResponse.totalPages > 1" :current-page="diffPage + 1" :page-size="diffPageSize" :total="diffResponse.totalElements" layout="prev, pager, next" @current-change="changePage" />
 
     <section class="workspace-diff-panel__content" aria-live="polite">
-      <div v-if="isFileLoading" class="workspace-diff-panel__status">正在加载文件内容差异…</div>
+      <div v-if="isFileLoading" class="workspace-diff-panel__status">{{ t('ws.fileDiffLoading') }}</div>
       <p v-else-if="fileErrorMessage" class="workspace-diff-panel__error" role="alert">{{ fileErrorMessage }}</p>
-      <p v-else-if="selectedFile?.binary" class="workspace-diff-panel__status">该文件为二进制文件，仅展示大小变化，不提供行级 diff。</p>
-      <p v-else-if="selectedFile?.truncated" class="workspace-diff-panel__status">文件超过行级 diff 大小限制，仅展示文件级变化。</p>
+      <p v-else-if="selectedFile?.binary" class="workspace-diff-panel__status">{{ t('ws.binaryFileHint') }}</p>
+      <p v-else-if="selectedFile?.truncated" class="workspace-diff-panel__status">{{ t('ws.truncatedFileHint') }}</p>
       <DiffViewer v-else-if="selectedDiffInput" :input="selectedDiffInput" view="split" theme="light" />
-      <p v-else class="workspace-diff-panel__status">选择一个文件查看行级 diff。</p>
+      <p v-else class="workspace-diff-panel__status">{{ t('ws.selectFileHint') }}</p>
     </section>
   </section>
 </template>

@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { ElDrawer } from 'element-plus'
 import WorkspaceVersionTimeline from './WorkspaceVersionTimeline.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -23,7 +26,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <ElDrawer
     :model-value="true"
-    :title="`工作区版本管理`"
+    :title="t('ws.versionManageTitle')"
     :size="props.overEditor ? '100%' : '48rem'"
     :z-index="props.zIndex"
     :with-header="false"
@@ -32,15 +35,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     class="workspace-version-drawer"
     :class="{ 'version-drawer-over-editor': props.overEditor }"
     data-testid="workspace-version-drawer"
-    :aria-label="`${props.workspaceId}版本管理`"
+    :aria-label="t('ws.versionManageAria', { id: props.workspaceId })"
     @close="emit('close')"
   >
     <div class="version-drawer__header">
       <div>
         <p class="version-drawer__eyebrow">WORKSPACE / VERSION CONTROL</p>
-        <h2 class="version-drawer__title">版本管理</h2>
+        <h2 class="version-drawer__title">{{ t('ws.versionTitle') }}</h2>
       </div>
-      <button class="app-drawer__close version-drawer__close" type="button" aria-label="关闭抽屉" data-testid="version-drawer-close" @click="emit('close')">✕</button>
+      <button class="app-drawer__close version-drawer__close" type="button" :aria-label="t('ws.closeDrawerAria')" data-testid="version-drawer-close" @click="emit('close')">✕</button>
     </div>
     <div class="version-drawer__body">
       <WorkspaceVersionTimeline :workspace-id="props.workspaceId" :embedded="true" />

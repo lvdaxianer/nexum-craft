@@ -3,6 +3,9 @@ import { computed, shallowRef } from 'vue'
 import { ElButton, ElProgress } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useWorkspaceStore, workspaceTaskStatusLabels } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -40,7 +43,7 @@ async function cancelTask() {
     await store.cancelTask(props.workspaceId)
     closeCancelConfirm()
   } catch (error) {
-    cancelError.value = error instanceof Error ? error.message : '取消任务失败，请重试。'
+    cancelError.value = error instanceof Error ? error.message : t('ws.taskCancelFailed')
   }
 }
 
@@ -77,21 +80,21 @@ function retryTask() {
        
         :disabled="isPending"
         @click="requestCancelTask"
-      >{{ isPending ? '处理中…' : '取消任务' }}</ElButton>
+      >{{ isPending ? t('ws.taskProcessing') : t('ws.taskCancel') }}</ElButton>
       <ElButton
         v-if="task.status === 'failed' || task.status === 'cancelled'"
         data-action="task-retry"
        
         :disabled="isPending"
         @click="retryTask"
-      >{{ isPending ? '提交中…' : '重试任务' }}</ElButton>
+      >{{ isPending ? t('ws.taskSubmitting') : t('ws.taskRetry') }}</ElButton>
     </div>
   </article>
   <ActionConfirmPopover
     :open="confirmCancel"
     :reference="cancelReference"
-    title="确认取消任务？"
-    description="取消后任务将停止处理，已产生的工作结果可能不完整。"
+    :title="t('ws.taskCancelTitle')"
+    :description="t('ws.taskCancelDesc')"
     :submitting="isPending"
     :error="cancelError"
     danger

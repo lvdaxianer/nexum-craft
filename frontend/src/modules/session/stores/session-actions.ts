@@ -15,6 +15,7 @@ import {
 } from '../quick-session-api'
 import type { QuickSessionListQuery } from '../quick-session-api'
 import type { SessionListState } from './session.store'
+import { translate } from '@/i18n'
 
 interface SessionTagActions {
   getTagById(id: string): SessionTagRecord | undefined
@@ -151,7 +152,7 @@ export function createSessionActions(options: SessionActionOptions) {
    * @date 2026-12-18
    */
   async function deleteSession(id: string): Promise<void> {
-    if (pendingActions.value[id]) throw new Error('会话操作正在进行，请稍候。')
+    if (pendingActions.value[id]) throw new Error(translate('sn.actionPending'))
     setPending(id, true)
     try {
       await deleteQuickSessionRequest(id)
@@ -261,7 +262,7 @@ export function createSessionActions(options: SessionActionOptions) {
     commit: () => void,
   ): Promise<void> {
     const actionId = `${sessionId}:tag:${tagId}`
-    if (pendingActions.value[actionId]) throw new Error('标签操作正在进行，请稍候。')
+    if (pendingActions.value[actionId]) throw new Error(translate('sn.tagPending'))
     setPending(actionId, true)
     try {
       await request()
@@ -285,7 +286,7 @@ export function createSessionActions(options: SessionActionOptions) {
     request: (id: string) => Promise<QuickSessionRecord>,
     commit: (session: QuickSessionRecord) => void,
   ): Promise<QuickSessionRecord> {
-    if (pendingActions.value[id]) throw new Error('会话操作正在进行，请稍候。')
+    if (pendingActions.value[id]) throw new Error(translate('sn.actionPending'))
     setPending(id, true)
     try {
       const session = await request(id)

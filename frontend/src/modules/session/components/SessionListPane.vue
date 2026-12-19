@@ -5,7 +5,10 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
+
+const { t } = useI18n()
 
 interface Props {
   activeSessionId: string
@@ -36,8 +39,8 @@ const searchInput = shallowRef(props.searchQuery)
 const tagMenuSessionId = shallowRef('')
 let tagMenuHideTimer: ReturnType<typeof setTimeout> | undefined
 
-const emptyTitle = computed(() => props.archived ? '暂无归档会话' : '还没有快速会话')
-const emptyDescription = computed(() => props.archived ? '归档后的会话会保留完整上下文，可随时恢复。' : '点击右上角创建一个独立会话，直接开始工作。')
+const emptyTitle = computed(() => t(props.archived ? 'session.emptyArchived' : 'session.emptyActive'))
+const emptyDescription = computed(() => t(props.archived ? 'session.emptyArchivedDesc' : 'session.emptyActiveDesc'))
 const selectedTag = computed(() => sessionStore.tags.find((tag) => tag.id === props.selectedTagId))
 
 function handleSessionCommand(sessionId: string, command: string): void {
@@ -177,8 +180,8 @@ async function toggleSessionTag(sessionId: string, tagId: string): Promise<void>
  */
 async function confirmArchive(id: string): Promise<void> {
   try {
-    await ElMessageBox.confirm('归档后会话将停止接受新的消息，但完整历史仍会保留。', '归档会话', {
-      type: 'warning', confirmButtonText: '归档', cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('session.archiveConfirmDesc'), t('session.archiveConfirmTitle'), {
+      type: 'warning', confirmButtonText: t('session.archive'), cancelButtonText: t('session.cancel'),
     })
     emit('archive', id)
   } catch {
@@ -207,9 +210,9 @@ async function forkSession(id: string): Promise<void> {
  */
 async function renameSession(id: string, title: string): Promise<void> {
   try {
-    const result = await ElMessageBox.prompt('手动名称会优先于首条消息自动命名。', '重命名会话', {
-      confirmButtonText: '保存', cancelButtonText: '取消', inputValue: title,
-      inputValidator: (value) => value.trim() ? true : '会话名称不能为空',
+    const result = await ElMessageBox.prompt(t('session.renameDesc'), t('session.renameTitle'), {
+      confirmButtonText: t('session.save'), cancelButtonText: t('session.cancel'), inputValue: title,
+      inputValidator: (value) => value.trim() ? true : t('session.nameRequired'),
     })
     emit('rename', id, result.value.trim())
   } catch (error) {
@@ -219,16 +222,16 @@ async function renameSession(id: string, title: string): Promise<void> {
 </script>
 
 <template>
-  <section class="session-list-pane" data-testid="session-list-pane" aria-label="会话列表" :aria-busy="sessionStore.loading">
+  <section class="session-list-pane" data-testid="session-list-pane" :aria-label="t('session.listAria')" :aria-busy="sessionStore.loading">
     <header class="session-list-pane__header">
       <div class="session-list-pane__heading">
         <div>
           <span class="eyebrow">SESSIONS</span>
-          <h1>{{ props.archived ? '归档会话' : '会话模式' }}</h1>
+          <h1>{{ props.archived ? t('session.titleArchived') : t('session.titleActive') }}</h1>
         </div>
-        <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? '创建中…' : '＋ 新会话' }}</button>
+        <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? t('session.creating') : t('session.createNew') }}</button>
       </div>
-      <button v-if="selectedTag" class="active-tag-chip" type="button" :style="tagChipStyle(selectedTag)" :aria-label="`清除标签筛选 ${selectedTag.name}`" data-testid="active-tag-chip" @click="emit('clear-tag')">
+      <button v-if="selectedTag" class="active-tag-chip" type="button" :style="tagChipStyle(selectedTag)" :aria-label="t('session.tagsOf', { title: selectedTag.name })" data-testid="active-tag-chip" @click="emit('clear-tag')">
         <span :style="{ backgroundColor: selectedTag.color || 'var(--color-text-secondary)' }" aria-hidden="true"></span>
         <span>{{ selectedTag.name }}</span>
         <span aria-hidden="true">×</span>
@@ -237,22 +240,22 @@ async function renameSession(id: string, title: string): Promise<void> {
 
     <form class="session-search" role="search" @submit.prevent="submitSearch">
       <span aria-hidden="true">⌕</span>
-      <input v-model="searchInput" aria-label="搜索会话" placeholder="搜索标题或最近消息" @change="submitSearch">
-      <button v-if="searchInput" type="button" aria-label="清空搜索" @click="searchInput = ''; submitSearch()">×</button>
+      <input v-model="searchInput" :aria-label="t('session.searchAria')" :placeholder="t('session.searchPlaceholder')" @change="submitSearch">
+      <button v-if="searchInput" type="button" :aria-label="t('session.clearSearchAria')" @click="searchInput = ''; submitSearch()">×</button>
     </form>
 
     <div class="session-list-pane__body">
       <ListSkeleton v-if="sessionStore.loading && !sessionStore.items.length" variant="row" :count="5" />
       <div v-else-if="sessionStore.errorMessage" class="session-list-pane__error" role="alert">
-        <strong>会话列表加载失败</strong>
+        <strong>{{ t('session.listLoadFailed') }}</strong>
         <span>{{ sessionStore.errorMessage }}</span>
-        <button type="button" @click="retryList">重新加载</button>
+        <button type="button" @click="retryList">{{ t('session.reload') }}</button>
       </div>
-      <ListEmpty v-else-if="!sessionStore.items.length" :title="props.hasFilters ? '没有匹配的会话' : emptyTitle" :description="props.hasFilters ? '尝试更换关键词或标签筛选。' : emptyDescription">
-        <button v-if="props.hasFilters" data-testid="clear-filters" type="button" @click="emit('clear-filters')">清除筛选</button>
-        <button v-else-if="!props.archived" type="button" @click="emit('create')">创建第一个会话 →</button>
+      <ListEmpty v-else-if="!sessionStore.items.length" :title="props.hasFilters ? t('session.noMatch') : emptyTitle" :description="props.hasFilters ? t('session.noMatchHint') : emptyDescription">
+        <button v-if="props.hasFilters" data-testid="clear-filters" type="button" @click="emit('clear-filters')">{{ t('common.clearFilters') }}</button>
+        <button v-else-if="!props.archived" type="button" @click="emit('create')">{{ t('session.createFirst') }}</button>
       </ListEmpty>
-      <nav v-else class="session-list" aria-label="会话">
+      <nav v-else class="session-list" :aria-label="t('session.navAria')">
         <article
           v-for="session in sessionStore.items"
           :key="session.id"
@@ -266,7 +269,7 @@ async function renameSession(id: string, title: string): Promise<void> {
             <span class="session-row__status" :class="`is-${session.status.toLowerCase()}`"></span>
             <span class="session-row__body">
               <strong>{{ session.title }}</strong>
-              <span>{{ session.messageSummary || '尚未发送消息' }}</span>
+              <span>{{ session.messageSummary || t('session.noMessages') }}</span>
               <span v-if="session.tags.length" class="session-row__tags">
                 <small v-for="tag in session.tags" :key="tag.id" :style="tagChipStyle(tag)">{{ tag.name }}</small>
               </span>
@@ -278,26 +281,26 @@ async function renameSession(id: string, title: string): Promise<void> {
                 class="session-row__more"
                 type="button"
                 :disabled="sessionStore.pendingActions[session.id]"
-                :aria-label="`打开${session.title}更多操作`"
+                :aria-label="t('session.moreActionsAria', { title: session.title })"
                 :data-testid="`session-menu-${session.id}`"
                 @click.stop
               >⋯</button>
               <template #dropdown>
                 <ElDropdownMenu>
                   <template v-if="!props.archived">
-                    <ElDropdownItem command="rename"><span class="session-menu-icon" aria-hidden="true">✎</span>重命名会话</ElDropdownItem>
-                    <ElDropdownItem command="fork"><span class="session-menu-icon" aria-hidden="true">⑂</span>Fork 会话副本</ElDropdownItem>
-                    <ElDropdownItem command="tags"><span class="session-menu-icon" aria-hidden="true">#</span>管理会话标签</ElDropdownItem>
-                    <ElDropdownItem divided command="archive" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">□</span>归档会话</ElDropdownItem>
+                    <ElDropdownItem command="rename"><span class="session-menu-icon" aria-hidden="true">✎</span>{{ t('session.menuRename') }}</ElDropdownItem>
+                    <ElDropdownItem command="fork"><span class="session-menu-icon" aria-hidden="true">⑂</span>{{ t('session.menuFork') }}</ElDropdownItem>
+                    <ElDropdownItem command="tags"><span class="session-menu-icon" aria-hidden="true">#</span>{{ t('session.menuTags') }}</ElDropdownItem>
+                    <ElDropdownItem divided command="archive" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">□</span>{{ t('session.menuArchive') }}</ElDropdownItem>
                   </template>
-                  <ElDropdownItem v-else command="restore"><span class="session-menu-icon" aria-hidden="true">↗</span>恢复会话</ElDropdownItem>
-                  <ElDropdownItem v-if="props.archived" divided command="delete" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">×</span>永久删除</ElDropdownItem>
+                  <ElDropdownItem v-else command="restore"><span class="session-menu-icon" aria-hidden="true">↗</span>{{ t('session.menuRestore') }}</ElDropdownItem>
+                  <ElDropdownItem v-if="props.archived" divided command="delete" class="session-menu-danger"><span class="session-menu-icon" aria-hidden="true">×</span>{{ t('session.menuDelete') }}</ElDropdownItem>
                 </ElDropdownMenu>
               </template>
             </ElDropdown>
           </div>
-          <div v-if="tagMenuSessionId === session.id" v-click-outside="closeTagMenu" class="session-tags-menu" role="menu" :aria-label="`${session.title}的标签`" @click.stop>
-            <strong>会话标签</strong>
+          <div v-if="tagMenuSessionId === session.id" v-click-outside="closeTagMenu" class="session-tags-menu" role="menu" :aria-label="t('session.tagsOf', { title: session.title })" @click.stop>
+            <strong>{{ t('session.tagsMenuTitle') }}</strong>
             <button
               v-for="tag in sessionStore.tags"
               :key="tag.id"
@@ -311,14 +314,14 @@ async function renameSession(id: string, title: string): Promise<void> {
               <span>{{ tag.name }}</span>
               <span class="session-tags-menu__mark">{{ isTagAttached(session.id, tag.id) ? '✓' : '+' }}</span>
             </button>
-            <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">请先通过左侧 ＋ 创建标签。</span>
+            <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">{{ t('session.createTagFirst') }}</span>
           </div>
         </article>
       </nav>
     </div>
 
     <footer v-if="sessionStore.listState.totalPages > 1" class="session-list-pane__pagination">
-      <span>共 {{ sessionStore.listState.total }} 个会话</span>
+      <span>{{ t('session.totalCount', { total: sessionStore.listState.total }) }}</span>
       <ElPagination
         small
         layout="prev, pager, next"

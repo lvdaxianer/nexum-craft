@@ -13,6 +13,7 @@ import {
   updatePromptResourceRequest,
 } from '../prompt-api'
 import type { PromptFormInput, PromptListQuery, PromptResource, PromptReviewInput, PromptLifecycleInput, PromptVersionDetail, PromptVersionListQuery, PromptVersionSummary } from '../prompt.types'
+import { translate } from '@/i18n'
 
 interface PromptVersionState {
   items: PromptVersionSummary[]
@@ -66,7 +67,7 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
       state.pageSize = result.pageSize
       state.total = result.total
     } catch (error) {
-      if (currentRevision === revision) state.error = error instanceof Error ? error.message : 'Prompt 加载失败，请重试。'
+      if (currentRevision === revision) state.error = error instanceof Error ? error.message : translate('mk.promptLoadFailed')
     } finally {
       if (currentRevision === revision) state.loading = false
     }
@@ -86,7 +87,7 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
       state.pageSize = result.pageSize
       state.total = result.total
     } catch (error) {
-      if (currentRevision === revisions.list) state.error = error instanceof Error ? error.message : '版本历史加载失败，请重试。'
+      if (currentRevision === revisions.list) state.error = error instanceof Error ? error.message : translate('mk.versionHistoryLoadFailed')
     } finally {
       if (currentRevision === revisions.list) state.loading = false
     }
@@ -104,7 +105,7 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
       if (currentRevision !== revisions.detail) return
       state.detail = result
     } catch (error) {
-      if (currentRevision === revisions.detail) state.detailError = error instanceof Error ? error.message : '版本详情加载失败，请重试。'
+      if (currentRevision === revisions.detail) state.detailError = error instanceof Error ? error.message : translate('mk.versionDetailLoadFailed')
     } finally {
       if (currentRevision === revisions.detail) state.detailLoading = false
     }
@@ -133,7 +134,7 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
   }
 
   async function updatePrompt(id: string, input: PromptFormInput): Promise<PromptResource> {
-    if (!findPrompt(id)) throw new Error('Prompt 不存在')
+    if (!findPrompt(id)) throw new Error(translate('mk.promptNotFound'))
     return replace(await updatePromptResourceRequest(id, normalizeInput(input)))
   }
 
@@ -151,7 +152,7 @@ export const usePromptStore = defineStore('prompt-marketplace', () => {
 
   async function removePrompt(id: string): Promise<void> {
     const prompt = findPrompt(id)
-    if (!prompt) throw new Error('Prompt 不存在')
+    if (!prompt) throw new Error(translate('mk.promptNotFound'))
     await withAction(id, () => deletePromptResourceRequest(id, prompt.lockVersion))
     const index = state.items.findIndex((item) => item.id === id)
     if (index >= 0) {

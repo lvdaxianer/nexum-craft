@@ -7,6 +7,9 @@ import type { RoleInput } from '../api'
 import RolePermissionPanel from '../components/RolePermissionPanel.vue'
 import RolePermissionSelector from '../components/RolePermissionSelector.vue'
 import { useOrganizationStore } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useOrganizationStore()
 const { errorMessage, isCommandRefreshing, isRefreshing, permissionState, roleState } = storeToRefs(store)
@@ -20,8 +23,8 @@ const permissionLoadFailed = ref(false)
 const isPermissionBusy = computed(() => isPermissionLoading.value || isCommandRefreshing.value)
 const isProtectedRole = computed(() => editingId.value !== null && roleState.value.find((role) => role.id === editingId.value)?.builtIn === true)
 const rules: FormRules<RoleInput> = {
-  code: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
-  name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
+  code: [{ required: true, message: t('org.roleCodeRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: t('org.roleNameRequired'), trigger: 'blur' }],
 }
 onMounted(() => { void store.loadOrganization() })
 
@@ -63,7 +66,7 @@ async function submit() {
 async function remove() {
   if (!editingId.value) return
   try {
-    await ElMessageBox.confirm('删除后角色会从活动目录隐藏，历史关联和审计记录会保留。', '确认删除角色？', { type: 'warning' })
+    await ElMessageBox.confirm(t('org.deleteRoleDesc'), t('org.deleteRoleTitle'), { type: 'warning' })
     if (await store.deleteRole(editingId.value)) showDialog.value = false
   } catch {
     return
@@ -76,61 +79,61 @@ async function remove() {
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">ORGANIZATION / ROLES</p>
-        <h1>角色管理</h1>
-        <p>定义平台角色与权限矩阵，控制每个角色可访问的资源范围。</p>
+        <h1>{{ t('org.rolePageTitle') }}</h1>
+        <p>{{ t('org.rolePageDesc') }}</p>
       </div>
-      <ElButton class="page-heading__action" data-testid="role-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreate">管理权限</ElButton>
+      <ElButton class="page-heading__action" data-testid="role-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreate">{{ t('org.managePermission') }}</ElButton>
     </section>
 
-    <section class="organization-toolbar" aria-label="角色数据操作">
-      <span>角色与权限受当前组织作用域控制</span>
+    <section class="organization-toolbar" :aria-label="t('org.roleDataOpsAria')">
+      <span>{{ t('org.roleScopeNote') }}</span>
       <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">
-        {{ isRefreshing ? '刷新中…' : '刷新目录' }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        {{ isRefreshing ? t('common.refreshing') : t('org.refreshDir') }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
     <p v-if="errorMessage" class="organization-error" role="alert">
       {{ errorMessage }}
-      <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">重试</ElButton>
+      <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">{{ t('common.retry') }}</ElButton>
     </p>
 
     <section class="surface-panel" aria-labelledby="role-title">
       <div class="surface-panel__heading">
         <div>
           <p class="surface-panel__eyebrow">ROLE & PERMISSION</p>
-          <h2 id="role-title">角色与权限</h2>
+          <h2 id="role-title">{{ t('org.rolePanelTitle') }}</h2>
         </div>
       </div>
       <RolePermissionPanel @configure="openConfigure" />
     </section>
 
-    <ElDrawer v-model="showDialog" :title="editingId ? '配置角色' : '新建角色'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isPermissionBusy">
+    <ElDrawer v-model="showDialog" :title="editingId ? t('org.configureRole') : t('org.newRole')" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isPermissionBusy">
       <ElForm ref="formRef" id="role-edit-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
-        <ElFormItem label="角色编码" prop="code">
-          <ElInput v-model="form.code" placeholder="例如 project-admin" />
+        <ElFormItem :label="t('org.roleCode')" prop="code">
+          <ElInput v-model="form.code" :placeholder="t('org.roleCodePlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="角色名称" prop="name">
-          <ElInput v-model="form.name" placeholder="请输入角色名称" />
+        <ElFormItem :label="t('org.roleName')" prop="name">
+          <ElInput v-model="form.name" :placeholder="t('org.roleNamePlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="描述" prop="description">
-          <ElInput v-model="form.description" type="textarea" :rows="3" placeholder="补充角色的使用范围说明" />
+        <ElFormItem :label="t('org.description')" prop="description">
+          <ElInput v-model="form.description" type="textarea" :rows="3" :placeholder="t('org.roleDescPlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="权限">
-          <div v-if="isPermissionLoading" class="permission-loading" role="status">正在读取角色权限…</div>
+        <ElFormItem :label="t('org.permissions')">
+          <div v-if="isPermissionLoading" class="permission-loading" role="status">{{ t('org.permLoading') }}</div>
           <p v-else-if="permissionLoadFailed" class="permission-load-error" role="alert">
-            权限读取失败，请关闭后重试。{{ errorMessage }}
+            {{ t('org.permLoadFailed') }}{{ errorMessage }}
           </p>
-          <p v-if="isProtectedRole" class="permission-protected" role="status">内置超级管理员角色受保护，拥有全部权限且不可修改。</p>
+          <p v-if="isProtectedRole" class="permission-protected" role="status">{{ t('org.protectedRole') }}</p>
           <RolePermissionSelector v-else v-model="selectedPermissionIds" :permissions="permissionState" />
           <RolePermissionSelector v-if="isProtectedRole" v-model="selectedPermissionIds" :permissions="permissionState" disabled />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <div class="organization-form__actions">
-          <ElButton v-if="editingId" type="danger" plain :disabled="isPermissionBusy" @click="remove">逻辑删除</ElButton>
+          <ElButton v-if="editingId" type="danger" plain :disabled="isPermissionBusy" @click="remove">{{ t('org.logicalDelete') }}</ElButton>
           <span></span>
-          <ElButton type="primary" :loading="isPermissionBusy" :disabled="permissionLoadFailed || isProtectedRole" @click="submit">保存</ElButton>
-          <ElButton :disabled="isPermissionBusy" @click="showDialog = false">取消</ElButton>
+          <ElButton type="primary" :loading="isPermissionBusy" :disabled="permissionLoadFailed || isProtectedRole" @click="submit">{{ t('common.save') }}</ElButton>
+          <ElButton :disabled="isPermissionBusy" @click="showDialog = false">{{ t('common.cancel') }}</ElButton>
         </div>
       </template>
     </ElDrawer>

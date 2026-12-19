@@ -5,6 +5,9 @@ const drawerStack: symbol[] = []
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   title: string
@@ -55,7 +58,7 @@ onBeforeUnmount(() => {
           <p v-if="eyebrow" class="app-drawer__eyebrow">{{ eyebrow }}</p>
           <slot name="title"><h2>{{ title }}</h2></slot>
         </div>
-        <button class="app-drawer__close" type="button" aria-label="关闭抽屉" @click="emit('close')">✕</button>
+        <button class="app-drawer__close" type="button" :aria-label="t('ws.closeDrawerAria')" @click="emit('close')">✕</button>
       </header>
       <div v-if="$slots.subheader" class="app-drawer__subheader">
         <slot name="subheader" />

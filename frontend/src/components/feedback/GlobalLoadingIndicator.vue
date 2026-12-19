@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { globalLoadingVisible } from './global-loading'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -8,10 +11,10 @@ import { globalLoadingVisible } from './global-loading'
     class="global-loading"
     role="status"
     aria-live="polite"
-    aria-label="正在加载"
+    :aria-label="t('cp.loading')"
   >
     <span class="global-loading__bar" aria-hidden="true"></span>
-    <span class="global-loading__text">正在处理…</span>
+    <span class="global-loading__text">{{ t('cp.processing') }}</span>
   </div>
 </template>
 

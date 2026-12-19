@@ -8,6 +8,9 @@ import PromptVersionHistoryDrawer from '../components/PromptVersionHistoryDrawer
 import { usePromptStore } from '../stores/prompt.store'
 import type { PromptFormInput, PromptReviewStatus } from '../prompt.types'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = usePromptStore()
 const activeTab = shallowRef<'ALL' | PromptReviewStatus>('ALL')
@@ -39,8 +42,8 @@ async function submitPrompt(input: PromptFormInput): Promise<void> {
     if (drawerMode.value === 'create') await store.createPrompt(input)
     else if (editId.value) await store.updatePrompt(editId.value, input)
     drawerOpen.value = false
-    ElMessage.success(drawerMode.value === 'create' ? 'Prompt 已创建。' : 'Prompt 已保存。')
-  } catch (error) { submitError.value = error instanceof Error ? error.message : 'Prompt 保存失败，请重试。' } finally { submitting.value = false }
+    ElMessage.success(drawerMode.value === 'create' ? t('mk.promptCreated') : t('mk.promptSaved'))
+  } catch (error) { submitError.value = error instanceof Error ? error.message : t('mk.promptSaveFailed') } finally { submitting.value = false }
 }
 
 function openReject(id: string): void {
@@ -67,10 +70,10 @@ async function submitReview(id: string, decision: 'APPROVE' | 'REJECT', comment?
   try {
     await store.reviewPrompt(id, { decision, lockVersion: prompt.lockVersion, comment })
     if (decision === 'REJECT') closeReview(true)
-    ElMessage.success(decision === 'APPROVE' ? 'Prompt 已通过审核。' : 'Prompt 已驳回。')
+    ElMessage.success(decision === 'APPROVE' ? t('mk.promptApprovedToast') : t('mk.promptRejectedToast'))
   } catch (error) {
-    if (decision === 'REJECT') reviewError.value = error instanceof Error ? error.message : 'Prompt 审核失败，请重试。'
-    else notifyError(error instanceof Error ? error.message : 'Prompt 审核失败，请重试。')
+    if (decision === 'REJECT') reviewError.value = error instanceof Error ? error.message : t('mk.promptReviewFailed')
+    else notifyError(error instanceof Error ? error.message : t('mk.promptReviewFailed'))
   }
 }
 
@@ -92,18 +95,18 @@ async function confirmReject(): Promise<void> {
     reviewSubmitting.value = false
   }
 }
-async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? 'Prompt 已启用。' : 'Prompt 已停用。') } catch (error) { notifyError(error instanceof Error ? error.message : 'Prompt 状态更新失败，请重试。') } }
-async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? 'Prompt 已发布。' : 'Prompt 已下线。') } catch (error) { notifyError(error instanceof Error ? error.message : 'Prompt 发布状态更新失败，请重试。') } }
+async function toggleEnabled(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const enabled = !prompt.enabled; try { await store.setPromptEnabled(id, { published: enabled, lockVersion: prompt.lockVersion }); ElMessage.success(enabled ? t('mk.promptEnabledToast') : t('mk.promptDisabledToast')) } catch (error) { notifyError(error instanceof Error ? error.message : t('mk.promptToggleFailed')) } }
+async function togglePublication(id: string): Promise<void> { const prompt = store.findPrompt(id); if (!prompt) return; const published = prompt.publicationStatus !== 'PUBLIC'; try { await store.setPromptPublication(id, { published, lockVersion: prompt.lockVersion }); ElMessage.success(published ? t('mk.promptPublishedToast') : t('mk.promptUnpublishedToast')) } catch (error) { notifyError(error instanceof Error ? error.message : t('mk.promptPublicationFailed')) } }
 async function deletePrompt(id: string): Promise<void> {
   const prompt = store.findPrompt(id)
   if (!prompt) return
   try {
-    await ElMessageBox.confirm(`删除“${prompt.name}”？删除后将从 Prompt 资源中移除。`, '确认删除 Prompt？', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(t('mk.deletePromptConfirm', { name: prompt.name }), t('mk.deletePromptTitle'), { type: 'warning', confirmButtonText: t('pj.confirmDelete'), cancelButtonText: t('common.cancel') })
     await store.removePrompt(id)
-    ElMessage.success('Prompt 已删除。')
+    ElMessage.success(t('mk.promptDeletedToast'))
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
-    notifyError(error instanceof Error ? error.message : 'Prompt 删除失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('mk.promptDeleteFailed'))
   }
 }
 </script>
@@ -111,28 +114,28 @@ async function deletePrompt(id: string): Promise<void> {
 <template>
   <section class="resource-view">
     <div class="resource-view__heading">
-      <div><span class="resource-kicker">PROMPT MARKETPLACE</span><h2>Prompt 资源</h2><p>Prompt 先经过审核，再由管理员启用或发布到资源广场。</p></div>
+      <div><span class="resource-kicker">PROMPT MARKETPLACE</span><h2>{{ t('mk.promptTitle') }}</h2><p>{{ t('mk.promptDesc') }}</p></div>
       <div class="resource-view__actions">
         <ElButton data-testid="prompt-refresh-button" :disabled="store.state.loading" @click="store.loadPrompts()">
-          {{ store.state.loading ? '刷新中…' : '刷新' }}<span v-if="store.state.loading" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          {{ store.state.loading ? t('common.refreshing') : t('common.refresh') }}<span v-if="store.state.loading" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </ElButton>
-        <ElButton type="primary" data-testid="prompt-create-button" @click="openCreate">新建 Prompt</ElButton>
+        <ElButton type="primary" data-testid="prompt-create-button" @click="openCreate">{{ t('mk.createPrompt') }}</ElButton>
       </div>
     </div>
     <ElTabs v-model="activeTab" class="prompt-tabs">
-      <ElTabPane label="全部" name="ALL" />
-      <ElTabPane label="待审核" name="PENDING" />
-      <ElTabPane label="已审核" name="APPROVED" />
-      <ElTabPane label="已驳回" name="REJECTED" />
+      <ElTabPane :label="t('session.all')" name="ALL" />
+      <ElTabPane :label="t('mk.reviewPending')" name="PENDING" />
+      <ElTabPane :label="t('mk.reviewApproved')" name="APPROVED" />
+      <ElTabPane :label="t('mk.reviewRejected')" name="REJECTED" />
     </ElTabs>
     <div class="resource-view__list" :aria-busy="store.state.loading">
-      <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="store.loadPrompts()">重试</ElButton></p>
+      <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="store.loadPrompts()">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="store.state.loading && store.state.items.length === 0" variant="card" />
       <template v-else>
         <div v-if="store.state.loading" class="list-refreshing" role="status" data-testid="prompt-list-refreshing">
-          正在更新列表…<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          {{ t('mk.promptUpdating') }}<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
-        <ElEmpty v-if="visiblePrompts.length === 0" description="暂无 Prompt" />
+        <ElEmpty v-if="visiblePrompts.length === 0" :description="t('mk.promptEmpty')" />
         <div v-else class="resource-grid"><PromptResourceCard v-for="prompt in visiblePrompts" :key="prompt.id" :prompt-id="prompt.id" :pending="Boolean(store.pendingActions[prompt.id])" @edit="openEdit" @version-history="openVersionHistory" @review="review" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @delete="deletePrompt" /></div>
       </template>
     </div>
@@ -141,7 +144,7 @@ async function deletePrompt(id: string): Promise<void> {
     <ElDrawer
       v-if="reviewOpen"
       data-testid="prompt-review-dialog"
-      title="驳回 Prompt"
+      :title="t('mk.rejectPromptTitle')"
       :model-value="reviewOpen"
       :close-on-press-escape="!reviewSubmitting"
       :close-on-click-modal="!reviewSubmitting"
@@ -150,15 +153,15 @@ async function deletePrompt(id: string): Promise<void> {
       @close="handleReviewClose"
     >
       <ElForm id="prompt-reject-form" @submit.prevent="confirmReject">
-        <ElFormItem label="驳回原因（可选）">
-          <ElInput v-model="reviewComment" data-testid="prompt-review-comment" type="textarea" :rows="4" :disabled="reviewSubmitting" placeholder="可选填写处理意见" />
+        <ElFormItem :label="t('mk.rejectReasonLabel')">
+          <ElInput v-model="reviewComment" data-testid="prompt-review-comment" type="textarea" :rows="4" :disabled="reviewSubmitting" :placeholder="t('mk.rejectReasonPlaceholder')" />
         </ElFormItem>
         <p v-if="reviewError" class="state-error" role="alert">{{ reviewError }}</p>
       </ElForm>
       <template #footer>
         <div class="review-actions">
-          <ElButton :disabled="reviewSubmitting" @click="handleReviewClose">取消</ElButton>
-          <ElButton data-testid="prompt-review-submit-button" type="danger" native-type="button" :loading="reviewSubmitting" :disabled="reviewSubmitting" @click="confirmReject">确认驳回</ElButton>
+          <ElButton :disabled="reviewSubmitting" @click="handleReviewClose">{{ t('common.cancel') }}</ElButton>
+          <ElButton data-testid="prompt-review-submit-button" type="danger" native-type="button" :loading="reviewSubmitting" :disabled="reviewSubmitting" @click="confirmReject">{{ t('mk.confirmReject') }}</ElButton>
         </div>
       </template>
     </ElDrawer>

@@ -4,6 +4,7 @@ import { saveSourcePreparation } from '@/modules/session/source-preparation'
 import { listWorkspaceBranchesRequest } from './api'
 import { resolveWorkspaceCloneContext, type WorkspaceCloneContext } from './clone-flow'
 import { useWorkspaceStore, type WorkspaceRecord } from './stores/workspace.store'
+import { translate } from '@/i18n'
 
 export interface WorkspaceClonePayload {
   name: string
@@ -60,11 +61,11 @@ export function useWorkspaceClone() {
       if (requestId !== requestSerial) return
       currentBranch.value = result.currentBranch || fallback
       branches.value = Array.from(new Set([currentBranch.value, ...result.branches].filter(Boolean)))
-      branchError.value = result.available ? (result.warning || '') : (result.warning || '远程分支列表暂不可用。')
+      branchError.value = result.available ? (result.warning || '') : (result.warning || translate('ws.branchUnavailable'))
     } catch (error) {
       if (requestId !== requestSerial) return
       branches.value = fallback ? [fallback] : []
-      branchError.value = error instanceof Error ? error.message : '远程分支列表加载失败。'
+      branchError.value = error instanceof Error ? error.message : translate('ws.branchLoadFailed')
     } finally {
       if (requestId === requestSerial) branchesLoading.value = false
     }
@@ -81,7 +82,7 @@ export function useWorkspaceClone() {
     try {
       return await createClone(source.value, payload)
     } catch (error) {
-      cloneError.value = error instanceof Error ? error.message : '克隆工作区失败，请重试。'
+      cloneError.value = error instanceof Error ? error.message : translate('ws.cloneFailed')
       throw error
     } finally {
       isCloning.value = false

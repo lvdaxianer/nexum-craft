@@ -2,6 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElDrawer } from 'element-plus'
 import WorkspaceEditorBody from './WorkspaceEditorBody.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 /**
  * 工作区编辑器抽屉：从右侧滑出，承载整个编辑器界面（文件树 + 编辑区 + 变更预览）。
@@ -111,7 +114,7 @@ watch(visible, (open) => {
     v-model="visible"
     data-testid="workspace-editor-drawer"
     :data-fullscreen="isFullscreen ? 'true' : 'false'"
-    :title="`工作区编辑器 · ${props.workspaceId}`"
+    :title="t('cd.drawerTitle', { id: props.workspaceId })"
     :size="drawerSize"
     :teleported="false"
     :destroy-on-close="false"
@@ -124,12 +127,12 @@ watch(visible, (open) => {
   >
     <template #header>
       <div class="workspace-editor-drawer__heading">
-        <strong>工作区编辑器</strong>
+        <strong>{{ t('cd.editorTitle') }}</strong>
         <span class="workspace-editor-drawer__path">{{ props.workspaceId }}</span>
         <button class="workspace-editor-drawer__fullscreen" data-testid="editor-fullscreen-toggle" type="button" @click="toggleFullscreen">
-          {{ isFullscreen ? '还原' : '全屏' }}
+          {{ isFullscreen ? t('cd.restore') : t('cd.fullscreen') }}
         </button>
-        <button class="workspace-editor-drawer__close" data-testid="editor-drawer-close" type="button" aria-label="关闭编辑器抽屉" @click="visible = false">✕</button>
+        <button class="workspace-editor-drawer__close" data-testid="editor-drawer-close" type="button" :aria-label="t('cd.closeDrawerAria')" @click="visible = false">✕</button>
       </div>
     </template>
     <div class="workspace-editor-drawer__body">

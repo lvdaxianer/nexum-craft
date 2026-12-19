@@ -4,7 +4,10 @@ import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import type { SessionTagRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
+
+const { t } = useI18n()
 
 interface Props {
   selectedTagId: string
@@ -28,7 +31,7 @@ const editorError = shallowRef('')
 const openActionsTagId = shallowRef<string | null>(null)
 let actionsTimer: ReturnType<typeof setTimeout> | undefined
 
-const dialogTitle = computed(() => editingTagId.value ? '编辑标签' : '新建标签')
+const dialogTitle = computed(() => t(editingTagId.value ? 'session.tagDialogEdit' : 'session.tagDialogCreate'))
 
 /**
  * 生成标签圆点按钮的选中态配色，兼容任意合法 CSS 颜色。
@@ -83,9 +86,9 @@ async function saveTag(): Promise<void> {
     if (editingTagId.value) await sessionStore.updateTag(editingTagId.value, input)
     else await sessionStore.createTag(input)
     editorOpen.value = false
-    ElMessage.success(editingTagId.value ? '标签已更新' : '标签已创建')
+    ElMessage.success(t(editingTagId.value ? 'session.tagUpdatedToast' : 'session.tagCreatedToast'))
   } catch (error) {
-    editorError.value = error instanceof Error ? error.message : '保存标签失败，请重试。'
+    editorError.value = error instanceof Error ? error.message : t('session.tagSaveFailed')
   } finally {
     saving.value = false
   }
@@ -99,14 +102,14 @@ async function saveTag(): Promise<void> {
 async function deleteTag(tag: SessionTagRecord): Promise<void> {
   closeTagActions()
   try {
-    await ElMessageBox.confirm(`删除“${tag.name}”后，会话仍会保留但不再带有该标签。`, '删除标签', {
+    await ElMessageBox.confirm(t('session.tagDeleteConfirm', { name: tag.name }), t('session.tagDeleteTitle'), {
       type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
+      confirmButtonText: t('session.delete'),
+      cancelButtonText: t('session.cancel'),
     })
     await sessionStore.deleteTag(tag.id)
     if (props.selectedTagId === tag.id) emit('select', '')
-    ElMessage.success('标签已删除')
+    ElMessage.success(t('session.tagDeletedToast'))
   } catch (error) {
     if (error instanceof Error) notifyError(error.message)
   }
@@ -135,33 +138,33 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
 </script>
 
 <template>
-  <aside class="session-tag-rail" data-testid="session-tag-rail" aria-label="会话标签">
-    <ElTooltip content="全部会话" placement="right" :show-after="180">
+  <aside class="session-tag-rail" data-testid="session-tag-rail" :aria-label="t('session.tagRailAria')">
+    <ElTooltip :content="t('session.allTooltip')" placement="right" :show-after="180">
       <button
         class="tag-rail-item tag-rail-item--all"
         :class="{ 'is-active': !props.selectedTagId }"
         type="button"
-        aria-label="全部会话"
+        :aria-label="t('session.allTooltip')"
         :aria-pressed="!props.selectedTagId"
         data-testid="filter-all-sessions"
         @click="emit('select', '')"
       >
         <span class="tag-rail-item__all-icon" aria-hidden="true"></span>
-        <span class="tag-rail-item__short-text">全部</span>
-        <span class="tag-rail-item__mobile-text">全部会话</span>
+        <span class="tag-rail-item__short-text">{{ t('session.all') }}</span>
+        <span class="tag-rail-item__mobile-text">{{ t('session.allMobile') }}</span>
       </button>
     </ElTooltip>
 
     <div class="session-tag-rail__divider" aria-hidden="true"></div>
 
     <div v-if="sessionStore.tagError" class="session-tag-rail__alert" role="alert">
-      <ElTooltip :content="`${sessionStore.tagError}，点击重试`" placement="right">
-        <button class="tag-rail-item tag-rail-item--error" type="button" aria-label="标签加载失败，点击重试" @click="sessionStore.loadTags">!</button>
+      <ElTooltip :content="`${sessionStore.tagError} · ${t('session.retry')}`" placement="right">
+        <button class="tag-rail-item tag-rail-item--error" type="button" :aria-label="t('session.tagLoadFailed')" @click="sessionStore.loadTags">!</button>
       </ElTooltip>
     </div>
 
-    <nav v-else class="session-tag-rail__list" aria-label="标签筛选">
-      <div v-if="sessionStore.tagLoading && !sessionStore.tags.length" class="session-tag-rail__loading" role="status">加载中…</div>
+    <nav v-else class="session-tag-rail__list" :aria-label="t('session.tagFilterAria')">
+      <div v-if="sessionStore.tagLoading && !sessionStore.tags.length" class="session-tag-rail__loading" role="status">{{ t('session.loading') }}</div>
       <div
         v-for="tag in sessionStore.tags"
         :key="tag.id"
@@ -200,8 +203,8 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
               <strong>{{ tag.name }}</strong>
             </div>
             <div class="tag-actions__buttons">
-              <button type="button" :data-testid="`edit-tag-${tag.id}`" @click="openEditDialog(tag)">改色 / 重命名</button>
-              <button type="button" class="tag-actions__danger" :data-testid="`delete-tag-${tag.id}`" @click="deleteTag(tag)">删除</button>
+              <button type="button" :data-testid="`edit-tag-${tag.id}`" @click="openEditDialog(tag)">{{ t('session.editRename') }}</button>
+              <button type="button" class="tag-actions__danger" :data-testid="`delete-tag-${tag.id}`" @click="deleteTag(tag)">{{ t('session.delete') }}</button>
             </div>
           </div>
         </ElPopover>
@@ -210,25 +213,25 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
     </nav>
 
     <div class="session-tag-rail__footer">
-      <ElTooltip content="新建标签" placement="right" :show-after="180">
-        <button class="tag-rail-item tag-rail-item--add" data-testid="create-tag" type="button" aria-label="新建标签" @click="openCreateDialog">
+      <ElTooltip :content="t('session.createTagTooltip')" placement="right" :show-after="180">
+        <button class="tag-rail-item tag-rail-item--add" data-testid="create-tag" type="button" :aria-label="t('session.createTag')" @click="openCreateDialog">
           <span aria-hidden="true">＋</span>
-          <span class="tag-rail-item__mobile-text">新建标签</span>
+          <span class="tag-rail-item__mobile-text">{{ t('session.createTag') }}</span>
         </button>
       </ElTooltip>
       <div class="session-tag-rail__divider" aria-hidden="true"></div>
-      <ElTooltip v-if="isArchiveActive" content="返回活动会话" placement="right" :show-after="180">
-        <RouterLink class="tag-rail-item tag-rail-item--back" to="/sessions" aria-label="返回活动会话" data-testid="back-to-active-sessions">
+      <ElTooltip v-if="isArchiveActive" :content="t('session.backToActive')" placement="right" :show-after="180">
+        <RouterLink class="tag-rail-item tag-rail-item--back" to="/sessions" :aria-label="t('session.backToActive')" data-testid="back-to-active-sessions">
           <span aria-hidden="true">←</span>
-          <span class="tag-rail-item__short-text">会话</span>
-          <span class="tag-rail-item__mobile-text">活动会话</span>
+          <span class="tag-rail-item__short-text">{{ t('session.sessionsShort') }}</span>
+          <span class="tag-rail-item__mobile-text">{{ t('session.activeSessions') }}</span>
         </RouterLink>
       </ElTooltip>
-      <ElTooltip content="归档会话" placement="right" :show-after="180">
-        <RouterLink class="tag-rail-item tag-rail-item--archive" :class="{ 'is-active': isArchiveActive }" to="/sessions/archive" aria-label="归档会话">
+      <ElTooltip :content="t('session.archiveTooltip')" placement="right" :show-after="180">
+        <RouterLink class="tag-rail-item tag-rail-item--archive" :class="{ 'is-active': isArchiveActive }" to="/sessions/archive" :aria-label="t('session.archiveTooltip')">
           <span aria-hidden="true">□</span>
-          <span class="tag-rail-item__short-text">归档</span>
-          <span class="tag-rail-item__mobile-text">归档会话</span>
+          <span class="tag-rail-item__short-text">{{ t('session.archiveShort') }}</span>
+          <span class="tag-rail-item__mobile-text">{{ t('session.archiveTooltip') }}</span>
         </RouterLink>
       </ElTooltip>
     </div>
@@ -244,9 +247,9 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
       :show-close="!saving"
     >
       <form class="tag-editor" @submit.prevent="saveTag">
-        <label for="tag-editor-name">标签名称</label>
-        <ElInput id="tag-editor-name" v-model="draftName" maxlength="24" placeholder="例如：产品需求" :disabled="saving" data-testid="tag-name-input" />
-        <label>标签颜色</label>
+        <label for="tag-editor-name">{{ t('session.tagNameLabel') }}</label>
+        <ElInput id="tag-editor-name" v-model="draftName" maxlength="24" :placeholder="t('session.tagNamePlaceholder')" :disabled="saving" data-testid="tag-name-input" />
+        <label>{{ t('session.tagColorLabel') }}</label>
         <div class="tag-editor__colors">
           <button
             v-for="color in PRESET_TAG_COLORS"
@@ -255,7 +258,7 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
             :class="{ 'is-active': draftColor.toLowerCase() === color }"
             type="button"
             :style="{ backgroundColor: color }"
-            :aria-label="`选择颜色 ${color}`"
+            :aria-label="t('session.chooseColor', { color })"
             :aria-pressed="draftColor.toLowerCase() === color"
             :disabled="saving"
             @click="draftColor = color"
@@ -264,14 +267,14 @@ onBeforeUnmount(() => { if (actionsTimer) clearTimeout(actionsTimer) })
         </div>
         <div class="tag-editor__preview" aria-live="polite">
           <span :style="{ backgroundColor: draftColor }" aria-hidden="true"></span>
-          <span>{{ draftName.trim() || '标签预览' }}</span>
+          <span>{{ draftName.trim() || t('session.tagPreview') }}</span>
         </div>
         <p v-if="editorError" class="tag-editor__error" role="alert">{{ editorError }}</p>
       </form>
       <template #footer>
-        <ElButton :disabled="saving" @click="editorOpen = false">取消</ElButton>
+        <ElButton :disabled="saving" @click="editorOpen = false">{{ t('session.cancel') }}</ElButton>
         <ElButton type="primary" :loading="saving" :disabled="saving || !draftName.trim()" data-testid="save-tag" @click="saveTag">
-          {{ saving ? '保存中…' : '保存' }}
+          {{ saving ? t('session.saving') : t('session.save') }}
         </ElButton>
       </template>
     </ElDrawer>

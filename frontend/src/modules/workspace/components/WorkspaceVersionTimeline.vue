@@ -7,6 +7,9 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceDiffPanel from './WorkspaceDiffPanel.vue'
 import { useWorkspaceVersions } from '../composables/useWorkspaceVersions'
 import type { WorkspaceSyncScope, WorkspaceVersionSummary } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t, locale } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -30,14 +33,14 @@ const diffTo = ref<'current' | `v${number}`>('current')
 
 const manualVersions = computed(() => versionsState.versions.value.filter((version) => version.kind === 'manual'))
 const versionCountLabel = computed(() => `${response.value.totalElements}/5`)
-const latestVersionLabel = computed(() => versionsState.latestVersion.value ? `v${versionsState.latestVersion.value.versionNo}` : '暂无版本')
+const latestVersionLabel = computed(() => versionsState.latestVersion.value ? `v${versionsState.latestVersion.value.versionNo}` : t('ws.versionLatestEmpty'))
 
 function versionRef(version: WorkspaceVersionSummary) {
   return `v${version.versionNo}` as `v${number}`
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
 function formatBytes(value: number) {
@@ -54,7 +57,7 @@ async function createVersion() {
     createLabel.value = ''
     showCreateDialog.value = false
   } catch (error) {
-    createError.value = error instanceof Error ? error.message : '生成版本失败，请重试。'
+    createError.value = error instanceof Error ? error.message : t('ws.versionCreateFailed')
   }
 }
 
@@ -71,7 +74,7 @@ async function confirmRestore() {
     await versionsState.restore(restoreVersion.value.id, { snapshotCurrent: restoreSnapshotCurrent.value })
     restoreVersion.value = null
   } catch (error) {
-    restoreError.value = error instanceof Error ? error.message : '恢复版本失败，请重试。'
+    restoreError.value = error instanceof Error ? error.message : t('ws.versionRestoreFailed')
   }
 }
 
@@ -95,7 +98,7 @@ async function confirmDelete() {
     await versionsState.remove(deleteVersion.value.id)
     closeDelete()
   } catch (error) {
-    deleteError.value = error instanceof Error ? error.message : '删除版本失败，请重试。'
+    deleteError.value = error instanceof Error ? error.message : t('ws.versionDeleteFailed')
   }
 }
 
@@ -121,62 +124,62 @@ onMounted(() => { void versionsState.load(0) })
     <header class="workspace-version-timeline__header">
       <div>
         <p class="workspace-version-timeline__eyebrow">WORKSPACE / VERSION CONTROL</p>
-        <h1 id="workspace-version-title">版本时间线</h1>
-        <p>随时自动备份，手动生成版本，任何版本可对比、可回退。</p>
+        <h1 id="workspace-version-title">{{ t('ws.versionTimelineTitle') }}</h1>
+        <p>{{ t('ws.versionTimelineDesc') }}</p>
       </div>
-      <RouterLink v-if="!props.embedded" class="workspace-version-timeline__back" :to="`/workspaces/${props.workspaceId}/session`">返回工作区</RouterLink>
+      <RouterLink v-if="!props.embedded" class="workspace-version-timeline__back" :to="`/workspaces/${props.workspaceId}/session`">{{ t('ws.backToWorkspace') }}</RouterLink>
     </header>
 
-    <nav class="workspace-version-timeline__scopes" aria-label="受管目录">
+    <nav class="workspace-version-timeline__scopes" :aria-label="t('ws.managedDirsAria')">
         <button v-for="scope in (['references', 'artifacts'] as WorkspaceSyncScope[])" :key="scope" :class="{ 'is-active': scopeDir === scope }" type="button" @click="changeScope(scope)">
-        {{ scope === 'references' ? 'references / 需求与资料' : 'artifacts / 阶段产物' }}
+        {{ scope === 'references' ? t('ws.scopeReferences') : t('ws.scopeArtifacts') }}
       </button>
     </nav>
 
     <p v-if="errorMessage && !createError && !restoreError && !deleteError" class="workspace-version-timeline__error" role="alert">
-      {{ errorMessage }} <ElButton link type="primary" @click="versionsState.load(page)">重试</ElButton>
+      {{ errorMessage }} <ElButton link type="primary" @click="versionsState.load(page)">{{ t('common.retry') }}</ElButton>
     </p>
 
     <section data-testid="workspace-version-live" class="workspace-version-live">
       <div class="workspace-version-live__signal" aria-hidden="true"><span></span> LIVE</div>
       <div class="workspace-version-live__main">
-        <span class="workspace-version-live__kicker">当前工作副本</span>
-        <h2>与 {{ latestVersionLabel }} 对比当前内容</h2>
-        <p>本地修改会异步持久化到独立存储；生成版本后即可长期保留可回退节点。</p>
+        <span class="workspace-version-live__kicker">{{ t('ws.currentCopyKicker') }}</span>
+        <h2>{{ t('ws.compareCurrentTitle', { label: latestVersionLabel }) }}</h2>
+        <p>{{ t('ws.compareCurrentDesc') }}</p>
       </div>
       <div class="workspace-version-live__meta">
-        <span>最近版本 {{ latestVersionLabel }}</span>
-        <span>版本 {{ versionCountLabel }}</span>
+        <span>{{ t('ws.latestVersion', { label: latestVersionLabel }) }}</span>
+        <span>{{ t('ws.versionCountPre', { label: versionCountLabel }) }}</span>
       </div>
-      <ElButton data-testid="workspace-version-create" type="primary" @click="showCreateDialog = true">＋ 生成版本</ElButton>
+      <ElButton data-testid="workspace-version-create" type="primary" @click="showCreateDialog = true">{{ t('ws.createVersion') }}</ElButton>
     </section>
 
     <section class="workspace-version-timeline__section">
       <header class="workspace-version-timeline__section-head">
         <div>
           <span class="workspace-version-timeline__eyebrow">MILESTONES</span>
-          <h2>手动版本</h2>
+          <h2>{{ t('ws.manualVersions') }}</h2>
         </div>
-        <span data-testid="workspace-version-page-meta" class="workspace-version-timeline__count">{{ versionCountLabel }} 版本</span>
+        <span data-testid="workspace-version-page-meta" class="workspace-version-timeline__count">{{ t('ws.versionCountPre', { label: versionCountLabel }) }}</span>
       </header>
 
       <ListSkeleton v-if="isLoading && !versions.length" variant="row" :count="3" />
-      <p v-else-if="errorMessage && !versions.length" class="workspace-version-timeline__error" role="alert">{{ errorMessage }} <ElButton link type="primary" @click="versionsState.load(0)">重试</ElButton></p>
-      <ListEmpty v-else-if="!versions.length" title="还没有版本" description="生成第一个手动版本后，可随时对比和回退。" />
+      <p v-else-if="errorMessage && !versions.length" class="workspace-version-timeline__error" role="alert">{{ errorMessage }} <ElButton link type="primary" @click="versionsState.load(0)">{{ t('common.retry') }}</ElButton></p>
+      <ListEmpty v-else-if="!versions.length" :title="t('ws.noVersions')" :description="t('ws.noVersionsDesc')" />
       <div v-else data-testid="workspace-version-list" class="workspace-version-list">
         <article v-for="version in versions" :key="version.id" :data-testid="`workspace-version-v${version.versionNo}`" class="workspace-version-card" :class="{ 'is-baseline': version.kind === 'baseline' }">
           <span class="workspace-version-card__node" aria-hidden="true">{{ version.kind === 'baseline' ? '◆' : '●' }}</span>
           <div class="workspace-version-card__main">
-            <div class="workspace-version-card__title"><strong>v{{ version.versionNo }}</strong><span v-if="version.kind === 'baseline'" class="workspace-version-card__badge">基线</span><span v-else>{{ version.label || '未命名版本' }}</span></div>
-            <p>{{ formatDate(version.createdAt) }} · {{ version.createdBy }} · {{ version.fileCount }} 个文件 · {{ formatBytes(version.totalBytes) }}</p>
-            <small v-if="version.kind === 'baseline'">基线版本永久保留，不可删除</small>
+            <div class="workspace-version-card__title"><strong>v{{ version.versionNo }}</strong><span v-if="version.kind === 'baseline'" class="workspace-version-card__badge">{{ t('ws.baseline') }}</span><span v-else>{{ version.label || t('ws.unnamedVersion') }}</span></div>
+            <p>{{ t('ws.versionMeta', { date: formatDate(version.createdAt), by: version.createdBy, count: version.fileCount, size: formatBytes(version.totalBytes) }) }}</p>
+            <small v-if="version.kind === 'baseline'">{{ t('ws.baselineHint') }}</small>
           </div>
           <div class="workspace-version-card__actions">
-            <ElButton size="small" @click="compareWithCurrent(version)">与当前对比</ElButton>
-            <ElButton size="small" @click="compareVersions(version)">查看差异</ElButton>
-            <ElButton data-testid="workspace-version-v1-restore" v-if="version.versionNo === 1" size="small" type="danger" plain @click="requestRestore(version)">恢复此版本</ElButton>
-            <ElButton v-else size="small" type="danger" plain @click="requestRestore(version)">恢复此版本</ElButton>
-            <ElButton :data-testid="`workspace-version-v${version.versionNo}-delete`" size="small" type="danger" text :disabled="version.kind === 'baseline'" @click="requestDelete(version, $event)">删除</ElButton>
+            <ElButton size="small" @click="compareWithCurrent(version)">{{ t('ws.compareWithCurrent') }}</ElButton>
+            <ElButton size="small" @click="compareVersions(version)">{{ t('ws.viewDiff') }}</ElButton>
+            <ElButton data-testid="workspace-version-v1-restore" v-if="version.versionNo === 1" size="small" type="danger" plain @click="requestRestore(version)">{{ t('ws.restoreThis') }}</ElButton>
+            <ElButton v-else size="small" type="danger" plain @click="requestRestore(version)">{{ t('ws.restoreThis') }}</ElButton>
+            <ElButton :data-testid="`workspace-version-v${version.versionNo}-delete`" size="small" type="danger" text :disabled="version.kind === 'baseline'" @click="requestDelete(version, $event)">{{ t('common.delete') }}</ElButton>
           </div>
         </article>
       </div>
@@ -185,34 +188,34 @@ onMounted(() => { void versionsState.load(0) })
 
     <WorkspaceDiffPanel :workspace-id="props.workspaceId" :scope-dir="scopeDir" :versions="versions" :from-ref="diffFrom" :to-ref="diffTo" />
 
-    <ElDrawer v-model="showCreateDialog" title="生成工作区版本" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!versionsState.operation" :close-on-press-escape="!versionsState.operation">
+    <ElDrawer v-model="showCreateDialog" :title="t('ws.createVersionTitle')" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!versionsState.operation" :close-on-press-escape="!versionsState.operation">
       <div class="workspace-version-dialog" aria-live="polite">
-        <p>为 <strong>{{ scopeDir }}/</strong> 保存当前工作副本的完整清单。</p>
-        <label for="workspace-version-label">版本说明（可选）</label>
-        <ElInput id="workspace-version-label" v-model="createLabel" data-testid="workspace-version-label" maxlength="128" show-word-limit placeholder="例如：交付前检查" />
+        <p>{{ t('ws.createVersionDesc', { dir: scopeDir }) }}</p>
+        <label for="workspace-version-label">{{ t('ws.versionLabel') }}</label>
+        <ElInput id="workspace-version-label" v-model="createLabel" data-testid="workspace-version-label" maxlength="128" show-word-limit :placeholder="t('ws.versionLabelPlaceholder')" />
         <p v-if="createError" class="workspace-version-timeline__error" role="alert">{{ createError }}</p>
-        <p v-if="createError.includes('上限') || createError.includes('数量')" class="workspace-version-dialog__hint">请先在时间线删除一个 manual 版本，再重试生成；基线 v1 不可删除。</p>
+        <p v-if="createError.includes('上限') || createError.includes('数量')" class="workspace-version-dialog__hint">{{ t('ws.versionLimitHint') }}</p>
       </div>
       <template #footer>
-        <ElButton :disabled="Boolean(operation)" @click="showCreateDialog = false">取消</ElButton>
-        <ElButton data-testid="workspace-version-create-submit" type="primary" :loading="operation === 'create'" @click="createVersion">确认生成</ElButton>
+        <ElButton :disabled="Boolean(operation)" @click="showCreateDialog = false">{{ t('common.cancel') }}</ElButton>
+        <ElButton data-testid="workspace-version-create-submit" type="primary" :loading="operation === 'create'" @click="createVersion">{{ t('ws.confirmCreate') }}</ElButton>
       </template>
     </ElDrawer>
 
-    <ElDrawer :model-value="Boolean(restoreVersion)" data-testid="workspace-version-restore-dialog" title="确认恢复版本？" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!operation" :close-on-press-escape="!operation" @close="restoreVersion = null">
+    <ElDrawer :model-value="Boolean(restoreVersion)" data-testid="workspace-version-restore-dialog" :title="t('ws.restoreTitle')" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="!operation" :close-on-press-escape="!operation" @close="restoreVersion = null">
       <div v-if="restoreVersion" class="workspace-version-dialog" aria-live="polite">
-        <p class="workspace-version-dialog__danger">恢复 v{{ restoreVersion.versionNo }} 会覆盖当前工作副本的未保存变化。</p>
-        <label class="workspace-version-dialog__checkbox"><input v-model="restoreSnapshotCurrent" data-testid="workspace-version-snapshot-current" type="checkbox"> 先为当前状态生成版本（推荐）</label>
-        <p>覆盖约 {{ restoreVersion.fileCount }} 个文件，恢复完成后会重新生成同步检查点。</p>
+        <p class="workspace-version-dialog__danger">{{ t('ws.restoreDanger', { no: restoreVersion.versionNo }) }}</p>
+        <label class="workspace-version-dialog__checkbox"><input v-model="restoreSnapshotCurrent" data-testid="workspace-version-snapshot-current" type="checkbox"> {{ t('ws.snapshotCurrent') }}</label>
+        <p>{{ t('ws.restoreFiles', { count: restoreVersion.fileCount }) }}</p>
         <p v-if="restoreError" class="workspace-version-timeline__error" role="alert">{{ restoreError }}</p>
       </div>
       <template #footer>
-        <ElButton :disabled="Boolean(operation)" @click="restoreVersion = null">取消</ElButton>
-        <ElButton data-testid="workspace-version-restore-submit" type="danger" :loading="operation === 'restore'" @click="confirmRestore">确认恢复</ElButton>
+        <ElButton :disabled="Boolean(operation)" @click="restoreVersion = null">{{ t('common.cancel') }}</ElButton>
+        <ElButton data-testid="workspace-version-restore-submit" type="danger" :loading="operation === 'restore'" @click="confirmRestore">{{ t('ws.confirmRestore') }}</ElButton>
       </template>
     </ElDrawer>
 
-    <ActionConfirmPopover :open="Boolean(deleteVersion)" :reference="deleteReference" title="确认删除这个版本？" :description="deleteVersion ? `删除 v${deleteVersion.versionNo} 后，其 manifest 引用将释放，操作不可撤销。` : ''" :submitting="operation === 'delete'" :error="deleteError" danger @close="closeDelete" @confirm="confirmDelete" />
+    <ActionConfirmPopover :open="Boolean(deleteVersion)" :reference="deleteReference" :title="t('ws.deleteVersionTitle')" :description="deleteVersion ? t('ws.deleteVersionDesc', { no: deleteVersion.versionNo }) : ''" :submitting="operation === 'delete'" :error="deleteError" danger @close="closeDelete" @confirm="confirmDelete" />
   </section>
 </template>
 

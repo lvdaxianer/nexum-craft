@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { execWorkspaceTerminalRequest } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -57,10 +60,10 @@ async function runCommand(command: string): Promise<void> {
   try {
     const result = await execWorkspaceTerminalRequest(props.workspaceId, command, state.cwd)
     if (result.output) writeLine(result.output)
-    if (result.truncated) writeLine(`${DIM}… 输出已截断${RESET}\n`)
+    if (result.truncated) writeLine(`${DIM}${t('tm.truncated')}${RESET}\n`)
     state.cwd = result.cwd || state.cwd
   } catch (error) {
-    writeLine(`✗ ${error instanceof Error ? error.message : '命令执行失败，请重试。'}\n`)
+    writeLine(`✗ ${error instanceof Error ? error.message : t('tm.execFailed')}\n`)
   } finally {
     isBusy.value = false
   }
@@ -146,13 +149,13 @@ async function initialize(): Promise<void> {
     terminal.open(containerRef.value)
     safeFit()
     terminal.onData(handleData)
-    writeLine(`${DIM}工作区终端 · 命令仅在工作区内执行，输入 help 查看可用命令${RESET}\n`)
+    writeLine(`${DIM}${t('tm.welcome')}${RESET}\n`)
     writePrompt()
     resizeObserver = new ResizeObserver(() => safeFit())
     resizeObserver.observe(containerRef.value)
     isReady.value = true
   } catch {
-    loadError.value = '终端初始化失败，请重试。'
+    loadError.value = t('tm.initFailed')
   }
 }
 
@@ -162,7 +165,7 @@ watch(() => props.workspaceId, () => {
   state.history = []
   state.historyIndex = -1
   terminal?.reset()
-  writeLine(`${DIM}已切换到工作区 ${props.workspaceId}${RESET}\n`)
+  writeLine(`${DIM}${t('tm.switched', { id: props.workspaceId })}${RESET}\n`)
   writePrompt()
 })
 
@@ -181,11 +184,11 @@ onBeforeUnmount(() => {
     data-testid="workspace-terminal"
   >
     <div class="workspace-terminal__header">
-      <span class="workspace-terminal__title">工作区终端</span>
+      <span class="workspace-terminal__title">{{ t('cd.dockTerminal') }}</span>
     </div>
     <p v-if="loadError" class="workspace-terminal__error" role="alert">{{ loadError }}</p>
-    <div v-show="!loadError" ref="containerRef" class="workspace-terminal__screen" aria-label="工作区终端" />
-    <p class="workspace-terminal__hint">命令仅在工作区内执行；可点上方「上传资料」或文件树「上传资料」传文件到 references/raw</p>
+    <div v-show="!loadError" ref="containerRef" class="workspace-terminal__screen" :aria-label="t('cd.dockTerminal')" />
+    <p class="workspace-terminal__hint">{{ t('tm.hint') }}</p>
   </div>
 </template>
 

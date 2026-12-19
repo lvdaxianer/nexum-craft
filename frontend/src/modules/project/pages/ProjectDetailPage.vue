@@ -5,6 +5,9 @@ import { useRoute } from 'vue-router'
 import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const projectStore = useProjectStore()
@@ -23,7 +26,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 
 <template>
   <div v-if="project" class="project-detail-page">
-    <RouterLink class="back-link" to="/projects">← 返回项目</RouterLink>
+    <RouterLink class="back-link" to="/projects">{{ t('pj.backToProject') }}</RouterLink>
 
     <section class="detail-hero">
       <div>
@@ -31,14 +34,14 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         <h1>{{ project.name }}</h1>
         <p>{{ project.description }}</p>
       </div>
-      <RouterLink class="primary-action" :to="`/workspaces/new?project=${project.id}`">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink class="primary-action" :to="`/workspaces/new?project=${project.id}`">{{ t('ws.newWorkspace') }} <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
-    <section class="detail-grid" aria-label="项目概览">
+    <section class="detail-grid" :aria-label="t('pj.overviewAria')">
       <article v-if="project.templateId" class="detail-card">
         <span class="detail-card__kicker">SCENARIO TEMPLATE</span>
-        <div class="metric-row"><strong>{{ project.templateName || '场景模板' }}</strong><span>v{{ project.templateVersion }}</span></div>
-        <p>项目创建时已固化该模板版本，模板后续修改不会影响当前项目。</p>
+        <div class="metric-row"><strong>{{ project.templateName || t('pj.templateFallback') }}</strong><span>v{{ project.templateVersion }}</span></div>
+        <p>{{ t('pj.templateLockedHint') }}</p>
       </article>
       <article class="detail-card detail-card--source">
         <div class="detail-card__heading">
@@ -46,14 +49,14 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         <span class="source-badge">{{ projectScenarioLabels[project.scenario] }} · {{ projectTypeLabels[project.type] }}</span>
         </div>
         <h2>{{ project.source }}</h2>
-        <p>{{ project.type === 'git' ? '代码源与工作区分支保持清晰边界。' : '项目使用平台分配的物理路径进行隔离。' }}</p>
+        <p>{{ project.type === 'git' ? t('pj.gitBoundary') : t('pj.folderIsolation') }}</p>
       </article>
 
       <article class="detail-card">
         <span class="detail-card__kicker">PROJECT HEALTH</span>
-        <div class="metric-row"><strong>{{ project.workspaceCount }}</strong><span>工作区</span></div>
-        <div class="metric-row"><strong>{{ project.memberCount }}</strong><span>项目成员</span></div>
-        <p>最近更新 {{ project.updatedAt }}</p>
+        <div class="metric-row"><strong>{{ project.workspaceCount }}</strong><span>{{ t('pj.tabWorkspaces') }}</span></div>
+        <div class="metric-row"><strong>{{ project.memberCount }}</strong><span>{{ t('pj.tabMembers') }}</span></div>
+        <p>{{ t('pj.updated', { at: project.updatedAt }) }}</p>
       </article>
     </section>
 
@@ -61,9 +64,9 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
       <div class="section-heading">
         <div>
           <span class="detail-card__kicker">PROJECT WORKSPACES</span>
-          <h2>项目工作区</h2>
+          <h2>{{ t('pj.wsSectionTitle') }}</h2>
         </div>
-        <span class="section-heading__count">{{ projectWorkspaces.length }} 个</span>
+        <span class="section-heading__count">{{ t('pj.itemCount', { n: projectWorkspaces.length }) }}</span>
       </div>
 
       <ListSkeleton v-if="projectWorkspaceState.loading && !projectWorkspaces.length" variant="row" :count="2" />
@@ -79,16 +82,16 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         </RouterLink>
       </div>
       <div v-else class="empty-state">
-        <strong>还没有工作区</strong>
-        <span>为这个项目创建一个独立的编码环境。</span>
+        <strong>{{ t('pj.wsEmpty') }}</strong>
+        <span>{{ t('pj.wsEmptyDesc') }}</span>
       </div>
     </section>
   </div>
 
   <section v-else-if="!hasProject" class="empty-state empty-state--page">
     <span class="detail-card__kicker">PROJECT NOT FOUND</span>
-    <strong>项目不存在或已被移除</strong>
-    <RouterLink class="primary-action" to="/projects">返回项目列表</RouterLink>
+    <strong>{{ t('pj.notFound') }}</strong>
+    <RouterLink class="primary-action" to="/projects">{{ t('pj.backToList') }}</RouterLink>
   </section>
 </template>
 

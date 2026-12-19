@@ -6,6 +6,9 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { renderMarkdown } from '@/components/editor/markdown'
 import { usePromptStore } from '../stores/prompt.store'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ open: boolean; promptId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -60,9 +63,9 @@ async function copyMarkdown(): Promise<void> {
   if (!content) return
   try {
     await navigator.clipboard.writeText(content)
-    ElMessage.success('已复制 Markdown 原文。')
+    ElMessage.success(t('mk.copied'))
   } catch {
-    notifyError('复制失败，请手动选择文本复制。')
+    notifyError(t('mk.copyFailed'))
   }
 }
 
@@ -85,11 +88,11 @@ function formatVersionDate(value: string): string {
       <div class="version-drawer__heading">
         <div>
           <span class="resource-kicker">PROMPT VERSION HISTORY</span>
-          <h3>{{ view === 'list' ? '版本历史' : '版本详情' }}</h3>
+          <h3>{{ view === 'list' ? t('mk.versionHistory') : t('mk.versionDetailTitle') }}</h3>
         </div>
         <div class="version-drawer__heading-side">
-          <span v-if="versionState && view === 'list'" class="version-drawer__count">{{ versionState.total }} 个版本</span>
-          <ElButton text aria-label="关闭版本历史" :disabled="detailBusy" @click="close">×</ElButton>
+          <span v-if="versionState && view === 'list'" class="version-drawer__count">{{ t('mk.versionCount', { count: versionState.total }) }}</span>
+          <ElButton text :aria-label="t('mk.closeVersionHistory')" :disabled="detailBusy" @click="close">×</ElButton>
         </div>
       </div>
     </template>
@@ -97,18 +100,18 @@ function formatVersionDate(value: string): string {
     <div v-if="prompt" class="version-drawer__target">
       <span class="version-drawer__target-icon" aria-hidden="true">✧</span>
       <div class="version-drawer__target-info">
-        <span class="version-drawer__target-label">当前查看的 PROMPT</span>
+        <span class="version-drawer__target-label">{{ t('mk.currentViewing') }}</span>
         <strong :title="prompt.name">{{ prompt.name }}</strong>
       </div>
-      <span class="version-drawer__target-version">当前 v{{ prompt.version }}</span>
+      <span class="version-drawer__target-version">{{ t('mk.currentV', { version: prompt.version }) }}</span>
     </div>
 
     <template v-if="view === 'list'">
-      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="retryList">重试</ElButton></p>
+      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="retryList">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="versionState?.loading && !versionState.items.length" variant="row" :count="3" />
-      <ListEmpty v-else-if="!versionState?.items.length" title="暂无版本记录" description="发布或保存 Prompt 后，可以在这里查看历史快照。" />
+      <ListEmpty v-else-if="!versionState?.items.length" :title="t('mk.versionEmpty')" :description="t('mk.versionEmptyDesc')" />
       <template v-else>
-        <div class="version-list" aria-label="Prompt 版本列表" :aria-busy="versionState?.loading">
+        <div class="version-list" :aria-label="t('mk.versionListAria')" :aria-busy="versionState?.loading">
           <button
             v-for="item in versionState.items"
             :key="item.id"
@@ -122,12 +125,12 @@ function formatVersionDate(value: string): string {
             <span class="version-row__badge"><strong>v{{ item.version }}</strong></span>
             <span class="version-row__body">
               <span class="version-row__title">
-                <strong>{{ item.current ? '当前生效版本' : '历史版本快照' }}</strong>
-                <ElTag v-if="item.current" size="small" type="success" effect="light">当前</ElTag>
+                <strong>{{ item.current ? t('mk.currentEffective') : t('mk.historySnapshot') }}</strong>
+                <ElTag v-if="item.current" size="small" type="success" effect="light">{{ t('mk.currentVersionBadge') }}</ElTag>
               </span>
-              <span class="version-row__time">创建于 {{ formatVersionDate(item.createdAt) }}</span>
+              <span class="version-row__time">{{ t('mk.createdAt', { at: formatVersionDate(item.createdAt) }) }}</span>
             </span>
-            <span class="version-row__action">查看详情<span class="version-row__arrow" aria-hidden="true">›</span></span>
+            <span class="version-row__action">{{ t('mk.viewDetail') }}<span class="version-row__arrow" aria-hidden="true">›</span></span>
           </button>
         </div>
         <div v-if="versionState.total > versionState.pageSize" class="version-pagination">
@@ -148,10 +151,10 @@ function formatVersionDate(value: string): string {
 
     <template v-else>
       <div class="version-detail__nav">
-        <ElButton text data-testid="prompt-version-back" :disabled="detailBusy" @click="backToList">‹ 返回版本列表</ElButton>
-        <span class="version-detail__readonly">只读快照</span>
+        <ElButton text data-testid="prompt-version-back" :disabled="detailBusy" @click="backToList">{{ t('mk.backToVersionList') }}</ElButton>
+        <span class="version-detail__readonly">{{ t('mk.readonlySnapshot') }}</span>
       </div>
-      <p v-if="versionState?.detailError" class="state-error" role="alert">{{ versionState.detailError }} <ElButton text @click="retryDetail">重试</ElButton></p>
+      <p v-if="versionState?.detailError" class="state-error" role="alert">{{ versionState.detailError }} <ElButton text @click="retryDetail">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="detailBusy" variant="row" :count="3" />
       <div v-else-if="versionState?.detail" data-testid="prompt-version-detail" class="version-detail">
         <div class="version-detail__heading">
@@ -159,22 +162,22 @@ function formatVersionDate(value: string): string {
             <span class="resource-kicker">PROMPT SNAPSHOT</span>
             <div class="version-detail__title-row">
               <h4>v{{ versionState.detail.version }}</h4>
-              <ElTag v-if="versionState.detail.current" size="small" type="success" effect="light">当前版本</ElTag>
+              <ElTag v-if="versionState.detail.current" size="small" type="success" effect="light">{{ t('mk.currentVersion') }}</ElTag>
             </div>
           </div>
-          <span class="version-detail__chars">{{ detailLength }} 字符</span>
+          <span class="version-detail__chars">{{ t('mk.chars', { count: detailLength }) }}</span>
         </div>
-        <p class="version-detail__meta">创建于 {{ formatVersionDate(versionState.detail.createdAt) }}</p>
+        <p class="version-detail__meta">{{ t('mk.createdAt', { at: formatVersionDate(versionState.detail.createdAt) }) }}</p>
         <div class="version-detail__document">
           <div class="version-detail__doc-bar">
-            <span>提示词正文 · Markdown 预览</span>
-            <ElButton size="small" plain data-testid="prompt-version-copy" @click="copyMarkdown">复制 Markdown 原文</ElButton>
+            <span>{{ t('mk.contentMarkdown') }}</span>
+            <ElButton size="small" plain data-testid="prompt-version-copy" @click="copyMarkdown">{{ t('mk.copyMarkdown') }}</ElButton>
           </div>
           <!-- eslint-disable-next-line vue/no-v-html -->
           <div class="markdown-body" v-html="previewHtml" />
         </div>
       </div>
-      <ElEmpty v-else description="暂无版本详情" />
+      <ElEmpty v-else :description="t('mk.noVersionDetail')" />
     </template>
   </ElDrawer>
 </template>

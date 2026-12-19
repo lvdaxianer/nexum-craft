@@ -7,6 +7,9 @@ import type { OrganizationUser } from '../stores/organization.store'
 import type { UserInput } from '../api'
 import UserTable from '../components/UserTable.vue'
 import { useOrganizationStore } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useOrganizationStore()
 const { departmentState, errorMessage, isCommandRefreshing, isPermissionDenied, isRefreshing, isUsersRefreshing, roleState } = storeToRefs(store)
@@ -20,7 +23,7 @@ const passwordLengthRule = {
   validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
     const length = Array.from(value ?? '').length
     if (length < 12 || length > 128) {
-      callback(new Error('密码长度必须为 12-128 个字符'))
+      callback(new Error(t('org.passwordLength')))
       return
     }
     callback()
@@ -28,15 +31,15 @@ const passwordLengthRule = {
   trigger: 'blur',
 }
 const createRules: FormRules<UserInput> = {
-  username: [{ required: true, message: '请输入登录名', trigger: 'blur' }],
+  username: [{ required: true, message: t('org.usernameRequired'), trigger: 'blur' }],
   password: [
-    { required: true, message: '请输入初始密码', trigger: 'blur' },
+    { required: true, message: t('org.passwordRequired'), trigger: 'blur' },
     passwordLengthRule,
   ],
-  displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
+  displayName: [{ required: true, message: t('org.displayNameRequired'), trigger: 'blur' }],
 }
 const editRules: FormRules<UserInput> = {
-  displayName: [{ required: true, message: '请输入展示名称', trigger: 'blur' }],
+  displayName: [{ required: true, message: t('org.displayNameRequired'), trigger: 'blur' }],
   password: [{ validator: (_rule, value, callback) => {
     if (!value) {
       callback()
@@ -89,7 +92,7 @@ async function submitUser() {
 async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED') {
   if (status === 'DISABLED') {
     try {
-      await ElMessageBox.confirm('禁用后该用户的现有会话会被撤销。', '确认禁用用户？', { type: 'warning' })
+      await ElMessageBox.confirm(t('org.disableUserDesc'), t('org.disableUserTitle'), { type: 'warning' })
     } catch {
       return
     }
@@ -106,12 +109,12 @@ async function handleStatusChange(userId: string, status: 'ENABLED' | 'DISABLED'
  */
 function handleDelete(user: OrganizationUser) {
   void ElMessageBox.confirm(
-    `删除后“${user.name}”将退出人员目录并立即撤销全部会话，历史审计记录会保留。`,
-    '确认删除用户？',
+    t('org.deleteUserConfirm', { name: user.name }),
+    t('org.deleteUserTitle'),
     {
       type: 'warning',
-      confirmButtonText: '确认删除',
-      cancelButtonText: '取消',
+      confirmButtonText: t('pj.confirmDelete'),
+      cancelButtonText: t('common.cancel'),
       distinguishCancelAndClose: true,
       beforeClose: (action, instance, done) => {
         if (action !== 'confirm') {
@@ -138,84 +141,84 @@ function handleDelete(user: OrganizationUser) {
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">ORGANIZATION / PEOPLE</p>
-        <h1>人员管理</h1>
-        <p>管理平台成员目录、部门归属与账号状态。</p>
+        <h1>{{ t('org.userPageTitle') }}</h1>
+        <p>{{ t('org.userPageDesc') }}</p>
       </div>
-      <ElButton data-testid="user-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreateDialog">添加用户</ElButton>
+      <ElButton data-testid="user-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreateDialog">{{ t('org.addUser') }}</ElButton>
     </section>
 
-    <section class="organization-toolbar" aria-label="人员数据操作">
-      <span>人员目录受当前组织作用域控制</span>
+    <section class="organization-toolbar" :aria-label="t('org.userDataOpsAria')">
+      <span>{{ t('org.userScopeNote') }}</span>
       <ElButton data-testid="organization-refresh" link type="primary" :disabled="isRefreshing || isUsersRefreshing" @click="store.loadOrganization()">
-        {{ isRefreshing || isUsersRefreshing ? '刷新中…' : '刷新目录' }}<span v-if="isRefreshing || isUsersRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        {{ isRefreshing || isUsersRefreshing ? t('common.refreshing') : t('org.refreshDir') }}<span v-if="isRefreshing || isUsersRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
     <p v-if="errorMessage && !isPermissionDenied" class="organization-error" role="alert">
       {{ errorMessage }}
-      <ElButton data-testid="organization-retry" link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">重试</ElButton>
+      <ElButton data-testid="organization-retry" link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">{{ t('common.retry') }}</ElButton>
     </p>
 
     <div v-if="isPermissionDenied" data-testid="organization-permission" class="permission-state" role="alert">
-      <strong>暂无组织目录权限</strong>
+      <strong>{{ t('org.noOrgPerm') }}</strong>
       <span>{{ errorMessage }}</span>
-      <ElButton data-testid="organization-retry" link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">重新检查权限</ElButton>
+      <ElButton data-testid="organization-retry" link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">{{ t('org.recheckPerm') }}</ElButton>
     </div>
 
     <section class="surface-panel" aria-labelledby="user-title">
       <div class="surface-panel__heading">
         <div>
           <p class="surface-panel__eyebrow">PEOPLE DIRECTORY</p>
-          <h2 id="user-title">人员目录</h2>
+          <h2 id="user-title">{{ t('org.userPanelTitle') }}</h2>
         </div>
         <div class="user-toolbar">
           <ElSelect
             :model-value="store.activeDepartmentId"
             clearable
-            placeholder="全部部门"
-            aria-label="按部门筛选人员"
+            :placeholder="t('org.allDepartments')"
+            :aria-label="t('org.filterByDeptAria')"
             @update:model-value="(id: string) => id ? store.selectDepartment(id) : store.clearDepartmentFilter()"
           >
             <ElOption v-for="department in departmentState" :key="department.id" :value="department.id" :label="department.name" />
           </ElSelect>
-          <ElInput v-model="keyword" data-testid="user-search" clearable placeholder="搜索姓名或账号" aria-label="搜索姓名或账号" />
+          <ElInput v-model="keyword" data-testid="user-search" clearable :placeholder="t('org.searchUser')" :aria-label="t('org.searchUser')" />
         </div>
       </div>
       <p class="surface-panel__summary">
-        <span>共 {{ store.activeUsers.length }} 位成员</span>
+        <span>{{ t('org.totalMembers', { n: store.activeUsers.length }) }}</span>
       </p>
       <UserTable v-if="!isPermissionDenied" :keyword="keyword" @status-change="handleStatusChange" @edit="openEditDialog" @delete="handleDelete" @clear-keyword="keyword = ''" />
       <div v-else class="permission-state permission-state--panel" role="status">
-        <span>人员目录暂不可见，请联系平台管理员。</span>
+        <span>{{ t('org.dirHidden') }}</span>
       </div>
     </section>
 
-    <ElDrawer v-model="showUserDialog" :title="isEditing ? '编辑用户' : '添加用户'" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+    <ElDrawer v-model="showUserDialog" :title="isEditing ? t('org.editUser') : t('org.addUser')" size="min(100%, 36rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
       <ElForm ref="formRef" id="create-user-form" :model="form" :rules="isEditing ? editRules : createRules" label-position="top" @submit.prevent="submitUser">
-        <ElFormItem label="登录名" prop="username">
-          <ElInput v-model="form.username" :disabled="isEditing" autocomplete="off" placeholder="请输入登录账号" />
+        <ElFormItem :label="t('org.username')" prop="username">
+          <ElInput v-model="form.username" :disabled="isEditing" autocomplete="off" :placeholder="t('org.usernamePlaceholder')" />
         </ElFormItem>
-        <ElFormItem :label="isEditing ? '重置密码（可选）' : '初始密码'" prop="password">
-          <ElInput v-model="form.password" type="password" show-password autocomplete="new-password" :placeholder="isEditing ? '留空表示不修改密码' : '请输入初始密码'" />
+        <ElFormItem :label="isEditing ? t('org.resetPassword') : t('org.initialPassword')" prop="password">
+          <ElInput v-model="form.password" type="password" show-password autocomplete="new-password" :placeholder="isEditing ? t('org.keepPassword') : t('org.initialPasswordPlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="展示名称" prop="displayName">
-          <ElInput v-model="form.displayName" placeholder="请输入成员展示名称" />
+        <ElFormItem :label="t('org.displayName')" prop="displayName">
+          <ElInput v-model="form.displayName" :placeholder="t('org.displayNamePlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="所属部门" prop="departmentId">
-          <ElSelect v-model="form.departmentId" clearable placeholder="未分配部门" style="width: 100%">
+        <ElFormItem :label="t('org.department')" prop="departmentId">
+          <ElSelect v-model="form.departmentId" clearable :placeholder="t('org.unassignedDept')" style="width: 100%">
             <ElOption v-for="department in departmentState" :key="department.id" :value="department.id" :label="department.name" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="初始角色" prop="roleIds">
-          <ElSelect v-model="form.roleIds" multiple filterable collapse-tags :max-collapse-tags="2" placeholder="请选择初始角色" style="width: 100%">
+        <ElFormItem :label="t('org.initialRole')" prop="roleIds">
+          <ElSelect v-model="form.roleIds" multiple filterable collapse-tags :max-collapse-tags="2" :placeholder="t('org.selectRoles')" style="width: 100%">
             <ElOption v-for="role in roleState" :key="role.id" :value="role.id" :label="role.name" />
           </ElSelect>
         </ElFormItem>
       </ElForm>
       <template #footer>
         <div class="organization-form__actions">
-          <ElButton data-testid="user-submit" type="primary" :loading="isCommandRefreshing" @click="submitUser">保存</ElButton>
-          <ElButton :disabled="isCommandRefreshing" @click="showUserDialog = false">取消</ElButton>
+          <ElButton data-testid="user-submit" type="primary" :loading="isCommandRefreshing" @click="submitUser">{{ t('common.save') }}</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showUserDialog = false">{{ t('common.cancel') }}</ElButton>
         </div>
       </template>
     </ElDrawer>

@@ -1,5 +1,6 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
+import { translate } from '@/i18n'
 
 export type AuditResult = 'success' | 'failed'
 export type AuditType = 'LOGIN' | 'OPERATION'
@@ -52,15 +53,15 @@ export interface AuditLogQuery {
 }
 
 const TARGET_TYPE_LABELS: Record<string, string> = {
-  AUTH_SESSION: '登录会话',
-  DEPARTMENT: '部门',
-  MCP: 'MCP 服务',
-  PLATFORM: '平台',
-  PROJECT: '项目',
-  ROLE: '角色',
-  SKILL: 'Skill',
-  USER: '用户',
-  WORKSPACE: '工作区',
+  get AUTH_SESSION() { return translate('au.targetAuthSession') },
+  get DEPARTMENT() { return translate('au.targetDepartment') },
+  get MCP() { return translate('au.targetMcp') },
+  get PLATFORM() { return translate('au.targetPlatform') },
+  get PROJECT() { return translate('au.targetProject') },
+  get ROLE() { return translate('au.targetRole') },
+  get SKILL() { return translate('nav.marketplace.skill') },
+  get USER() { return translate('au.targetUser') },
+  get WORKSPACE() { return translate('au.targetWorkspace') },
 }
 
 /**
@@ -72,7 +73,7 @@ const TARGET_TYPE_LABELS: Record<string, string> = {
  * @date 2026-12-16
  */
 function resolveTargetTypeLabel(item: BackendAuditLog): string {
-  return item.targetTypeLabel || TARGET_TYPE_LABELS[item.targetType || ''] || '平台'
+  return item.targetTypeLabel || TARGET_TYPE_LABELS[item.targetType || ''] || translate('au.targetFallback')
 }
 
 /**
@@ -110,19 +111,19 @@ function normalizeAudit(item: BackendAuditLog): AuditRecord {
     id: String(item.id),
     auditType,
     time: formatAuditTimestamp(item.createdAt),
-    actor: item.actorName || '未知操作者',
-    actorAccount: item.actorAccount || '未知账号',
+    actor: item.actorName || translate('au.unknownActor'),
+    actorAccount: item.actorAccount || translate('au.unknownAccount'),
     actionCode,
-    action: item.actionLabel || item.action || '其他操作',
+    action: item.actionLabel || item.action || translate('au.otherAction'),
     targetType,
     targetId: item.targetId || '',
     target: item.targetName || item.targetId || targetTypeLabel,
     scope: targetTypeLabel,
     result: item.result?.toUpperCase() === 'SUCCESS' ? 'success' : 'failed',
-    details: item.details || '无详情',
-    ip: item.clientIp || '无 IP',
-    userAgent: item.userAgent || '未知客户端',
-    traceId: item.traceId || '无 traceId',
+    details: item.details || translate('au.noDetails'),
+    ip: item.clientIp || translate('au.noIp'),
+    userAgent: item.userAgent || translate('au.unknownClient'),
+    traceId: item.traceId || translate('au.noTraceId'),
   }
 }
 

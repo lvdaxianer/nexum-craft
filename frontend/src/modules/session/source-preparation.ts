@@ -1,4 +1,5 @@
 export type SourcePreparationStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED'
+import { translate } from '@/i18n'
 
 export interface SourcePreparationRepository {
   source: string
@@ -31,15 +32,15 @@ export function buildSourcePreparationMessage(input: SourcePreparationInput): st
     const actionable = actionableRepositories(input.repositories)
     if (actionable.length === 0) return ''
     const steps = actionable.map((repository, index) =>
-      `${index + 1}. 将 ${repository.source} 克隆到当前工作区的 git/${repository.directoryName}/，并切换到 ${repository.branch} 分支。`,
+      translate('sp.stepFull', { i: index + 1, source: repository.source, dir: repository.directoryName, branch: repository.branch }),
     ).join('\n')
-    return `请按顺序准备以下 Git 仓库，每个仓库独立处理并报告结果：\n${steps}\n如果目标目录已存在且不是对应的有效 Git 工作树，不要覆盖，标记该仓库为失败并报告错误。A、B 成功时保留成功结果；失败时只重试失败仓库。`
+    return translate('sp.instruction', { steps })
   }
 
   const source = input.source?.trim() ?? ''
   const branch = input.branch?.trim() ?? ''
-  if (!source || !branch || branch === '无 Git 分支') return ''
-  return `请将 Git 仓库 ${source} 克隆到当前工作区，并切换到 ${branch} 分支。完成后报告执行结果。`
+  if (!source || !branch || branch === translate('ws.noGitBranch')) return ''
+  return translate('sp.single', { source, branch })
 }
 
 /**
@@ -186,7 +187,7 @@ function normalizeRepository(value: SourcePreparationRepository): SourcePreparat
   const source = value.source?.trim() ?? ''
   const branch = value.branch?.trim() ?? ''
   const directoryName = value.directoryName?.trim() ?? ''
-  if (!source || !branch || branch === '无 Git 分支' || !isSafeDirectoryName(directoryName)) return null
+  if (!source || !branch || branch === translate('ws.noGitBranch') || !isSafeDirectoryName(directoryName)) return null
   return { ...value, source, branch, directoryName }
 }
 

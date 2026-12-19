@@ -2,11 +2,12 @@ import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
 import { createPageResult, type PageResult } from '@/api/pagination'
 import { getAuditDetail, getAuditLogs, type AuditLogQuery, type AuditRecord } from '../api'
+import { translate } from '@/i18n'
 
 const PAGE_SIZE = 20
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '审计记录加载失败，请重试。'
+  return error instanceof Error ? error.message : translate('au.loadFailed')
 }
 
 export const useAuditStore = defineStore('audit', () => {

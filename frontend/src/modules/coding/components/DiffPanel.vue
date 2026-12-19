@@ -14,6 +14,9 @@ import {
   type WorkspaceVersionSummary,
 } from '@/modules/workspace/api'
 import { useCodingStore } from '../stores/coding.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -89,7 +92,7 @@ async function loadDiffList() {
   } catch (error) {
     if (sequence !== loadSequence) return
     diffFiles.value = []
-    errorMessage.value = error instanceof Error ? error.message : '加载变更列表失败，请重试。'
+    errorMessage.value = error instanceof Error ? error.message : t('cd.diffLoadListFailed')
   } finally {
     if (sequence === loadSequence) isLoading.value = false
   }
@@ -109,7 +112,7 @@ async function selectDiffFile(path: string) {
     })
     if (sequence === fileSequence) selectedFile.value = data
   } catch (error) {
-    if (sequence === fileSequence) errorMessage.value = error instanceof Error ? error.message : '加载文件变更内容失败，请重试。'
+    if (sequence === fileSequence) errorMessage.value = error instanceof Error ? error.message : t('cd.diffLoadFileFailed')
   } finally {
     if (sequence === fileSequence) isFileLoading.value = false
   }
@@ -130,7 +133,7 @@ async function initScope(nextScope: ManagedScope) {
     if (nextSequence !== loadSequence) return
     versions.value = []
     fromRef.value = 'current'
-    errorMessage.value = error instanceof Error ? error.message : '加载基线版本失败，请重试。'
+    errorMessage.value = error instanceof Error ? error.message : t('cd.diffLoadBaselineFailed')
     isLoading.value = false
   }
 }
@@ -165,29 +168,29 @@ onBeforeUnmount(() => {
 <template>
   <section class="diff-panel panel-surface" aria-labelledby="diff-title">
     <div class="panel-heading">
-      <div><span class="panel-kicker">CHANGESET / {{ props.workspaceId }}</span><h2 id="diff-title">变更预览</h2></div>
-      <button type="button" class="diff-refresh" data-testid="diff-refresh" :disabled="isLoading" @click="loadDiffList">刷新</button>
+      <div><span class="panel-kicker">CHANGESET / {{ props.workspaceId }}</span><h2 id="diff-title">{{ t('cd.diffTitle') }}</h2></div>
+      <button type="button" class="diff-refresh" data-testid="diff-refresh" :disabled="isLoading" @click="loadDiffList">{{ t('common.refresh') }}</button>
     </div>
     <div class="diff-toolbar">
-      <label>目录
+      <label>{{ t('cd.directory') }}
         <select v-model="scope" data-testid="diff-scope">
           <option v-for="item in MANAGED_SCOPES" :key="item" :value="item">{{ item }}</option>
         </select>
       </label>
-      <label>基线
+      <label>{{ t('cd.baseline') }}
         <select :value="fromRef" data-testid="diff-from" @change="changeFromRef(($event.target as HTMLSelectElement).value)">
-          <option value="current" disabled>未选择版本</option>
+          <option value="current" disabled>{{ t('cd.noVersionSelected') }}</option>
           <option v-for="item in versions" :key="item.id" :value="`v${item.versionNo}`">v{{ item.versionNo }}<template v-if="item.label"> · {{ item.label }}</template></option>
         </select>
       </label>
-      <span class="diff-target">→ 当前工作副本</span>
+      <span class="diff-target">→ {{ t('ws.currentCopy') }}</span>
     </div>
-    <p v-if="!versions.length && !isLoading" class="diff-hint">当前目录还没有基线版本，可先在「工作区快照 / 版本管理」创建快照后再对比；未保存的编辑器草稿内容也会一并体现在当前工作副本中（需先保存）。</p>
+    <p v-if="!versions.length && !isLoading" class="diff-hint">{{ t('cd.diffNoBaselineHint') }}</p>
     <p v-else-if="errorMessage" class="diff-error" role="alert">{{ errorMessage }}</p>
-    <p v-else-if="isLoading" class="diff-hint">正在计算变更…</p>
-    <p v-else-if="!diffFiles.length" class="diff-hint">当前目录相对 {{ fromRef }} 暂无已保存的变更。</p>
+    <p v-else-if="isLoading" class="diff-hint">{{ t('cd.diffComputing') }}</p>
+    <p v-else-if="!diffFiles.length" class="diff-hint">{{ t('cd.diffNoChanges', { ref: fromRef }) }}</p>
     <template v-else>
-      <div class="diff-file-list" role="list" aria-label="变更文件列表">
+      <div class="diff-file-list" role="list" :aria-label="t('cd.diffFilesAria')">
         <button
           v-for="item in diffFiles"
           :key="item.path"
@@ -197,14 +200,14 @@ onBeforeUnmount(() => {
           :data-testid="`diff-file-${item.path}`"
           @click="selectDiffFile(item.path)"
         >
-          <span class="diff-file-item__type">{{ item.changeType === 'added' ? '新增' : item.changeType === 'deleted' ? '删除' : '修改' }}</span>
+          <span class="diff-file-item__type">{{ item.changeType === 'added' ? t('ws.changeAdded') : item.changeType === 'deleted' ? t('ws.changeDeleted') : t('ws.changeModified') }}</span>
           <span class="diff-file-item__path">{{ item.path }}</span>
           <span class="diff-file-item__count">+{{ item.addLines }} −{{ item.delLines }}</span>
         </button>
       </div>
-      <p v-if="isFileLoading" class="diff-hint">正在加载文件内容…</p>
-      <p v-else-if="selectedFile?.binary" class="diff-hint">二进制文件不支持行级对比。</p>
-      <p v-else-if="selectedFile?.truncated" class="diff-hint">文件过大，仅展示文件级变化。</p>
+      <p v-if="isFileLoading" class="diff-hint">{{ t('cd.fileLoading') }}</p>
+      <p v-else-if="selectedFile?.binary" class="diff-hint">{{ t('cd.binaryNoDiff') }}</p>
+      <p v-else-if="selectedFile?.truncated" class="diff-hint">{{ t('cd.tooLarge') }}</p>
       <div v-else-if="diffInput" class="diff-body" data-testid="diff-content-body">
         <DiffViewer :input="diffInput" theme="light" />
       </div>

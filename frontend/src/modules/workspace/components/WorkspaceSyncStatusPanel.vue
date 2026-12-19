@@ -4,6 +4,9 @@ import { ElButton } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useWorkspaceSyncStatus } from '../composables/useWorkspaceSyncStatus'
 import type { WorkspaceSyncStatusRecord } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t, locale } = useI18n()
 
 interface Props { workspaceId: string }
 
@@ -12,15 +15,15 @@ const emit = defineEmits<{ openVersions: [] }>()
 const { statuses, initialLoading, isRefreshing, errorMessage, retryingScope, loadStatus, retryScope } = useWorkspaceSyncStatus(props.workspaceId)
 
 const statusLabels = {
-  synced: '已同步',
-  syncing: '同步中',
-  failed: '同步失败',
+  get synced() { return t('ws.syncSynced') },
+  get syncing() { return t('ws.syncSyncing') },
+  get failed() { return t('ws.syncFailedShort') },
 } as const
 
 const overallStatus = computed(() => {
-  if (statuses.value.some((status) => status.state === 'failed')) return '存在失败'
-  if (statuses.value.some((status) => status.state === 'syncing')) return '同步中'
-  return '已同步'
+  if (statuses.value.some((status) => status.state === 'failed')) return t('ws.syncHasFailure')
+  if (statuses.value.some((status) => status.state === 'syncing')) return t('ws.syncSyncing')
+  return t('ws.syncSynced')
 })
 
 function scopeLabel(scopeDir: WorkspaceSyncStatusRecord['scopeDir']): string {
@@ -28,10 +31,10 @@ function scopeLabel(scopeDir: WorkspaceSyncStatusRecord['scopeDir']): string {
 }
 
 function formatLastSyncedAt(value: string | null): string {
-  if (!value) return '尚未形成同步点'
+  if (!value) return t('ws.syncNever')
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '最近同步时间未知'
-  return `最近同步 ${new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(date)}`
+  if (Number.isNaN(date.getTime())) return t('ws.syncTimeUnknown')
+  return t('ws.syncRecent', { time: new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }).format(date) })
 }
 </script>
 
@@ -40,11 +43,11 @@ function formatLastSyncedAt(value: string | null): string {
     <div class="sync-status-panel__heading">
       <div>
         <span class="detail-card__kicker">AUTO BACKUP</span>
-        <h2 id="workspace-sync-status-title">自动同步</h2>
+        <h2 id="workspace-sync-status-title">{{ t('ws.syncTitle') }}</h2>
       </div>
       <span class="sync-status-panel__overall" role="status" aria-live="polite">{{ overallStatus }}</span>
     </div>
-    <p class="sync-status-panel__hint">内容已持久化到独立存储，磁盘故障可从最近同步点恢复。</p>
+    <p class="sync-status-panel__hint">{{ t('ws.syncHint') }}</p>
 
     <div v-if="initialLoading" class="sync-status-loading" data-testid="sync-status-loading">
       <ListSkeleton variant="row" :count="2" />
@@ -58,8 +61,8 @@ function formatLastSyncedAt(value: string | null): string {
             <span class="sync-status-card__state">{{ statusLabels[status.state] }}</span>
           </div>
           <small>{{ formatLastSyncedAt(status.lastSyncedAt) }}</small>
-          <small v-if="status.pendingCount">{{ status.pendingCount }} 项等待同步</small>
-          <small v-if="status.failedCount">{{ status.failedCount }} 项失败，状态会持续保留</small>
+          <small v-if="status.pendingCount">{{ t('ws.pendingSync', { count: status.pendingCount }) }}</small>
+          <small v-if="status.failedCount">{{ t('ws.failedSync', { count: status.failedCount }) }}</small>
         </div>
         <ElButton
           v-if="status.state === 'failed'"
@@ -69,18 +72,18 @@ function formatLastSyncedAt(value: string | null): string {
           :loading="retryingScope === status.scopeDir"
           :data-testid="`sync-retry-${status.scopeDir}`"
           @click="retryScope(status.scopeDir)"
-        >重试</ElButton>
+        >{{ t('common.retry') }}</ElButton>
       </article>
     </div>
 
     <p v-if="errorMessage" class="sync-status-panel__error" data-testid="sync-status-error" role="alert">
       {{ errorMessage }}
-      <ElButton link type="danger" :disabled="isRefreshing" @click="loadStatus">重试加载</ElButton>
+      <ElButton link type="danger" :disabled="isRefreshing" @click="loadStatus">{{ t('ws.syncRetryLoad') }}</ElButton>
     </p>
     <div class="sync-status-panel__footer">
-      <button class="sync-status-panel__versions" type="button" data-testid="workspace-version-entry" @click="emit('openVersions')">版本管理 →</button>
-      <span class="sync-status-panel__polling">页面可见时每 10 秒自动刷新</span>
-      <ElButton link :loading="isRefreshing" :disabled="isRefreshing" data-testid="sync-status-refresh" @click="loadStatus">刷新</ElButton>
+      <button class="sync-status-panel__versions" type="button" data-testid="workspace-version-entry" @click="emit('openVersions')">{{ t('ws.versionManage') }}</button>
+      <span class="sync-status-panel__polling">{{ t('ws.syncPolling') }}</span>
+      <ElButton link :loading="isRefreshing" :disabled="isRefreshing" data-testid="sync-status-refresh" @click="loadStatus">{{ t('common.refresh') }}</ElButton>
     </div>
   </section>
 </template>

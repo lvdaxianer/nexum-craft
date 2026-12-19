@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { projectScenarioLabels, projectTypeLabels, useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElTooltip } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   projectId: string
@@ -30,7 +33,7 @@ async function handleLifecycleAction(): Promise<void> {
     if (project.value.archived) await store.restoreProject(project.value.id)
     else await store.archiveProject(project.value.id)
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.actionFailed')
   } finally {
     lifecycleSubmitting.value = false
   }
@@ -63,19 +66,19 @@ function openProject(): void {
     <div class="project-card__topline">
       <span class="project-card__accent" :style="{ background: project.accent }" aria-hidden="true"></span>
       <span class="project-card__type">{{ projectScenarioLabels[project.scenario] }} · {{ projectTypeLabels[project.type] }}</span>
-      <span v-if="project.archived" class="project-card__archived">已归档</span>
+      <span v-if="project.archived" class="project-card__archived">{{ t('pj.archived') }}</span>
       <ElDropdown trigger="click" @command="handleMenuCommand">
         <span class="project-card__more-wrap">
-          <ElTooltip content="更多操作：工作区、成员、设置、归档" placement="top" :show-after="150">
-            <button class="project-card__more" type="button" :aria-label="`打开${project.name}更多操作`" :data-testid="`project-menu-${project.id}`">•••</button>
+          <ElTooltip :content="t('pj.moreTooltip')" placement="top" :show-after="150">
+            <button class="project-card__more" type="button" :aria-label="t('pj.moreAria', { name: project.name })" :data-testid="`project-menu-${project.id}`">•••</button>
           </ElTooltip>
         </span>
         <template #dropdown>
           <ElDropdownMenu>
-            <ElDropdownItem command="workspaces">📁 工作区管理</ElDropdownItem>
-            <ElDropdownItem command="members">👥 成员</ElDropdownItem>
-            <ElDropdownItem command="settings">⚙ 项目设置</ElDropdownItem>
-            <ElDropdownItem divided :command="'archive'">{{ project.archived ? '♻ 恢复项目' : '🗄 归档项目' }}</ElDropdownItem>
+            <ElDropdownItem command="workspaces">{{ t('pj.menuWorkspaces') }}</ElDropdownItem>
+            <ElDropdownItem command="members">{{ t('pj.menuMembers') }}</ElDropdownItem>
+            <ElDropdownItem command="settings">{{ t('pj.menuSettings') }}</ElDropdownItem>
+            <ElDropdownItem divided :command="'archive'">{{ project.archived ? t('pj.menuRestore') : t('pj.menuArchive') }}</ElDropdownItem>
           </ElDropdownMenu>
         </template>
       </ElDropdown>
@@ -84,18 +87,18 @@ function openProject(): void {
       <h2>{{ project.name }}</h2>
       <p>{{ project.description }}</p>
       <div class="project-card__meta">
-        <span>{{ projectWorkspaces.length }} 个工作区</span>
-        <span>{{ project.memberCount }} 位成员</span>
+        <span>{{ t('ws.wsCount', { count: projectWorkspaces.length }) }}</span>
+        <span>{{ t('pj.memberCount', { count: project.memberCount }) }}</span>
         <span>{{ project.updatedAt }}</span>
       </div>
     </button>
     <p v-if="actionError" class="project-card__error" role="alert">{{ actionError }}</p>
     <div class="project-card__footer">
-      <button v-if="project.archived" class="project-card__link" type="button" :disabled="lifecycleSubmitting" :data-testid="`project-restore-${project.id}`" @click="handleLifecycleAction">{{ lifecycleSubmitting ? '恢复中…' : '恢复项目' }}</button>
+      <button v-if="project.archived" class="project-card__link" type="button" :disabled="lifecycleSubmitting" :data-testid="`project-restore-${project.id}`" @click="handleLifecycleAction">{{ lifecycleSubmitting ? t('pj.restoring') : t('pj.restore') }}</button>
       <button v-else class="project-card__link" type="button" @click="openProject">
-        {{ projectWorkspaces.length ? '进入工作区' : '新建工作区' }} <span aria-hidden="true">↗</span>
+        {{ projectWorkspaces.length ? t('pj.enterWs') : t('pj.newWs') }} <span aria-hidden="true">↗</span>
       </button>
-      <button class="project-card__drawer" type="button" @click="emit('openDrawer', project.id, 'workspaces')">工作区管理</button>
+      <button class="project-card__drawer" type="button" @click="emit('openDrawer', project.id, 'workspaces')">{{ t('pj.wsManage') }}</button>
     </div>
   </article>
 </template>

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useDashboardStore } from '../stores/dashboard.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   projectIds: string[]
@@ -11,9 +14,9 @@ const dashboardStore = useDashboardStore()
 const projects = computed(() => props.projectIds.map((id) => dashboardStore.getProjectById(id)).filter(Boolean))
 
 const typeLabels = {
-  git: 'Git 仓库',
-  folder: '普通文件夹',
-  blank: '探索项目',
+  get git() { return t('ws.projectTypeGit') },
+  get folder() { return t('ws.projectTypeFolder') },
+  get blank() { return t('db.typeBlank') },
 } as const
 </script>
 
@@ -28,12 +31,12 @@ const typeLabels = {
       <span class="project-row__accent" :style="{ background: project?.accent }" aria-hidden="true"></span>
       <span class="project-row__main">
         <strong>{{ project?.name }}</strong>
-        <span>{{ typeLabels[project?.type || 'folder'] }} · {{ project?.workspaceCount }} 个工作区</span>
+        <span>{{ typeLabels[project?.type || 'folder'] }} · {{ t('ws.wsCount', { count: project?.workspaceCount ?? 0 }) }}</span>
       </span>
       <span class="project-row__updated">{{ project?.updatedAt }}</span>
       <span class="project-row__arrow" aria-hidden="true">↗</span>
     </RouterLink>
-    <div v-if="!projects.length" class="project-list__empty" role="status">暂无最近项目</div>
+    <div v-if="!projects.length" class="project-list__empty" role="status">{{ t('db.noProjects') }}</div>
   </div>
 </template>
 

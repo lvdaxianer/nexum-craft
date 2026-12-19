@@ -1,5 +1,6 @@
 export const API_SUCCESS_CODE = 'OK'
-export const API_SUCCESS_MESSAGE = '操作成功'
+import { translate } from '@/i18n'
+export const API_SUCCESS_MESSAGE = translate('cp.apiSuccess')
 
 export interface ApiSuccessResponse<T> {
   code: string
@@ -45,7 +46,7 @@ export function isApiSuccessResponse<T>(value: unknown): value is ApiSuccessResp
  * @date 2026-12-06
  */
 export function unwrapApiSuccessResponse<T>(value: unknown): T {
-  if (!isApiSuccessResponse<T>(value)) throw new Error('API 成功响应结构无效')
+  if (!isApiSuccessResponse<T>(value)) throw new Error(translate('cp.invalidSuccess'))
   return value.data
 }
 

@@ -4,6 +4,9 @@ import { ElButton, ElDrawer, ElForm, ElIcon, ElUpload } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import type { UploadFile, UploadRawFile } from 'element-plus'
 import type { SkillUploadInput } from '../skill.types'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ open: boolean; submitting: boolean; error: string }>()
 const emit = defineEmits<{ close: []; submit: [input: SkillUploadInput] }>()
@@ -44,7 +47,7 @@ function formatFileSize(size: number): string {
 function submit(): void {
   validationError.value = ''
   if (!file.value) {
-    validationError.value = '请选择 Skill ZIP 包。'
+    validationError.value = t('mk.chooseZip')
     return
   }
   emit('submit', { file: file.value })
@@ -68,17 +71,17 @@ function submit(): void {
       <div class="skill-upload-dialog__heading">
         <div>
           <p>SKILL MARKETPLACE</p>
-          <h2>上传 Skill</h2>
+          <h2>{{ t('mk.uploadSkillTitle') }}</h2>
         </div>
-        <ElButton text aria-label="关闭上传对话框" :disabled="submitting" @click="emit('close')">×</ElButton>
+        <ElButton text :aria-label="t('mk.closeUpload')" :disabled="submitting" @click="emit('close')">×</ElButton>
       </div>
     </template>
 
-    <p class="skill-upload-dialog__description">上传后先进入待审核，审核通过后才能启用或发布到广场。</p>
+    <p class="skill-upload-dialog__description">{{ t('mk.uploadDesc') }}</p>
 
     <ElForm id="skill-upload-form" data-testid="skill-upload-form" label-position="top" @submit.prevent="submit">
       <div class="skill-upload-dialog__field">
-        <span class="skill-upload-dialog__label">Skill ZIP 包 <em aria-hidden="true">*</em></span>
+        <span class="skill-upload-dialog__label">{{ t('mk.zipLabel') }} <em aria-hidden="true">*</em></span>
         <ElUpload
           ref="uploadRef"
           data-testid="skill-upload-upload"
@@ -92,8 +95,8 @@ function submit(): void {
           :on-exceed="handleFileExceed"
         >
           <ElIcon class="upload-icon"><UploadFilled /></ElIcon>
-          <div class="upload-copy">拖拽 ZIP 到这里，或 <em>点击选择</em></div>
-          <div class="upload-hint">支持根目录 SKILL.md 或唯一顶层目录，压缩包最大 100 MB</div>
+          <div class="upload-copy">{{ t('mk.uploadDropPrefix') }} <em>{{ t('mk.uploadDropClick') }}</em></div>
+          <div class="upload-hint">{{ t('mk.uploadHint') }}</div>
         </ElUpload>
 
         <div v-if="file" class="file-summary" data-testid="skill-upload-file-summary">
@@ -102,7 +105,7 @@ function submit(): void {
             <strong>{{ file.name }}</strong>
             <small>{{ formatFileSize(file.size) }}</small>
           </span>
-          <ElButton text class="file-summary__remove" :disabled="submitting" aria-label="移除已选择的文件" @click="removeFile">移除</ElButton>
+          <ElButton text class="file-summary__remove" :disabled="submitting" :aria-label="t('mk.removeFileAria')" @click="removeFile">{{ t('mk.remove') }}</ElButton>
         </div>
 
         <p v-if="validationError || error" class="form-error" role="alert">{{ validationError || error }}</p>
@@ -111,8 +114,8 @@ function submit(): void {
 
     <template #footer>
       <div class="skill-upload-dialog__actions">
-        <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton type="primary" native-type="submit" form="skill-upload-form" :loading="submitting" :disabled="submitting">{{ submitting ? '提交中…' : '提交审核' }}</ElButton>
+        <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
+        <ElButton type="primary" native-type="submit" form="skill-upload-form" :loading="submitting" :disabled="submitting">{{ submitting ? t('mk.submitting') : t('mk.submitReview') }}</ElButton>
       </div>
     </template>
   </ElDrawer>

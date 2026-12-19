@@ -11,6 +11,7 @@ import {
   type WorkspaceVersionRestoreResponse,
   type WorkspaceVersionSummary,
 } from '../api'
+import { translate } from '@/i18n'
 
 const EMPTY_PAGE: WorkspaceVersionListResponse = {
   items: [],
@@ -47,7 +48,7 @@ export function useWorkspaceVersions(workspaceId: string, initialScope: Workspac
       pageSize.value = next.size
     } catch (error) {
       if (sequence !== loadSequence) return
-      errorMessage.value = error instanceof Error ? error.message : '加载版本失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.versionsLoadFailed')
     } finally {
       if (sequence === loadSequence) isLoading.value = false
     }
@@ -68,7 +69,7 @@ export function useWorkspaceVersions(workspaceId: string, initialScope: Workspac
       await load(0)
       return created
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '生成版本失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.versionCreateFailed')
       throw error
     } finally {
       operation.value = null
@@ -83,7 +84,7 @@ export function useWorkspaceVersions(workspaceId: string, initialScope: Workspac
       await deleteWorkspaceVersionRequest(workspaceId, versionId)
       await load(page.value)
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '删除版本失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.versionDeleteFailed')
       throw error
     } finally {
       operation.value = null
@@ -100,7 +101,7 @@ export function useWorkspaceVersions(workspaceId: string, initialScope: Workspac
       await load(page.value)
       return restored
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '恢复版本失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.versionRestoreFailed')
       throw error
     } finally {
       operation.value = null

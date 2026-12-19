@@ -7,6 +7,9 @@ import type { DepartmentInput } from '../api'
 import { buildDepartmentTree, collectDepartmentSubtreeIds, type DepartmentTreeNode } from '../department-tree'
 import DepartmentTree from '../components/DepartmentTree.vue'
 import { useOrganizationStore } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface ParentOption {
   value: string
@@ -23,7 +26,7 @@ const keyword = ref('')
 const formRef = ref<FormInstance>()
 const form = ref<DepartmentInput>({ name: '', parentId: null, sortOrder: 0 })
 const rules: FormRules<DepartmentInput> = {
-  name: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
+  name: [{ required: true, message: t('org.deptNameRequired'), trigger: 'blur' }],
 }
 onMounted(() => { void store.loadOrganization() })
 
@@ -70,7 +73,7 @@ async function remove(id: string) {
   const department = store.getDepartmentById(id)
   if (!department) return
   try {
-    await ElMessageBox.confirm(`删除“${department.name}”？删除后会保留历史审计记录。`, '确认删除部门？', { type: 'warning' })
+    await ElMessageBox.confirm(t('org.deleteDeptConfirm', { name: department.name }), t('org.deleteDeptTitle'), { type: 'warning' })
     await store.deleteDepartment(id)
   } catch {
     return
@@ -83,59 +86,59 @@ async function remove(id: string) {
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">ORGANIZATION / DEPARTMENTS</p>
-        <h1>组织管理</h1>
-        <p>维护多级部门架构，部门决定人员与项目资源的归属边界。</p>
+        <h1>{{ t('org.orgManageTitle') }}</h1>
+        <p>{{ t('org.deptPageDesc') }}</p>
       </div>
-      <ElButton data-testid="department-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreate()">新建部门</ElButton>
+      <ElButton data-testid="department-create" type="primary" :icon="Plus" :disabled="isCommandRefreshing" @click="openCreate()">{{ t('org.newDepartment') }}</ElButton>
     </section>
 
-    <section class="organization-toolbar" aria-label="组织数据操作">
-      <span>部门目录受当前组织作用域控制</span>
+    <section class="organization-toolbar" :aria-label="t('org.dataOpsAria')">
+      <span>{{ t('org.scopeNote') }}</span>
       <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">
-        {{ isRefreshing ? '刷新中…' : '刷新目录' }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        {{ isRefreshing ? t('common.refreshing') : t('org.refreshDir') }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
     <p v-if="errorMessage" class="organization-error" role="alert">
       {{ errorMessage }}
-      <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">重试</ElButton>
+      <ElButton link type="primary" :disabled="isRefreshing" @click="store.loadOrganization()">{{ t('common.retry') }}</ElButton>
     </p>
 
     <section class="surface-panel" aria-labelledby="department-title">
       <div class="surface-panel__heading">
         <div>
           <p class="surface-panel__eyebrow">DEPARTMENTS</p>
-          <h2 id="department-title">部门架构</h2>
+          <h2 id="department-title">{{ t('org.deptPanelTitle') }}</h2>
         </div>
-        <ElInput v-model="keyword" data-testid="department-search" class="panel-search" clearable placeholder="搜索部门名称" aria-label="搜索部门名称" />
+        <ElInput v-model="keyword" data-testid="department-search" class="panel-search" clearable :placeholder="t('org.searchDept')" :aria-label="t('org.searchDept')" />
       </div>
       <DepartmentTree :keyword="keyword" @create="openCreate" @edit="openEdit" @remove="remove" />
     </section>
 
-    <ElDrawer v-model="showDialog" :title="editingId ? '编辑部门' : '新建部门'" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
+    <ElDrawer v-model="showDialog" :title="editingId ? t('org.editDept') : t('org.newDepartment')" size="min(100%, 28rem)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!isCommandRefreshing">
       <ElForm ref="formRef" id="department-edit-form" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
-        <ElFormItem label="部门名称" prop="name">
-          <ElInput v-model="form.name" maxlength="50" placeholder="请输入部门名称" />
+        <ElFormItem :label="t('org.deptNameLabel')" prop="name">
+          <ElInput v-model="form.name" maxlength="50" :placeholder="t('org.deptNamePlaceholder')" />
         </ElFormItem>
-        <ElFormItem label="上级部门" prop="parentId">
+        <ElFormItem :label="t('org.parentDept')" prop="parentId">
           <ElTreeSelect
             v-model="form.parentId"
             :data="parentOptions"
             check-strictly
             clearable
             default-expand-all
-            placeholder="无上级部门"
+            :placeholder="t('org.noParent')"
             style="width: 100%"
           />
         </ElFormItem>
-        <ElFormItem label="排序值" prop="sortOrder">
+        <ElFormItem :label="t('org.sortOrder')" prop="sortOrder">
           <ElInputNumber v-model="form.sortOrder" :min="0" :precision="0" controls-position="right" style="width: 100%" />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <div class="organization-form__actions">
-          <ElButton data-testid="department-submit" type="primary" :loading="isCommandRefreshing" @click="submit">保存</ElButton>
-          <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">取消</ElButton>
+          <ElButton data-testid="department-submit" type="primary" :loading="isCommandRefreshing" @click="submit">{{ t('common.save') }}</ElButton>
+          <ElButton :disabled="isCommandRefreshing" @click="showDialog = false">{{ t('common.cancel') }}</ElButton>
         </div>
       </template>
     </ElDrawer>

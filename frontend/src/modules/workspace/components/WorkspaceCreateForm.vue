@@ -7,6 +7,9 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
 import type { WorkspaceRecord } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   presetProjectId?: string
@@ -43,13 +46,13 @@ async function submit() {
       projectId: project.id,
       projectName: project.name,
       type: project.type,
-      branch: project.type === 'git' ? form.branch.trim() || `workspace/${form.name.trim().toLowerCase().replaceAll(' ', '-')}` : '无 Git 分支',
+      branch: project.type === 'git' ? form.branch.trim() || `workspace/${form.name.trim().toLowerCase().replaceAll(' ', '-')}` : t('ws.noGitBranch'),
       path: `/data/nexum/projects/${project.id.replace('project-', '')}/workspaces/${form.name.trim().toLowerCase().replaceAll(' ', '-')}`,
       tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
     })
     emit('created', workspace)
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '工作区创建失败，请重试。'
+    errorMessage.value = error instanceof Error ? error.message : t('ws.createFailed')
   } finally {
     isSubmitting.value = false
   }
@@ -58,30 +61,30 @@ async function submit() {
 
 <template>
   <ListSkeleton v-if="isLoadingProjects" variant="card" :count="2" />
-  <ListEmpty v-else-if="hasNoProjects" title="还没有可选择的项目" description="工作区必须归属于项目，请先创建一个项目，再为它添加独立的工作区。">
-    <RouterLink to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+  <ListEmpty v-else-if="hasNoProjects" :title="t('ws.noProjectsTitle')" :description="t('ws.noProjectsDesc')">
+    <RouterLink to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">＋</span></RouterLink>
   </ListEmpty>
   <form v-else class="workspace-create-form" data-testid="workspace-create-form" @submit.prevent="submit">
     <section class="surface-panel">
       <p class="surface-panel__eyebrow">PROJECT BOUNDARY</p>
-      <h2>所属项目</h2>
-      <label class="field"><span>选择项目</span><ElSelect v-model="selectedProjectId" :disabled="Boolean(presetProjectId)"><ElOption v-for="project in projectState" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
-      <p class="field-hint">项目类型：{{ selectedProject?.type === 'git' ? 'Git 仓库' : selectedProject?.type === 'folder' ? '普通文件夹' : '空白探索' }}</p>
+      <h2>{{ t('ws.ownerProject') }}</h2>
+      <label class="field"><span>{{ t('ws.selectProject') }}</span><ElSelect v-model="selectedProjectId" :disabled="Boolean(presetProjectId)"><ElOption v-for="project in projectState" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
+      <p class="field-hint">{{ t('ws.projectType', { type: selectedProject?.type === 'git' ? t('ws.projectTypeGit') : selectedProject?.type === 'folder' ? t('ws.projectTypeFolder') : t('ws.projectTypeBlank') }) }}</p>
     </section>
     <section class="surface-panel">
       <p class="surface-panel__eyebrow">WORKSPACE DETAILS</p>
-      <h2>隔离设置</h2>
+      <h2>{{ t('ws.isolationSettings') }}</h2>
       <div class="form-fields">
-        <label class="field"><span>工作区名称</span><ElInput v-model="form.name" required placeholder="例如：支付流程验证" /></label>
-        <label v-if="selectedProject?.type === 'git'" class="field"><span>Git 分支</span><ElInput v-model="form.branch" placeholder="例如：feat/payment-flow" /></label>
-        <label class="field"><span>工作区标签</span><ElInput v-model="form.tags" placeholder="多个标签用逗号分隔，例如：探索, 前端" /></label>
-        <div class="path-preview"><span>物理隔离路径</span><code>/data/nexum/projects/{{ selectedProject?.id?.replace('project-', '') || 'project' }}/workspaces/{{ form.name.trim().toLowerCase().replaceAll(' ', '-') || 'workspace' }}</code></div>
+        <label class="field"><span>{{ t('ws.nameLabel') }}</span><ElInput v-model="form.name" required :placeholder="t('ws.namePlaceholder')" /></label>
+        <label v-if="selectedProject?.type === 'git'" class="field"><span>{{ t('ws.branchLabel') }}</span><ElInput v-model="form.branch" :placeholder="t('ws.branchPlaceholder')" /></label>
+        <label class="field"><span>{{ t('ws.tagsLabel') }}</span><ElInput v-model="form.tags" :placeholder="t('ws.tagsPlaceholder')" /></label>
+        <div class="path-preview"><span>{{ t('ws.pathPreview') }}</span><code>/data/nexum/projects/{{ selectedProject?.id?.replace('project-', '') || 'project' }}/workspaces/{{ form.name.trim().toLowerCase().replaceAll(' ', '-') || 'workspace' }}</code></div>
       </div>
       <div class="form-actions">
-        <button class="form-actions__cancel" type="button" @click="emit('cancel')">取消</button>
-        <ElButton class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting">{{ isSubmitting ? '正在创建…' : '创建工作区' }}</ElButton>
+        <button class="form-actions__cancel" type="button" @click="emit('cancel')">{{ t('common.cancel') }}</button>
+        <ElButton class="form-actions__submit" type="primary" native-type="submit" :loading="isSubmitting" :disabled="isSubmitting">{{ isSubmitting ? t('common.creating') : t('ws.createSubmit') }}</ElButton>
       </div>
-      <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }} 当前输入已保留，请重试。</p>
+      <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}{{ t('ws.createRetryHint') }}</p>
     </section>
   </form>
 </template>

@@ -7,8 +7,10 @@ import SessionListPane from '../components/SessionListPane.vue'
 import SessionTagRail from '../components/SessionTagRail.vue'
 import type { QuickSessionListQuery } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
 
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
@@ -158,7 +160,7 @@ async function createSession(): Promise<void> {
     mobilePane.value = 'chat'
     await router.push({ name: 'sessions', query: { session: session.id } })
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '创建会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('session.createFailed'))
   } finally {
     creating.value = false
   }
@@ -176,7 +178,7 @@ async function forkSession(id: string): Promise<void> {
     const forked = await sessionStore.forkSession(id)
     await router.push({ name: 'sessions', query: { session: forked.id } })
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : 'Fork 会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('session.forkFailed'))
   }
 }
 
@@ -191,9 +193,9 @@ async function archiveSession(id: string): Promise<void> {
   try {
     await sessionStore.archiveSession(id)
     if (activeSessionId.value === id) updateQuery({ session: undefined })
-    ElMessage.success('会话已归档')
+    ElMessage.success(t('session.archivedToast'))
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '归档会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('session.archiveFailed'))
   }
 }
 
@@ -208,9 +210,9 @@ async function restoreSession(id: string): Promise<void> {
   try {
     await sessionStore.restoreSession(id)
     if (archived.value) await router.push({ name: 'sessions', query: { session: id } })
-    ElMessage.success('会话已恢复')
+    ElMessage.success(t('session.restoredToast'))
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '恢复会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('session.restoreFailed'))
   }
 }
 
@@ -241,9 +243,9 @@ async function confirmDeleteSession(): Promise<void> {
     await sessionStore.deleteSession(id)
     if (activeSessionId.value === id) updateQuery({ session: undefined })
     deleteSessionId.value = null
-    ElMessage.success('归档会话及其工作区已删除')
+    ElMessage.success(t('session.deletedToast'))
   } catch (error) {
-    deleteError.value = error instanceof Error ? error.message : '删除会话失败，请重试。'
+    deleteError.value = error instanceof Error ? error.message : t('session.deleteFailed')
   } finally {
     deletePending.value = false
   }
@@ -273,9 +275,9 @@ function closeDeleteDialog(): void {
 async function renameSession(id: string, title: string): Promise<void> {
   try {
     await sessionStore.renameSession(id, title)
-    ElMessage.success('会话名称已更新')
+    ElMessage.success(t('session.renamedToast'))
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '重命名会话失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('session.renameFailed'))
   }
 }
 
@@ -296,15 +298,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
     <div class="session-mode-page__intro">
       <div>
         <span class="eyebrow">QUICK SESSION MODE</span>
-        <p>独立于项目的快速会话，随时归档、标记或 Fork。</p>
+        <p>{{ t('session.introDesc') }}</p>
       </div>
       <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
     </div>
 
-    <nav class="session-mobile-nav" aria-label="会话面板">
-      <button data-testid="mobile-pane-tags" :class="{ 'is-active': mobilePane === 'tags' }" type="button" @click="selectMobilePane('tags')">标签</button>
-      <button data-testid="mobile-pane-list" :class="{ 'is-active': mobilePane === 'list' }" type="button" @click="selectMobilePane('list')">会话</button>
-      <button data-testid="mobile-pane-chat" :class="{ 'is-active': mobilePane === 'chat' }" type="button" @click="selectMobilePane('chat')">聊天</button>
+    <nav class="session-mobile-nav" :aria-label="t('session.mobileNavAria')">
+      <button data-testid="mobile-pane-tags" :class="{ 'is-active': mobilePane === 'tags' }" type="button" @click="selectMobilePane('tags')">{{ t('session.mobilePaneTags') }}</button>
+      <button data-testid="mobile-pane-list" :class="{ 'is-active': mobilePane === 'list' }" type="button" @click="selectMobilePane('list')">{{ t('session.mobilePaneList') }}</button>
+      <button data-testid="mobile-pane-chat" :class="{ 'is-active': mobilePane === 'chat' }" type="button" @click="selectMobilePane('chat')">{{ t('session.mobilePaneChat') }}</button>
     </nav>
 
     <div class="session-mode-page__columns">
@@ -333,7 +335,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
     </div>
     <ElDrawer
       :model-value="Boolean(deleteSessionId)"
-      title="永久删除归档会话"
+      :title="t('session.deleteTitle')"
       size="min(100%, 30rem)"
       :close-on-click-modal="!deletePending"
       :close-on-press-escape="!deletePending"
@@ -341,12 +343,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
       data-testid="delete-session-dialog"
       @update:model-value="(visible: boolean) => { if (!visible) closeDeleteDialog() }"
     >
-      <p>这会永久删除会话历史、Runtime 会话和本地磁盘工作区，删除后无法恢复。</p>
+      <p>{{ t('session.deleteDesc') }}</p>
       <p v-if="deleteError" data-testid="delete-session-error" class="session-delete-error" role="alert">{{ deleteError }}</p>
       <template #footer>
-        <ElButton :disabled="deletePending" @click="closeDeleteDialog">取消</ElButton>
+        <ElButton :disabled="deletePending" @click="closeDeleteDialog">{{ t('session.cancel') }}</ElButton>
         <ElButton type="danger" :loading="deletePending" :disabled="deletePending" data-testid="confirm-delete-session" @click="confirmDeleteSession">
-          {{ deletePending ? '删除中…' : '永久删除' }}
+          {{ deletePending ? t('session.deleting') : t('session.deleteConfirm') }}
         </ElButton>
       </template>
     </ElDrawer>

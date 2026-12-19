@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { FileTreeNode } from '../stores/coding.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   node: FileTreeNode
@@ -23,14 +26,14 @@ function handleFolderContextmenu(event: MouseEvent) {
     <div v-if="props.node.kind === 'folder'" class="tree-row is-folder" :data-dir-path="props.node.path" :data-depth="props.depth" @contextmenu.prevent.stop="handleFolderContextmenu">
       <span class="tree-row__icon" aria-hidden="true">⌄</span>
       <span class="tree-row__name">{{ props.node.name }}</span>
-      <button class="tree-row__delete" :data-delete="`folder:${props.node.id}`" type="button" :aria-label="`删除目录 ${props.node.path}`" @click="emit('remove', props.node)">×</button>
+      <button class="tree-row__delete" :data-delete="`folder:${props.node.id}`" type="button" :aria-label="t('cd.deleteFolderAria', { path: props.node.path })" @click="emit('remove', props.node)">×</button>
     </div>
     <div v-else class="tree-row is-file" :class="{ 'is-active': props.activeFileId === props.node.id }" :data-file-id="props.node.id" :data-file-path="props.node.path" :data-depth="props.depth" :title="props.node.path" role="button" tabindex="0" @click="emit('select', props.node.id)" @keydown.enter="emit('select', props.node.id)">
       <span class="tree-row__icon" aria-hidden="true">{{ props.node.language === 'vue' ? '◇' : props.node.language === 'typescript' ? 'TS' : props.node.binary ? 'B' : '·' }}</span>
       <span class="tree-row__name">{{ props.node.name }}</span>
-      <span v-if="props.node.binary" class="tree-row__badge">二进制</span>
-      <span v-else-if="props.node.saveStatus === 'unsaved'" class="tree-row__dirty" aria-label="未保存">•</span>
-      <button class="tree-row__delete" :data-delete="`file:${props.node.id}`" type="button" :aria-label="`删除文件 ${props.node.path}`" @click.stop="emit('remove', props.node)">×</button>
+      <span v-if="props.node.binary" class="tree-row__badge">{{ t('cd.binaryBadge') }}</span>
+      <span v-else-if="props.node.saveStatus === 'unsaved'" :class="'tree-row__dirty'" :aria-label="t('cd.unsavedAria')">•</span>
+      <button class="tree-row__delete" :data-delete="`file:${props.node.id}`" type="button" :aria-label="t('cd.deleteFileAria', { path: props.node.path })" @click.stop="emit('remove', props.node)">×</button>
     </div>
     <ul v-if="props.node.children.length" class="tree-children" role="group">
       <FileTreeNode v-for="child in props.node.children" :key="child.id" :node="child" :depth="props.depth + 1" :active-file-id="props.activeFileId" @select="emit('select', $event)" @remove="emit('remove', $event)" @folder-contextmenu="emit('folderContextmenu', $event)" />

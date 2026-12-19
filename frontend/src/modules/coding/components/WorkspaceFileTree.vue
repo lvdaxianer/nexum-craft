@@ -4,6 +4,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { storeToRefs } from 'pinia'
 import { useCodingStore, type FileTreeNode as TreeNode } from '../stores/coding.store'
 import FileTreeNode from './FileTreeNode.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -43,14 +46,14 @@ async function requestCreateFile(dirPath = '') {
   const prefix = dirPath ? `${dirPath}/` : ''
   let input = ''
   try {
-    const result = await ElMessageBox.prompt('输入相对工作区根目录的文件路径，可直接带多级目录（如 src/example.ts 或 docs/notes.md）', '新建文件', {
-      confirmButtonText: '创建',
-      cancelButtonText: '取消',
+    const result = await ElMessageBox.prompt(t('cd.createPromptDesc'), t('cd.createFile'), {
+      confirmButtonText: t('cd.create'),
+      cancelButtonText: t('common.cancel'),
       inputValue: prefix,
       inputPlaceholder: prefix ? `${prefix}example.md` : 'docs/example.md',
       inputValidator: (value) => {
         const name = String(value || '').trim()
-        return (Boolean(name) && name !== prefix) || '请输入文件名（不能只保留目录前缀）'
+        return (Boolean(name) && name !== prefix) || t('cd.nameRequired')
       },
     })
     input = String(result.value || '')
@@ -61,7 +64,7 @@ async function requestCreateFile(dirPath = '') {
   try {
     await store.createFile(input)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '新建文件失败，请重试。')
+    ElMessage.error(error instanceof Error ? error.message : t('cd.createFailed'))
   } finally {
     creatingFile.value = false
   }
@@ -80,9 +83,9 @@ function countFiles(nodes: TreeNode[]): number {
  */
 async function requestDelete(node: TreeNode) {
   try {
-    await ElMessageBox.confirm(`确认删除 ${node.kind === 'folder' ? '目录' : '文件'} “${node.path}”？`, '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('cd.deleteConfirm', { kind: node.kind === 'folder' ? t('cd.deleteFolder') : t('cd.deleteFile'), path: node.path }), t('cd.deleteConfirmTitle'), {
+      confirmButtonText: t('common.delete'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     })
   } catch {
@@ -91,7 +94,7 @@ async function requestDelete(node: TreeNode) {
   try {
     await store.deleteNode(node)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '删除失败，请重试。')
+    ElMessage.error(error instanceof Error ? error.message : t('cd.deleteFailed'))
   }
 }
 </script>
@@ -99,28 +102,28 @@ async function requestDelete(node: TreeNode) {
 <template>
   <section class="file-tree panel-surface" aria-labelledby="file-tree-title">
     <div class="panel-heading">
-      <div><span class="panel-kicker">WORKSPACE FILES</span><h2 id="file-tree-title">文件树</h2></div>
-      <span class="file-count">{{ fileCount }} 个文件</span>
+      <div><span class="panel-kicker">WORKSPACE FILES</span><h2 id="file-tree-title">{{ t('cd.fileTreeTitle') }}</h2></div>
+      <span class="file-count">{{ t('cd.fileCount', { count: fileCount }) }}</span>
     </div>
     <div class="tree-actions">
-      <button type="button" class="tree-create-btn" data-testid="create-file" :disabled="creatingFile" @click="requestCreateFile()">＋ 新建文件</button>
-      <button type="button" class="tree-create-btn" data-testid="tree-upload-entry" title="上传资料到 references/raw" @click="emit('upload')">⇪ 上传资料</button>
+      <button type="button" class="tree-create-btn" data-testid="create-file" :disabled="creatingFile" @click="requestCreateFile()">{{ t('cd.newFile') }}</button>
+      <button type="button" class="tree-create-btn" data-testid="tree-upload-entry" :title="t('cd.uploadTitle')" @click="emit('upload')">{{ t('cd.uploadEntry') }}</button>
     </div>
     <div class="tree-search">
-      <input v-model="searchQuery" type="text" placeholder="搜索文件名或路径…" aria-label="搜索文件" data-testid="file-search-input" />
-      <button v-if="searchQuery" type="button" aria-label="清空搜索" @click="searchQuery = ''">×</button>
+      <input v-model="searchQuery" type="text" :placeholder="t('cd.searchPlaceholder')" :aria-label="t('cd.searchAria')" data-testid="file-search-input" />
+      <button v-if="searchQuery" type="button" :aria-label="t('cd.clearSearchAria')" @click="searchQuery = ''">×</button>
     </div>
-    <p v-if="searchQuery.trim() && !filteredFileTree.length" class="tree-empty-hint">没有匹配“{{ searchQuery.trim() }}”的文件</p>
-    <ul class="tree-root" role="tree" :aria-label="`${props.workspaceId} 文件树`">
+    <p v-if="searchQuery.trim() && !filteredFileTree.length" class="tree-empty-hint">{{ t('cd.noMatch', { query: searchQuery.trim() }) }}</p>
+    <ul class="tree-root" role="tree" :aria-label="t('cd.fileTreeAria', { id: props.workspaceId })">
       <FileTreeNode v-for="node in filteredFileTree" :key="node.id" :node="node" :depth="0" :active-file-id="activeFileId" @select="store.selectFile" @remove="requestDelete" @folder-contextmenu="openFolderMenu" />
     </ul>
-    <div class="tree-footer"><span>物理路径受限</span><span aria-hidden="true">⌁</span></div>
+    <div class="tree-footer"><span>{{ t('cd.pathRestricted') }}</span><span aria-hidden="true">⌁</span></div>
     <Teleport to="body">
       <template v-if="folderMenu">
         <div class="folder-menu-backdrop" data-testid="folder-menu-backdrop" @click="folderMenu = null" @contextmenu.prevent="folderMenu = null"></div>
         <div class="folder-context-menu" :style="{ left: `${folderMenu.x}px`, top: `${folderMenu.y}px` }" role="menu" data-testid="folder-context-menu">
           <div class="folder-context-menu__path">{{ folderMenu.path }}/</div>
-          <button type="button" role="menuitem" data-testid="folder-menu-create" @click="createInMenuFolder">＋ 新建文件</button>
+          <button type="button" role="menuitem" data-testid="folder-menu-create" @click="createInMenuFolder">{{ t('cd.newFile') }}</button>
         </div>
       </template>
     </Teleport>

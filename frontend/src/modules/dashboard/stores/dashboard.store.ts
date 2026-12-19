@@ -4,6 +4,7 @@ import { isHttpApiMode } from '@/api'
 import { createPageResult, DEFAULT_PAGE, type PageResult } from '@/api/pagination'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '@/mock/fixtures/dashboard.fixture'
 import { getDashboardActivities, getDashboardProjects, getDashboardStats } from '../api'
+import { translate } from '@/i18n'
 
 const DASHBOARD_PAGE_SIZE = 3
 
@@ -53,7 +54,7 @@ interface DashboardStateRefs {
  * @date 2026-12-02
  */
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '工作台数据加载失败，请重试。'
+  return error instanceof Error ? error.message : translate('db.loadFailed')
 }
 
 /**

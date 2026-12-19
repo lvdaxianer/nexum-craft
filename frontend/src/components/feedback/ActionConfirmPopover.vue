@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ElButton, ElPopover } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -43,8 +46,8 @@ function handleVisibilityChange(visible: boolean): void {
       </div>
       <p :class="{ 'is-error': error }" :role="error ? 'alert' : undefined">{{ error || description }}</p>
       <div class="action-confirm-popover__actions">
-        <ElButton data-testid="action-confirm-cancel" text :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton data-testid="action-confirm-submit" :type="danger ? 'danger' : 'primary'" :loading="submitting" :disabled="submitting" @click="emit('confirm')">{{ submitting ? '处理中…' : '确认' }}</ElButton>
+        <ElButton data-testid="action-confirm-cancel" text :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
+        <ElButton data-testid="action-confirm-submit" :type="danger ? 'danger' : 'primary'" :loading="submitting" :disabled="submitting" @click="emit('confirm')">{{ submitting ? t('ws.taskProcessing') : t('mk.confirm') }}</ElButton>
       </div>
     </div>
     <template #reference>

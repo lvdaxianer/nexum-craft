@@ -5,6 +5,9 @@ import WorkbenchToolbar from '../components/WorkbenchToolbar.vue'
 import WorkspaceEditorBody from '../components/WorkspaceEditorBody.vue'
 import { useCodingStore } from '../stores/coding.store'
 import { ElButton } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const codingStore = useCodingStore()
@@ -36,15 +39,15 @@ function retryWorkspaceLoad() {
     <section class="workbench-heading">
       <div>
         <p class="workbench-heading__eyebrow">WORKSPACE EDITOR / NEXUM SESSION</p>
-        <h1>工作区编辑器</h1>
-        <p>在工作区根目录内完成文件编辑、保存与删除，变更预览随编辑实时更新。</p>
+        <h1>{{ t('cd.pageTitle') }}</h1>
+        <p>{{ t('cd.pageDesc') }}</p>
       </div>
-      <span class="workbench-heading__hint">编辑器抽屉可从云端会话页打开</span>
+      <span class="workbench-heading__hint">{{ t('cd.pageHint') }}</span>
     </section>
 
     <WorkbenchToolbar :workspace-id="workspaceId" @save="saveFile" />
-    <p v-if="codingStore.isLoading" class="workbench-feedback" role="status">正在同步工作区文件…</p>
-    <p v-if="codingStore.loadError" class="workbench-feedback workbench-feedback--error" role="alert">{{ codingStore.loadError }} <ElButton link type="primary" @click="retryWorkspaceLoad">重试</ElButton></p>
+    <p v-if="codingStore.isLoading" class="workbench-feedback" role="status">{{ t('cd.syncingFiles') }}</p>
+    <p v-if="codingStore.loadError" class="workbench-feedback workbench-feedback--error" role="alert">{{ codingStore.loadError }} <ElButton link type="primary" @click="retryWorkspaceLoad">{{ t('common.retry') }}</ElButton></p>
 
     <div class="workbench-body">
       <WorkspaceEditorBody :workspace-id="workspaceId" />

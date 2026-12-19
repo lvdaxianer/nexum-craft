@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus } from '../api'
 import { codingFilesByWorkspace, diffFixtures } from '@/mock/fixtures/coding.fixture'
+import { translate } from '@/i18n'
 
 export interface FileTreeNode {
   id: string
@@ -131,7 +132,7 @@ export const useCodingStore = defineStore('coding', () => {
       openTabs.value = activeFileId.value ? [activeFileId.value] : []
       diffState.value = data.diffLines
     } catch (error) {
-      if (currentRun === loadRun) loadError.value = error instanceof Error ? error.message : 'Coding 工作区加载失败，请重试。'
+      if (currentRun === loadRun) loadError.value = error instanceof Error ? error.message : translate('cd.storeLoadFailed')
     } finally {
       if (currentRun === loadRun) isLoading.value = false
     }
@@ -244,10 +245,10 @@ export const useCodingStore = defineStore('coding', () => {
     const normalized = rawPath.trim().replace(/^\/+/, '')
     const segments = normalized.split('/')
     if (!normalized || segments.some((segment) => !segment || segment === '.' || segment === '..' || segment === '.git')) {
-      throw new Error('请输入有效的相对文件路径（不能包含 .git、.. 或空目录名）')
+      throw new Error(translate('cd.invalidPath'))
     }
     const path = segments.join('/')
-    if (fileState.value.some((file) => file.path === path)) throw new Error(`该路径已存在：${path}`)
+    if (fileState.value.some((file) => file.path === path)) throw new Error(translate('cd.pathExists', { path }))
     const name = segments[segments.length - 1]
     const draft: CodingFile = {
       id: encodeFileId(path),

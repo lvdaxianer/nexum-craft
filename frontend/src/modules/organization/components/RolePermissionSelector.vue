@@ -2,6 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElCheckbox, ElCheckboxGroup, ElEmpty, ElInput, ElTag, ElTree, type TreeInstance, type TreeNodeData } from 'element-plus'
 import type { PermissionRecord } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface PermissionTreeNode {
   id: string
@@ -37,7 +40,7 @@ const menuTree = computed<PermissionTreeNode[]>(() => {
     const groupId = `menu-group:${permission.groupCode || 'other'}`
     const group = groups.get(groupId) ?? {
       id: groupId,
-      label: permission.groupName || '菜单权限',
+      label: permission.groupName || t('org.menuPermFallback'),
       kind: 'group',
       disabled: props.disabled,
       children: [],
@@ -51,7 +54,7 @@ const menuTree = computed<PermissionTreeNode[]>(() => {
 const actionGroups = computed(() => {
   const groups = new Map<string, { label: string; permissions: PermissionRecord[] }>()
   for (const permission of actionPermissions.value) {
-    const label = permission.groupName || '功能权限'
+    const label = permission.groupName || t('org.actionPermFallback')
     const group = groups.get(label) ?? { label, permissions: [] }
     group.permissions.push(permission)
     groups.set(label, group)
@@ -124,20 +127,20 @@ watch([menuTree, visibleMenuTree], () => { void syncTreeSelection() }, { immedia
   <div class="role-permission-selector" data-testid="role-permission-selector">
     <div class="role-permission-selector__toolbar">
       <div>
-        <strong>权限范围</strong>
-        <span>父节点由子权限自动汇总，保存时只提交叶子权限</span>
+        <strong>{{ t('org.permScopeTitle') }}</strong>
+        <span>{{ t('org.permScopeHint') }}</span>
       </div>
-      <ElTag size="small" type="success">{{ selectedCount }} 项已选</ElTag>
+      <ElTag size="small" type="success">{{ t('org.selectedCount', { n: selectedCount }) }}</ElTag>
     </div>
 
-    <ElInput v-model="keyword" clearable placeholder="搜索菜单名称" aria-label="搜索菜单权限" :disabled="disabled" />
+    <ElInput v-model="keyword" clearable :placeholder="t('org.searchPerm')" :aria-label="t('org.searchPermAria')" :disabled="disabled" />
 
     <div class="role-permission-selector__sections">
       <section class="permission-section" aria-labelledby="menu-permission-title">
         <div class="permission-section__heading">
           <div>
-            <h3 id="menu-permission-title">菜单权限</h3>
-            <p>勾选子菜单后，父分组自动显示为半选或全选。</p>
+            <h3 id="menu-permission-title">{{ t('org.menuPermTitle') }}</h3>
+            <p>{{ t('org.menuPermHint') }}</p>
           </div>
         </div>
         <ElTree
@@ -166,21 +169,21 @@ watch([menuTree, visibleMenuTree], () => { void syncTreeSelection() }, { immedia
                 </template>
                 <template v-else>{{ data.label }}</template>
               </span>
-              <small v-if="data.kind === 'group'">分组</small>
+              <small v-if="data.kind === 'group'">{{ t('org.group') }}</small>
             </span>
           </template>
         </ElTree>
         <p v-else-if="keyword.trim()" class="permission-section__empty" data-testid="role-permission-search-empty">
-          未找到匹配“{{ keyword.trim() }}”的菜单权限
+          {{ t('org.noPermMatch', { keyword: keyword.trim() }) }}
         </p>
-        <ElEmpty v-else description="暂无菜单权限" :image-size="56" />
+        <ElEmpty v-else :description="t('org.noMenuPerm')" :image-size="56" />
       </section>
 
       <section class="permission-section" aria-labelledby="action-permission-title" data-testid="role-action-permissions">
         <div class="permission-section__heading">
           <div>
-            <h3 id="action-permission-title">功能权限</h3>
-            <p>接口操作权限独立于菜单显示权限，按需勾选。</p>
+            <h3 id="action-permission-title">{{ t('org.actionPermTitle') }}</h3>
+            <p>{{ t('org.actionPermHint') }}</p>
           </div>
         </div>
         <ElCheckboxGroup :model-value="selectedActionIds" @update:model-value="handleActionChange">
@@ -191,7 +194,7 @@ watch([menuTree, visibleMenuTree], () => { void syncTreeSelection() }, { immedia
               <small>{{ permission.code }}</small>
             </ElCheckbox>
           </div>
-          <ElEmpty v-if="!actionGroups.length" description="暂无功能权限" :image-size="56" />
+          <ElEmpty v-if="!actionGroups.length" :description="t('org.noActionPerm')" :image-size="56" />
         </ElCheckboxGroup>
       </section>
     </div>

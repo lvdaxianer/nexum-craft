@@ -11,6 +11,9 @@ import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useWorkspaceStore } from '../stores/workspace.store'
 import { useWorkspaceClone } from '../useWorkspaceClone'
 import { ElButton } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useWorkspaceStore()
 const router = useRouter()
@@ -68,36 +71,36 @@ async function confirmClone(payload: { name: string; branch?: string }) {
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">WORKSPACES / ISOLATED ENVIRONMENTS</p>
-        <h1>工作区</h1>
-        <p>工作区归属于项目，每个工作区都是独立的代码、分支、资源和 Agent 执行环境。</p>
+        <h1>{{ t('ws.listTitle') }}</h1>
+        <p>{{ t('ws.listDesc') }}</p>
       </div>
-      <RouterLink v-if="hasProjects" class="page-heading__action" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
-      <RouterLink v-else class="page-heading__action" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-if="hasProjects" class="page-heading__action" to="/workspaces/new">{{ t('ws.newWorkspace') }} <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-else class="page-heading__action" to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">＋</span></RouterLink>
     </section>
 
-    <section class="workspace-toolbar" aria-label="工作区筛选">
-      <span>全部工作区 <strong>{{ workspaceState.length }}</strong> · 分布在 <strong>{{ projectGroups.length }}</strong> 个项目</span>
-      <span class="workspace-toolbar__note">物理路径隔离 / 项目级权限</span>
-      <ElButton :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? '刷新中…' : '刷新' }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+    <section class="workspace-toolbar" :aria-label="t('ws.filterAria')">
+      <span>{{ t('ws.listSummary', { count: workspaceState.length, projects: projectGroups.length }) }}</span>
+      <span class="workspace-toolbar__note">{{ t('ws.listNote') }}</span>
+      <ElButton :disabled="store.isRefreshing" @click="store.loadWorkspaces()">{{ store.isRefreshing ? t('common.refreshing') : t('common.refresh') }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
-    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadWorkspaces()">重试</ElButton></p>
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadWorkspaces()">{{ t('common.retry') }}</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !workspaceState.length" variant="card" />
-    <ListEmpty v-else-if="!workspaceState.length && !store.errorMessage" :title="hasProjects ? '暂无工作区' : '还没有项目'" :description="hasProjects ? '工作区归属于项目，是独立的代码、分支和 Agent 执行环境。' : '工作区必须归属于项目，先创建一个项目，再为它添加独立的工作区。'">
-      <RouterLink v-if="hasProjects" to="/workspaces/new">新建工作区 <span aria-hidden="true">＋</span></RouterLink>
-      <RouterLink v-else to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
+    <ListEmpty v-else-if="!workspaceState.length && !store.errorMessage" :title="hasProjects ? t('ws.emptyNoWs') : t('ws.emptyNoProjects')" :description="hasProjects ? t('ws.emptyNoWsDesc') : t('ws.noProjectsDesc')">
+      <RouterLink v-if="hasProjects" to="/workspaces/new">{{ t('ws.newWorkspace') }} <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink v-else to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
     <template v-else>
-      <section v-for="group in projectGroups" :key="group.projectId" class="workspace-group" :aria-label="`${group.projectName} 的工作区`">
+      <section v-for="group in projectGroups" :key="group.projectId" class="workspace-group" :aria-label="t('ws.projectWsAria', { name: group.projectName })">
       <header class="workspace-group__heading">
         <div>
           <span class="workspace-group__kicker">PROJECT</span>
           <h2>{{ group.projectName }}</h2>
         </div>
         <span class="workspace-group__meta">
-          <span>{{ group.workspaces.length }} 个工作区</span>
-          <RouterLink class="workspace-group__link" :to="`/projects/${group.projectId}`">项目详情 ↗</RouterLink>
+          <span>{{ t('ws.wsCount', { count: group.workspaces.length }) }}</span>
+          <RouterLink class="workspace-group__link" :to="`/projects/${group.projectId}`">{{ t('ws.projectDetail') }}</RouterLink>
         </span>
       </header>
       <div class="workspace-grid">

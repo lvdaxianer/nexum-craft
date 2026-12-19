@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
 import { ElButton, ElDrawer, ElInput, ElOption, ElSelect } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -22,7 +25,7 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
-      form.name = `${props.workspaceName} 副本`
+      form.name = `${props.workspaceName}${t('ws.cloneNameSuffix')}`
       form.branch = props.currentBranch
     }
   },
@@ -50,34 +53,34 @@ function confirm() {
       <div class="clone-dialog__heading">
         <div>
           <p>WORKSPACE FORK</p>
-          <h2>克隆工作区</h2>
+          <h2>{{ t('ws.cloneTitle') }}</h2>
         </div>
-        <ElButton text aria-label="关闭克隆对话框" :disabled="submitting" @click="emit('close')">×</ElButton>
+        <ElButton text :aria-label="t('ws.closeCloneDialog')" :disabled="submitting" @click="emit('close')">×</ElButton>
       </div>
     </template>
-    <p class="clone-dialog__description">将复制代码、资源、标签和配置，创建一个完全独立的新工作区。</p>
+    <p class="clone-dialog__description">{{ t('ws.cloneDesc') }}</p>
     <label class="clone-dialog__field">
-      <span>新工作区名称</span>
+      <span>{{ t('ws.cloneNameLabel') }}</span>
       <ElInput v-model="form.name" autofocus />
     </label>
     <label v-if="projectType === 'git'" class="clone-dialog__field">
-      <span>Fork 分支</span>
+      <span>{{ t('ws.forkBranch') }}</span>
       <ElSelect v-model="form.branch" data-testid="clone-branch-select" :loading="branchesLoading" :disabled="branchesLoading || !branches.length">
         <ElOption v-for="branch in branches" :key="branch" :value="branch" :label="branch" />
       </ElSelect>
       <span v-if="branchError" class="clone-dialog__warning" role="status">
-        {{ branchError }} 可使用当前分支继续，或
-        <button type="button" class="clone-dialog__retry" @click="emit('retryBranches')">重试</button>。
+        {{ branchError }}{{ t('ws.branchRetrySuffix') }}
+        <button type="button" class="clone-dialog__retry" @click="emit('retryBranches')">{{ t('common.retry') }}</button>。
       </span>
     </label>
     <p v-if="projectType !== 'git'" class="clone-dialog__mode-hint" role="status">
-      当前工作区不使用 Git 分支，本次只复制工作区内容，不会执行 Git Clone 或切换分支。
+      {{ t('ws.noGitBranchHint') }}
     </p>
     <p v-if="error" class="clone-dialog__error" role="alert">{{ error }}</p>
     <template #footer>
       <div class="clone-dialog__actions">
-        <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-        <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? '正在准备会话…' : '确认 Fork' }}</ElButton>
+        <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
+        <ElButton data-testid="clone-confirm" type="primary" :loading="submitting" :disabled="submitting || (projectType === 'git' && !form.branch.trim())" @click="confirm">{{ submitting ? t('ws.clonePreparing') : t('ws.cloneConfirm') }}</ElButton>
       </div>
     </template>
   </ElDrawer>

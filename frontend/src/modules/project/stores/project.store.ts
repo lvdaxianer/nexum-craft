@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
+import { translate } from '@/i18n'
 
 export type ProjectType = 'git' | 'folder' | 'blank'
 export type ProjectScenario = 'qa' | 'delivery' | 'custom'
@@ -45,15 +46,15 @@ export interface ProjectDetailState {
 }
 
 export const projectTypeLabels: Record<ProjectType, string> = {
-  git: 'Git 仓库',
-  folder: '普通文件夹',
-  blank: '空白探索',
+  get git() { return translate('ws.projectTypeGit') },
+  get folder() { return translate('ws.projectTypeFolder') },
+  get blank() { return translate('ws.projectTypeBlank') },
 }
 
 export const projectScenarioLabels: Record<ProjectScenario, string> = {
-  qa: 'AI 问答',
-  delivery: '代码交付',
-  custom: '自定义场景',
+  get qa() { return translate('pj.scenarioQa') },
+  get delivery() { return translate('pj.scenarioDelivery') },
+  get custom() { return translate('pj.scenarioCustom') },
 }
 
 export const useProjectStore = defineStore('project', () => {
@@ -126,7 +127,7 @@ export const useProjectStore = defineStore('project', () => {
       projectState.value = await listProjectsRequest()
       return true
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '项目列表加载失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('pj.listLoadFailed')
       return false
     } finally {
       isRefreshing.value = false
@@ -144,7 +145,7 @@ export const useProjectStore = defineStore('project', () => {
       return project
     } catch (error) {
       if (getProjectDetailState(id).revision === revision) {
-        updateProjectDetailState(id, { loading: false, error: error instanceof Error ? error.message : '项目详情加载失败，请重试。' })
+        updateProjectDetailState(id, { loading: false, error: error instanceof Error ? error.message : translate('pj.detailLoadFailed') })
       }
       return undefined
     }
@@ -177,7 +178,7 @@ export const useProjectStore = defineStore('project', () => {
    */
   async function updateProject(id: string, metadata: ProjectMetadataInput) {
     const current = getProjectById(id)
-    if (!current) throw new Error('项目不存在，无法更新。')
+    if (!current) throw new Error(translate('pj.notExists'))
     const updated = await updateProjectMetadataRequest(id, metadata)
     mergeProject(updated)
     if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })

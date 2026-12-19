@@ -5,6 +5,9 @@ import { ElButton } from 'element-plus'
 import { useCodingStore } from '../stores/coding.store'
 import { languageForPath } from '../editor-languages'
 import CodeEditorHost from './CodeEditorHost.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 defineProps<Props>()
@@ -12,10 +15,10 @@ const store = useCodingStore()
 const { activeFile, openTabFiles } = storeToRefs(store)
 
 const statusText = computed(() => {
-  if (activeFile.value?.saveStatus === 'saving') return '保存中'
-  if (activeFile.value?.saveStatus === 'failed') return '保存失败'
-  if (activeFile.value?.saveStatus === 'unsaved') return '未保存'
-  return '已保存'
+  if (activeFile.value?.saveStatus === 'saving') return t('cd.saveSaving')
+  if (activeFile.value?.saveStatus === 'failed') return t('cd.saveFailed')
+  if (activeFile.value?.saveStatus === 'unsaved') return t('cd.saveUnsaved')
+  return t('cd.saveSaved')
 })
 const editorLanguage = computed(() => (activeFile.value ? languageForPath(activeFile.value.path) : 'plaintext'))
 
@@ -98,26 +101,26 @@ defineExpose({ relayout })
 </script>
 
 <template>
-  <section class="editor-pane panel-surface" :aria-label="`${workspaceId} 编辑器`">
-    <div v-if="openTabFiles.length" class="editor-tabs" role="tablist" aria-label="打开的文件">
+  <section class="editor-pane panel-surface" :aria-label="t('cd.editorAria', { id: workspaceId })">
+    <div v-if="openTabFiles.length" class="editor-tabs" role="tablist" :aria-label="t('cd.openFilesAria')">
       <span v-for="file in openTabFiles" :key="file.id" class="editor-tab" :class="{ 'is-active': activeFile?.id === file.id }" :data-tab-id="file.id" role="tab" :aria-selected="activeFile?.id === file.id" @click="store.selectFile(file.id)">
         <span class="editor-tab__name">{{ file.name }}</span>
-        <span v-if="file.saveStatus === 'unsaved'" class="editor-tab__dirty" aria-label="未保存">•</span>
-        <button class="editor-tab__close" type="button" :aria-label="`关闭 ${file.name}`" @click.stop="store.closeTab(file.id)">×</button>
+        <span v-if="file.saveStatus === 'unsaved'" :class="'editor-tab__dirty'" :aria-label="t('cd.unsavedAria')">•</span>
+        <button class="editor-tab__close" type="button" :aria-label="t('cd.closeFileAria', { name: file.name })" @click.stop="store.closeTab(file.id)">×</button>
       </span>
     </div>
     <div class="editor-heading">
-      <div class="editor-heading__file"><span class="file-mark" aria-hidden="true">◇</span><strong id="editor-title">{{ activeFile?.name || '未选择文件' }}</strong><span v-if="activeFile" class="editor-heading__path">{{ activeFile.path }}</span></div>
-      <div class="editor-heading__meta"><span>{{ activeFile?.language || 'text' }}</span><span class="editor-status" :class="`is-${activeFile?.saveStatus || 'saved'}`" role="status">{{ statusText }}</span><ElButton v-if="activeFile?.saveStatus === 'failed'" data-retry-save link type="danger" @click="retrySave">重试</ElButton></div>
+      <div class="editor-heading__file"><span class="file-mark" aria-hidden="true">◇</span><strong id="editor-title">{{ activeFile?.name || t('cd.noFileSelected') }}</strong><span v-if="activeFile" class="editor-heading__path">{{ activeFile.path }}</span></div>
+      <div class="editor-heading__meta"><span>{{ activeFile?.language || 'text' }}</span><span class="editor-status" :class="`is-${activeFile?.saveStatus || 'saved'}`" role="status">{{ statusText }}</span><ElButton v-if="activeFile?.saveStatus === 'failed'" data-retry-save link type="danger" @click="retrySave">{{ t('common.retry') }}</ElButton></div>
     </div>
     <div v-if="activeFile?.binary" class="editor-binary-banner" role="note">
-      <strong>二进制文件不可编辑</strong>
-      <span>{{ activeFile.name }} 不是文本文件，工作区编辑器暂不支持查看或修改，已锁定为只读。</span>
+      <strong>{{ t('cd.binaryTitle') }}</strong>
+      <span>{{ t('cd.binaryDesc', { name: activeFile.name }) }}</span>
     </div>
     <div v-if="activeFile" class="editor-body">
       <CodeEditorHost ref="editorHostRef" :model-value="activeFile.content || ''" :language="editorLanguage" :read-only="Boolean(activeFile.binary)" @update:model-value="updateContent" />
     </div>
-    <div v-else class="editor-empty"><strong>选择一个文件开始编码</strong><span>从左侧文件树选择文件。</span></div>
+    <div v-else class="editor-empty"><strong>{{ t('cd.editorEmptyTitle') }}</strong><span>{{ t('cd.editorEmptyDesc') }}</span></div>
   </section>
 </template>
 

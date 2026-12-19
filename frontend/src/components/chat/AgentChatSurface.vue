@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, shallowRef, watchEffect } from 'vue'
+import { computed, onMounted, shallowRef, watchEffect } from 'vue'
 import { defineChatSurfaceElement, type ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import 'nexum-ai/chat-surface/styles.css'
+import { useI18n } from '@/i18n'
 
 interface Props {
   sessionId: string
@@ -10,7 +11,6 @@ interface Props {
   title?: string
   theme?: 'light' | 'dark'
   showHeader?: boolean
-  locale?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -18,8 +18,10 @@ const props = withDefaults(defineProps<Props>(), {
   title: '',
   theme: 'light',
   showHeader: false,
-  locale: 'zh-CN',
 })
+
+const { locale, t } = useI18n()
+const chatLocale = computed(() => (locale.value === 'en' ? 'en-US' : 'zh-CN'))
 
 const elementRef = shallowRef<HTMLElement | null>(null)
 
@@ -45,9 +47,9 @@ watchEffect(() => {
     :title="props.title"
     :theme="props.theme"
     :show-header="props.showHeader ? 'true' : 'false'"
-    :locale="props.locale"
+    :locale="chatLocale"
   ></nexum-chat>
-  <div v-else class="agent-chat-surface__pending" role="status">正在连接云端会话…</div>
+  <div v-else class="agent-chat-surface__pending" role="status">{{ t('chat.connecting') }}</div>
 </template>
 
 <style lang="scss" scoped>

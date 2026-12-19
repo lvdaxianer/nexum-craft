@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   variant?: 'card' | 'row'
@@ -13,8 +16,8 @@ const placeholders = computed(() => Array.from({ length: placeholderCount.value 
 </script>
 
 <template>
-  <div class="list-skeleton" :class="`list-skeleton--${variant}`" role="status" aria-label="正在加载">
-    <span class="list-skeleton__sr">正在加载…</span>
+  <div class="list-skeleton" :class="`list-skeleton--${variant}`" role="status" :aria-label="t('cp.loading')">
+    <span class="list-skeleton__sr">{{ t('cp.loadingDots') }}</span>
     <div v-for="index in placeholders" :key="index" class="list-skeleton__item" aria-hidden="true">
       <template v-if="variant === 'card'">
         <span class="list-skeleton__block list-skeleton__block--icon"></span>

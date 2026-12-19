@@ -11,6 +11,9 @@ import { createAndBindDeliverySession, createDeliveryNexumAdapter } from '../api
 import { createMockChatAdapter, type MockChatAdapter } from '../mocks/mock-chat-adapter'
 import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } from '../stores/delivery.store'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const store = useDeliveryStore()
@@ -29,12 +32,12 @@ function adapterFor(roundId: string): ChatProtocolAdapter | MockChatAdapter {
   const adapter = createMockChatAdapter({
     sessionId: `delivery-${roundId}`,
     initialMessages: [
-      { role: 'assistant', content: '我已读取本工作区的原始需求材料，接下来会先提炼目标、角色、范围和待确认问题，你可以直接补充或纠正。' },
-      { role: 'system', content: 'Nexum-AI Runtime 已就位：能力池自动选择，所有消息都会成为证据。' },
+      { role: 'assistant', content: t('dl.introAssistant') },
+      { role: 'system', content: t('dl.introSystem') },
     ],
   })
   adapter.setReplyProvider(() => [
-    `已记录这条「${store.currentStage.label}」阶段的补充，会纳入${store.currentStage.artifactLabel}的下一次生成。`,
+    t('dl.supplementRecorded', { stage: store.currentStage.label, artifact: store.currentStage.artifactLabel }),
   ])
   adapters.set(roundId, adapter)
   return adapter
@@ -79,10 +82,10 @@ async function generateArtifactWithNexum(
     await adapter.sendMessage({
       sessionID,
       text: [
-        `请基于原始需求，为“${input.stageLabel}”阶段生成第 ${input.version} 版交付制品。`,
-        '只输出制品正文，不要输出过程解释或包裹代码围栏。内容必须可人工审核并作为下一阶段输入。',
-        `阶段标识：${input.stageKey}`,
-        '原始需求材料：',
+        t('dl.generateRequest', { stage: input.stageLabel, version: input.version }),
+        t('dl.generateRules'),
+        t('dl.stageKeyLabel', { key: input.stageKey }),
+        t('dl.rawMaterial'),
         input.sourceContent,
       ].join('\n\n'),
     })
@@ -100,7 +103,7 @@ onMounted(async () => {
   if (!useApiDelivery) return
   try {
     const workspaceId = String(route.params.id)
-    await store.initializeFromApi(workspaceId, '需求文档')
+    await store.initializeFromApi(workspaceId, t('dl.material'))
     if (!store.activeRound.nexumSessionId) {
       const bound = await createAndBindDeliverySession(
         store.activeRound.id,
@@ -110,7 +113,7 @@ onMounted(async () => {
       adapters.set(store.activeRound.id, bound.adapter)
     }
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '交付后端连接失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('dl.connectFailed'))
   }
 })
 
@@ -140,7 +143,7 @@ onBeforeUnmount(() => {
 const reviewPending = computed(() => store.artifactStatus === '待人工审核')
 const currentStageArtifactLabel = computed(() => store.currentStage.artifactLabel)
 const archiveTab = shallowRef(0)
-const archiveTabs = computed(() => ['材料', `证据链 · ${store.evidenceItems.length}`, `产物 · ${store.artifactLibrary.length}`])
+const archiveTabs = computed(() => [t('dl.tabMaterial'), `${t('dl.tabEvidence')} · ${store.evidenceItems.length}`, `${t('dl.tabArtifact')} · ${store.artifactLibrary.length}`])
 
 function stageState(index: number): 'done' | 'active' | 'review' | 'pending' {
   const round = store.activeRound
@@ -176,19 +179,19 @@ function newRound(): void {
     <!-- 页头 -->
     <header class="delivery-topbar">
       <div class="delivery-topbar__left">
-        <span class="ws-crumb">Nexum Craft 平台 /</span>
+        <span class="ws-crumb">{{ t('dl.crumb') }}</span>
         <RouterLink class="ws-current" to="/workspaces">🗂 {{ store.activeRound.title }} ▾</RouterLink>
-        <h1>需求交付工作台</h1>
-        <span class="round-badge">轮次 {{ store.activeRound.index }} / 共 {{ store.rounds.length }} 轮</span>
+        <h1>{{ t('dl.title') }}</h1>
+        <span class="round-badge">{{ t('dl.roundBadge', { index: store.activeRound.index, total: store.rounds.length }) }}</span>
       </div>
       <div class="delivery-topbar__meta">
         <span>{{ store.materialName }}</span>
-        <span>进度 {{ store.roundProgress }}%</span>
+        <span>{{ t('dl.progress', { n: store.roundProgress }) }}</span>
       </div>
     </header>
 
     <!-- 阶段流水线 -->
-    <nav class="pipeline" aria-label="交付阶段">
+    <nav class="pipeline" :aria-label="t('dl.pipelineAria')">
       <template v-for="(stage, index) in DELIVERY_STAGES" :key="stage.key">
         <div
           class="pl-stage"
@@ -207,8 +210,8 @@ function newRound(): void {
 
     <div class="delivery-layout">
       <!-- 轮次栏 -->
-      <aside class="rounds-rail" aria-label="交付轮次">
-        <span class="rail-title">交付轮次</span>
+      <aside class="rounds-rail" :aria-label="t('dl.roundsAria')">
+        <span class="rail-title">{{ t('dl.roundsTitle') }}</span>
         <button
           v-for="round in store.rounds"
           :key="round.id"
@@ -219,9 +222,9 @@ function newRound(): void {
           @click="store.setActiveRound(round.id)"
         >
           <span class="round-card__top">
-            <strong>轮次 {{ round.index }}</strong>
+            <strong>{{ t('dl.roundIndex', { n: round.index }) }}</strong>
             <span class="round-state" :class="round.status === '已完成' ? 'is-done' : 'is-running'">
-              {{ round.status === '已完成' ? '已完成' : DELIVERY_STAGES[round.activeStage].label }}
+              {{ round.status === '已完成' ? t('dl.roundDone') : DELIVERY_STAGES[round.activeStage].label }}
             </span>
           </span>
           <p>{{ round.title }}</p>
@@ -233,19 +236,19 @@ function newRound(): void {
             ></i>
           </span>
         </button>
-        <button class="new-round" data-testid="new-round" type="button" @click="newRound">＋ 开启新一轮</button>
+        <button class="new-round" data-testid="new-round" type="button" @click="newRound">{{ t('dl.newRound') }}</button>
       </aside>
 
       <!-- 中央：阶段动作 + 产物 + 会话 -->
       <main class="stage-column">
         <div v-if="reviewPending" class="review-banner" role="status">
           <span class="review-banner__text">
-            ⚠ {{ currentStageArtifactLabel }} v{{ store.artifactVersion }} 等待你审核
-            <small>人工审核是阶段闸门，通过后进入下一阶段</small>
+            {{ t('dl.reviewBanner', { label: currentStageArtifactLabel, version: store.artifactVersion }) }}
+            <small>{{ t('dl.reviewBannerHint') }}</small>
           </span>
           <div class="review-banner__actions">
-            <ElButton data-testid="reject-artifact" @click="reject">驳回并继续对话</ElButton>
-            <ElButton data-testid="approve-artifact" type="warning" @click="approve">审核通过 →</ElButton>
+            <ElButton data-testid="reject-artifact" @click="reject">{{ t('dl.reject') }}</ElButton>
+            <ElButton data-testid="approve-artifact" type="warning" @click="approve">{{ t('dl.approve') }}</ElButton>
           </div>
         </div>
 
@@ -254,7 +257,7 @@ function newRound(): void {
             <span class="action-bar__num">{{ String(store.activeRound.activeStage + 1).padStart(2, '0') }}</span>
             <div>
               <h2>{{ store.currentStage.label }} · {{ store.currentStage.artifactLabel }}</h2>
-              <p>{{ store.currentStage.caption }} · 能力池自动选择，人工审核后进入下一阶段</p>
+              <p>{{ t('dl.stageCaption', { caption: store.currentStage.caption }) }}</p>
             </div>
           </div>
           <div class="action-bar__actions">
@@ -265,25 +268,25 @@ function newRound(): void {
               :loading="store.isGenerating"
               @click="generate"
             >
-              {{ store.isGenerating ? '生成中…' : `生成${store.currentStage.artifactLabel}` }}
+              {{ store.isGenerating ? t('dl.generating') : t('dl.generate', { label: store.currentStage.artifactLabel }) }}
             </ElButton>
-            <span v-if="store.activeRound.status === '已完成'" class="round-done-tag">✓ 本轮已完成归档</span>
+            <span v-if="store.activeRound.status === '已完成'" class="round-done-tag">{{ t('dl.roundDoneTag') }}</span>
           </div>
         </div>
 
         <!-- 产物卡 -->
-        <section class="artifact-card" aria-label="当前产物">
+        <section class="artifact-card" :aria-label="t('dl.artifactAria')">
           <template v-if="store.currentArtifact && store.artifactStatus !== '未生成'">
             <header class="artifact-card__head">
               <div>
                 <strong>{{ currentStageArtifactLabel }} v{{ store.artifactVersion }}</strong>
-                <small>轮次 {{ store.activeRound.index }} · Nexum-AI Runtime 生成</small>
+                <small>{{ t('dl.roundRuntime', { n: store.activeRound.index }) }}</small>
               </div>
               <span class="artifact-tag" :class="reviewPending ? 'is-pending' : store.artifactStatus === '生成中' ? 'is-running' : 'is-approved'">
                 {{ store.artifactStatus }}
               </span>
             </header>
-            <div v-if="store.artifactStatus === '生成中'" class="artifact-skeleton" aria-label="生成中">
+            <div v-if="store.artifactStatus === '生成中'" :class="'artifact-skeleton'" :aria-label="t('dl.stGenerating')">
               <span></span><span></span><span></span>
             </div>
             <ul v-else class="artifact-summary">
@@ -297,7 +300,7 @@ function newRound(): void {
                 type="primary"
                 @click="store.openDiff('artifact')"
               >
-                对比上一版本 →
+                {{ t('dl.comparePrev') }}
               </ElButton>
               <ElButton
                 v-if="store.currentStage.key === 'development'"
@@ -306,30 +309,30 @@ function newRound(): void {
                 type="primary"
                 @click="store.openDiff('changeset')"
               >
-                查看完整 Diff →
+                {{ t('dl.viewDiff') }}
               </ElButton>
             </footer>
           </template>
           <div v-else class="artifact-empty">
             <span class="artifact-empty__icon" aria-hidden="true">✦</span>
-            <strong>还没有{{ store.currentStage.artifactLabel }}</strong>
-            <p>先在下方与 Agent 对齐{{ store.currentStage.label }}内容，确认无误后点击上方「生成{{ store.currentStage.artifactLabel }}」。</p>
+            <strong>{{ t('dl.noArtifact', { label: store.currentStage.artifactLabel }) }}</strong>
+            <p>{{ t('dl.noArtifactDesc', { label: store.currentStage.label }) }}</p>
           </div>
         </section>
 
         <!-- Agent 会话 -->
-        <section class="chat-panel" aria-label="Agent 会话">
+        <section class="chat-panel" :aria-label="t('dl.chatAria')">
           <AgentChatSurface
             :key="store.activeRound.nexumSessionId || store.activeRoundId"
             :session-id="store.activeRound.nexumSessionId || `delivery-${store.activeRoundId}`"
             :adapter="activeAdapter"
-            title="与 Agent 对齐"
+            :title="t('dl.alignTitle')"
           />
         </section>
       </main>
 
       <!-- 档案栏 -->
-      <aside class="archive-card" aria-label="档案">
+      <aside class="archive-card" :aria-label="t('dl.archiveAria')">
         <div class="archive-tabs" role="tablist">
           <button
             v-for="(tab, tabIndex) in archiveTabs"
@@ -351,7 +354,7 @@ function newRound(): void {
               <small>{{ store.materialMeta }}</small>
             </div>
           </div>
-          <p class="archive-note">初始材料只能上传一次，全部轮次共享这份原始依据。</p>
+          <p class="archive-note">{{ t('dl.materialOnce') }}</p>
         </div>
         <div v-else-if="archiveTab === 1" class="archive-body">
           <ul class="evidence-list">
@@ -362,7 +365,7 @@ function newRound(): void {
           </ul>
         </div>
         <div v-else class="archive-body">
-          <p v-if="!store.artifactLibrary.length" class="archive-note">还没有产物，生成后会在这里按轮次归档。</p>
+          <p v-if="!store.artifactLibrary.length" class="archive-note">{{ t('dl.noArtifacts') }}</p>
           <button
             v-for="item in store.artifactLibrary"
             :key="`${item.roundId}-${item.stageKey}`"
@@ -371,7 +374,7 @@ function newRound(): void {
             @click="store.setActiveRound(item.roundId)"
           >
             <strong>{{ item.label }}</strong>
-            <small>轮次 {{ item.roundIndex }} · {{ item.status }}</small>
+            <small>{{ t('dl.roundIndex', { n: item.roundIndex }) }} · {{ store.artifactStatusLabel(item.status) }}</small>
           </button>
         </div>
       </aside>

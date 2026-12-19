@@ -5,6 +5,9 @@ import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue
 import AppDrawer from '@/components/feedback/AppDrawer.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useWorkspaceStore, workspaceStatusLabels } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -54,7 +57,7 @@ async function deleteCurrentWorkspace(): Promise<void> {
     emit('deleted')
     emit('close')
   } catch (error) {
-    deleteError.value = error instanceof Error ? error.message : '删除工作区失败，请重试。'
+    deleteError.value = error instanceof Error ? error.message : t('ws.deleteFailed')
   } finally {
     isDeleting.value = false
   }
@@ -69,7 +72,7 @@ async function deleteCurrentWorkspace(): Promise<void> {
     :title="workspace.name"
     width="30rem"
     :z-index="zIndex"
-    :aria-label="`${workspace.name}详情`"
+    :aria-label="t('ws.detailAria', { name: workspace.name })"
     data-testid="workspace-drawer"
     @close="emit('close')"
   >
@@ -83,26 +86,26 @@ async function deleteCurrentWorkspace(): Promise<void> {
 
 <div class="workspace-drawer__content">
         <dl class="context-list">
-          <div><dt>物理路径</dt><dd><code>{{ workspace.path }}</code></dd></div>
-          <div><dt>Git 分支</dt><dd>{{ workspace.branch }}</dd></div>
-          <div><dt>标签</dt><dd class="tag-list"><span v-for="tag in workspace.tags" :key="tag">{{ tag }}</span><span v-if="!workspace.tags.length">未设置</span></dd></div>
-          <div><dt>更新</dt><dd>{{ workspace.updatedAt }}</dd></div>
+          <div><dt>{{ t('ws.physicalPath') }}</dt><dd><code>{{ workspace.path }}</code></dd></div>
+          <div><dt>{{ t('ws.gitBranch') }}</dt><dd>{{ workspace.branch }}</dd></div>
+          <div><dt>{{ t('ws.tags') }}</dt><dd class="tag-list"><span v-for="tag in workspace.tags" :key="tag">{{ tag }}</span><span v-if="!workspace.tags.length">{{ t('ws.notSet') }}</span></dd></div>
+          <div><dt>{{ t('ws.updated') }}</dt><dd>{{ workspace.updatedAt }}</dd></div>
         </dl>
 
         <section class="drawer-danger">
           <div>
-            <h3>删除工作区</h3>
-            <p>删除后将移除工作区记录与快照，物理路径需要由管理员按策略清理。</p>
+            <h3>{{ t('ws.deleteSectionTitle') }}</h3>
+            <p>{{ t('ws.deleteSectionDesc') }}</p>
           </div>
-          <ElButton class="drawer-danger__action" data-testid="drawer-delete-workspace" @click="requestDeleteWorkspace">删除</ElButton>
+          <ElButton class="drawer-danger__action" data-testid="drawer-delete-workspace" @click="requestDeleteWorkspace">{{ t('common.delete') }}</ElButton>
         </section>
       </div>
 
     <ActionConfirmPopover
       :open="showDeleteConfirm"
       :reference="deleteReference"
-      title="确认删除工作区？"
-      :description="`这会从平台中移除工作区“${workspace.name}”的记录和快照，操作不可撤销。`"
+      :title="t('ws.deleteConfirmTitle')"
+     :description="t('ws.deleteConfirmDesc', { name: workspace.name })"
       :submitting="isDeleting"
       :error="deleteError"
       danger
@@ -112,17 +115,17 @@ async function deleteCurrentWorkspace(): Promise<void> {
 
   </AppDrawer>
 
-  <AppDrawer v-else eyebrow="WORKSPACE" title="工作区" data-testid="workspace-drawer" @close="emit('close')">
+  <AppDrawer v-else :eyebrow="'WORKSPACE'" :title="t('ws.drawerTitle')" data-testid="workspace-drawer" @close="emit('close')">
     <div v-if="workspaceDetailState.loading" class="workspace-drawer__missing">
       <ListSkeleton variant="row" :count="3" />
     </div>
     <div v-else-if="workspaceLoadError" class="workspace-drawer__missing">
       <strong>{{ workspaceLoadError }}</strong>
-      <ElButton type="primary" @click="loadWorkspaceDetail">重试</ElButton>
+      <ElButton type="primary" @click="loadWorkspaceDetail">{{ t('common.retry') }}</ElButton>
     </div>
     <div v-else class="workspace-drawer__missing">
-      <strong>工作区不存在或已被移除</strong>
-      <ElButton @click="emit('close')">关闭</ElButton>
+      <strong>{{ t('ws.notFound') }}</strong>
+      <ElButton @click="emit('close')">{{ t('common.close') }}</ElButton>
     </div>
   </AppDrawer>
 </template>

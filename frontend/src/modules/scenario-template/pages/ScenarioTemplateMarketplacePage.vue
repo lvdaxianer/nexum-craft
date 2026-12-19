@@ -8,6 +8,9 @@ import ScenarioTemplateVersionHistoryDrawer from '../components/ScenarioTemplate
 import { useScenarioTemplateStore } from '../stores/scenario-template.store'
 import type { ScenarioTemplateFormInput, ScenarioTemplateReviewStatus } from '../scenario-template.types'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useScenarioTemplateStore()
 const activeTab = shallowRef<'ALL' | ScenarioTemplateReviewStatus>('ALL')
@@ -69,9 +72,9 @@ async function submitTemplate(input: ScenarioTemplateFormInput): Promise<void> {
     if (drawerMode.value === 'create') await store.createTemplate(input)
     else if (editId.value) await store.updateTemplate(editId.value, input)
     drawerOpen.value = false
-    ElMessage.success(drawerMode.value === 'create' ? '场景模板草稿已创建。' : '场景模板草稿已保存。')
+    ElMessage.success(drawerMode.value === 'create' ? t('sc.draftCreated') : t('sc.draftSaved'))
   } catch (error) {
-    submitError.value = error instanceof Error ? error.message : '场景模板保存失败，请重试。'
+    submitError.value = error instanceof Error ? error.message : t('sc.saveFailed')
   } finally {
     submitting.value = false
   }
@@ -80,7 +83,7 @@ async function submitTemplate(input: ScenarioTemplateFormInput): Promise<void> {
 async function review(id: string, decision: 'APPROVE' | 'REJECT'): Promise<void> {
   try {
     await store.reviewTemplate(id, { decision })
-    ElMessage.success(decision === 'APPROVE' ? '场景模板已通过审核。' : '场景模板已驳回。')
+    ElMessage.success(decision === 'APPROVE' ? t('sc.approvedToast') : t('sc.rejectedToast'))
   } catch (error) {
     notifyError(error instanceof Error ? error.message : '审核失败，请重试。')
   }
@@ -114,7 +117,7 @@ async function togglePublication(id: string): Promise<void> {
     await store.setPublication(id, published)
     ElMessage.success(published ? '场景模板已发布并生成版本。' : '场景模板已下线。')
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : '发布状态更新失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('sc.pubUpdateFailed'))
   }
 }
 
@@ -122,14 +125,14 @@ async function removeTemplate(id: string): Promise<void> {
   const template = store.findTemplate(id)
   if (!template) return
   try {
-    await ElMessageBox.confirm(`删除“${template.name}”？删除后将从场景模板资源中移除。`, '确认删除场景模板？', {
-      type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('sc.deleteConfirm', { name: template.name }), t('sc.deleteTitle'), {
+      type: 'warning', confirmButtonText: t('pj.confirmDelete'), cancelButtonText: t('common.cancel'),
     })
     await store.removeTemplate(id)
-    ElMessage.success('场景模板已删除。')
+    ElMessage.success(t('sc.deletedToast'))
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
-    notifyError(error instanceof Error ? error.message : '场景模板删除失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('sc.deleteFailed'))
   }
 }
 </script>
@@ -139,26 +142,26 @@ async function removeTemplate(id: string): Promise<void> {
     <div class="resource-view__heading">
       <div>
         <span class="resource-kicker">SCENARIO TEMPLATE MARKETPLACE</span>
-        <h2 id="scenario-template-title">场景模板资源</h2>
-        <p>平台管理员维护可复用的 Prompt + Skill 场景组合，发布后供新项目选择。</p>
+        <h2 id="scenario-template-title">{{ t('sc.pageTitle') }}</h2>
+        <p>{{ t('sc.pageDesc') }}</p>
       </div>
       <div class="resource-view__actions">
-        <ElButton data-testid="scenario-template-refresh-button" :loading="store.state.loading" :disabled="store.state.loading" @click="refresh">{{ store.state.loading ? '刷新中…' : '刷新' }}</ElButton>
-        <ElButton type="primary" data-testid="scenario-template-create-button" @click="openCreate">新建场景模板</ElButton>
+        <ElButton data-testid="scenario-template-refresh-button" :loading="store.state.loading" :disabled="store.state.loading" @click="refresh">{{ store.state.loading ? t('common.refreshing') : t('common.refresh') }}</ElButton>
+        <ElButton type="primary" data-testid="scenario-template-create-button" @click="openCreate">{{ t('sc.createBtn') }}</ElButton>
       </div>
     </div>
     <ElTabs v-model="activeTab" class="scenario-template-tabs">
-      <ElTabPane label="全部" name="ALL" />
-      <ElTabPane label="待审核" name="PENDING" />
-      <ElTabPane label="已审核" name="APPROVED" />
-      <ElTabPane label="已驳回" name="REJECTED" />
+      <ElTabPane :label="t('session.all')" name="ALL" />
+      <ElTabPane :label="t('mk.reviewPending')" name="PENDING" />
+      <ElTabPane :label="t('mk.reviewApproved')" name="APPROVED" />
+      <ElTabPane :label="t('mk.reviewRejected')" name="REJECTED" />
     </ElTabs>
     <div class="resource-view__list" :aria-busy="store.state.loading">
-      <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="refresh">重试</ElButton></p>
+      <p v-if="store.state.error" class="state-error" role="alert">{{ store.state.error }} <ElButton text @click="refresh">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="store.state.loading && store.state.items.length === 0" variant="card" />
       <template v-else>
-        <div v-if="store.state.loading" class="list-refreshing" role="status" data-testid="scenario-template-list-refreshing">正在更新列表…</div>
-        <ElEmpty v-if="visibleTemplates.length === 0" description="暂无场景模板" />
+        <div v-if="store.state.loading" class="list-refreshing" role="status" data-testid="scenario-template-list-refreshing">{{ t('sc.listUpdating') }}</div>
+        <ElEmpty v-if="visibleTemplates.length === 0" :description="t('sc.empty')" />
         <div v-else class="resource-grid" data-testid="scenario-template-list">
           <ScenarioTemplateCard
             v-for="template in visibleTemplates"

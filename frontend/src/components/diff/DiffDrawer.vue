@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { DiffInput } from 'dinghai-diff-viewer'
 import DiffViewer from './DiffViewer.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -18,7 +21,7 @@ const emit = defineEmits<{ close: [] }>()
   <Teleport to="body">
     <Transition name="diff-drawer">
       <div v-if="props.open" class="diff-drawer" role="presentation">
-        <button class="diff-drawer__mask" type="button" aria-label="关闭对比" @click="emit('close')"></button>
+        <button class="diff-drawer__mask" type="button" :aria-label="t('cp.closeDiff')" @click="emit('close')"></button>
         <aside class="diff-drawer__panel" role="dialog" aria-modal="true" :aria-label="props.title">
           <header class="diff-drawer__head">
             <div class="diff-drawer__heading">
@@ -26,7 +29,7 @@ const emit = defineEmits<{ close: [] }>()
               <small v-if="props.subtitle">{{ props.subtitle }}</small>
             </div>
             <slot name="header-extra" />
-            <button class="diff-drawer__close" type="button" aria-label="关闭" @click="emit('close')">×</button>
+            <button class="diff-drawer__close" type="button" :aria-label="t('common.close')" @click="emit('close')">×</button>
           </header>
           <div class="diff-drawer__body">
             <DiffViewer v-if="props.input" :input="props.input" theme="light" :view="props.view" />

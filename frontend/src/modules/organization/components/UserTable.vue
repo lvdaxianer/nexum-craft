@@ -6,6 +6,9 @@ import { MoreFilled } from '@element-plus/icons-vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
 import type { OrganizationUser } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
@@ -40,9 +43,9 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
       class="user-table__grid"
       :class="{ 'is-refreshing': isUsersRefreshing && !normalizedKeyword }"
       :aria-busy="isUsersRefreshing && !normalizedKeyword"
-      aria-label="人员目录"
+      :aria-label="t('org.userDirAria')"
     >
-      <ElTableColumn label="成员" min-width="170">
+      <ElTableColumn :label="t('org.memberCol')" min-width="170">
         <template #default="{ row }">
           <div class="user-member">
             <ElAvatar :size="24" class="user-member__avatar">{{ row.name.slice(0, 1) }}</ElAvatar>
@@ -53,23 +56,23 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
           </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="所属部门" min-width="110">
-        <template #default="{ row }">{{ row.departmentName || '未分配部门' }}</template>
+      <ElTableColumn :label="t('org.departmentCol')" min-width="110">
+        <template #default="{ row }">{{ row.departmentName || t('org.unassignedDept') }}</template>
       </ElTableColumn>
-      <ElTableColumn label="角色" min-width="120">
-        <template #default="{ row }"><span class="user-table__role">{{ row.roleName || '未分配角色' }}</span></template>
+      <ElTableColumn :label="t('org.roleCol2')" min-width="120">
+        <template #default="{ row }"><span class="user-table__role">{{ row.roleName || t('org.unassignedRole') }}</span></template>
       </ElTableColumn>
-      <ElTableColumn label="状态" width="90">
+      <ElTableColumn :label="t('org.statusCol')" width="90">
         <template #default="{ row }">
           <span class="status-badge" :class="`is-${row.status}`">
-            <i aria-hidden="true"></i>{{ row.status === 'active' ? '正常' : '已禁用' }}
+            <i aria-hidden="true"></i>{{ row.status === 'active' ? t('org.statusActive') : t('org.statusDisabled') }}
           </span>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="最近活跃" min-width="100">
+      <ElTableColumn :label="t('org.lastActiveCol')" min-width="100">
         <template #default="{ row }"><span class="user-table__time">{{ row.lastActive }}</span></template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="170" align="right">
+      <ElTableColumn :label="t('org.actionsCol')" width="170" align="right">
         <template #default="{ row }">
           <div class="user-row-actions">
             <ElButton
@@ -78,13 +81,13 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
               :disabled="store.isCommandRefreshing"
               :data-testid="`user-edit-${row.id}`"
               @click="emit('edit', row)"
-            >编辑</ElButton>
+            >{{ t('pj.edit') }}</ElButton>
             <ElButton
               link
               :type="row.status === 'active' ? 'danger' : 'primary'"
               :disabled="store.isCommandRefreshing"
               @click="emit('statusChange', row.id, row.status === 'active' ? 'DISABLED' : 'ENABLED')"
-            >{{ row.status === 'active' ? '禁用' : '启用' }}</ElButton>
+            >{{ row.status === 'active' ? t('org.disable') : t('mk.enable') }}</ElButton>
             <ElDropdown
               trigger="click"
               :disabled="store.isCommandRefreshing"
@@ -94,7 +97,7 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
                 link
                 class="user-row-actions__more"
                 :data-testid="`user-actions-${row.id}`"
-                :aria-label="`更多操作：${row.name}`"
+                :aria-label="t('org.moreActions', { name: row.name })"
               ><MoreFilled /></ElButton>
               <template #dropdown>
                 <ElDropdownMenu>
@@ -103,8 +106,8 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
                     class="is-danger-item"
                     :disabled="row.username === 'admin'"
                     :data-testid="`user-delete-${row.id}`"
-                    :title="row.username === 'admin' ? '内置管理员不可删除' : `删除${row.name}`"
-                  >删除</ElDropdownItem>
+                    :title="row.username === 'admin' ? t('org.adminNoDelete') : t('org.deleteName', { name: row.name })"
+                  >{{ t('common.delete') }}</ElDropdownItem>
                 </ElDropdownMenu>
               </template>
             </ElDropdown>
@@ -114,10 +117,10 @@ function handleRowCommand(command: string | number | object, row: OrganizationUs
     </ElTable>
     <ElEmpty
       v-else
-      :description="normalizedKeyword ? '没有匹配的成员，请调整搜索关键词' : hasActiveDepartment ? '当前部门暂无成员' : '暂无平台成员'"
+      :description="normalizedKeyword ? t('org.noMatchUsers') : hasActiveDepartment ? t('org.emptyDeptMembers') : t('org.emptyUsers')"
       :image-size="72"
     >
-      <ElButton v-if="normalizedKeyword" data-testid="user-clear-keyword" @click="emit('clearKeyword')">清空筛选条件</ElButton>
+      <ElButton v-if="normalizedKeyword" data-testid="user-clear-keyword" @click="emit('clearKeyword')">{{ t('org.clearKeyword') }}</ElButton>
     </ElEmpty>
     <ElPagination
       v-if="visibleUsers.length"

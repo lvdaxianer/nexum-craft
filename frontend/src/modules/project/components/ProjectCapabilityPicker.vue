@@ -3,6 +3,10 @@ import { computed, onMounted, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElOption, ElSelect, ElSkeleton } from 'element-plus'
 import { ApiError } from '@/api'
 import { listPromptOptionsRequest, listScenarioTemplateOptionsRequest, listSkillOptionsRequest, type PromptOption, type ScenarioTemplateOption, type SkillOption } from '../template-api'
+import { useI18n } from '@/i18n'
+import { translate } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   templateId: string
@@ -37,8 +41,8 @@ const selectedTemplate = computed(() => templates.value.find((item) => item.id =
  * @date 2026-12-18
  */
 function capabilityOptionsErrorMessage(reason: unknown): string {
-  if (reason instanceof ApiError && reason.status === 403) return '能力选项暂时不可用，请重试；如果持续失败，请联系管理员检查项目权限。'
-  return reason instanceof Error ? reason.message : '能力选项加载失败，请重试。'
+  if (reason instanceof ApiError && reason.status === 403) return translate('pj.capabilityUnavailable')
+  return reason instanceof Error ? reason.message : translate('pj.capabilityLoadFailed')
 }
 
 /**
@@ -96,16 +100,16 @@ onMounted(() => { void loadOptions() })
     <div class="capability-picker__heading">
       <div>
         <p class="surface-panel__eyebrow">PROMPT + SKILLS</p>
-        <h3 id="capability-picker-title">能力组合（二选一）</h3>
+        <h3 id="capability-picker-title">{{ t('pj.capabilityTitle') }}</h3>
       </div>
-      <span v-if="loading" class="field-hint" data-testid="capability-options-loading" role="status" aria-live="polite">能力选项加载中…</span>
+      <span v-if="loading" class="field-hint" data-testid="capability-options-loading" role="status" aria-live="polite">{{ t('pj.capabilityLoading') }}</span>
     </div>
-    <p class="capability-picker__note">使用场景模板与手动组合 Prompt、Skill 互斥，创建时会将所选能力克隆为项目快照。</p>
+    <p class="capability-picker__note">{{ t('pj.capabilityNote') }}</p>
 
-    <ElAlert v-if="error" data-testid="capability-options-error" type="error" show-icon :closable="false"><template #default><span>{{ error }}</span><ElButton data-testid="capability-options-retry" text type="danger" :loading="loading" :disabled="loading" @click="loadOptions">重试</ElButton></template></ElAlert>
+    <ElAlert v-if="error" data-testid="capability-options-error" type="error" show-icon :closable="false"><template #default><span>{{ error }}</span><ElButton data-testid="capability-options-retry" text type="danger" :loading="loading" :disabled="loading" @click="loadOptions">{{ t('common.retry') }}</ElButton></template></ElAlert>
     <ElSkeleton v-if="loading && templates.length === 0" :rows="3" animated />
     <template v-else>
-      <div class="capability-picker__modes" role="radiogroup" aria-label="选择能力组合方式">
+      <div class="capability-picker__modes" role="radiogroup" :aria-label="t('pj.modeRadiogroupAria')">
         <button
           type="button"
           role="radio"
@@ -116,7 +120,7 @@ onMounted(() => { void loadOptions() })
           @click="switchMode('template')"
         >
           <span class="mode-card__icon" aria-hidden="true">📦</span>
-          <span class="mode-card__body"><strong>使用场景模板</strong><span>直接复用广场已发布的 Prompt + Skill 组合</span></span>
+          <span class="mode-card__body"><strong>{{ t('pj.modeTemplate') }}</strong><span>{{ t('pj.modeTemplateDesc') }}</span></span>
           <span v-if="mode === 'template'" class="mode-card__check" aria-hidden="true">✓</span>
         </button>
         <button
@@ -129,38 +133,38 @@ onMounted(() => { void loadOptions() })
           @click="switchMode('custom')"
         >
           <span class="mode-card__icon" aria-hidden="true">🛠️</span>
-          <span class="mode-card__body"><strong>自定义组合</strong><span>不使用模板，手动挑选 1 个 Prompt 与多个 Skill</span></span>
+          <span class="mode-card__body"><strong>{{ t('pj.modeCustom') }}</strong><span>{{ t('pj.modeCustomDesc') }}</span></span>
           <span v-if="mode === 'custom'" class="mode-card__check" aria-hidden="true">✓</span>
         </button>
       </div>
 
       <ElForm label-position="top" class="capability-picker__fields">
         <template v-if="mode === 'template'">
-          <ElFormItem label="场景模板" class="field--full">
-            <ElSelect :model-value="templateId" data-testid="project-template-select" clearable placeholder="选择已发布的场景模板" @update:model-value="selectTemplate">
+          <ElFormItem :label="t('pj.templateLabel')" class="field--full">
+            <ElSelect :model-value="templateId" data-testid="project-template-select" clearable :placeholder="t('pj.templatePlaceholder')" @update:model-value="selectTemplate">
               <ElOption v-for="template in templates" :key="template.id" :value="template.id" :disabled="!template.available" :label="`${template.icon} ${template.name}（v${template.publishedVersion}）`" />
             </ElSelect>
           </ElFormItem>
           <div v-if="selectedTemplate" class="capability-picker__bound" data-testid="project-template-bound-summary">
-            <div class="bound-heading"><strong>已绑定场景模板 v{{ templateVersion }}</strong><span class="bound-lock">🔒 快照锁定</span></div>
-            <p>创建项目时将克隆以下能力组合，后续模板更新不影响本项目：</p>
+            <div class="bound-heading"><strong>{{ t('pj.templateBound', { version: templateVersion ?? '' }) }}</strong><span class="bound-lock">{{ t('pj.snapshotLocked') }}</span></div>
+            <p>{{ t('pj.templateCloneHint') }}</p>
             <div class="bound-chips">
-              <span class="bound-chip">Prompt：{{ selectedTemplate.promptSnapshot.slice(0, 24) || '已绑定' }}{{ selectedTemplate.promptSnapshot.length > 24 ? '…' : '' }}</span>
+              <span class="bound-chip">{{ t('pj.promptChipPrefix') }}{{ selectedTemplate.promptSnapshot.slice(0, 24) || t('pj.bound') }}{{ selectedTemplate.promptSnapshot.length > 24 ? '…' : '' }}</span>
               <span v-for="skill in selectedTemplate.skills" :key="skill.id" class="bound-chip">Skill：{{ skill.name }} v{{ skill.version }}</span>
-              <span v-if="selectedTemplate.skills.length === 0" class="bound-chip">未绑定 Skill</span>
+              <span v-if="selectedTemplate.skills.length === 0" class="bound-chip">{{ t('pj.noSkills') }}</span>
             </div>
           </div>
-          <p v-else-if="templates.length === 0" class="field-hint field--full">暂无已发布的场景模板，可切换到「自定义组合」手动挑选能力。</p>
+          <p v-else-if="templates.length === 0" class="field-hint field--full">{{ t('pj.noTemplates') }}</p>
         </template>
 
         <template v-else>
-          <ElFormItem label="Prompt（必选 1 个）" class="field--full">
-            <ElSelect :model-value="promptId" data-testid="project-prompt-select" filterable placeholder="选择已发布 Prompt" @update:model-value="emit('update:promptId', $event)">
+          <ElFormItem :label="t('pj.promptLabel')" class="field--full">
+            <ElSelect :model-value="promptId" data-testid="project-prompt-select" filterable :placeholder="t('pj.promptPlaceholder')" @update:model-value="emit('update:promptId', $event)">
               <ElOption v-for="prompt in prompts" :key="prompt.id" :value="prompt.id" :label="`${prompt.name}（v${prompt.version}）`" />
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="Skill（可选 0~N 个）" class="field--full">
-            <ElSelect :model-value="skillIds" data-testid="project-skill-select" multiple collapse-tags :max-collapse-tags="4" filterable placeholder="选择已发布 Skill" @update:model-value="emit('update:skillIds', $event)">
+          <ElFormItem :label="t('pj.skillLabel')" class="field--full">
+            <ElSelect :model-value="skillIds" data-testid="project-skill-select" multiple collapse-tags :max-collapse-tags="4" filterable :placeholder="t('pj.skillPlaceholder')" @update:model-value="emit('update:skillIds', $event)">
               <ElOption v-for="skill in skills" :key="skill.id" :value="skill.id" :label="`${skill.name} v${skill.version}`" />
             </ElSelect>
           </ElFormItem>

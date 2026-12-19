@@ -4,6 +4,9 @@ import { ElPagination } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import type { PageResult } from '@/api/pagination'
 import type { TokenUsageProjectRanking } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   page: PageResult<TokenUsageProjectRanking>
@@ -24,28 +27,28 @@ function barWidth(item: TokenUsageProjectRanking) {
 </script>
 
 <template>
-  <section class="ranking-panel" aria-label="项目 Token 排行榜">
+  <section class="ranking-panel" :aria-label="t('au.rankingAria')">
     <header class="ranking-panel__header">
       <div>
         <p class="ranking-panel__eyebrow">PROJECT RANKING</p>
-        <h2>项目消耗排行</h2>
+        <h2>{{ t('au.rankingTitle') }}</h2>
       </div>
-      <span class="ranking-panel__total">共 {{ props.page.total }} 个项目</span>
+      <span class="ranking-panel__total">{{ t('au.rankingTotal', { count: props.page.total }) }}</span>
     </header>
     <div v-if="props.page.items.length" class="ranking-table">
-      <div class="ranking-table__header"><span>排名 / 项目</span><span>消耗占比</span><span>总 Token</span><span>模型调用</span></div>
+      <div class="ranking-table__header"><span>{{ t('au.colRankProject') }}</span><span>{{ t('au.colShare') }}</span><span>{{ t('au.colTotalTokens') }}</span><span>{{ t('au.colModelCalls') }}</span></div>
       <div v-for="item in props.page.items" :key="item.projectId" class="ranking-row">
         <div class="ranking-project">
           <strong class="ranking-project__rank" :class="{ 'is-top': item.rank <= 3 }">{{ String(item.rank).padStart(2, '0') }}</strong>
-          <span><strong>{{ item.projectName }}</strong><small>{{ format(item.promptTokens) }} 输入 · {{ format(item.completionTokens) }} 输出</small></span>
+          <span><strong>{{ item.projectName }}</strong><small>{{ t('au.tokensInOut', { in: format(item.promptTokens), out: format(item.completionTokens) }) }}</small></span>
         </div>
         <span class="ranking-bar" aria-hidden="true"><i :style="{ width: barWidth(item) }" /></span>
         <strong class="ranking-total">{{ format(item.totalTokens) }}</strong>
-        <span class="ranking-calls">{{ format(item.modelCalls) }} 次</span>
+        <span class="ranking-calls">{{ t('au.callsCount', { count: format(item.modelCalls) }) }}</span>
       </div>
     </div>
-    <ListEmpty v-else title="这个统计周期还没有 Token 消耗" description="选择其他时间周期或清除项目筛选后再试。" />
-    <footer v-if="props.page.total" class="ranking-pagination"><span>第 {{ props.page.page }} 页 / 共 {{ props.page.totalPages }} 页</span><ElPagination :current-page="props.page.page" :page-size="props.page.pageSize" :total="props.page.total" layout="prev, pager, next" @current-change="(page: number) => emit('pageChange', page)" /></footer>
+    <ListEmpty v-else :title="t('au.rankingEmpty')" :description="t('au.rankingEmptyDesc')" />
+    <footer v-if="props.page.total" class="ranking-pagination"><span>{{ t('au.pageInfo', { page: props.page.page, totalPages: props.page.totalPages }) }}</span><ElPagination :current-page="props.page.page" :page-size="props.page.pageSize" :total="props.page.total" layout="prev, pager, next" @current-change="(page: number) => emit('pageChange', page)" /></footer>
   </section>
 </template>
 

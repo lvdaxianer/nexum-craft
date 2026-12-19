@@ -7,6 +7,9 @@ import ActivityTimeline from '../components/ActivityTimeline.vue'
 import { useDashboardStore } from '../stores/dashboard.store'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { ElButton } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const dashboardStore = useDashboardStore()
 const { activeTaskCount, errorMessage, isRefreshing, projectCount, projectsState, activitiesState, workspaceCount } = storeToRefs(dashboardStore)
@@ -22,29 +25,29 @@ onMounted(() => { void dashboardStore.loadDashboard() })
         <span class="dashboard-hero__bar" aria-hidden="true"></span>
         <div>
           <p class="dashboard-hero__eyebrow">MONDAY / PRIVATE INSTANCE</p>
-          <h1 id="dashboard-title">工作台</h1>
-          <p>以项目为单位，汇总全部工作区与 Agent 动态。</p>
+          <h1 id="dashboard-title">{{ t('nav.dashboard') }}</h1>
+          <p>{{ t('db.desc') }}</p>
         </div>
       </div>
-      <RouterLink class="dashboard-hero__action" to="/projects/new">新建项目 <span aria-hidden="true">↗</span></RouterLink>
+      <RouterLink class="dashboard-hero__action" to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">↗</span></RouterLink>
     </section>
 
-    <section class="dashboard-toolbar" aria-label="工作台数据操作">
-      <span>数据来自当前私有化平台实例</span>
+    <section class="dashboard-toolbar" :aria-label="t('db.toolbarAria')">
+      <span>{{ t('pj.dataNote') }}</span>
       <ElButton data-testid="dashboard-refresh" link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">
-        {{ isRefreshing ? '刷新中…' : '刷新数据' }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        {{ isRefreshing ? t('common.refreshing') : t('db.refreshData') }}<span v-if="isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </ElButton>
     </section>
 
     <p v-if="errorMessage" class="dashboard-error" role="alert">
       {{ errorMessage }}
-      <ElButton link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">重试</ElButton>
+      <ElButton link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">{{ t('common.retry') }}</ElButton>
     </p>
 
-    <section class="stats-grid" aria-label="平台概览">
-      <DashboardStatCard label="项目" :value="String(projectCount)" hint="当前可访问的项目" tone="accent" />
-      <DashboardStatCard label="工作区" :value="String(workspaceCount)" hint="分布在全部项目中" tone="cool" />
-      <DashboardStatCard label="运行中的任务" :value="String(activeTaskCount)" hint="Agent 正在处理需求" tone="neutral" />
+    <section class="stats-grid" :aria-label="t('db.overviewAria')">
+      <DashboardStatCard :label="t('pj.listTitle')" :value="String(projectCount)" :hint="t('db.statProjectsHint')" tone="accent" />
+      <DashboardStatCard :label="t('ws.listTitle')" :value="String(workspaceCount)" :hint="t('db.statWorkspacesHint')" tone="cool" />
+      <DashboardStatCard :label="t('db.statTasks')" :value="String(activeTaskCount)" :hint="t('db.statTasksHint')" tone="neutral" />
     </section>
 
     <div class="dashboard-grid">
@@ -52,9 +55,9 @@ onMounted(() => { void dashboardStore.loadDashboard() })
         <div class="dashboard-panel__heading">
           <div>
             <p class="dashboard-panel__eyebrow">PROJECTS</p>
-            <h2 id="projects-title">最近项目</h2>
+            <h2 id="projects-title">{{ t('db.recentProjects') }}</h2>
           </div>
-          <RouterLink to="/projects">查看全部</RouterLink>
+          <RouterLink to="/projects">{{ t('db.viewAll') }}</RouterLink>
         </div>
         <div class="dashboard-panel__body">
           <ListSkeleton v-if="isRefreshing && !projectsState.length" variant="row" :count="3" />
@@ -66,9 +69,9 @@ onMounted(() => { void dashboardStore.loadDashboard() })
         <div class="dashboard-panel__heading">
           <div>
             <p class="dashboard-panel__eyebrow">ACTIVITY</p>
-            <h2 id="activity-title">最近动态</h2>
+            <h2 id="activity-title">{{ t('db.recentActivity') }}</h2>
           </div>
-          <RouterLink to="/audit">审计记录</RouterLink>
+          <RouterLink to="/audit">{{ t('au.pageTitle') }}</RouterLink>
         </div>
         <div class="dashboard-panel__body dashboard-panel__body--timeline">
           <ListSkeleton v-if="isRefreshing && !activitiesState.length" variant="row" :count="3" />
@@ -80,11 +83,11 @@ onMounted(() => { void dashboardStore.loadDashboard() })
     <section class="quick-start" aria-labelledby="quick-start-title">
       <div>
         <p class="dashboard-panel__eyebrow">START SMALL, SHIP OFTEN</p>
-        <h2 id="quick-start-title">准备好开始探索了吗？</h2>
-        <p>先创建项目，再为项目添加独立工作区，让 Agent 在安全的路径里陪你完成下一步。</p>
+        <h2 id="quick-start-title">{{ t('db.quickStartTitle') }}</h2>
+        <p>{{ t('db.quickStartDesc') }}</p>
       </div>
-      <RouterLink v-if="projectsState.length" class="quick-start__link" to="/workspaces/new">创建工作区 <span aria-hidden="true">→</span></RouterLink>
-      <RouterLink v-else class="quick-start__link" to="/projects/new">新建项目 <span aria-hidden="true">→</span></RouterLink>
+      <RouterLink v-if="projectsState.length" class="quick-start__link" to="/workspaces/new">{{ t('db.createWorkspace') }} <span aria-hidden="true">→</span></RouterLink>
+      <RouterLink v-else class="quick-start__link" to="/projects/new">{{ t('ws.newProject') }} <span aria-hidden="true">→</span></RouterLink>
     </section>
   </div>
 </template>

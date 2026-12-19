@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { workspaceStatusLabels, useWorkspaceStore } from '../stores/workspace.store'
 import { ElButton } from 'element-plus'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -30,10 +33,10 @@ const emit = defineEmits<{ clone: [workspaceId: string]; detail: [workspaceId: s
     <div class="workspace-card__footer">
       <span>{{ workspace.updatedAt }}</span>
       <div>
-        <ElButton data-action="clone" @click="emit('clone', workspace.id)">克隆</ElButton>
-        <ElButton data-action="detail" @click="emit('detail', workspace.id)">详情</ElButton>
-        <RouterLink :to="`/projects/${workspace.projectId}/workspaces/${workspace.id}/session`">进入会话</RouterLink>
-        <RouterLink v-if="workspace.type === 'git'" :to="`/workspaces/${workspace.id}/session?editor=1`">打开编辑器</RouterLink>
+        <ElButton data-action="clone" @click="emit('clone', workspace.id)">{{ t('ws.clone') }}</ElButton>
+        <ElButton data-action="detail" @click="emit('detail', workspace.id)">{{ t('ws.detail') }}</ElButton>
+        <RouterLink :to="`/projects/${workspace.projectId}/workspaces/${workspace.id}/session`">{{ t('ws.enterSession') }}</RouterLink>
+        <RouterLink v-if="workspace.type === 'git'" :to="`/workspaces/${workspace.id}/session?editor=1`">{{ t('ws.openEditor') }}</RouterLink>
       </div>
     </div>
   </article>

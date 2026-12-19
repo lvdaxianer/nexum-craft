@@ -9,6 +9,9 @@ import TokenUsageSummary from '../components/TokenUsageSummary.vue'
 import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useTokenUsageStore } from '../stores/token-usage.store'
 import type { TokenUsagePeriod, TokenUsageQuery } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -68,34 +71,34 @@ function changePage(next: number) {
 <template>
   <div class="token-usage-page" data-testid="token-usage-page">
     <section class="page-heading">
-      <div><p class="page-heading__eyebrow">AUDIT / TOKEN CONSUMPTION</p><h1>Token 排行榜</h1><p>按天、月、年查看当前用户在不同项目中的 Token 消耗。</p></div>
-      <span class="page-heading__scope">时区：Asia/Shanghai · 仅统计，不做限额</span>
+      <div><p class="page-heading__eyebrow">AUDIT / TOKEN CONSUMPTION</p><h1>{{ t('au.usageTitle') }}</h1><p>{{ t('au.usageDesc') }}</p></div>
+      <span class="page-heading__scope">{{ t('au.scopeNote') }}</span>
     </section>
 
-    <section class="usage-toolbar" aria-label="Token 统计筛选">
-      <div class="period-switch" role="group" aria-label="统计周期">
-        <button v-for="item in [{ value: 'DAY', label: '日' }, { value: 'MONTH', label: '月' }, { value: 'YEAR', label: '年' }]" :key="item.value" :data-period="item.value" :aria-pressed="period === item.value" class="period-switch__item" :class="{ 'is-active': period === item.value }" type="button" @click="selectPeriod(item.value as TokenUsagePeriod)">{{ item.label }}</button>
+    <section class="usage-toolbar" :aria-label="t('au.usageToolbarAria')">
+      <div class="period-switch" role="group" :aria-label="t('au.periodAria')">
+        <button v-for="item in [{ value: 'DAY', label: t('au.periodDay') }, { value: 'MONTH', label: t('au.periodMonth') }, { value: 'YEAR', label: t('au.periodYear') }]" :key="item.value" :data-period="item.value" :aria-pressed="period === item.value" class="period-switch__item" :class="{ 'is-active': period === item.value }" type="button" @click="selectPeriod(item.value as TokenUsagePeriod)">{{ item.label }}</button>
       </div>
-      <label class="usage-filter"><span>统计日期</span><ElDatePicker
+      <label class="usage-filter"><span>{{ t('au.statDate') }}</span><ElDatePicker
         v-model="date"
         type="date"
         value-format="YYYY-MM-DD"
         :clearable="false"
-        aria-label="统计日期"
+        :aria-label="t('au.statDate')"
         data-testid="token-usage-date"
       /></label>
-      <label class="usage-filter usage-filter--project"><span>项目</span><ElSelect :model-value="projectId" clearable placeholder="全部项目" @update:model-value="selectProject"><ElOption value="" label="全部项目" /><ElOption v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
-      <ElButton class="usage-refresh" :disabled="isRefreshing" :loading="isRefreshing" @click="usageStore.retry()">{{ isRefreshing ? '刷新中…' : '刷新' }}</ElButton>
+      <label class="usage-filter usage-filter--project"><span>{{ t('au.project') }}</span><ElSelect :model-value="projectId" clearable :placeholder="t('au.allProjects')" @update:model-value="selectProject"><ElOption value="" :label="t('au.allProjects')" /><ElOption v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
+      <ElButton class="usage-refresh" :disabled="isRefreshing" :loading="isRefreshing" @click="usageStore.retry()">{{ isRefreshing ? t('common.refreshing') : t('common.refresh') }}</ElButton>
     </section>
 
-    <p v-if="errorMessage" class="usage-error" role="alert">{{ errorMessage }} <ElButton link type="primary" data-testid="token-usage-retry" @click="usageStore.retry()">重试</ElButton></p>
+    <p v-if="errorMessage" class="usage-error" role="alert">{{ errorMessage }} <ElButton link type="primary" data-testid="token-usage-retry" @click="usageStore.retry()">{{ t('common.retry') }}</ElButton></p>
     <ListSkeleton v-if="initialLoading" variant="row" :count="4" />
     <template v-else-if="response">
-      <p v-if="isRefreshing" class="usage-refreshing" role="status" aria-live="polite">正在刷新统计，当前结果仍保持可用…</p>
+      <p v-if="isRefreshing" class="usage-refreshing" role="status" aria-live="polite">{{ t('au.refreshingUsage') }}</p>
       <TokenUsageSummary :summary="response.currentUser" />
       <TokenUsageRanking :page="response.projects" @page-change="changePage" />
     </template>
-    <div v-else class="usage-unavailable" role="status"><strong>暂时没有可展示的统计</strong><span>请刷新后重试。</span><ElButton type="primary" data-testid="token-usage-retry" @click="usageStore.retry()">重试</ElButton></div>
+    <div v-else class="usage-unavailable" role="status"><strong>{{ t('au.usageEmpty') }}</strong><span>{{ t('au.usageEmptyDesc') }}</span><ElButton type="primary" data-testid="token-usage-retry" @click="usageStore.retry()">{{ t('common.retry') }}</ElButton></div>
   </div>
 </template>
 

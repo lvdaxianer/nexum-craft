@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { ElButton, ElCard, ElTag, ElTooltip } from 'element-plus'
 import { useScenarioTemplateStore } from '../stores/scenario-template.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ templateId: string; pending: boolean }>()
 const store = useScenarioTemplateStore()
@@ -15,11 +18,11 @@ const emit = defineEmits<{
   versionHistory: [id: string]
 }>()
 
-const reviewLabel = computed(() => template.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[template.value.reviewStatus]) : '')
-const publicationLabel = computed(() => template.value?.publicationStatus === 'PUBLIC' ? '已发布' : '未发布')
+const reviewLabel = computed(() => template.value ? ({ get PENDING() { return t('mk.reviewPending') }, get APPROVED() { return t('mk.reviewApproved') }, get REJECTED() { return t('mk.reviewRejected') } }[template.value.reviewStatus]) : '')
+const publicationLabel = computed(() => template.value?.publicationStatus === 'PUBLIC' ? t('mk.public') : t('mk.offline'))
 const unavailableLabel = computed(() => template.value?.unavailableReason === 'PROMPT_UNAVAILABLE'
-  ? '关联 Prompt 当前不可用'
-  : template.value?.unavailableReason === 'SKILL_DISABLED' ? '关联 Skill 当前不可用' : template.value?.unavailableReason ?? '')
+  ? t('sc.promptUnavailable')
+  : template.value?.unavailableReason === 'SKILL_DISABLED' ? t('sc.skillUnavailable') : template.value?.unavailableReason ?? '')
 const canManage = computed(() => template.value?.reviewStatus === 'APPROVED')
 const canDelete = computed(() => Boolean(template.value && !template.value.enabled && template.value.publicationStatus === 'OFFLINE'))
 </script>
@@ -36,30 +39,30 @@ const canDelete = computed(() => Boolean(template.value && !template.value.enabl
     <ElTooltip :content="template.name" :show-after="300" placement="top">
       <h3 class="scenario-template-card__title" :title="template.name">{{ template.name }}</h3>
     </ElTooltip>
-    <p class="scenario-template-card__description" :title="template.description">{{ template.description || '暂无描述' }}</p>
+    <p class="scenario-template-card__description" :title="template.description">{{ template.description || t('pj.noDescription') }}</p>
     <div class="scenario-template-card__summary">
       <span>Prompt v{{ template.promptVersion }}</span>
-      <span>{{ template.skills.length }} 个 Skill</span>
-      <span>{{ template.enabled ? '已启用' : '已停用' }}</span>
-      <span v-if="template.publishedVersion > 0">当前版本 v{{ template.publishedVersion }}</span>
+      <span>{{ t('sc.skillsCount', { n: template.skills.length }) }}</span>
+      <span>{{ template.enabled ? t('mk.enabledLabel') : t('mk.disabledLabel') }}</span>
+      <span v-if="template.publishedVersion > 0">{{ t('sc.currentVersionV', { version: template.publishedVersion }) }}</span>
     </div>
     <p v-if="!template.available && unavailableLabel" class="scenario-template-card__unavailable" role="status">{{ unavailableLabel }}</p>
     <div class="scenario-template-card__actions">
-      <ElButton class="secondary-action" :disabled="pending" data-testid="scenario-template-edit-button" @click="emit('edit', template.id)">编辑</ElButton>
-      <ElButton v-if="template.publishedVersion > 0" class="secondary-action" :disabled="pending" data-testid="scenario-template-version-history-button" @click="emit('versionHistory', template.id)">版本记录</ElButton>
+      <ElButton class="secondary-action" :disabled="pending" data-testid="scenario-template-edit-button" @click="emit('edit', template.id)">{{ t('pj.edit') }}</ElButton>
+      <ElButton v-if="template.publishedVersion > 0" class="secondary-action" :disabled="pending" data-testid="scenario-template-version-history-button" @click="emit('versionHistory', template.id)">{{ t('mk.versionRecord') }}</ElButton>
       <template v-if="template.reviewStatus === 'PENDING'">
-        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="scenario-template-approve-button" @click="emit('review', template.id, 'APPROVE')">通过审核</ElButton>
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="scenario-template-reject-button" @click="emit('review', template.id, 'REJECT')">驳回</ElButton>
+        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="scenario-template-approve-button" @click="emit('review', template.id, 'APPROVE')">{{ t('mk.approve') }}</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="scenario-template-reject-button" @click="emit('review', template.id, 'REJECT')">{{ t('mk.reject') }}</ElButton>
       </template>
       <template v-else-if="canManage">
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="scenario-template-toggle-enabled-button" @click="emit('toggleEnabled', template.id)">{{ template.enabled ? '停用' : '启用' }}</ElButton>
-        <ElTooltip :content="!template.enabled ? '请先启用后再发布' : ''" :disabled="template.enabled && !pending" :show-after="200" placement="top">
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="scenario-template-toggle-enabled-button" @click="emit('toggleEnabled', template.id)">{{ template.enabled ? t('mk.disable') : t('mk.enable') }}</ElButton>
+        <ElTooltip :content="!template.enabled ? t('mk.publishFirst') : ''" :disabled="template.enabled && !pending" :show-after="200" placement="top">
           <span class="action-trigger">
-            <ElButton class="secondary-action" :loading="pending" :disabled="pending || !template.enabled" data-testid="scenario-template-toggle-publication-button" @click="emit('togglePublication', template.id)">{{ template.publicationStatus === 'PUBLIC' ? '下线' : '发布' }}</ElButton>
+            <ElButton class="secondary-action" :loading="pending" :disabled="pending || !template.enabled" data-testid="scenario-template-toggle-publication-button" @click="emit('togglePublication', template.id)">{{ template.publicationStatus === 'PUBLIC' ? t('mk.unpublish') : t('mk.publish') }}</ElButton>
           </span>
         </ElTooltip>
       </template>
-      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="scenario-template-delete-button" @click="emit('delete', template.id)">删除</ElButton>
+      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="scenario-template-delete-button" @click="emit('delete', template.id)">{{ t('common.delete') }}</ElButton>
     </div>
   </ElCard>
 </template>

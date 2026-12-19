@@ -3,6 +3,9 @@ import { computed, shallowRef, watch } from 'vue'
 import { ElButton, ElUpload } from 'element-plus'
 import type { UploadFile, UploadFiles } from 'element-plus'
 import { listWorkspaceMaterialsRequest, uploadWorkspaceMaterialsRequest, type WorkspaceMaterialRecord } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -53,7 +56,7 @@ async function loadMaterials(): Promise<void> {
     materials.value = [...records.map((record) => toUploadedMaterial(record)), ...transient]
   } catch (error) {
     if (materialRevision.value === revision) {
-      materialsError.value = error instanceof Error ? error.message : '资料列表加载失败，请重试。'
+      materialsError.value = error instanceof Error ? error.message : t('ws.materialsLoadFailed')
     }
   } finally {
     if (materialRevision.value === revision) materialsLoading.value = false
@@ -110,7 +113,7 @@ async function submitMaterials(): Promise<void> {
     materialsError.value = ''
     applyUploadResults(pending, response.files)
   } catch (error) {
-    const message = error instanceof Error ? error.message : '资料上传失败，请重试。'
+    const message = error instanceof Error ? error.message : t('ws.uploadFailed')
     materials.value = materials.value.map((item) => pending.some((pendingItem) => pendingItem.id === item.id)
       ? { ...item, status: 'failed', errorMessage: message, retryable: true }
       : item)
@@ -128,7 +131,7 @@ function applyUploadResults(pending: MaterialItem[], results: Awaited<ReturnType
     const pendingItem = pendingById.get(item.id)
     if (!pendingItem) return item
     const result = resultQueues.get(pendingItem.filename)?.shift()
-    if (!result) return { ...item, status: 'failed' as const, errorMessage: '服务端未返回该文件结果，请重试。', retryable: true }
+    if (!result) return { ...item, status: 'failed' as const, errorMessage: t('ws.uploadNoResult'), retryable: true }
     if (result.status === 'UPLOADED') uploadedCount += 1
     return {
       ...item,
@@ -156,7 +159,7 @@ async function retryMaterial(item: MaterialItem): Promise<void> {
     applyUploadResults([item], response.files)
   } catch (error) {
     materials.value = materials.value.map((current) => current.id === item.id
-      ? { ...current, status: 'failed', errorMessage: error instanceof Error ? error.message : '资料上传失败，请重试。', retryable: true }
+      ? { ...current, status: 'failed', errorMessage: error instanceof Error ? error.message : t('ws.uploadFailed'), retryable: true }
       : current)
   } finally {
     uploadSubmitting.value = false
@@ -165,8 +168,8 @@ async function retryMaterial(item: MaterialItem): Promise<void> {
 </script>
 
 <template>
-  <section class="material-upload" aria-label="工作区资料上传">
-    <p class="material-upload__note">统一保存到 <code>references/raw/</code>，支持多选或拖拽；上传成功后可在左侧文件树 <code>references/raw</code> 下查看。</p>
+  <section class="material-upload" :aria-label="t('ws.uploadAria')">
+    <p class="material-upload__note">{{ t('ws.uploadNote') }}</p>
     <ElUpload
       class="material-dropzone"
       drag
@@ -178,13 +181,13 @@ async function retryMaterial(item: MaterialItem): Promise<void> {
       data-testid="material-upload"
     >
       <span class="material-dropzone__icon" aria-hidden="true">＋</span>
-      <strong>选择文件或拖到这里</strong>
-      <small>文件会写入本工作区的 references/raw/。</small>
+      <strong>{{ t('ws.uploadDropTitle') }}</strong>
+      <small>{{ t('ws.uploadDropHint') }}</small>
     </ElUpload>
-    <p v-if="materialsLoading && !materials.length" class="material-status" role="status" aria-live="polite">正在读取已上传资料…</p>
+    <p v-if="materialsLoading && !materials.length" class="material-status" role="status" aria-live="polite">{{ t('ws.materialsReading') }}</p>
     <div v-else-if="materialsError" class="material-status material-status--error" role="alert">
       <span>{{ materialsError }}</span>
-      <ElButton link type="danger" :disabled="materialsLoading" data-testid="material-list-retry" @click="loadMaterials">重试</ElButton>
+      <ElButton link type="danger" :disabled="materialsLoading" data-testid="material-list-retry" @click="loadMaterials">{{ t('common.retry') }}</ElButton>
     </div>
     <div v-if="materials.length" class="material-list" data-testid="material-list" aria-live="polite">
       <div v-for="material in materials" :key="material.id" class="material-locked" :class="`is-${material.status}`">
@@ -192,18 +195,18 @@ async function retryMaterial(item: MaterialItem): Promise<void> {
           <span class="material-file-icon" aria-hidden="true">DOC</span>
           <div>
             <strong>{{ material.filename }}</strong>
-            <small>{{ material.sizeLabel }} · {{ material.status === 'uploaded' ? material.path : material.status === 'uploading' ? '上传中…' : material.status === 'pending' ? '待上传' : material.errorMessage }}</small>
+            <small>{{ material.sizeLabel }} · {{ material.status === 'uploaded' ? material.path : material.status === 'uploading' ? t('ws.uploading') : material.status === 'pending' ? t('ws.pendingUpload') : material.errorMessage }}</small>
           </div>
         </div>
         <div class="material-locked__actions">
-          <span class="material-locked__badge">{{ material.status === 'uploaded' ? '已上传' : material.status === 'uploading' ? '上传中' : material.status === 'pending' ? '待上传' : '上传失败' }}</span>
-          <ElButton v-if="material.status === 'failed' && material.retryable" link type="danger" :disabled="uploadSubmitting" :data-testid="`material-retry-${material.filename}`" @click="retryMaterial(material)">重试</ElButton>
+          <span class="material-locked__badge">{{ material.status === 'uploaded' ? t('ws.uploaded') : material.status === 'uploading' ? t('ws.uploading') : material.status === 'pending' ? t('ws.pendingUpload') : t('ws.uploadFailedShort') }}</span>
+          <ElButton v-if="material.status === 'failed' && material.retryable" link type="danger" :disabled="uploadSubmitting" :data-testid="`material-retry-${material.filename}`" @click="retryMaterial(material)">{{ t('common.retry') }}</ElButton>
         </div>
       </div>
     </div>
     <div v-if="pendingMaterialCount || uploadSubmitting" class="material-submit-row">
-      <span class="material-submit-row__hint">{{ uploadSubmitting ? '正在上传资料…' : `待上传 ${pendingMaterialCount} 个文件` }}</span>
-      <ElButton data-testid="material-upload-submit" type="primary" :loading="uploadSubmitting" :disabled="uploadSubmitting" @click="submitMaterials">上传资料</ElButton>
+      <span class="material-submit-row__hint">{{ uploadSubmitting ? t('ws.uploadSubmitting') : t('ws.pendingFiles', { count: pendingMaterialCount }) }}</span>
+      <ElButton data-testid="material-upload-submit" type="primary" :loading="uploadSubmitting" :disabled="uploadSubmitting" @click="submitMaterials">{{ t('ws.uploadSubmit') }}</ElButton>
     </div>
   </section>
 </template>

@@ -7,6 +7,9 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import { beginGlobalLoading } from '@/components/feedback/global-loading'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useMarketplaceStore()
 const { mcpState } = storeToRefs(store)
@@ -24,9 +27,9 @@ async function authorize(id: string) {
   try {
     await delay(260)
     store.setMcpAuthorized(id, true)
-    ElMessage.success('MCP 已授权，后续工作区可以按作用域使用工具')
+    ElMessage.success(t('mk.mcpAuthorizedToast'))
   } catch (error) {
-    notifyError(error instanceof Error ? error.message : 'MCP 授权失败，请重试。')
+    notifyError(error instanceof Error ? error.message : t('mk.mcpAuthFailed'))
   } finally {
     pendingId.value = null
     stopGlobalLoading()
@@ -52,9 +55,9 @@ async function revoke() {
     await delay(260)
     store.setMcpAuthorized(confirmMcp.value.id, false)
     closeRevokeConfirm()
-    ElMessage.success('MCP 授权已撤销')
+    ElMessage.success(t('mk.mcpRevokedToast'))
   } catch (error) {
-    revokeError.value = error instanceof Error ? error.message : 'MCP 撤销授权失败，请重试。'
+    revokeError.value = error instanceof Error ? error.message : t('mk.mcpRevokeFailed')
     notifyError(revokeError.value)
   } finally {
     pendingId.value = null
@@ -65,17 +68,17 @@ async function revoke() {
 
 <template>
   <section class="resource-view">
-    <div class="resource-view__heading"><div><span class="resource-kicker">MCP MARKETPLACE</span><h2>MCP 广场</h2><p>授权可控的工具服务，并明确平台、项目和工作区作用域。</p></div><span class="resource-view__policy">默认最小权限</span></div>
-    <ListEmpty v-if="!mcpState.length" title="暂无 MCP 服务" description="平台还没有接入 MCP 工具服务，接入后可以在这里授权给项目和工作区使用。" />
+    <div class="resource-view__heading"><div><span class="resource-kicker">MCP MARKETPLACE</span><h2>{{ t('mk.mcpTitle') }}</h2><p>{{ t('mk.mcpDesc') }}</p></div><span class="resource-view__policy">{{ t('mk.mcpPolicy') }}</span></div>
+    <ListEmpty v-if="!mcpState.length" :title="t('mk.mcpEmpty')" :description="t('mk.mcpEmptyDesc')" />
     <div v-else class="resource-grid">
       <article v-for="mcp in mcpState" :key="mcp.id" class="resource-card">
-        <div class="resource-card__top"><span class="resource-icon">⌘</span><span class="scope-badge" :class="{ 'is-off': !mcp.authorized }">{{ mcp.authorized ? '已授权' : '未授权' }}</span></div>
+        <div class="resource-card__top"><span class="resource-icon">⌘</span><span class="scope-badge" :class="{ 'is-off': !mcp.authorized }">{{ mcp.authorized ? t('mk.authorized') : t('mk.unauthorized') }}</span></div>
         <h3>{{ mcp.name }}</h3><p>{{ mcp.description }}</p>
-        <dl class="mcp-meta"><div><dt>Endpoint</dt><dd>{{ mcp.endpoint }}</dd></div><div><dt>作用域</dt><dd>{{ mcp.scope }}</dd></div><div><dt>工具数</dt><dd>{{ mcp.tools }}</dd></div></dl>
-        <div class="resource-actions"><ElButton v-if="!mcp.authorized" type="primary" :loading="pendingId === mcp.id" :disabled="pendingId === mcp.id" @click="authorize(mcp.id)">授权使用</ElButton><ElButton v-else class="secondary-action danger-action" type="danger" plain :disabled="pendingId === mcp.id" @click="requestRevoke(mcp.id, $event)">撤销授权</ElButton></div>
+        <dl class="mcp-meta"><div><dt>Endpoint</dt><dd>{{ mcp.endpoint }}</dd></div><div><dt>{{ t('mk.scope') }}</dt><dd>{{ mcp.scope }}</dd></div><div><dt>{{ t('mk.toolCount') }}</dt><dd>{{ mcp.tools }}</dd></div></dl>
+        <div class="resource-actions"><ElButton v-if="!mcp.authorized" type="primary" :loading="pendingId === mcp.id" :disabled="pendingId === mcp.id" @click="authorize(mcp.id)">{{ t('mk.authorize') }}</ElButton><ElButton v-else class="secondary-action danger-action" type="danger" plain :disabled="pendingId === mcp.id" @click="requestRevoke(mcp.id, $event)">{{ t('mk.revoke') }}</ElButton></div>
       </article>
     </div>
-    <ActionConfirmPopover :open="Boolean(confirmMcp)" :reference="confirmMcpReference" title="撤销 MCP 授权？" description="撤销后，引用该 MCP 的项目和工作区将无法继续调用其工具。" :error="revokeError" :submitting="pendingId === confirmMcpId" danger @close="closeRevokeConfirm" @confirm="revoke" />
+    <ActionConfirmPopover :open="Boolean(confirmMcp)" :reference="confirmMcpReference" :title="t('mk.revokeTitle')" :description="t('mk.revokeDesc')" :error="revokeError" :submitting="pendingId === confirmMcpId" danger @close="closeRevokeConfirm" @confirm="revoke" />
   </section>
 </template>
 

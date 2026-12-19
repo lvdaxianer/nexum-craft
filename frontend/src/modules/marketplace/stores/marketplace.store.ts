@@ -22,6 +22,7 @@ import {
 } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 import type { SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
+import { translate } from '@/i18n'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
 
@@ -76,29 +77,29 @@ export interface ModelFormValues {
 }
 
 export const MODEL_TYPE_LABELS: Record<ModelType, string> = {
-  'text-generation': '文本生成',
-  multimodal: '多模态',
+  get 'text-generation'() { return translate('mk.typeText') },
+  get multimodal() { return translate('mk.typeMultimodal') },
 }
 
 export const MODEL_SERVICE_SOURCE_LABELS: Record<ModelServiceSource, string> = {
-  'company-gateway': '公司统一模型网关',
-  'private-inference-node': '私有化推理节点',
-  'local-model-service': '本地模型服务',
-  'openai-compatible-gateway': 'OpenAI 兼容协议网关',
+  get 'company-gateway'() { return translate('mk.sourceCompany') },
+  get 'private-inference-node'() { return translate('mk.sourcePrivate') },
+  get 'local-model-service'() { return translate('mk.sourceLocal') },
+  get 'openai-compatible-gateway'() { return translate('mk.sourceOpenAI') },
 }
 
 export const MODEL_CAPABILITY_LABELS: Record<ModelCapability, string> = {
-  'text-input': '文本输入',
-  'code-generation': '代码生成',
-  'code-completion': '代码补全',
-  'code-analysis': '代码分析',
-  reasoning: '复杂推理',
-  'long-context': '长上下文',
-  'image-input': '图片输入',
-  'image-understanding': '图片理解',
-  'tool-calling': '工具调用',
-  'function-calling': '函数调用',
-  streaming: '流式输出',
+  get 'text-input'() { return translate('mk.capTextInput') },
+  get 'code-generation'() { return translate('mk.capCodeGen') },
+  get 'code-completion'() { return translate('mk.capCodeCompletion') },
+  get 'code-analysis'() { return translate('mk.capCodeAnalysis') },
+  get reasoning() { return translate('mk.capReasoning') },
+  get 'long-context'() { return translate('mk.capLongContext') },
+  get 'image-input'() { return translate('mk.capImageInput') },
+  get 'image-understanding'() { return translate('mk.capImageUnderstanding') },
+  get 'tool-calling'() { return translate('mk.capToolCalling') },
+  get 'function-calling'() { return translate('mk.capFunctionCalling') },
+  get streaming() { return translate('mk.capStreaming') },
 }
 
 interface SkillVersionState {
@@ -114,9 +115,9 @@ const MODEL_CONTEXT_MIN = 1
 const MODEL_OUTPUT_MIN = 1
 
 const seedMcps: McpRecord[] = [
-  { id: 'mcp-git', name: 'Git 仓库服务', description: '读取仓库、分支和提交信息。', endpoint: 'mcp://git.internal', authorized: true, scope: '平台公共', tools: 8 },
-  { id: 'mcp-files', name: '工作区文件服务', description: '在分配路径范围内读写文件和资源。', endpoint: 'mcp://workspace-files', authorized: true, scope: '工作区', tools: 12 },
-  { id: 'mcp-ci', name: 'CI 检查服务', description: '触发并读取项目质量检查结果。', endpoint: 'mcp://ci.internal', authorized: false, scope: '项目授权', tools: 6 },
+  { id: 'mcp-git', get name() { return translate('mk.mcpGitName') }, get description() { return translate('mk.mcpGitDesc') }, endpoint: 'mcp://git.internal', authorized: true, get scope() { return translate('mk.mcpScopePlatform') }, tools: 8 },
+  { id: 'mcp-files', get name() { return translate('mk.mcpFilesName') }, get description() { return translate('mk.mcpFilesDesc') }, endpoint: 'mcp://workspace-files', authorized: true, get scope() { return translate('mk.mcpScopeWorkspace') }, tools: 12 },
+  { id: 'mcp-ci', get name() { return translate('mk.mcpCiName') }, get description() { return translate('mk.mcpCiDesc') }, endpoint: 'mcp://ci.internal', authorized: false, get scope() { return translate('mk.mcpScopeProject') }, tools: 6 },
 ]
 
 /**
@@ -151,12 +152,12 @@ function normalizeModelValues(values: ModelFormValues): ModelFormValues {
  * @date 2026-12-03
  */
 function validateModelValues(models: ModelRecord[], values: ModelFormValues, currentId?: string): void {
-  if (!values.name || !values.provider || !values.accessUrl || !values.model) throw new Error('模型名称、服务来源、访问 URL 和模型标识不能为空')
-  if (typeof values.contextWindow !== 'number' || values.contextWindow < MODEL_CONTEXT_MIN) throw new Error('上下文长度必须大于 0')
-  if (typeof values.maxOutputTokens !== 'number' || values.maxOutputTokens < MODEL_OUTPUT_MIN) throw new Error('最大输出 token 数必须大于 0')
-  if (values.maxOutputTokens > values.contextWindow) throw new Error('最大输出 token 数不能超过上下文长度')
+  if (!values.name || !values.provider || !values.accessUrl || !values.model) throw new Error(translate('mk.modelFieldsRequired'))
+  if (typeof values.contextWindow !== 'number' || values.contextWindow < MODEL_CONTEXT_MIN) throw new Error(translate('mk.contextPositive'))
+  if (typeof values.maxOutputTokens !== 'number' || values.maxOutputTokens < MODEL_OUTPUT_MIN) throw new Error(translate('mk.maxOutputPositive'))
+  if (values.maxOutputTokens > values.contextWindow) throw new Error(translate('mk.maxOutputExceeds'))
   const duplicate = models.some((model) => model.id !== currentId && model.model.toLowerCase() === values.model.toLowerCase())
-  if (duplicate) throw new Error('模型标识已存在，请更换后重试')
+  if (duplicate) throw new Error(translate('mk.modelExists'))
 }
 
 /**
@@ -240,7 +241,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
       state.pageSize = result.pageSize
       state.total = logicalTotal
     } catch (error) {
-      if (revision === skillRevision[key]) state.error = error instanceof Error ? error.message : 'Skill 加载失败，请重试。'
+      if (revision === skillRevision[key]) state.error = error instanceof Error ? error.message : translate('mk.skillLoadFailed')
     } finally {
       if (revision === skillRevision[key]) state.loading = false
     }
@@ -311,7 +312,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
       state.pageSize = result.pageSize
       state.total = result.total
     } catch (error) {
-      state.error = error instanceof Error ? error.message : 'Skill 版本加载失败，请重试。'
+      state.error = error instanceof Error ? error.message : translate('mk.skillVersionsLoadFailed')
     } finally {
       state.loading = false
     }
@@ -369,7 +370,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
 
   async function removeSkill(id: string): Promise<void> {
     const record = findSkill(id)
-    if (!record) throw new Error('Skill 不存在')
+    if (!record) throw new Error(translate('mk.skillNotFound'))
     await withSkillAction(id, () => deleteSkillResourceRequest(id, record.resourceLockVersion ?? record.lockVersion))
     removeSkillRecord(id)
   }
@@ -386,7 +387,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
       const result = await listModelsRequest()
       if (revision === modelRevision) modelState.value = result.items
     } catch (error) {
-      modelError.value = error instanceof Error ? error.message : '模型加载失败，请重试。'
+      modelError.value = error instanceof Error ? error.message : translate('pj.modelLoadFailed')
     } finally {
       modelLoading.value = false
     }
@@ -394,7 +395,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
 
   async function setModelEnabled(id: string, enabled: boolean): Promise<ModelRecord> {
     const target = modelState.value.find((model) => model.id === id)
-    if (!target) throw new Error('模型不存在')
+    if (!target) throw new Error(translate('mk.modelNotFound'))
     modelRevision += 1
     const updated = await setModelEnabledRequest(id, enabled)
     modelState.value = modelState.value.map((model) => model.id === id ? updated : model)
@@ -410,7 +411,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    * @date 2026-12-03
    */
   async function probeModel(id: string): Promise<ModelRecord> {
-    if (!findModel(id)) throw new Error('模型不存在')
+    if (!findModel(id)) throw new Error(translate('mk.modelNotFound'))
     const probed = await probeModelRequest(id)
     modelState.value = modelState.value.map((model) => model.id === id ? probed : model)
     return probed
@@ -456,7 +457,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    */
   async function updateModel(id: string, values: ModelFormValues): Promise<ModelRecord> {
     const current = findModel(id)
-    if (!current) throw new Error('模型不存在')
+    if (!current) throw new Error(translate('mk.modelNotFound'))
     const normalized = normalizeModelValues(values)
     validateModelValues(modelState.value, normalized, id)
     modelRevision += 1
@@ -475,7 +476,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
    */
   async function removeModel(id: string): Promise<void> {
     const target = findModel(id)
-    if (!target) throw new Error('模型不存在')
+    if (!target) throw new Error(translate('mk.modelNotFound'))
     modelRevision += 1
     await deleteModelRequest(id)
     modelState.value = modelState.value.filter((model) => model.id !== id)

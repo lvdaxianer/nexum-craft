@@ -10,6 +10,7 @@ import {
 } from '../quick-session-api'
 import { createSessionActions } from './session-actions'
 import { useSessionTagStore } from './session-tag.store'
+import { translate } from '@/i18n'
 
 export interface SessionListState extends QuickSessionPage {
   loading: boolean
@@ -128,7 +129,7 @@ export const useSessionStore = defineStore('quick-session', () => {
     listState.value = {
       ...listState.value,
       loading: false,
-      error: error instanceof Error ? error.message : '会话列表加载失败，请重试。',
+      error: error instanceof Error ? error.message : translate('sn.listLoadFailed2'),
     }
   }
 

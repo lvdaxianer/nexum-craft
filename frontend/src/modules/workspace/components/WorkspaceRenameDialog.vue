@@ -2,6 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { ElButton, ElDrawer, ElInput } from 'element-plus'
 import { useWorkspaceStore } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -31,7 +34,7 @@ watch(name, () => {
 function confirm(): void {
   const normalizedName = name.value.trim()
   if (!normalizedName) {
-    validationError.value = '请输入工作区名称。'
+    validationError.value = t('ws.nameRequired')
     return
   }
   emit('confirm', normalizedName)
@@ -59,21 +62,21 @@ function closeOnEscape(): void {
         <div class="workspace-rename-dialog__heading">
           <div>
             <p>WORKSPACE</p>
-            <h2>重命名工作区</h2>
+            <h2>{{ t('ws.renameTitle') }}</h2>
           </div>
-          <ElButton text aria-label="关闭重命名对话框" :disabled="submitting" @click="emit('close')">×</ElButton>
+          <ElButton text :aria-label="t('ws.closeRenameAria')" :disabled="submitting" @click="emit('close')">×</ElButton>
         </div>
       </template>
-      <p class="workspace-rename-dialog__description">修改名称后，项目抽屉、工作区标签和当前会话会同步更新。</p>
+      <p class="workspace-rename-dialog__description">{{ t('ws.renameDesc') }}</p>
       <label class="workspace-rename-dialog__field">
-        <span>工作区名称</span>
+        <span>{{ t('ws.nameLabel') }}</span>
         <ElInput v-model="name" :disabled="submitting" autofocus maxlength="128" show-word-limit @keyup.enter="confirm" />
       </label>
       <p v-if="error || validationError" class="workspace-rename-dialog__error" role="alert">{{ error || validationError }}</p>
       <template #footer>
         <div class="workspace-rename-dialog__actions">
-          <ElButton data-testid="rename-cancel" :disabled="submitting" @click="emit('close')">取消</ElButton>
-          <ElButton data-testid="rename-confirm" type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? '保存中…' : '保存名称' }}</ElButton>
+          <ElButton data-testid="rename-cancel" :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
+          <ElButton data-testid="rename-confirm" type="primary" :loading="submitting" :disabled="submitting" @click="confirm">{{ submitting ? t('common.saving') : t('ws.saveName') }}</ElButton>
         </div>
       </template>
     </ElDrawer>

@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import { archiveWorkspaceRequest, cancelWorkspaceTaskRequest, cloneWorkspaceRequest, getWorkspaceRequest, renameWorkspaceRequest, restoreWorkspaceRequest, createSnapshotRequest, createWorkspaceRequest, deleteWorkspaceRequest, listSnapshotsRequest, listWorkspacesRequest, restoreSnapshotRequest, retryWorkspaceTaskRequest, type WorkspaceInput } from '../api'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '@/mock/fixtures/workspace.fixture'
+import { translate } from '@/i18n'
 
 export type WorkspaceStatus = 'ready' | 'running' | 'paused'
 export type WorkspaceTaskStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
@@ -55,17 +56,17 @@ export interface WorkspaceDetailState {
 }
 
 export const workspaceStatusLabels: Record<WorkspaceStatus, string> = {
-  ready: '就绪',
-  running: '运行中',
-  paused: '已暂停',
+  get ready() { return translate('ws.stateReady') },
+  get running() { return translate('ws.stateRunning') },
+  get paused() { return translate('ws.statePaused') },
 }
 
 export const workspaceTaskStatusLabels: Record<WorkspaceTaskStatus, string> = {
-  queued: '排队中',
-  processing: '处理中',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
+  get queued() { return translate('ws.stateQueued') },
+  get processing() { return translate('ws.stateProcessing') },
+  get completed() { return translate('ws.stateCompleted') },
+  get failed() { return translate('ws.stateFailed') },
+  get cancelled() { return translate('ws.stateCancelled') },
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
@@ -121,7 +122,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * @date 2026-12-02
    */
   function getTaskErrorMessage(error: unknown) {
-    return error instanceof Error ? error.message : '工作区任务操作失败，请重试。'
+    return error instanceof Error ? error.message : translate('ws.taskActionFailed')
   }
 
   /**
@@ -197,7 +198,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       workspaceState.value = await listWorkspacesRequest()
       return true
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '工作区列表加载失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.listLoadFailed')
       return false
     } finally {
       isRefreshing.value = false
@@ -215,7 +216,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       return workspaces
     } catch (error) {
       if (getProjectWorkspaceState(projectId).revision === revision) {
-        updateProjectWorkspaceState(projectId, { loading: false, error: error instanceof Error ? error.message : '项目工作区加载失败，请重试。' })
+        updateProjectWorkspaceState(projectId, { loading: false, error: error instanceof Error ? error.message : translate('ws.projectWsLoadFailed') })
       }
       return []
     }
@@ -232,7 +233,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       return workspace
     } catch (error) {
       if (getWorkspaceDetailState(id).revision === revision) {
-        updateWorkspaceDetailState(id, { loading: false, error: error instanceof Error ? error.message : '工作区详情加载失败，请重试。' })
+        updateWorkspaceDetailState(id, { loading: false, error: error instanceof Error ? error.message : translate('ws.detailLoadFailed') })
       }
       return undefined
     }
@@ -338,7 +339,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       errorMessage.value = ''
       return updated
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '工作区重命名失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.renameFailed')
       throw error
     }
   }
@@ -367,7 +368,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       errorMessage.value = ''
       return snapshots
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '工作区快照加载失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.snapshotsLoadFailed')
       return []
     }
   }
@@ -379,7 +380,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       errorMessage.value = ''
       return snapshot
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '工作区快照创建失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.snapshotCreateFailed2')
       throw error
     }
   }

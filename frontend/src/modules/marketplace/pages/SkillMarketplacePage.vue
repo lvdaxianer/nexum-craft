@@ -10,6 +10,9 @@ import { useMarketplaceStore } from '../stores/marketplace.store'
 import { getSkillVersionContentUrl } from '../api'
 import type { SkillResource, SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 type ReviewStatusFilter = 'all' | 'APPROVED' | 'REJECTED'
 type EnabledFilter = 'all' | 'enabled' | 'disabled'
@@ -17,24 +20,24 @@ type PublicationFilter = 'all' | 'PUBLIC' | 'OFFLINE'
 type GlobalFilter = 'all' | 'referenced' | 'unreferenced'
 
 const reviewStatusOptions: Array<{ value: ReviewStatusFilter; label: string }> = [
-  { value: 'all', label: '全部审核状态' },
-  { value: 'APPROVED', label: '已通过' },
-  { value: 'REJECTED', label: '已驳回' },
+  { value: 'all', label: t('mk.allReview') },
+  { value: 'APPROVED', label: t('mk.approvedFilter') },
+  { value: 'REJECTED', label: t('mk.reviewRejected') },
 ]
 const enabledOptions: Array<{ value: EnabledFilter; label: string }> = [
-  { value: 'all', label: '全部启用状态' },
-  { value: 'enabled', label: '已启用' },
-  { value: 'disabled', label: '已停用' },
+  { value: 'all', label: t('mk.allEnabled') },
+  { value: 'enabled', label: t('mk.enabledLabel') },
+  { value: 'disabled', label: t('mk.disabledLabel') },
 ]
 const publicationOptions: Array<{ value: PublicationFilter; label: string }> = [
-  { value: 'all', label: '全部发布状态' },
-  { value: 'PUBLIC', label: '已发布' },
-  { value: 'OFFLINE', label: '未发布' },
+  { value: 'all', label: t('mk.allPublication') },
+  { value: 'PUBLIC', label: t('mk.public') },
+  { value: 'OFFLINE', label: t('mk.offline') },
 ]
 const globalOptions: Array<{ value: GlobalFilter; label: string }> = [
-  { value: 'all', label: '全部全局状态' },
-  { value: 'referenced', label: '已引用全局' },
-  { value: 'unreferenced', label: '未引用全局' },
+  { value: 'all', label: t('mk.allGlobal') },
+  { value: 'referenced', label: t('mk.globalReferenced') },
+  { value: 'unreferenced', label: t('mk.globalUnreferenced') },
 ]
 
 const store = useMarketplaceStore()
@@ -126,13 +129,13 @@ async function uploadSkill(input: SkillUploadInput): Promise<void> {
     uploadOpen.value = false
     activeTab.value = 'PENDING'
     if (records.length === 0) {
-      ElMessage.info('未创建任何 Skill。')
+      ElMessage.info(t('mk.noneCreated'))
       return
     }
     const names = records.map((record) => record.name).join('、')
-    ElMessage.success(`成功创建 ${records.length} 个 Skill：${names}`)
+    ElMessage.success(t('mk.createdCount', { count: records.length, names }))
   } catch (error) {
-    uploadError.value = error instanceof Error ? error.message : 'Skill 上传失败，请重试。'
+    uploadError.value = error instanceof Error ? error.message : t('mk.skillUploadFailed')
   } finally {
     uploadSubmitting.value = false
   }
@@ -159,8 +162,8 @@ function closeReview(force = false): void {
 }
 
 const reviewDialogTitle = computed(() => {
-  const action = reviewDecision.value === 'APPROVE' ? '通过' : '驳回'
-  return reviewVersion.value != null ? `${action} v${reviewVersion.value} 审核` : `${action} Skill 审核`
+  const action = reviewDecision.value === 'APPROVE' ? t('mk.actionApprove') : t('mk.reject')
+  return reviewVersion.value != null ? t('mk.reviewTitleVersion', { action, version: reviewVersion.value }) : t('mk.reviewTitleGeneric', { action })
 })
 
 async function submitReview(): Promise<void> {
@@ -184,9 +187,9 @@ async function submitReview(): Promise<void> {
       if (reviewDecision.value === 'APPROVE') activeTab.value = 'REVIEWED'
     }
     closeReview(true)
-    ElMessage.success(reviewDecision.value === 'APPROVE' ? 'Skill 审核已通过。' : 'Skill 已驳回。')
+    ElMessage.success(reviewDecision.value === 'APPROVE' ? t('mk.reviewPassedToast') : t('mk.reviewRejectedToast'))
   } catch (error) {
-    showError(error, 'Skill 审核失败，请重试。')
+    showError(error, t('mk.reviewFailed'))
   } finally {
     reviewSubmitting.value = false
   }
@@ -198,14 +201,14 @@ async function toggleEnabled(id: string): Promise<void> {
   const enabled = !target.enabled
   if (!enabled) {
     try {
-      await ElMessageBox.confirm('停用后，Skill 不会再提供给新的使用方。', '确认停用 Skill？', { type: 'warning', confirmButtonText: '确认停用', cancelButtonText: '取消' })
+      await ElMessageBox.confirm(t('mk.disableSkillDesc'), t('mk.disableSkillTitle'), { type: 'warning', confirmButtonText: t('mk.confirmDisable'), cancelButtonText: t('common.cancel') })
     } catch { return }
   }
   try {
     await store.setSkillEnabled(id, { enabled, version: target.resourceLockVersion ?? target.lockVersion })
-    ElMessage.success(enabled ? 'Skill 已启用。' : 'Skill 已停用。')
+    ElMessage.success(enabled ? t('mk.skillEnabledToast') : t('mk.skillDisabledToast'))
   } catch (error) {
-    showError(error, 'Skill 状态更新失败，请重试。')
+    showError(error, t('mk.skillToggleFailed'))
   }
 }
 
@@ -215,14 +218,14 @@ async function togglePublication(id: string): Promise<void> {
   const published = target.publicationStatus !== 'PUBLIC'
   if (published) {
     try {
-      await ElMessageBox.confirm('发布后，已审核通过且启用的 Skill 会进入公共目录。', '确认发布 Skill？', { confirmButtonText: '确认发布', cancelButtonText: '取消' })
+      await ElMessageBox.confirm(t('mk.publishSkillDesc'), t('mk.publishSkillTitle'), { confirmButtonText: t('mk.confirmPublish'), cancelButtonText: t('common.cancel') })
     } catch { return }
   }
   try {
     await store.setSkillPublication(id, { published, version: target.resourceLockVersion ?? target.lockVersion })
-    ElMessage.success(published ? 'Skill 已发布。' : 'Skill 已下线。')
+    ElMessage.success(published ? t('mk.skillPublishedToast') : t('mk.skillUnpublishedToast'))
   } catch (error) {
-    showError(error, 'Skill 发布状态更新失败，请重试。')
+    showError(error, t('mk.skillPublicationFailed'))
   }
 }
 
@@ -237,18 +240,18 @@ async function toggleGlobal(id: string): Promise<void> {
   const referenced = Boolean(target.globalReferenced)
   try {
     await ElMessageBox.confirm(
-      referenced ? '取消后，Runtime 不再把该 Skill 作为全局能力提供。' : '引用后，Runtime 会把该 Skill 注册为全局能力；发布状态不影响此次引用。',
-      referenced ? '确认取消全局引用？' : '确认引用全局 Skill？',
-      { type: 'warning', confirmButtonText: referenced ? '确认取消' : '确认引用', cancelButtonText: '取消' },
+      referenced ? t('mk.globalOffDesc') : t('mk.globalOnDesc'),
+      referenced ? t('mk.globalOffTitle') : t('mk.globalOnTitle'),
+      { type: 'warning', confirmButtonText: referenced ? t('mk.confirmOff') : t('mk.confirmOn'), cancelButtonText: t('common.cancel') },
     )
   } catch { return }
   try {
     const version = target.resourceLockVersion ?? target.lockVersion
     if (referenced) await store.cancelSkillGlobalReference(id, version)
     else await store.referenceSkillGlobally(id, { version })
-    ElMessage.success(referenced ? '已取消全局引用。' : 'Skill 已引用到 Runtime 全局。')
+    ElMessage.success(referenced ? t('mk.globalOffToast') : t('mk.globalOnToast'))
   } catch (error) {
-    showError(error, referenced ? '取消全局引用失败，请重试。' : '引用全局失败，请重试。')
+    showError(error, referenced ? t('mk.globalOffFailed') : t('mk.globalOnFailed'))
   }
 }
 
@@ -256,12 +259,12 @@ async function deleteSkill(id: string): Promise<void> {
   const target = store.findSkill(id)
   if (!target) return
   try {
-    await ElMessageBox.confirm(`删除“${target.name}”？删除后会从 Skill 广场隐藏，已绑定场景模板不受影响。`, '确认删除 Skill？', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(t('mk.deleteSkillConfirm', { name: target.name }), t('mk.deleteSkillTitle'), { type: 'warning', confirmButtonText: t('pj.confirmDelete'), cancelButtonText: t('common.cancel') })
     await store.removeSkill(id)
-    ElMessage.success('Skill 已删除。')
+    ElMessage.success(t('mk.skillDeletedToast'))
   } catch (error) {
     if (error === 'cancel' || error === 'close') return
-    showError(error, 'Skill 删除失败，请重试。')
+    showError(error, t('mk.skillDeleteFailed'))
   }
 }
 
@@ -289,14 +292,14 @@ async function switchCurrentVersion(version: number): Promise<void> {
   const record = versionState.value?.items.find((item) => item.version === version)
   if (!target || !record || record.current || record.reviewStatus !== 'APPROVED') return
   try {
-    await ElMessageBox.confirm(`将 v${version} 设置为“${target.name}”的当前版本？`, '确认切换当前版本？', { type: 'warning', confirmButtonText: '确认切换', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(t('mk.switchVersionConfirm', { version, name: target.name }), t('mk.switchVersionTitle'), { type: 'warning', confirmButtonText: t('mk.confirmSwitch'), cancelButtonText: t('common.cancel') })
   } catch { return }
   versionSwitching.value = true
   try {
     await store.setSkillCurrentVersion(target.id, version, target.resourceLockVersion ?? target.lockVersion)
-    ElMessage.success(`已切换到 v${version}，旧版本仍保持不变。`)
+    ElMessage.success(t('mk.switchedToast', { version }))
   } catch (error) {
-    showError(error, '当前版本切换失败，请重试。')
+    showError(error, t('mk.switchFailed'))
   } finally {
     versionSwitching.value = false
   }
@@ -308,51 +311,51 @@ async function switchCurrentVersion(version: number): Promise<void> {
     <div class="resource-view__heading">
       <div>
         <span class="resource-kicker">SKILL MARKETPLACE</span>
-        <h2>Skill 资源</h2>
-        <p>上传 Skill 后先进入待审核；审核通过并启用后可独立引用到 Runtime 全局，发布状态不受影响。</p>
+        <h2>{{ t('mk.skillTitle') }}</h2>
+        <p>{{ t('mk.skillDesc') }}</p>
       </div>
-      <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">上传 Skill</ElButton>
+      <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">{{ t('mk.uploadSkillTitle') }}</ElButton>
     </div>
 
-    <section class="skill-toolbar" aria-label="Skill 筛选">
-      <ElInput v-model="filters.keyword" clearable placeholder="搜索 Skill 名称" data-testid="skill-filter-keyword" />
-      <ElSelect v-if="activeTab === 'REVIEWED'" v-model="filters.reviewStatus" aria-label="审核状态筛选" data-testid="skill-filter-review-status">
+    <section class="skill-toolbar" :aria-label="t('mk.skillToolbarAria')">
+      <ElInput v-model="filters.keyword" clearable :placeholder="t('mk.searchSkill')" data-testid="skill-filter-keyword" />
+      <ElSelect v-if="activeTab === 'REVIEWED'" v-model="filters.reviewStatus" :aria-label="t('mk.reviewStatusFilterAria')" data-testid="skill-filter-review-status">
         <ElOption v-for="option in reviewStatusOptions" :key="option.value" :value="option.value" :label="option.label" />
       </ElSelect>
-      <ElSelect v-model="filters.enabled" aria-label="启用状态筛选" data-testid="skill-filter-enabled">
+      <ElSelect v-model="filters.enabled" :aria-label="t('mk.enabledFilterAria')" data-testid="skill-filter-enabled">
         <ElOption v-for="option in enabledOptions" :key="option.value" :value="option.value" :label="option.label" />
       </ElSelect>
-      <ElSelect v-model="filters.publicationStatus" aria-label="发布状态筛选" data-testid="skill-filter-publication">
+      <ElSelect v-model="filters.publicationStatus" :aria-label="t('mk.publicationFilterAria')" data-testid="skill-filter-publication">
         <ElOption v-for="option in publicationOptions" :key="option.value" :value="option.value" :label="option.label" />
       </ElSelect>
-      <ElSelect v-model="filters.globalReferenced" aria-label="全局引用筛选" data-testid="skill-filter-global">
+      <ElSelect v-model="filters.globalReferenced" :aria-label="t('mk.globalFilterAria')" data-testid="skill-filter-global">
         <ElOption v-for="option in globalOptions" :key="option.value" :value="option.value" :label="option.label" />
       </ElSelect>
-      <ElButton v-if="hasActiveFilters" text data-testid="skill-filter-clear" @click="clearFilters">清除筛选</ElButton>
+      <ElButton v-if="hasActiveFilters" text data-testid="skill-filter-clear" @click="clearFilters">{{ t('common.clearFilters') }}</ElButton>
     </section>
 
     <ElTabs v-model="activeTab" class="skill-tabs">
-      <ElTabPane label="已审核" name="REVIEWED">
+      <ElTabPane :label="t('mk.reviewedTab')" name="REVIEWED">
         <div class="tab-toolbar">
-          <span>已审核资源：{{ hasStatusFilters ? `${filteredReviewedIds.length} / ${skillTabs.reviewed.total}` : skillTabs.reviewed.total }}</span>
-          <ElButton text :loading="skillTabs.reviewed.loading" @click="refreshTab('REVIEWED')">刷新</ElButton>
+          <span>{{ t('mk.reviewedResLabel') }}{{ hasStatusFilters ? `${filteredReviewedIds.length} / ${skillTabs.reviewed.total}` : skillTabs.reviewed.total }}</span>
+          <ElButton text :loading="skillTabs.reviewed.loading" @click="refreshTab('REVIEWED')">{{ t('common.refresh') }}</ElButton>
         </div>
-        <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="refreshTab('REVIEWED')">重试</ElButton></p>
+        <p v-if="skillTabs.reviewed.error" class="state-error" role="alert">{{ skillTabs.reviewed.error }} <ElButton text @click="refreshTab('REVIEWED')">{{ t('common.retry') }}</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.reviewed.loading && skillTabs.reviewed.items.length === 0" variant="card" />
-        <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" :description="filters.keyword.trim() ? '未找到匹配名称的已审核 Skill' : '暂无已审核 Skill'" />
-        <ElEmpty v-else-if="filteredReviewedIds.length === 0" description="没有匹配当前状态筛选的 Skill">
-          <ElButton type="primary" plain data-testid="skill-empty-clear" @click="clearFilters">清除筛选</ElButton>
+        <ElEmpty v-else-if="skillTabs.reviewed.items.length === 0" :description="filters.keyword.trim() ? t('mk.reviewedEmptyMatch') : t('mk.reviewedEmpty')" />
+        <ElEmpty v-else-if="filteredReviewedIds.length === 0" :description="t('mk.emptyFilterDesc')">
+          <ElButton type="primary" plain data-testid="skill-empty-clear" @click="clearFilters">{{ t('common.clearFilters') }}</ElButton>
         </ElEmpty>
         <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredReviewedIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @delete="deleteSkill" /></div>
       </ElTabPane>
-      <ElTabPane label="待审核" name="PENDING">
+      <ElTabPane :label="t('mk.pendingTab')" name="PENDING">
         <div class="tab-toolbar">
-          <span>待审核资源：{{ skillTabs.pending.total }}</span>
-          <ElButton text :loading="skillTabs.pending.loading" @click="refreshTab('PENDING')">刷新</ElButton>
+          <span>{{ t('mk.pendingResLabel') }}{{ skillTabs.pending.total }}</span>
+          <ElButton text :loading="skillTabs.pending.loading" @click="refreshTab('PENDING')">{{ t('common.refresh') }}</ElButton>
         </div>
-        <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="refreshTab('PENDING')">重试</ElButton></p>
+        <p v-if="skillTabs.pending.error" class="state-error" role="alert">{{ skillTabs.pending.error }} <ElButton text @click="refreshTab('PENDING')">{{ t('common.retry') }}</ElButton></p>
         <ListSkeleton v-else-if="skillTabs.pending.loading && skillTabs.pending.items.length === 0" variant="card" />
-        <ElEmpty v-else-if="skillTabs.pending.items.length === 0" :description="filters.keyword.trim() ? '未找到匹配名称的待审核 Skill' : '暂无待审核 Skill'" />
+        <ElEmpty v-else-if="skillTabs.pending.items.length === 0" :description="filters.keyword.trim() ? t('mk.pendingEmptyMatch') : t('mk.pendingEmpty')" />
         <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredPendingIds" :key="id" :skill-id="id" :pending-tab="true" @version-history="openVersionHistory" @review="openReview" @delete="deleteSkill" /></div>
       </ElTabPane>
     </ElTabs>
@@ -377,7 +380,7 @@ async function switchCurrentVersion(version: number): Promise<void> {
             <p>SKILL REVIEW</p>
             <h2>{{ reviewDialogTitle }}</h2>
           </div>
-          <ElButton text aria-label="关闭审核对话框" :disabled="reviewSubmitting" @click="closeReview()">×</ElButton>
+          <ElButton text :aria-label="t('mk.closeReview')" :disabled="reviewSubmitting" @click="closeReview()">×</ElButton>
         </div>
       </template>
 
@@ -385,13 +388,13 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <span class="skill-review-dialog__target-badge" aria-hidden="true">SKILL</span>
         <strong>{{ reviewTarget.name }}</strong>
       </div>
-      <ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="reviewDecision === 'APPROVE' ? '可选：填写审核备注' : '请填写驳回原因'" :disabled="reviewSubmitting" />
-      <p v-if="reviewDecision === 'REJECT' && !reviewComment.trim()" class="review-hint">驳回时建议填写清晰的处理意见。</p>
+      <ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="reviewDecision === 'APPROVE' ? t('mk.reviewApprovePlaceholder') : t('mk.reviewRejectPlaceholder')" :disabled="reviewSubmitting" />
+      <p v-if="reviewDecision === 'REJECT' && !reviewComment.trim()" class="review-hint">{{ t('mk.rejectHint') }}</p>
 
       <template #footer>
         <div class="skill-review-dialog__actions">
-          <ElButton :disabled="reviewSubmitting" @click="closeReview()">取消</ElButton>
-          <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? '提交中…' : '确认' }}</ElButton>
+          <ElButton :disabled="reviewSubmitting" @click="closeReview()">{{ t('common.cancel') }}</ElButton>
+          <ElButton type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" data-testid="skill-review-submit" @click="submitReview">{{ reviewSubmitting ? t('mk.submitting') : t('mk.confirm') }}</ElButton>
         </div>
       </template>
     </ElDrawer>
@@ -409,11 +412,11 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <div class="version-drawer__heading">
           <div>
             <span class="resource-kicker">SKILL VERSION HISTORY</span>
-            <h3>版本历史</h3>
+            <h3>{{ t('mk.versionHistory') }}</h3>
           </div>
           <div class="version-drawer__heading-side">
-            <span v-if="versionState" class="version-drawer__count">{{ versionState.total }} 个版本</span>
-            <ElButton text aria-label="关闭版本历史" :disabled="versionSwitching" @click="closeVersionHistory">×</ElButton>
+            <span v-if="versionState" class="version-drawer__count">{{ t('mk.versionCount', { count: versionState.total }) }}</span>
+            <ElButton text :aria-label="t('mk.closeVersionHistory')" :disabled="versionSwitching" @click="closeVersionHistory">×</ElButton>
           </div>
         </div>
       </template>
@@ -423,29 +426,29 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <strong>{{ versionTarget.name }}</strong>
       </div>
 
-      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="versionSkillId && store.loadSkillVersions(versionSkillId)">重试</ElButton></p>
+      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="versionSkillId && store.loadSkillVersions(versionSkillId)">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="versionState?.loading && !versionState.items.length" variant="row" :count="3" />
-      <ListEmpty v-else-if="!versionState?.items.length" title="暂无版本记录" description="上传新版本后，可以在这里追溯与切换历史版本。" />
+      <ListEmpty v-else-if="!versionState?.items.length" :title="t('mk.versionEmpty')" :description="t('mk.versionEmptySkillDesc')" />
       <div v-else class="version-list">
         <article v-for="item in versionState.items" :key="item.id" class="version-row" :class="{ 'version-row--current': item.current }">
           <div class="version-row__version">
             <strong>v{{ item.version }}</strong>
-            <span v-if="item.current" class="version-row__current-badge">当前</span>
+            <span v-if="item.current" class="version-row__current-badge">{{ t('mk.currentVersionBadge') }}</span>
           </div>
           <div class="version-row__meta">
             <span class="version-row__file">{{ item.originalFilename }} · {{ formatVersionSize(item.fileSize) }}</span>
             <span class="version-row__sha" :title="item.sha256">SHA-256 {{ item.sha256 }}</span>
-            <span class="version-row__reviewer">审核人 {{ item.reviewedBy || '—' }}</span>
+            <span class="version-row__reviewer">{{ t('mk.reviewerLabel') }} {{ item.reviewedBy || '—' }}</span>
           </div>
           <div class="version-row__side">
-            <span class="version-status" :class="`version-status--${item.reviewStatus.toLowerCase()}`">{{ item.reviewStatus === 'APPROVED' ? '已通过' : item.reviewStatus === 'REJECTED' ? '已驳回' : '待审核' }}</span>
+            <span class="version-status" :class="`version-status--${item.reviewStatus.toLowerCase()}`">{{ item.reviewStatus === 'APPROVED' ? t('mk.approvedFilter') : item.reviewStatus === 'REJECTED' ? t('mk.reviewRejected') : t('mk.reviewPending') }}</span>
             <div class="version-row__actions">
               <template v-if="item.reviewStatus === 'PENDING'">
-                <ElButton link type="primary" :disabled="versionSwitching" data-testid="skill-version-approve-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'APPROVE')">通过</ElButton>
-                <ElButton link type="danger" :disabled="versionSwitching" data-testid="skill-version-reject-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'REJECT')">驳回</ElButton>
+                <ElButton link type="primary" :disabled="versionSwitching" data-testid="skill-version-approve-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'APPROVE')">{{ t('mk.approveShort') }}</ElButton>
+                <ElButton link type="danger" :disabled="versionSwitching" data-testid="skill-version-reject-button" @click="versionSkillId && openVersionReview(versionSkillId, item.version, 'REJECT')">{{ t('mk.reject') }}</ElButton>
               </template>
-              <a class="version-row__download" :href="getSkillVersionContentUrl(item.skillId, item.version)" target="_blank" rel="noopener">下载</a>
-              <ElButton link type="primary" :disabled="versionSwitching || item.current || item.reviewStatus !== 'APPROVED'" @click="switchCurrentVersion(item.version)">切换为当前版本</ElButton>
+              <a class="version-row__download" :href="getSkillVersionContentUrl(item.skillId, item.version)" target="_blank" rel="noopener">{{ t('mk.download') }}</a>
+              <ElButton link type="primary" :disabled="versionSwitching || item.current || item.reviewStatus !== 'APPROVED'" @click="switchCurrentVersion(item.version)">{{ t('mk.switchCurrent') }}</ElButton>
             </div>
           </div>
         </article>

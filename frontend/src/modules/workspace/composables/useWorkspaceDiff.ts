@@ -8,6 +8,7 @@ import {
   type WorkspaceSyncScope,
   type WorkspaceVersionRef,
 } from '../api'
+import { translate } from '@/i18n'
 
 const EMPTY_RESPONSE: WorkspaceDiffListResponse = {
   items: [],
@@ -68,7 +69,7 @@ export function useWorkspaceDiff(
       pageSize.value = next.size
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error) || sequence !== listSequence) return
-      errorMessage.value = error instanceof Error ? error.message : '加载差异失败，请重试。'
+      errorMessage.value = error instanceof Error ? error.message : translate('ws.diffLoadFailed')
     } finally {
       if (sequence === listSequence) isLoading.value = false
     }
@@ -95,7 +96,7 @@ export function useWorkspaceDiff(
       selectedFile.value = next
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error) || sequence !== fileSequence) return
-      fileErrorMessage.value = error instanceof Error ? error.message : '加载文件差异失败，请重试。'
+      fileErrorMessage.value = error instanceof Error ? error.message : translate('ws.fileDiffLoadFailed')
     } finally {
       if (sequence === fileSequence) isFileLoading.value = false
     }

@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import type { SkillReviewDecision } from '../skill.types'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ skillId: string; pendingTab: boolean }>()
 const emit = defineEmits<{
@@ -34,47 +37,47 @@ function formatFileSize(bytes: number): string {
       <span class="resource-icon" aria-hidden="true">✦</span>
       <h3 class="resource-card__title" :title="skill.name">{{ skill.name }}</h3>
     </div>
-    <div class="resource-card__states" aria-label="Skill 状态">
+    <div class="resource-card__states" :aria-label="t('mk.skillStatesAria')">
       <ElTag size="small" :type="skill.reviewStatus === 'REJECTED' ? 'danger' : pendingTab ? 'warning' : 'success'">
-        {{ pendingTab ? '待审核' : skill.reviewStatus === 'REJECTED' ? '已驳回' : '已审核' }}
+        {{ pendingTab ? t('mk.reviewPending') : skill.reviewStatus === 'REJECTED' ? t('mk.reviewRejected') : t('mk.reviewApproved') }}
       </ElTag>
       <ElTag v-if="!pendingTab" size="small" :type="skill.enabled ? 'success' : 'info'" effect="plain" data-testid="skill-enabled-status">
-        {{ skill.enabled ? '已启用' : '已停用' }}
+        {{ skill.enabled ? t('mk.enabledLabel') : t('mk.disabledLabel') }}
       </ElTag>
       <ElTag
         size="small"
         :type="skill.publicationStatus === 'PUBLIC' ? 'success' : 'info'"
         data-testid="skill-publication-status"
       >
-        <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? '已发布' : '未发布' }}
+        <span class="publication-dot" aria-hidden="true" />{{ skill.publicationStatus === 'PUBLIC' ? t('mk.public') : t('mk.offline') }}
       </ElTag>
       <ElTag v-if="skill.globalReferenced" size="small" type="warning" data-testid="skill-global-status">
-        Runtime 全局
+        {{ t('mk.runtimeGlobal') }}
       </ElTag>
     </div>
-    <p class="resource-card__description" :title="skill.description" data-testid="skill-description-preview">{{ skill.description || '暂无描述' }}</p>
+    <p class="resource-card__description" :title="skill.description" data-testid="skill-description-preview">{{ skill.description || t('pj.noDescription') }}</p>
     <div class="tag-list">
       <span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span>
-      <span v-if="skill.tags.length === 0">未设置标签</span>
+      <span v-if="skill.tags.length === 0">{{ t('mk.noTags') }}</span>
     </div>
     <div class="resource-meta">
       <span>v{{ skill.version }}</span>
       <span>{{ formatFileSize(skill.fileSize) }}</span>
       <span class="resource-meta__file" :title="skill.originalFilename">{{ skill.originalFilename }}</span>
     </div>
-    <p v-if="skill.reviewComment" class="review-comment">审核意见：{{ skill.reviewComment }}</p>
+    <p v-if="skill.reviewComment" class="review-comment">{{ t('mk.reviewCommentPrefix') }}{{ skill.reviewComment }}</p>
     <div class="resource-actions">
-      <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-version-history-button" @click="emit('versionHistory', skill.id)">版本历史</ElButton>
+      <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-version-history-button" @click="emit('versionHistory', skill.id)">{{ t('mk.versionHistory') }}</ElButton>
       <template v-if="pendingTab">
-        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="skill-approve-button" @click="emit('review', skill.id, 'APPROVE')">通过审核</ElButton>
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-reject-button" @click="emit('review', skill.id, 'REJECT')">驳回</ElButton>
+        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="skill-approve-button" @click="emit('review', skill.id, 'APPROVE')">{{ t('mk.approve') }}</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-reject-button" @click="emit('review', skill.id, 'REJECT')">{{ t('mk.reject') }}</ElButton>
       </template>
       <template v-else-if="canManageState">
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-enabled-button" @click="emit('toggleEnabled', skill.id)">{{ skill.enabled ? '停用' : '启用' }}</ElButton>
-        <ElButton v-if="skill.enabled || skill.publicationStatus === 'PUBLIC'" class="secondary-action" :loading="pending" :disabled="pending || !skill.enabled" data-testid="skill-toggle-publication-button" @click="emit('togglePublication', skill.id)">{{ skill.publicationStatus === 'PUBLIC' ? '下线' : '发布' }}</ElButton>
-        <ElButton v-if="canReferenceGlobal" class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-global-button" @click="emit('toggleGlobal', skill.id)">{{ skill.globalReferenced ? '取消全局' : '引用全局' }}</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-enabled-button" @click="emit('toggleEnabled', skill.id)">{{ skill.enabled ? t('mk.disable') : t('mk.enable') }}</ElButton>
+        <ElButton v-if="skill.enabled || skill.publicationStatus === 'PUBLIC'" class="secondary-action" :loading="pending" :disabled="pending || !skill.enabled" data-testid="skill-toggle-publication-button" @click="emit('togglePublication', skill.id)">{{ skill.publicationStatus === 'PUBLIC' ? t('mk.unpublish') : t('mk.publish') }}</ElButton>
+        <ElButton v-if="canReferenceGlobal" class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-global-button" @click="emit('toggleGlobal', skill.id)">{{ skill.globalReferenced ? t('mk.toggleGlobalOff') : t('mk.toggleGlobalOn') }}</ElButton>
       </template>
-      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="skill-delete-button" @click="emit('delete', skill.id)">删除</ElButton>
+      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="skill-delete-button" @click="emit('delete', skill.id)">{{ t('common.delete') }}</ElButton>
     </div>
   </article>
 </template>

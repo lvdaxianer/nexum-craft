@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { TokenUsageSummary as UsageSummary } from '../api'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   summary: UsageSummary
@@ -13,41 +16,41 @@ function format(value: number) {
 </script>
 
 <template>
-  <section class="usage-summary" aria-label="当前用户 Token 汇总">
+  <section class="usage-summary" :aria-label="t('au.summaryAria')">
     <div class="usage-summary__intro">
       <div>
         <p class="usage-summary__eyebrow">CURRENT USER / TOKEN CONSUMPTION</p>
-        <h2>当前用户消耗</h2>
-        <p>按当前统计周期汇总，不做额度限制，只记录真实消耗。</p>
+        <h2>{{ t('au.summaryTitle') }}</h2>
+        <p>{{ t('au.summaryDesc') }}</p>
       </div>
-      <div class="usage-summary__ratio" aria-label="输入输出占比">
-        <span class="usage-summary__ratio-label">输入 / 输出占比</span>
+      <div class="usage-summary__ratio" :aria-label="t('au.ratioAria')">
+        <span class="usage-summary__ratio-label">{{ t('au.ratioLabel') }}</span>
         <span class="usage-summary__ratio-bar" aria-hidden="true">
           <i :style="{ width: `${props.summary.totalTokens ? Math.round((props.summary.promptTokens / props.summary.totalTokens) * 100) : 0}%` }" />
         </span>
-        <span class="usage-summary__ratio-values">{{ format(props.summary.promptTokens) }} 入 · {{ format(props.summary.completionTokens) }} 出</span>
+        <span class="usage-summary__ratio-values">{{ t('au.ratioValues', { in: format(props.summary.promptTokens), out: format(props.summary.completionTokens) }) }}</span>
       </div>
     </div>
     <div class="usage-summary__cards">
       <article class="usage-card usage-card--accent">
-        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⚡</i>总 Token</span>
+        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⚡</i>{{ t('au.totalTokens') }}</span>
         <strong>{{ format(props.summary.totalTokens) }}</strong>
-        <small>输入 + 输出</small>
+        <small>{{ t('au.inputPlusOutput') }}</small>
       </article>
       <article class="usage-card">
-        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⤓</i>输入 Token</span>
+        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⤓</i>{{ t('au.inputTokens') }}</span>
         <strong>{{ format(props.summary.promptTokens) }}</strong>
         <small>Prompt</small>
       </article>
       <article class="usage-card">
-        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⤒</i>输出 Token</span>
+        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⤒</i>{{ t('au.outputTokens') }}</span>
         <strong>{{ format(props.summary.completionTokens) }}</strong>
         <small>Completion</small>
       </article>
       <article class="usage-card">
-        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⚙</i>模型调用</span>
+        <span class="usage-card__top"><i class="usage-card__icon" aria-hidden="true">⚙</i>{{ t('au.modelCalls') }}</span>
         <strong>{{ format(props.summary.modelCalls) }}</strong>
-        <small>{{ format(props.summary.eventCount) }} 个运行事件</small>
+        <small>{{ t('au.eventCount', { count: format(props.summary.eventCount) }) }}</small>
       </article>
     </div>
   </section>

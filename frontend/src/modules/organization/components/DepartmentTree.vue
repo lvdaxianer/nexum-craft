@@ -6,6 +6,9 @@ import type { TreeInstance, TreeNodeData } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { buildDepartmentTree, type DepartmentTreeNode } from '../department-tree'
 import { useOrganizationStore } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{ keyword?: string }>(), { keyword: '' })
 const store = useOrganizationStore()
@@ -33,7 +36,7 @@ function selectDepartment(node: DepartmentTreeNode) {
 </script>
 
 <template>
-  <div class="department-tree" aria-label="部门树">
+  <div class="department-tree" :aria-label="t('org.deptTreeAria')">
     <ElTree
       v-if="treeData.length"
       ref="treeRef"
@@ -54,18 +57,18 @@ function selectDepartment(node: DepartmentTreeNode) {
             <Folder v-else />
           </ElIcon>
           <span class="department-node__name" :title="data.name">{{ data.name }}</span>
-          <span v-if="data.leadName" class="department-node__lead">负责人：{{ data.leadName }}</span>
-          <span class="department-node__count">{{ data.memberCount }} 人</span>
+          <span v-if="data.leadName" class="department-node__lead">{{ t('org.leadPrefix') }}{{ data.leadName }}</span>
+          <span class="department-node__count">{{ t('org.peopleCount', { n: data.memberCount }) }}</span>
           <span class="department-node__actions">
-            <ElButton link type="primary" size="small" :aria-label="`在${data.name}下新增子部门`" @click.stop="emit('create', data.id)">新增子部门</ElButton>
-            <ElButton link type="primary" size="small" :aria-label="`编辑${data.name}`" @click.stop="emit('edit', data.id)">编辑</ElButton>
-            <ElButton link type="danger" size="small" :aria-label="`删除${data.name}`" @click.stop="emit('remove', data.id)">删除</ElButton>
+            <ElButton link type="primary" size="small" :aria-label="t('org.addSubDeptAria', { name: data.name })" @click.stop="emit('create', data.id)">{{ t('org.addSubDept') }}</ElButton>
+            <ElButton link type="primary" size="small" :aria-label="t('org.editAria', { name: data.name })" @click.stop="emit('edit', data.id)">{{ t('pj.edit') }}</ElButton>
+            <ElButton link type="danger" size="small" :aria-label="t('org.removeAria', { name: data.name })" @click.stop="emit('remove', data.id)">{{ t('common.delete') }}</ElButton>
           </span>
         </span>
       </template>
     </ElTree>
     <ListSkeleton v-else-if="store.isRefreshing" variant="row" :count="5" />
-    <ElEmpty v-else description="暂无可访问的部门" :image-size="72" />
+    <ElEmpty v-else :description="t('org.noDepartments')" :image-size="72" />
   </div>
 </template>
 

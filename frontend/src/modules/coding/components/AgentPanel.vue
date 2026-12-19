@@ -3,6 +3,9 @@ import { computed, shallowRef } from 'vue'
 import { ElButton, ElInput, ElTag } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import { useAgentSession, type AgentTaskStatus } from '../composables/useAgentSession'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -13,10 +16,10 @@ const cancelConfirmOpen = shallowRef(false)
 const cancelReference = shallowRef<HTMLElement | null>(null)
 const disconnectConfirmOpen = shallowRef(false)
 const disconnectReference = shallowRef<HTMLElement | null>(null)
-const statusLabels: Record<AgentTaskStatus, string> = { idle: '待命', queued: '排队中', processing: '处理中', completed: '已完成', failed: '失败', cancelled: '已取消' }
+const statusLabels: Record<AgentTaskStatus, string> = { get idle() { return t('cd.agentStatusIdle') }, get queued() { return t('cd.agentStatusQueued') }, get processing() { return t('cd.agentStatusProcessing') }, get completed() { return t('cd.agentStatusCompleted') }, get failed() { return t('cd.agentStatusFailed') }, get cancelled() { return t('cd.agentStatusCancelled') } }
 const statusTypes: Record<AgentTaskStatus, 'success' | 'info' | 'warning' | 'danger'> = { idle: 'info', queued: 'warning', processing: 'warning', completed: 'success', failed: 'danger', cancelled: 'info' }
 const statusType = computed(() => statusTypes[taskStatus.value])
-const connectionLabel = computed(() => ({ connected: '已连接', reconnecting: '重连中', disconnected: '已断开' }[session.connectionStatus.value]))
+const connectionLabel = computed(() => ({ get connected() { return t('cd.connConnected') }, get reconnecting() { return t('cd.connReconnecting') }, get disconnected() { return t('cd.connDisconnected') } }[session.connectionStatus.value]))
 
 /**
  * 提交 Agent 输入并保留任务状态反馈。
@@ -64,13 +67,13 @@ function confirmDisconnect(): void {
 
 <template>
   <section class="agent-panel panel-surface" aria-labelledby="agent-title">
-    <div class="panel-heading"><div><span class="panel-kicker">NEXUM SESSION / {{ props.workspaceId }}</span><h2 id="agent-title">Agent</h2></div><div class="agent-heading__status"><span class="connection-dot" :class="`is-${connectionStatus}`" aria-hidden="true"></span><span>{{ connectionLabel }}</span><ElButton v-if="connectionStatus === 'connected'" class="connection-action" link aria-label="模拟连接断开" @click="requestDisconnect">断开</ElButton><ElButton v-else link :loading="connectionStatus === 'reconnecting'" @click="session.reconnect">重连</ElButton></div></div>
+    <div class="panel-heading"><div><span class="panel-kicker">NEXUM SESSION / {{ props.workspaceId }}</span><h2 id="agent-title">Agent</h2></div><div class="agent-heading__status"><span class="connection-dot" :class="`is-${connectionStatus}`" aria-hidden="true"></span><span>{{ connectionLabel }}</span><ElButton v-if="connectionStatus === 'connected'" class="connection-action" link :aria-label="t('cd.disconnectAria')" @click="requestDisconnect">{{ t('cd.disconnect') }}</ElButton><ElButton v-else link :loading="connectionStatus === 'reconnecting'" @click="session.reconnect">{{ t('cd.reconnect') }}</ElButton></div></div>
     <div class="agent-status" role="status" aria-live="polite"><ElTag :type="statusType" effect="plain">{{ statusLabels[taskStatus] }}</ElTag><span>{{ statusMessage }}</span></div>
-    <div class="message-list" aria-live="polite"><article v-for="message in messages" :key="message.id" class="message" :class="`is-${message.role}`"><span class="message__role">{{ message.role === 'assistant' ? 'Agent' : message.role === 'tool' ? 'Tool' : '你' }}</span><p>{{ message.content }}</p><time>{{ message.timestamp }}</time></article></div>
-    <div v-if="taskStatus === 'failed'" class="agent-error" role="alert"><span>任务没有完成。</span><ElButton link type="danger" @click="session.retryTask">重试上一次任务</ElButton></div>
-    <div class="agent-composer"><form @submit.prevent="submitPrompt"><ElInput v-model="prompt" type="textarea" :rows="3" :disabled="connectionStatus !== 'connected' || session.isBusy()" aria-label="发送给 Agent 的问题或指令" placeholder="描述你想推进的任务或问题…" /><div class="composer-footer"><span>Enter 发送 · 工作区路径受限</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="requestCancelTask">取消任务</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">发送</ElButton></div></div></form></div>
-    <ActionConfirmPopover :open="cancelConfirmOpen" :reference="cancelReference" title="确认取消任务？" description="取消后任务将停止处理，已产生的工作结果可能不完整。" :submitting="false" danger @close="closeCancelConfirm" @confirm="confirmCancelTask" />
-    <ActionConfirmPopover :open="disconnectConfirmOpen" :reference="disconnectReference" title="确认断开 Agent？" description="断开连接会终止当前运行中的任务，需要重连后才能继续使用。" :submitting="false" danger @close="closeDisconnectConfirm" @confirm="confirmDisconnect" />
+    <div class="message-list" aria-live="polite"><article v-for="message in messages" :key="message.id" class="message" :class="`is-${message.role}`"><span class="message__role">{{ message.role === 'assistant' ? 'Agent' : message.role === 'tool' ? 'Tool' : t('cd.roleYou') }}</span><p>{{ message.content }}</p><time>{{ message.timestamp }}</time></article></div>
+    <div v-if="taskStatus === 'failed'" class="agent-error" role="alert"><span>{{ t('cd.taskFailedHint') }}</span><ElButton link type="danger" @click="session.retryTask">{{ t('cd.retryLastTask') }}</ElButton></div>
+    <div class="agent-composer"><form @submit.prevent="submitPrompt"><ElInput v-model="prompt" type="textarea" :rows="3" :disabled="connectionStatus !== 'connected' || session.isBusy()" :aria-label="t('cd.agentInputAria')" :placeholder="t('cd.agentInputPlaceholder')" /><div class="composer-footer"><span>{{ t('cd.composerHint') }}</span><div><ElButton v-if="session.isBusy()" type="danger" plain @click="requestCancelTask">{{ t('cd.cancelTask') }}</ElButton><ElButton class="send-button" native-type="submit" type="primary" :loading="session.isBusy()" :disabled="connectionStatus !== 'connected'">{{ t('cd.send') }}</ElButton></div></div></form></div>
+    <ActionConfirmPopover :open="cancelConfirmOpen" :reference="cancelReference" :title="t('ws.taskCancelTitle')" :description="t('ws.taskCancelDesc')" :submitting="false" danger @close="closeCancelConfirm" @confirm="confirmCancelTask" />
+    <ActionConfirmPopover :open="disconnectConfirmOpen" :reference="disconnectReference" :title="t('cd.disconnectTitle')" :description="t('cd.disconnectDesc')" :submitting="false" danger @close="closeDisconnectConfirm" @confirm="confirmDisconnect" />
   </section>
 </template>
 

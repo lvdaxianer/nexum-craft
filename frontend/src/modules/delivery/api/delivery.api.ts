@@ -3,6 +3,7 @@ import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from '@/api/
 import { resolveNexumBaseUrl } from '@/api/nexum-url'
 import { Nexum } from 'nexum-ai/client'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import { translate } from '@/i18n'
 
 export interface DeliveryApiResponse {
   material: { id: string; workspaceId: string; title: string; content: string }
@@ -105,7 +106,7 @@ export async function createAndBindDeliverySession(
   const response = await client.experimental.nexum.session.create({
     // Spring bridge replaces this client value with its server-owned workspace path.
     directory: workspaceId,
-    name: '需求交付会话',
+    name: translate('dl.sessionName'),
     mode: 'build',
   })
   await deliveryApi.bindNexumSession(roundId, response.data.id)

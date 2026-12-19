@@ -26,6 +26,7 @@ import {
   type UserInput,
   type UpdateUserInput,
 } from '../api'
+import { translate } from '@/i18n'
 
 const DEPARTMENT_PAGE_SIZE = 50
 const USER_PAGE_SIZE = 3
@@ -85,7 +86,7 @@ interface OrganizationStateRefs {
  * @date 2026-12-02
  */
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '组织数据加载失败，请重试。'
+  return error instanceof Error ? error.message : translate('org.loadFailed')
 }
 
 /**

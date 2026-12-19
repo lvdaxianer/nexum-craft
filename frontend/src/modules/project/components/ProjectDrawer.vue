@@ -13,6 +13,9 @@ import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../cons
 import { useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore, workspaceStatusLabels } from '@/modules/workspace/stores/workspace.store'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 type DrawerTab = 'workspaces' | 'members' | 'settings'
 
@@ -91,7 +94,7 @@ async function toggleProjectArchive(): Promise<void> {
       await projectStore.archiveProject(project.value.id)
     }
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.actionFailed')
   } finally {
     lifecycleSubmitting.value = false
   }
@@ -131,7 +134,7 @@ function cancelProjectMetadataEdit(): void {
  */
 function validateProjectMetadata(): boolean {
   if (projectNameDraft.value.trim()) return true
-  actionError.value = '项目名称不能为空。'
+  actionError.value = t('pj.nameRequired')
   return false
 }
 
@@ -152,7 +155,7 @@ async function saveProjectMetadata(): Promise<void> {
     })
     projectMetadataEditing.value = false
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '项目资料保存失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.metaSaveFailed')
   } finally {
     projectMetadataSubmitting.value = false
   }
@@ -163,9 +166,9 @@ async function requestProjectDelete(): Promise<void> {
   actionError.value = ''
   try {
     await ElMessageBox.confirm(
-      `删除“${project.value.name}”？删除后项目将从列表与归档管理中移除且不可恢复，工作区、Token 统计和审计记录会保留。`,
-      '确认删除项目？',
-      { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
+      t('pj.deleteConfirm', { name: project.value.name }),
+      t('pj.deleteTitle'),
+      { type: 'warning', confirmButtonText: t('pj.confirmDelete'), cancelButtonText: t('common.cancel') },
     )
   } catch {
     return
@@ -178,7 +181,7 @@ async function requestProjectDelete(): Promise<void> {
     emit('deleted', deletedProjectId)
     emit('close')
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '删除失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.deleteFailed')
   } finally {
     projectDeleting.value = false
   }
@@ -192,16 +195,16 @@ async function toggleArchive(workspace: WorkspaceRecord, archive: boolean): Prom
     if (archive) await workspaceStore.archiveWorkspace(workspace.id)
     else await workspaceStore.restoreWorkspace(workspace.id)
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.actionFailed')
   } finally {
     archivingId.value = null
   }
 }
 
 const tabs: Array<{ key: DrawerTab; label: string }> = [
-  { key: 'workspaces', label: '工作区' },
-  { key: 'members', label: '成员' },
-  { key: 'settings', label: '项目设置' },
+  { key: 'workspaces', label: t('pj.tabWorkspaces') },
+  { key: 'members', label: t('pj.tabMembers') },
+  { key: 'settings', label: t('pj.tabSettings') },
 ]
 
 function enterWorkspace(workspace: WorkspaceRecord): void {
@@ -250,7 +253,7 @@ async function confirmDelete(): Promise<void> {
     await workspaceStore.deleteWorkspace(deletingId.value)
     deletingId.value = null
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '删除失败，请重试。'
+    actionError.value = error instanceof Error ? error.message : t('pj.deleteFailed')
   } finally {
     deleteSubmitting.value = false
   }
@@ -265,13 +268,13 @@ function handleCreated(workspace: WorkspaceRecord): void {
 <template>
   <AppDrawer
     eyebrow="PROJECT"
-    :title="project?.name ?? '项目'"
-    :aria-label="`${project?.name ?? '项目'}管理抽屉`"
+    :title="project?.name ?? t('pj.drawerFallback')"
+    :aria-label="t('pj.drawerAria', { name: project?.name ?? t('pj.drawerFallback') })"
     data-testid="project-drawer"
     @close="emit('close')"
   >
     <template #subheader>
-    <nav class="project-drawer__tabs" aria-label="抽屉页签">
+    <nav class="project-drawer__tabs" :aria-label="t('pj.tabsAria')">
       <button
         v-for="tab in tabs"
         :key="tab.key"
@@ -283,43 +286,43 @@ function handleCreated(workspace: WorkspaceRecord): void {
       >{{ tab.label }}<span v-if="tab.key === 'workspaces'"> {{ activeWorkspaces.length }}</span></button>
     </nav>
     <p v-if="actionError" class="project-drawer__error" role="alert">{{ actionError }}</p>
-    <p v-if="drawerLoadError" class="project-drawer__error" role="alert">{{ drawerLoadError }} <ElButton link type="primary" @click="loadDrawerData">重试</ElButton></p>
+    <p v-if="drawerLoadError" class="project-drawer__error" role="alert">{{ drawerLoadError }} <ElButton link type="primary" @click="loadDrawerData">{{ t('common.retry') }}</ElButton></p>
     </template>
 
     <div v-show="activeTab === 'workspaces'" class="project-drawer__tab-body">
       <div class="project-drawer__toolbar">
-        <span class="workspace-filter" role="tablist" aria-label="工作区归档筛选">
-          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'active' }" type="button" data-testid="filter-active" @click="workspaceView = 'active'">在用 {{ activeWorkspaces.length }}</button>
-          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'archived' }" type="button" data-testid="filter-archived" @click="workspaceView = 'archived'">已归档 {{ archivedWorkspaces.length }}</button>
+        <span class="workspace-filter" role="tablist" :aria-label="t('pj.wsFilterAria')">
+          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'active' }" type="button" data-testid="filter-active" @click="workspaceView = 'active'">{{ t('pj.wsActive', { count: activeWorkspaces.length }) }}</button>
+          <button class="workspace-filter__item" :class="{ 'workspace-filter__item--on': workspaceView === 'archived' }" type="button" data-testid="filter-archived" @click="workspaceView = 'archived'">{{ t('pj.wsArchived', { count: archivedWorkspaces.length }) }}</button>
         </span>
-        <ElButton size="small" type="primary" :disabled="projectArchived" data-testid="drawer-create-workspace" @click="createOpen = true">{{ projectArchived ? '项目已归档' : '新建工作区 ＋' }}</ElButton>
+        <ElButton size="small" type="primary" :disabled="projectArchived" data-testid="drawer-create-workspace" @click="createOpen = true">{{ projectArchived ? t('pj.projectArchived') : t('pj.newWorkspacePlus') }}</ElButton>
       </div>
       <ListSkeleton v-if="isLoadingWorkspaces" variant="row" :count="3" />
-      <ListEmpty v-else-if="!visibleWorkspaces.length" :title="workspaceView === 'archived' ? '没有已归档的工作区' : '暂无工作区'" :description="workspaceView === 'archived' ? '归档后的工作区会出现在这里，可随时恢复。' : '工作区是独立的代码、分支与 Agent 执行环境。'">
-        <button v-if="workspaceView === 'active' && !projectArchived" type="button" @click="createOpen = true">新建工作区 ＋</button>
+      <ListEmpty v-else-if="!visibleWorkspaces.length" :title="workspaceView === 'archived' ? t('pj.wsEmptyArchived') : t('pj.wsEmptyActive')" :description="workspaceView === 'archived' ? t('pj.wsEmptyArchivedDesc') : t('pj.wsEmptyActiveDesc')">
+        <button v-if="workspaceView === 'active' && !projectArchived" type="button" @click="createOpen = true">{{ t('pj.newWorkspacePlus') }}</button>
       </ListEmpty>
       <ul v-else class="workspace-rows">
         <li v-for="workspace in visibleWorkspaces" :key="workspace.id" class="workspace-row" :class="{ 'workspace-row--archived': workspace.archived }">
           <span class="workspace-row__status" :class="`is-${workspace.status}`" aria-hidden="true"></span>
           <span class="workspace-row__main">
             <strong>{{ workspace.name }}</strong>
-            <small>{{ workspace.branch }} · {{ workspace.archived ? '已归档' : workspaceStatusLabels[workspace.status] }}</small>
+            <small>{{ workspace.branch }} · {{ workspace.archived ? t('pj.archived') : workspaceStatusLabels[workspace.status] }}</small>
           </span>
           <template v-if="deletingId === workspace.id">
             <span class="workspace-row__confirm">
-              <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? '删除中…' : '确认删除' }}</ElButton>
-              <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">取消</ElButton>
+              <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? t('pj.deleting') : t('pj.confirmDelete') }}</ElButton>
+              <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">{{ t('common.cancel') }}</ElButton>
             </span>
           </template>
           <template v-else-if="workspace.archived">
-            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">恢复</ElButton>
-            <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">删除</ElButton>
+            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">{{ t('pj.restoreBtn') }}</ElButton>
+            <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
           </template>
           <template v-else>
-            <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">进入</ElButton>
-            <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">克隆会话</ElButton>
-            <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">详情</ElButton>
-            <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">归档</ElButton>
+            <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">{{ t('pj.enter') }}</ElButton>
+            <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">{{ t('ws.cloneSession') }}</ElButton>
+            <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">{{ t('ws.detail') }}</ElButton>
+            <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">{{ t('pj.archive') }}</ElButton>
           </template>
         </li>
       </ul>
@@ -333,15 +336,15 @@ function handleCreated(workspace: WorkspaceRecord): void {
           <span class="member-row__role">{{ member.role }}</span>
         </li>
       </ul>
-      <p v-if="project?.members?.length" class="project-drawer__hint">共 {{ project.memberCount }} 位成员，展示前 {{ project.members.length }} 位；添加与角色调整暂在组织管理中维护。</p>
-      <ListEmpty v-else title="项目成员管理即将上线" :description="`当前项目共 ${project?.memberCount ?? 0} 位成员，成员与角色暂在组织管理中统一维护。`">
-        <RouterLink to="/organization/users" @click="emit('close')">前往组织管理 →</RouterLink>
+      <p v-if="project?.members?.length" class="project-drawer__hint">{{ t('pj.membersHint', { count: project.memberCount, shown: project.members.length }) }}</p>
+      <ListEmpty v-else :title="t('pj.membersEmptyTitle')" :description="t('pj.membersEmptyDesc', { count: project?.memberCount ?? 0 })">
+        <RouterLink to="/organization/users" @click="emit('close')">{{ t('pj.goOrg') }}</RouterLink>
       </ListEmpty>
     </div>
 
     <div v-show="activeTab === 'settings'" class="project-drawer__tab-body">
       <div v-if="project" class="project-settings__heading">
-        <span>项目资料</span>
+        <span>{{ t('pj.metaTitle') }}</span>
         <ElButton
           v-if="!project.archived && !projectMetadataEditing"
           size="small"
@@ -349,34 +352,34 @@ function handleCreated(workspace: WorkspaceRecord): void {
           type="primary"
           data-testid="drawer-edit-project"
           @click="startProjectMetadataEdit"
-        >编辑</ElButton>
+        >{{ t('pj.edit') }}</ElButton>
       </div>
       <div v-if="project && projectMetadataEditing" class="project-metadata-form">
         <label class="project-metadata-form__field">
-          <span>项目名称</span>
+          <span>{{ t('pj.nameLabel') }}</span>
           <ElInput v-model="projectNameDraft" :maxlength="PROJECT_NAME_MAX_LENGTH" autocomplete="off" data-testid="drawer-project-name-input" :disabled="projectMetadataSubmitting" />
         </label>
         <label class="project-metadata-form__field">
-          <span>项目描述</span>
+          <span>{{ t('pj.descLabel') }}</span>
           <ElInput v-model="projectDescriptionDraft" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" show-word-limit type="textarea" :rows="4" data-testid="drawer-project-description-input" :disabled="projectMetadataSubmitting" />
         </label>
         <div class="project-metadata-form__actions">
-          <ElButton size="small" :disabled="projectMetadataSubmitting" data-testid="drawer-cancel-project" @click="cancelProjectMetadataEdit">取消</ElButton>
-          <ElButton size="small" type="primary" :loading="projectMetadataSubmitting" :disabled="projectMetadataSubmitting" data-testid="drawer-save-project" @click="saveProjectMetadata">{{ projectMetadataSubmitting ? '保存中…' : '保存' }}</ElButton>
+          <ElButton size="small" :disabled="projectMetadataSubmitting" data-testid="drawer-cancel-project" @click="cancelProjectMetadataEdit">{{ t('common.cancel') }}</ElButton>
+          <ElButton size="small" type="primary" :loading="projectMetadataSubmitting" :disabled="projectMetadataSubmitting" data-testid="drawer-save-project" @click="saveProjectMetadata">{{ projectMetadataSubmitting ? t('common.saving') : t('common.save') }}</ElButton>
         </div>
       </div>
       <dl v-if="project && !projectMetadataEditing" class="settings-list">
-        <div><dt>项目名称</dt><dd>{{ project.name }}</dd></div>
-        <div><dt>项目描述</dt><dd>{{ project.description || '暂无描述' }}</dd></div>
-        <div><dt>项目类型</dt><dd>{{ project.type === 'git' ? 'Git 仓库' : project.type === 'folder' ? '普通文件夹' : '空白探索' }}</dd></div>
-        <div><dt>来源</dt><dd>{{ project.source }}</dd></div>
-        <div><dt>成员 / 工作区</dt><dd>{{ project.memberCount }} 位成员 · {{ activeWorkspaces.length }} 个工作区</dd></div>
-        <div><dt>状态</dt><dd>{{ project.archived ? '已归档' : '进行中' }}</dd></div>
+        <div><dt>{{ t('pj.nameLabel') }}</dt><dd>{{ project.name }}</dd></div>
+        <div><dt>{{ t('pj.descLabel') }}</dt><dd>{{ project.description || t('pj.noDescription') }}</dd></div>
+        <div><dt>{{ t('pj.typeLabel') }}</dt><dd>{{ project.type === 'git' ? t('ws.projectTypeGit') : project.type === 'folder' ? t('ws.projectTypeFolder') : t('ws.projectTypeBlank') }}</dd></div>
+        <div><dt>{{ t('pj.sourceLabel') }}</dt><dd>{{ project.source }}</dd></div>
+        <div><dt>{{ t('pj.tabMembers') }} / {{ t('pj.tabWorkspaces') }}</dt><dd>{{ t('pj.memberWsLabel', { members: project.memberCount, count: activeWorkspaces.length }) }}</dd></div>
+        <div><dt>{{ t('pj.statusLabel') }}</dt><dd>{{ project.archived ? t('pj.archived') : t('pj.statusActive') }}</dd></div>
       </dl>
       <div v-if="project" class="lifecycle-block">
         <div>
-          <strong>{{ project.archived ? '恢复项目' : '归档项目' }}</strong>
-          <p>{{ project.archived ? '恢复后项目回到进行中列表，已归档工作区仍需单独恢复。' : '归档后项目从进行中列表隐藏，所有工作区同步归档，数据保留可随时恢复。' }}</p>
+          <strong>{{ project.archived ? t('pj.restoreProject') : t('pj.archiveProject') }}</strong>
+          <p>{{ project.archived ? t('pj.restoreDesc') : t('pj.archiveDesc') }}</p>
         </div>
         <ElButton
           :type="project.archived ? 'primary' : 'warning'"
@@ -385,25 +388,25 @@ function handleCreated(workspace: WorkspaceRecord): void {
           :disabled="lifecycleSubmitting"
           data-testid="drawer-project-lifecycle"
           @click="toggleProjectArchive"
-        >{{ lifecycleSubmitting ? '处理中…' : (project.archived ? '恢复项目' : '归档项目') }}</ElButton>
+        >{{ lifecycleSubmitting ? t('ws.taskProcessing') : (project.archived ? t('pj.restoreProject') : t('pj.archiveProject')) }}</ElButton>
       </div>
       <div v-if="project?.archived" class="lifecycle-block lifecycle-block--danger">
         <div>
-          <strong>删除项目</strong>
-          <p>删除后项目不可恢复，但工作区、Token 统计和审计记录会保留。</p>
+          <strong>{{ t('pj.deleteSectionTitle') }}</strong>
+          <p>{{ t('pj.deleteSectionDesc') }}</p>
         </div>
         <ElButton size="small" type="danger" plain :loading="projectDeleting" :disabled="projectDeleting" data-testid="drawer-delete-project" @click="requestProjectDelete">
-          {{ projectDeleting ? '删除中…' : '删除项目' }}
+          {{ projectDeleting ? t('pj.deleting') : t('pj.deleteProject') }}
         </ElButton>
       </div>
-      <p class="project-drawer__hint">项目名称和描述可在活动状态下编辑，其他项目配置仍保持只读。</p>
+      <p class="project-drawer__hint">{{ t('pj.metaHint') }}</p>
     </div>
 
     <Transition name="create-slide">
       <div v-if="createOpen" class="project-drawer__create" data-testid="drawer-create-panel">
         <div class="panel-heading">
-          <h3>新建工作区</h3>
-          <button class="project-drawer__panel-close" type="button" aria-label="关闭新建面板" @click="createOpen = false">✕</button>
+          <h3>{{ t('pj.newWsTitle') }}</h3>
+          <button class="project-drawer__panel-close" type="button" :aria-label="t('pj.closeNewAria')" @click="createOpen = false">✕</button>
         </div>
         <WorkspaceCreateForm :preset-project-id="projectId" @created="handleCreated" @cancel="createOpen = false" />
       </div>

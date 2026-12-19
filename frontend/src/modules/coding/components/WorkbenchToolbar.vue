@@ -4,6 +4,9 @@ import { storeToRefs } from 'pinia'
 import { ElButton, ElTag } from 'element-plus'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import { useCodingStore } from '../stores/coding.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -13,20 +16,20 @@ const codingStore = useCodingStore()
 const { activeFile } = storeToRefs(codingStore)
 const workspace = computed(() => workspaceStore.getWorkspaceById(props.workspaceId))
 const saveLabel = computed(() => {
-  if (activeFile.value?.saveStatus === 'saving') return '保存中…'
-  if (activeFile.value?.saveStatus === 'failed') return '重试保存'
-  if (activeFile.value?.saveStatus === 'unsaved') return '保存'
-  return '已保存'
+  if (activeFile.value?.saveStatus === 'saving') return t('cd.saveSavingDots')
+  if (activeFile.value?.saveStatus === 'failed') return t('cd.saveRetry')
+  if (activeFile.value?.saveStatus === 'unsaved') return t('cd.saveAction')
+  return t('cd.saveSaved')
 })
 </script>
 
 <template>
   <header class="workbench-toolbar">
     <div class="workbench-toolbar__context">
-      <RouterLink to="/projects" aria-label="返回项目列表">← 项目</RouterLink>
+      <RouterLink to="/projects" :aria-label="t('cd.backToProjectsAria')">{{ t('cd.backToProjects') }}</RouterLink>
       <span class="workbench-toolbar__divider">/</span>
-      <strong>{{ workspace?.name || '未知工作区' }}</strong>
-      <span class="workbench-toolbar__branch">{{ workspace?.branch || '无分支' }}</span>
+      <strong>{{ workspace?.name || t('cd.unknownWorkspace') }}</strong>
+      <span class="workbench-toolbar__branch">{{ workspace?.branch || t('cd.noBranch') }}</span>
     </div>
     <div class="workbench-toolbar__actions">
       <ElTag class="save-state" :type="activeFile?.saveStatus === 'failed' ? 'danger' : activeFile?.saveStatus === 'unsaved' ? 'warning' : 'success'" effect="plain">{{ saveLabel }}</ElTag>

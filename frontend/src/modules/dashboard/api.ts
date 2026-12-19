@@ -1,6 +1,7 @@
 import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { DashboardActivity, DashboardProject, DashboardStats } from './stores/dashboard.store'
+import { translate } from '@/i18n'
 
 interface BackendDashboardProject extends Omit<DashboardProject, 'id' | 'updatedAt' | 'accent'> {
   id: string
@@ -20,13 +21,13 @@ function formatUpdatedAt(value: string) {
   const updatedAt = Date.parse(value)
   if (Number.isNaN(updatedAt)) return value
   const elapsedSeconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000))
-  if (elapsedSeconds < 60) return '刚刚'
+  if (elapsedSeconds < 60) return translate('db.justNow')
   const minutes = Math.floor(elapsedSeconds / 60)
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 60) return translate('db.minutesAgo', { n: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return translate('db.hoursAgo', { n: hours })
   const days = Math.floor(hours / 24)
-  return days < 30 ? `${days} 天前` : '较早前'
+  return days < 30 ? translate('db.daysAgo', { n: days }) : translate('db.earlier')
 }
 
 function normalizeProject(project: BackendDashboardProject): DashboardProject {

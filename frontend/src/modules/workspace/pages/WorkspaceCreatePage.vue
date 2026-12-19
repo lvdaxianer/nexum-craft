@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import WorkspaceCreateForm from '../components/WorkspaceCreateForm.vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const router = useRouter()
 </script>
@@ -10,10 +13,10 @@ const router = useRouter()
     <section class="page-heading">
       <div>
         <p class="page-heading__eyebrow">WORKSPACES / NEW ISOLATION</p>
-        <h1>新建工作区</h1>
-        <p>为项目创建独立路径，代码、资源和 Agent 运行范围互不干扰。</p>
+        <h1>{{ t('ws.createPageTitle') }}</h1>
+        <p>{{ t('ws.createPageDesc') }}</p>
       </div>
-      <RouterLink class="page-heading__back" to="/workspaces">返回工作区列表</RouterLink>
+      <RouterLink class="page-heading__back" to="/workspaces">{{ t('ws.backToList') }}</RouterLink>
     </section>
 
     <WorkspaceCreateForm

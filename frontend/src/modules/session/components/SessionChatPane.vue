@@ -5,6 +5,9 @@ import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import { createQuickSessionNexumAdapter } from '../api'
 import { getQuickSessionRequest, type QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   sessionId: string
@@ -19,7 +22,7 @@ const loading = shallowRef(false)
 const errorMessage = shallowRef('')
 let requestSerial = 0
 
-const title = computed(() => session.value?.title ?? '会话')
+const title = computed(() => session.value?.title ?? t('session.fallbackTitle'))
 
 /**
  * 把首条消息转换为默认会话标题，手动改名后不再覆盖。
@@ -71,7 +74,7 @@ async function loadSession(): Promise<void> {
       adapter.value = withAutoTitle(sessionId, current, createQuickSessionNexumAdapter(sessionId))
     }
   } catch (error) {
-    if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : '会话加载失败，请重试。'
+    if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : t('session.loadFailed')
   } finally {
     if (serial === requestSerial) loading.value = false
   }
@@ -92,27 +95,27 @@ onBeforeUnmount(() => { requestSerial += 1 })
 </script>
 
 <template>
-  <section class="session-chat-pane" data-testid="session-chat-pane" aria-label="聊天窗口">
+  <section class="session-chat-pane" data-testid="session-chat-pane" :aria-label="t('session.chatAria')">
     <header class="session-chat-pane__header">
       <div>
         <span class="eyebrow">CHAT</span>
         <h2>{{ title }}</h2>
       </div>
-      <span v-if="props.readOnly" class="read-only-badge">只读归档</span>
+      <span v-if="props.readOnly" class="read-only-badge">{{ t('session.readOnlyBadge') }}</span>
     </header>
 
     <div class="session-chat-pane__body">
-      <div v-if="loading" class="session-chat-pane__state" role="status">正在打开会话…</div>
+      <div v-if="loading" class="session-chat-pane__state" role="status">{{ t('session.opening') }}</div>
       <div v-else-if="errorMessage" class="session-chat-pane__state session-chat-pane__state--error" role="alert">
-        <strong>聊天窗口加载失败</strong>
+        <strong>{{ t('session.chatLoadFailed') }}</strong>
         <span>{{ errorMessage }}</span>
-        <button type="button" @click="retry">重试</button>
+        <button type="button" @click="retry">{{ t('session.retry') }}</button>
       </div>
-      <div v-else-if="!session" class="session-chat-pane__state" role="status">选择一个会话开始聊天。</div>
+      <div v-else-if="!session" class="session-chat-pane__state" role="status">{{ t('session.selectToChat') }}</div>
       <div v-else-if="props.readOnly || session.status === 'ARCHIVED'" class="session-chat-pane__archived" data-testid="session-readonly" role="status">
         <span class="session-chat-pane__archived-icon" aria-hidden="true">□</span>
-        <strong>会话已归档</strong>
-        <span>历史消息仍然保留。恢复后可以继续发送消息。</span>
+        <strong>{{ t('session.archivedTitle') }}</strong>
+        <span>{{ t('session.archivedDesc') }}</span>
       </div>
       <AgentChatSurface v-else :session-id="session.id" :adapter="adapter ?? undefined" :title="session.title" />
     </div>

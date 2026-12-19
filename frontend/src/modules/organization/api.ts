@@ -2,6 +2,7 @@ import { apiClient } from '@/api'
 import { encryptPasswordWithCurrentKey } from '@/api/password-crypto'
 import type { PageResult } from '@/api/pagination'
 import type { Department, OrganizationRole, OrganizationUser } from './stores/organization.store'
+import { translate } from '@/i18n'
 
 interface BackendDepartment {
   id: string
@@ -151,7 +152,7 @@ export function normalizeOrganizationRolePage(response: PageResult<BackendOrgani
     code: role.code,
     name: role.name,
     builtIn: role.builtIn,
-    scope: role.scope || (role.builtIn ? '平台级' : '组织级'),
+    scope: role.scope || (role.builtIn ? translate('org.scopePlatform') : translate('org.scopeOrg')),
     permissionCount: role.permissionCount,
     memberCount: role.memberCount,
     accent: role.accent || (role.builtIn ? '#6ee7b7' : '#93c5fd'),

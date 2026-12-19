@@ -13,6 +13,9 @@ import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVers
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 import { sendStoredSourcePreparation } from '../source-preparation'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const workspaceStore = useWorkspaceStore()
@@ -124,7 +127,7 @@ async function loadSession(): Promise<void> {
     await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
   } catch (error) {
     if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
-      sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
+      sessionError.value = error instanceof Error ? error.message : t('sn.restoreFailed')
     }
   } finally {
     if (requestId === sessionRequestSerial) sessionLoading.value = false
@@ -155,7 +158,7 @@ async function restoreSession(): Promise<void> {
     sessionBinding.value = await restoreSessionRequest(workspaceId.value)
     sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
   } catch (error) {
-    sessionError.value = error instanceof Error ? error.message : '会话恢复失败，请重试。'
+    sessionError.value = error instanceof Error ? error.message : t('sn.restoreFailed')
   } finally {
     restoreLoading.value = false
   }
@@ -175,9 +178,9 @@ async function archiveSession(): Promise<void> {
   if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
   try {
     await ElMessageBox.confirm(
-      '归档后会话进入只读状态，Agent 桥接将拒绝新的读写操作。确认归档当前会话？',
-      '确认归档会话？',
-      { type: 'warning', confirmButtonText: '确认归档', cancelButtonText: '取消' },
+      t('sn.archiveDesc'),
+      t('sn.archiveTitle'),
+      { type: 'warning', confirmButtonText: t('sn.confirmArchive'), cancelButtonText: t('common.cancel') },
     )
   } catch { return }
   archiveLoading.value = true
@@ -185,7 +188,7 @@ async function archiveSession(): Promise<void> {
   try {
     sessionBinding.value = await archiveSessionRequest(workspaceId.value)
   } catch (error) {
-    sessionError.value = error instanceof Error ? error.message : '会话归档失败，请重试。'
+    sessionError.value = error instanceof Error ? error.message : t('sn.archiveFailed')
   } finally {
     archiveLoading.value = false
   }
@@ -194,14 +197,14 @@ async function archiveSession(): Promise<void> {
 
 <template>
   <div v-if="workspaceId" class="session-workbench">
-    <header class="session-topbar" aria-label="会话信息">
-      <RouterLink class="session-topbar__back" to="/projects">← 返回项目</RouterLink>
-      <h1 data-testid="session-title">云端会话 · {{ currentWorkspace?.name || '未知工作区' }}</h1>
-      <span class="session-topbar__badge">工作区 {{ workspaceId }}</span>
+    <header class="session-topbar" :aria-label="t('sn.topbarAria')">
+      <RouterLink class="session-topbar__back" to="/projects">{{ t('pj.backToProject') }}</RouterLink>
+      <h1 data-testid="session-title">{{ t('sn.title', { name: currentWorkspace?.name || t('cd.unknownWorkspace') }) }}</h1>
+      <span class="session-topbar__badge">{{ t('sn.wsBadge', { id: workspaceId }) }}</span>
       <span class="session-topbar__spacer" />
       <span class="session-topbar__meta">
         <span class="status-mark" aria-hidden="true"></span>
-        服务端持久化
+        {{ t('sn.persisted') }}
         <template v-if="sessionBinding">· {{ sessionBinding.sessionId.slice(0, 8) }}…</template>
       </span>
       <button
@@ -219,13 +222,13 @@ async function archiveSession(): Promise<void> {
         data-testid="toggle-editor"
         :aria-pressed="editorOpen"
         @click="editorOpen = !editorOpen"
-      >✎ 编辑器</button>
+      >{{ t('sn.editor') }}</button>
       <button
         class="session-topbar__toggle"
         type="button"
         data-testid="session-detail-entry"
         @click="openWorkspaceDrawer"
-      >详情</button>
+      >{{ t('ws.detail') }}</button>
       <button
         v-if="sessionBinding"
         class="session-topbar__archive"
@@ -233,31 +236,31 @@ async function archiveSession(): Promise<void> {
         :disabled="archiveLoading || sessionBinding.status === 'ARCHIVED'"
         @click="archiveSession"
       >
-        {{ sessionBinding.status === 'ARCHIVED' ? '已归档' : (archiveLoading ? '归档中…' : '归档会话') }}
+        {{ sessionBinding.status === 'ARCHIVED' ? t('pj.archived') : (archiveLoading ? t('sn.archiving') : t('sn.archive')) }}
       </button>
     </header>
 
-    <p v-if="sessionLoading" class="session-feedback" role="status">正在从服务端恢复会话…</p>
-    <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">重试恢复</button></p>
-    <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">该会话已归档，只读保留历史消息。</p>
+    <p v-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
+    <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">{{ t('sn.retryRestore') }}</button></p>
+    <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">{{ t('sn.archivedReadonly') }}</p>
 
     <WorkspaceTabStrip :workspace-id="workspaceId" />
 
-    <section class="session-layout" aria-label="云端工作台">
+    <section class="session-layout" :aria-label="t('sn.layoutAria')">
       <div class="chat-column">
         <AgentChatSurface
           v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
           :key="sessionBinding.sessionId"
           :session-id="sessionBinding.sessionId"
           :adapter="sessionAdapter || undefined"
-          title="云端主会话"
+          :title="t('sn.mainChat')"
         />
         <div v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-archived" data-testid="session-archived" role="status">
           <span class="session-archived__icon" aria-hidden="true">🗄</span>
-          <strong>会话已归档</strong>
-          <p>归档后会话只读，Agent 桥接已拒绝新的读写。恢复后可继续对话，历史消息不受影响。</p>
+          <strong>{{ t('session.archivedTitle') }}</strong>
+          <p>{{ t('sn.archivedDesc') }}</p>
           <ElButton type="primary" :loading="restoreLoading" :disabled="restoreLoading" data-testid="restore-session" @click="restoreSession">
-            {{ restoreLoading ? '恢复中…' : '恢复会话' }}
+            {{ restoreLoading ? t('ws.snapshotRestoring') : t('sn.restore') }}
           </ElButton>
         </div>
         <AgentPanel v-else :workspace-id="workspaceId" />
@@ -291,20 +294,20 @@ async function archiveSession(): Promise<void> {
           class="terminal-panel"
           :class="{ 'terminal-panel--resizing': isResizingTerminal }"
           :style="{ width: `${terminalWidth}px` }"
-          aria-label="工作区终端抽屉"
+          :aria-label="t('sn.terminalDrawer')"
         >
           <div
             class="terminal-panel__resize"
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖拽调整终端宽度，双击恢复默认"
+            :aria-label="t('sn.resizeAria')"
             data-testid="terminal-resize-handle"
             @pointerdown="startTerminalResize"
             @dblclick="resetTerminalWidth"
           />
           <div class="panel-heading">
-            <h2>工作区终端</h2>
-            <button class="panel-heading__collapse" type="button" aria-label="关闭终端抽屉" @click="rightOpen = false">✕ 关闭</button>
+            <h2>{{ t('cd.dockTerminal') }}</h2>
+            <button class="panel-heading__collapse" type="button" :aria-label="t('sn.closeTerminal')" @click="rightOpen = false">{{ t('cd.close') }}</button>
           </div>
           <WorkspaceTerminal v-if="terminalMounted" :workspace-id="workspaceId" />
         </aside>
@@ -312,9 +315,9 @@ async function archiveSession(): Promise<void> {
     </section>
   </div>
   <section v-else class="session-empty" role="alert">
-    <h1>找不到工作区会话</h1>
-    <p>请从项目或工作区入口重新打开。</p>
-    <RouterLink to="/projects">返回项目列表</RouterLink>
+    <h1>{{ t('sn.notFound') }}</h1>
+    <p>{{ t('sn.notFoundDesc') }}</p>
+    <RouterLink to="/projects">{{ t('pj.backToList') }}</RouterLink>
   </section>
 </template>
 

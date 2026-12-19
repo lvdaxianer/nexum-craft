@@ -2,14 +2,17 @@
 import { ElButton, ElEmpty, ElTable, ElTableColumn } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useOrganizationStore } from '../stores/organization.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useOrganizationStore()
 const emit = defineEmits<{ configure: [roleId: string] }>()
 </script>
 
 <template>
-  <ElTable v-if="store.roleState.length" :data="store.roleState" row-key="id" class="role-table" aria-label="角色与权限">
-    <ElTableColumn label="角色" min-width="180">
+  <ElTable v-if="store.roleState.length" :data="store.roleState" row-key="id" class="role-table" :aria-label="t('org.roleTableAria')">
+    <ElTableColumn :label="t('org.roleCol')" min-width="180">
       <template #default="{ row }">
         <div class="role-name">
           <span class="role-name__dot" :style="{ background: row.accent }" aria-hidden="true"></span>
@@ -20,21 +23,21 @@ const emit = defineEmits<{ configure: [roleId: string] }>()
         </div>
       </template>
     </ElTableColumn>
-    <ElTableColumn prop="scope" label="作用域" min-width="90" align="center" />
-    <ElTableColumn label="权限数" width="90" align="center">
-      <template #default="{ row }">{{ row.permissionCount }} 项</template>
+    <ElTableColumn prop="scope" :label="t('org.scopeCol')" min-width="90" align="center" />
+    <ElTableColumn :label="t('org.permCountCol')" width="90" align="center">
+      <template #default="{ row }">{{ t('org.itemCount', { n: row.permissionCount }) }}</template>
     </ElTableColumn>
-    <ElTableColumn label="成员数" width="90" align="center">
-      <template #default="{ row }">{{ row.memberCount }} 人</template>
+    <ElTableColumn :label="t('org.memberCountCol')" width="90" align="center">
+      <template #default="{ row }">{{ t('org.peopleCount', { n: row.memberCount }) }}</template>
     </ElTableColumn>
-    <ElTableColumn label="操作" width="80" align="right">
+    <ElTableColumn :label="t('org.actionsCol')" width="80" align="right">
       <template #default="{ row }">
-        <ElButton link type="primary" :aria-label="`配置${row.name}`" @click="emit('configure', row.id)">配置</ElButton>
+        <ElButton link type="primary" :aria-label="t('org.configureAria', { name: row.name })" @click="emit('configure', row.id)">{{ t('org.configure') }}</ElButton>
       </template>
     </ElTableColumn>
   </ElTable>
   <ListSkeleton v-else-if="store.isRefreshing" variant="row" :count="4" />
-  <ElEmpty v-else description="暂无可用角色" :image-size="72" />
+  <ElEmpty v-else :description="t('org.noRoles')" :image-size="72" />
 </template>
 
 <style lang="scss" scoped>

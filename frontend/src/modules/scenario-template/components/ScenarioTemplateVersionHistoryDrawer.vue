@@ -3,6 +3,9 @@ import { computed, shallowRef, watch } from 'vue'
 import { ElButton, ElDrawer, ElEmpty, ElPagination, ElTag } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useScenarioTemplateStore } from '../stores/scenario-template.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ open: boolean; templateId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -69,11 +72,11 @@ function formatDate(value: string): string {
       <div class="version-drawer__heading">
         <div>
           <span class="resource-kicker">SCENARIO TEMPLATE VERSION HISTORY</span>
-          <h3>{{ view === 'list' ? '版本记录' : '版本详情' }}</h3>
+          <h3>{{ view === 'list' ? t('mk.versionRecord') : t('mk.versionDetailTitle') }}</h3>
         </div>
         <div class="version-drawer__heading-side">
-          <span v-if="versionState && view === 'list'" class="version-drawer__count">{{ versionState.total }} 个版本</span>
-          <ElButton text aria-label="关闭版本历史" :disabled="detailBusy" @click="close">×</ElButton>
+          <span v-if="versionState && view === 'list'" class="version-drawer__count">{{ t('mk.versionCount', { count: versionState.total }) }}</span>
+          <ElButton text :aria-label="t('mk.closeVersionHistory')" :disabled="detailBusy" @click="close">×</ElButton>
         </div>
       </div>
     </template>
@@ -81,19 +84,19 @@ function formatDate(value: string): string {
     <div v-if="template" class="version-drawer__target">
       <span class="version-drawer__target-icon" aria-hidden="true">{{ template.icon || '✦' }}</span>
       <div class="version-drawer__target-info">
-        <span class="version-drawer__target-label">当前查看的场景模板</span>
+        <span class="version-drawer__target-label">{{ t('sc.currentTemplate') }}</span>
         <strong :title="template.name">{{ template.name }}</strong>
       </div>
-      <span class="version-drawer__target-version">当前 v{{ template.publishedVersion }}</span>
+      <span class="version-drawer__target-version">{{ t('mk.currentV', { version: template.publishedVersion }) }}</span>
     </div>
 
     <template v-if="view === 'list'">
-      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="retryList">重试</ElButton></p>
+      <p v-if="versionState?.error" class="state-error" role="alert">{{ versionState.error }} <ElButton text @click="retryList">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="versionState?.loading && !versionState.items.length" variant="row" :count="3" />
       <ListSkeleton v-else-if="!versionState" variant="row" :count="3" />
-      <ElEmpty v-else-if="!versionState.items.length" description="暂无版本记录" />
+      <ElEmpty v-else-if="!versionState.items.length" :description="t('mk.versionEmpty')" />
       <template v-else>
-        <div class="version-list" aria-label="场景模板版本列表" :aria-busy="versionState.loading">
+        <div class="version-list" :aria-label="t('sc.versionListAria')" :aria-busy="versionState.loading">
           <button
             v-for="item in versionState.items"
             :key="item.version"
@@ -107,12 +110,12 @@ function formatDate(value: string): string {
             <span class="version-row__badge"><strong>v{{ item.version }}</strong></span>
             <span class="version-row__body">
               <span class="version-row__title">
-                <strong>{{ item.current ? '当前生效版本' : '历史版本快照' }}</strong>
-                <ElTag v-if="item.current" size="small" type="success" effect="light">当前</ElTag>
+                <strong>{{ item.current ? t('mk.currentEffective') : t('mk.historySnapshot') }}</strong>
+                <ElTag v-if="item.current" size="small" type="success" effect="light">{{ t('mk.currentVersionBadge') }}</ElTag>
               </span>
-              <span class="version-row__meta">Prompt v{{ item.promptVersion }} · {{ item.skillCount }} 个 Skill · {{ formatDate(item.publishedAt) }}</span>
+              <span class="version-row__meta">{{ t('sc.versionMeta', { prompt: item.promptVersion, skills: item.skillCount, at: formatDate(item.publishedAt) }) }}</span>
             </span>
-            <span class="version-row__action">查看详情 <span aria-hidden="true">›</span></span>
+            <span class="version-row__action">{{ t('mk.viewDetail') }} <span aria-hidden="true">›</span></span>
           </button>
         </div>
         <div v-if="versionState.total > versionState.pageSize" class="version-pagination">
@@ -133,10 +136,10 @@ function formatDate(value: string): string {
 
     <template v-else>
       <div class="version-detail__nav">
-        <ElButton text data-testid="scenario-template-version-back" :disabled="detailBusy" @click="backToList">‹ 返回版本列表</ElButton>
-        <span class="version-detail__readonly">只读快照</span>
+        <ElButton text data-testid="scenario-template-version-back" :disabled="detailBusy" @click="backToList">{{ t('mk.backToVersionList') }}</ElButton>
+        <span class="version-detail__readonly">{{ t('mk.readonlySnapshot') }}</span>
       </div>
-      <p v-if="versionState?.detailError" class="state-error" role="alert">{{ versionState.detailError }} <ElButton text @click="retryDetail">重试</ElButton></p>
+      <p v-if="versionState?.detailError" class="state-error" role="alert">{{ versionState.detailError }} <ElButton text @click="retryDetail">{{ t('common.retry') }}</ElButton></p>
       <ListSkeleton v-else-if="detailBusy" variant="row" :count="4" />
       <div v-else-if="versionState?.detail" data-testid="scenario-template-version-detail" class="version-detail">
         <div class="version-detail__heading">
@@ -144,19 +147,19 @@ function formatDate(value: string): string {
             <span class="resource-kicker">SCENARIO TEMPLATE SNAPSHOT</span>
             <div class="version-detail__title-row">
               <h4>v{{ versionState.detail.version }} · {{ versionState.detail.name }}</h4>
-              <ElTag v-if="versionState.detail.current" size="small" type="success" effect="light">当前版本</ElTag>
+              <ElTag v-if="versionState.detail.current" size="small" type="success" effect="light">{{ t('mk.currentVersion') }}</ElTag>
             </div>
           </div>
           <span class="version-detail__hash" :title="versionState.detail.contentHash">{{ versionState.detail.contentHash.slice(0, 12) }}…</span>
         </div>
-        <p class="version-detail__meta">发布人 {{ versionState.detail.publishedBy }} · {{ formatDate(versionState.detail.publishedAt) }}</p>
+        <p class="version-detail__meta">{{ t('sc.publisher', { name: versionState.detail.publishedBy, at: formatDate(versionState.detail.publishedAt) }) }}</p>
         <section class="version-detail__section">
-          <h5>Prompt 固定快照 · v{{ versionState.detail.promptVersion }}</h5>
+          <h5>{{ t('sc.promptSnapshot', { v: versionState.detail.promptVersion }) }}</h5>
           <pre>{{ versionState.detail.promptContent }}</pre>
         </section>
         <section class="version-detail__section">
-          <h5>Skill 固定快照 · {{ versionState.detail.skills.length }} 个</h5>
-          <ElEmpty v-if="!versionState.detail.skills.length" description="此版本未绑定 Skill" />
+          <h5>{{ t('sc.skillSnapshot', { n: versionState.detail.skills.length }) }}</h5>
+          <ElEmpty v-if="!versionState.detail.skills.length" :description="t('sc.noSkillsBound')" />
           <ul v-else class="skill-list">
             <li v-for="skill in versionState.detail.skills" :key="skill.skillId">
               <strong>{{ skill.skillName }}</strong><span>v{{ skill.skillVersion }}</span>
@@ -164,7 +167,7 @@ function formatDate(value: string): string {
           </ul>
         </section>
       </div>
-      <ElEmpty v-else description="暂无版本详情" />
+      <ElEmpty v-else :description="t('mk.noVersionDetail')" />
     </template>
   </ElDrawer>
 </template>

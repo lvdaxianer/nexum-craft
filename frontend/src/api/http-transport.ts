@@ -1,5 +1,6 @@
 import { ApiError, type ApiRequest, type ApiTransport } from './client'
 import { asApiRecord, unwrapApiSuccessResponse } from './response'
+import { translate } from '@/i18n'
 
 const DEFAULT_BASE_URL = '/api/v1'
 const REQUEST_TIMEOUT_MS = 10_000
@@ -7,8 +8,8 @@ const REQUEST_TIMEOUT_STATUS = 408
 const NETWORK_ERROR_STATUS = 0
 const REQUEST_TIMEOUT_CODE = 'REQUEST_TIMEOUT'
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR'
-const REQUEST_TIMEOUT_MESSAGE = '请求超时，请稍后重试。'
-const NETWORK_ERROR_MESSAGE = '无法连接服务，请检查服务是否运行后重试。'
+const REQUEST_TIMEOUT_MESSAGE = translate('cp.timeout')
+const NETWORK_ERROR_MESSAGE = translate('cp.network')
 
 const isDevRuntime = import.meta.env.MODE === 'development'
 
@@ -160,7 +161,7 @@ function createHttpError(response: Response, payload: unknown) {
   const details = asApiRecord(errorPayload?.details)
   const probeMessage = typeof details?.probeMessage === 'string' ? details.probeMessage : undefined
   const errorCode = typeof errorPayload?.errorCode === 'string' ? errorPayload.errorCode : `HTTP_${response.status}`
-  const message = probeMessage ?? (typeof errorPayload?.message === 'string' ? errorPayload.message : '请求失败')
+  const message = probeMessage ?? (typeof errorPayload?.message === 'string' ? errorPayload.message : translate('cp.requestFailed'))
   return new ApiError(response.status, errorCode, message)
 }
 
@@ -176,7 +177,7 @@ function unwrapResponse<TResponse>(response: Response, payload: unknown) {
   try {
     return unwrapApiSuccessResponse<TResponse>(payload)
   } catch {
-    throw new ApiError(response.status, 'INVALID_RESPONSE', 'API 成功响应结构无效')
+    throw new ApiError(response.status, 'INVALID_RESPONSE', translate('cp.invalidSuccess'))
   }
 }
 

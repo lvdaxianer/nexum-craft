@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
 import { getTokenUsage, type TokenUsageQuery, type TokenUsageResponse } from '../api'
+import { translate } from '@/i18n'
 
 const DEFAULT_QUERY: TokenUsageQuery = { period: 'DAY', page: 1, pageSize: 5 }
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Token 统计加载失败，请重试。'
+  return error instanceof Error ? error.message : translate('au.usageLoadFailed')
 }
 
 export const useTokenUsageStore = defineStore('token-usage', () => {

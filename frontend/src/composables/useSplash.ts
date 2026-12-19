@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
+import { translate } from '@/i18n'
 
-const splashState = reactive({ visible: false, message: '正在进入工作台' })
+const splashState = reactive({ visible: false, message: translate('splash.entering') })
 
 /**
  * 全屏品牌转场：登录成功等关键跳转时显示，覆盖路由切换瞬间。
@@ -10,7 +11,7 @@ const splashState = reactive({ visible: false, message: '正在进入工作台' 
  * @date 2026-12-03
  */
 export function useSplash() {
-  function showSplash(message = '正在进入工作台') {
+  function showSplash(message = translate('splash.entering')) {
     splashState.message = message
     splashState.visible = true
   }

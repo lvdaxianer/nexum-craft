@@ -4,6 +4,9 @@ import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, type FormInstance, typ
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import { usePromptStore } from '../stores/prompt.store'
 import type { PromptFormInput } from '../prompt.types'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ open: boolean; mode: 'create' | 'edit'; promptId: string | null; submitting: boolean; error: string }>()
 const emit = defineEmits<{ close: []; submit: [input: PromptFormInput] }>()
@@ -17,12 +20,12 @@ const form = reactive<PromptFormInput>({ name: '', description: '', tags: [], co
 
 const rules: FormRules<PromptFormInput> = {
   name: [
-    { required: true, whitespace: true, message: '请输入 Prompt 名称', trigger: ['blur', 'change'] },
-    { max: 128, message: '名称不能超过 128 个字符', trigger: ['blur', 'change'] },
+    { required: true, whitespace: true, message: t('mk.promptNameRequired'), trigger: ['blur', 'change'] },
+    { max: 128, message: t('mk.promptNameMax'), trigger: ['blur', 'change'] },
   ],
   content: [
-    { required: true, whitespace: true, message: '请输入提示词正文', trigger: ['blur', 'change'] },
-    { max: 20000, message: '提示词正文不能超过 20000 个字符', trigger: ['blur', 'change'] },
+    { required: true, whitespace: true, message: t('mk.promptContentRequired'), trigger: ['blur', 'change'] },
+    { max: 20000, message: t('mk.promptContentMax'), trigger: ['blur', 'change'] },
   ],
 }
 
@@ -61,7 +64,7 @@ async function submit(): Promise<void> {
   <ElDrawer
     data-testid="prompt-edit-drawer"
     :model-value="open"
-    :title="mode === 'create' ? '新建 Prompt' : '编辑 Prompt'"
+    :title="mode === 'create' ? t('mk.createPrompt') : t('mk.editPrompt')"
     size="min(100%, 36rem)"
     destroy-on-close
     :close-on-press-escape="!submitting"
@@ -69,10 +72,10 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <ElForm :key="formKey" ref="formRef" :model="form" :rules="rules" label-position="top" status-icon @submit.prevent="submit">
-      <ElFormItem data-testid="prompt-name-input" label="名称" prop="name">
-        <ElInput v-model="form.name" :disabled="submitting" maxlength="128" placeholder="例如：架构设计助手" />
+      <ElFormItem data-testid="prompt-name-input" :label="t('mk.labelName')" prop="name">
+        <ElInput v-model="form.name" :disabled="submitting" maxlength="128" :placeholder="t('mk.promptNamePlaceholder')" />
       </ElFormItem>
-      <ElFormItem data-testid="prompt-content-field" label="提示词正文" prop="content">
+      <ElFormItem data-testid="prompt-content-field" :label="t('mk.contentLabel')" prop="content">
         <MarkdownEditor
           v-model="form.content"
           :disabled="submitting"
@@ -82,9 +85,9 @@ async function submit(): Promise<void> {
       </ElFormItem>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="drawer-actions">
-        <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
+        <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
         <ElButton data-testid="prompt-submit-button" type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">
-          {{ submitting ? '提交中…' : '保存' }}
+          {{ submitting ? t('mk.submitting') : t('common.save') }}
         </ElButton>
       </div>
     </ElForm>

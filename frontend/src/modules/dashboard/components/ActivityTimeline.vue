@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useDashboardStore } from '../stores/dashboard.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   activityIds: string[]
@@ -21,7 +24,7 @@ const activities = computed(() => props.activityIds.map((id) => dashboardStore.g
       </div>
       <time>{{ activity?.timestamp }}</time>
     </article>
-    <div v-if="!activities.length" class="activity-list__empty" role="status">暂无最近动态</div>
+    <div v-if="!activities.length" class="activity-list__empty" role="status">{{ t('db.noActivity') }}</div>
   </div>
 </template>
 

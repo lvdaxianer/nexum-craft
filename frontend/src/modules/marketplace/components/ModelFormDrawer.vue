@@ -2,6 +2,9 @@
 import { ref, watch } from 'vue'
 import { ElButton, ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
 import { MODEL_CAPABILITY_LABELS, MODEL_SERVICE_SOURCE_LABELS, MODEL_TYPE_LABELS, useMarketplaceStore, type ModelCapability, type ModelFormValues, type ModelServiceSource, type ModelType } from '../stores/marketplace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   open: boolean
@@ -22,23 +25,23 @@ const modelTypes: Array<{ value: ModelType; label: string }> = Object.entries(MO
 const modelServiceSources: Array<{ value: ModelServiceSource; label: string }> = Object.entries(MODEL_SERVICE_SOURCE_LABELS).map(([value, label]) => ({ value: value as ModelServiceSource, label }))
 const modelCapabilities: Array<{ value: ModelCapability; label: string }> = Object.entries(MODEL_CAPABILITY_LABELS).map(([value, label]) => ({ value: value as ModelCapability, label }))
 function getApiKeyPlaceholder(): string {
-  if (props.mode !== 'edit') return '请输入 API Key'
+  if (props.mode !== 'edit') return t('mk.apiKeyRequired')
   const masked = props.modelId ? store.findModel(props.modelId)?.apiKeyMasked : ''
-  return masked ? `已配置 ${masked}，留空保持不变` : '请输入 API Key'
+  return masked ? t('mk.apiKeyConfigured', { masked }) : t('mk.apiKeyRequired')
 }
 const rules: FormRules<ModelFormValues> = {
-  name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
-  provider: [{ required: true, message: '请选择服务来源', trigger: 'change' }],
-  accessUrl: [{ required: true, message: '请输入服务访问 URL', trigger: 'blur' }],
-  model: [{ required: true, message: '请输入模型标识', trigger: 'blur' }],
-  type: [{ required: true, message: '请选择模型类型', trigger: 'change' }],
-  contextWindow: [{ required: true, message: '请输入上下文长度', trigger: 'change' }],
+  name: [{ required: true, message: t('mk.nameRequired'), trigger: 'blur' }],
+  provider: [{ required: true, message: t('mk.providerRequired'), trigger: 'change' }],
+  accessUrl: [{ required: true, message: t('mk.accessUrlRequired'), trigger: 'blur' }],
+  model: [{ required: true, message: t('mk.modelRequired'), trigger: 'blur' }],
+  type: [{ required: true, message: t('mk.typeRequired'), trigger: 'change' }],
+  contextWindow: [{ required: true, message: t('mk.contextRequired'), trigger: 'change' }],
   maxOutputTokens: [
-    { required: true, message: '请输入最大输出 token 数', trigger: 'change' },
+    { required: true, message: t('mk.maxOutputRequired'), trigger: 'change' },
     {
       validator: (_rule, value, callback) => {
-        if (typeof value !== 'number' || value < 1) callback(new Error('最大输出 token 数必须大于 0'))
-        else if (typeof modelForm.value.contextWindow === 'number' && value > modelForm.value.contextWindow) callback(new Error('最大输出 token 数不能超过上下文长度'))
+        if (typeof value !== 'number' || value < 1) callback(new Error(t('mk.maxOutputPositive')))
+        else if (typeof modelForm.value.contextWindow === 'number' && value > modelForm.value.contextWindow) callback(new Error(t('mk.maxOutputExceeds')))
         else callback()
       },
       trigger: 'change',
@@ -95,12 +98,12 @@ async function submit(): Promise<void> {
   try {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid || !hasRequiredValues()) {
-      validationMessage.value = '请完善表单后再提交'
+      validationMessage.value = t('mk.formIncomplete')
       return
     }
     emit('submit', { ...modelForm.value, apiKey: apiKeyInput.value, capabilities: [...modelForm.value.capabilities] })
   } catch {
-    validationMessage.value = '请完善表单后再提交'
+    validationMessage.value = t('mk.formIncomplete')
   }
 }
 
@@ -134,32 +137,32 @@ watch(() => [props.open, props.modelId, props.mode], () => handleOpenChange(prop
       <header class="drawer-header">
         <div>
           <p class="drawer-kicker">MODEL CONFIGURATION</p>
-          <h2>{{ mode === 'create' ? '新建模型' : '编辑模型' }}</h2>
-          <p>模型连接由平台服务端探测，API Key 只写入不回显。</p>
+          <h2>{{ mode === 'create' ? t('mk.createModel') : t('mk.editModel') }}</h2>
+          <p>{{ t('mk.formHint') }}</p>
         </div>
-        <ElButton text aria-label="关闭模型表单" :disabled="submitting" @click="emit('close')">×</ElButton>
+        <ElButton text :aria-label="t('mk.closeModelForm')" :disabled="submitting" @click="emit('close')">×</ElButton>
       </header>
 
       <ElForm ref="formRef" :model="modelForm" :rules="rules" :validate-on-rule-change="false" label-position="top" data-testid="model-form" @submit.prevent="submit">
-        <ElFormItem label="模型名称" prop="name"><ElInput v-model="modelForm.name" autofocus placeholder="例如：Nexum Code Pro" /></ElFormItem>
-        <ElFormItem label="模型标识" prop="model"><ElInput v-model="modelForm.model" placeholder="例如：nexum-code-pro" /></ElFormItem>
+        <ElFormItem :label="t('mk.modelNameLabel')" prop="name"><ElInput v-model="modelForm.name" autofocus :placeholder="t('mk.namePlaceholder')" /></ElFormItem>
+        <ElFormItem :label="t('mk.modelId')" prop="model"><ElInput v-model="modelForm.model" :placeholder="t('mk.modelPlaceholder')" /></ElFormItem>
         <div class="form-grid">
-          <ElFormItem label="模型类型" prop="type"><ElSelect v-model="modelForm.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-          <ElFormItem label="上下文长度" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" placeholder="请输入上下文长度" /></ElFormItem>
-          <ElFormItem label="最大输出 token 数" prop="maxOutputTokens"><ElInputNumber v-model="modelForm.maxOutputTokens" :min="1" :max="modelForm.contextWindow ?? undefined" :step="1024" controls-position="right" placeholder="请输入最大输出 token 数" /></ElFormItem>
+          <ElFormItem :label="t('mk.modelTypeLabel')" prop="type"><ElSelect v-model="modelForm.type"><ElOption v-for="item in modelTypes" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+          <ElFormItem :label="t('mk.contextLabel')" prop="contextWindow"><ElInputNumber v-model="modelForm.contextWindow" :min="1" :step="1024" controls-position="right" :placeholder="t('mk.contextPlaceholder')" /></ElFormItem>
+          <ElFormItem :label="t('mk.maxOutputLabel')" prop="maxOutputTokens"><ElInputNumber v-model="modelForm.maxOutputTokens" :min="1" :max="modelForm.contextWindow ?? undefined" :step="1024" controls-position="right" :placeholder="t('mk.maxOutputPlaceholder')" /></ElFormItem>
         </div>
-        <ElFormItem label="服务来源" prop="provider"><ElSelect v-model="modelForm.provider" placeholder="请选择服务来源"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
-        <ElFormItem label="服务访问 URL" prop="accessUrl"><ElInput v-model="modelForm.accessUrl" placeholder="例如：https://gateway.example.com/v1" /></ElFormItem>
+        <ElFormItem :label="t('mk.providerLabel')" prop="provider"><ElSelect v-model="modelForm.provider" :placeholder="t('mk.providerRequired')"><ElOption v-for="item in modelServiceSources" :key="item.value" :value="item.value" :label="item.label" /></ElSelect></ElFormItem>
+        <ElFormItem :label="t('mk.accessUrlLabel')" prop="accessUrl"><ElInput v-model="modelForm.accessUrl" :placeholder="t('mk.accessUrlPlaceholder')" /></ElFormItem>
         <ElFormItem label="API Key"><ElInput v-model="apiKeyInput" type="password" show-password :placeholder="getApiKeyPlaceholder()" /></ElFormItem>
-        <ElFormItem label="能力标签"><ElSelect v-model="modelForm.capabilities" multiple filterable collapse-tags placeholder="请选择能力标签"><ElOption v-for="capabilityOption in modelCapabilities" :key="capabilityOption.value" :value="capabilityOption.value" :label="capabilityOption.label" /></ElSelect></ElFormItem>
-        <ElFormItem label="模型描述"><ElInput v-model="modelForm.description" type="textarea" :rows="3" placeholder="描述模型适用场景和能力边界" /></ElFormItem>
+        <ElFormItem :label="t('mk.capabilitiesLabel')"><ElSelect v-model="modelForm.capabilities" multiple filterable collapse-tags :placeholder="t('mk.capabilitiesPlaceholder')"><ElOption v-for="capabilityOption in modelCapabilities" :key="capabilityOption.value" :value="capabilityOption.value" :label="capabilityOption.label" /></ElSelect></ElFormItem>
+        <ElFormItem :label="t('mk.modelDescLabel')"><ElInput v-model="modelForm.description" type="textarea" :rows="3" :placeholder="t('mk.modelDescPlaceholder')" /></ElFormItem>
         <div class="form-options">
-          <label><span>启用模型</span><ElSwitch v-model="modelForm.enabled" /></label>
+          <label><span>{{ t('mk.enabledSwitch') }}</span><ElSwitch v-model="modelForm.enabled" /></label>
         </div>
         <p v-if="submitError || validationMessage" class="form-error" role="alert">{{ submitError || validationMessage }}</p>
         <div class="drawer-actions">
-          <ElButton :disabled="submitting" @click="emit('close')">取消</ElButton>
-          <ElButton type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? '探测并保存中…' : '探测并保存' }}</ElButton>
+          <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
+          <ElButton type="primary" native-type="button" :loading="submitting" :disabled="submitting" @click="submit">{{ submitting ? t('mk.probeSaving') : t('mk.probeSave') }}</ElButton>
         </div>
       </ElForm>
     </div>

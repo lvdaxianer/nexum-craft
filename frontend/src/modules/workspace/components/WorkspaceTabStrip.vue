@@ -2,6 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { workspaceStatusLabels, useWorkspaceStore, type WorkspaceRecord } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props {
   workspaceId: string
@@ -98,14 +101,14 @@ onBeforeUnmount(() => {
     v-if="tabs.length > 0 || stripState === 'loading'"
     class="ws-tab-strip"
     :class="{ 'ws-tab-strip--faded-l': canScrollLeft, 'ws-tab-strip--faded-r': canScrollRight }"
-    aria-label="同项目工作区切换"
+    :aria-label="t('ws.tabSwitchAria')"
     data-testid="workspace-tab-strip"
   >
     <button
       v-if="canScrollLeft"
       class="ws-tab-strip__nav"
       type="button"
-      aria-label="向左滚动"
+      :aria-label="t('ws.scrollLeft')"
       @click="scrollBy(-1)"
     >‹</button>
     <div ref="scrollRef" class="ws-tab-strip__scroll">
@@ -130,15 +133,15 @@ onBeforeUnmount(() => {
       v-if="canScrollRight"
       class="ws-tab-strip__nav"
       type="button"
-      aria-label="向右滚动"
+      :aria-label="t('ws.scrollRight')"
       @click="scrollBy(1)"
     >›</button>
-    <RouterLink class="ws-tab-strip__new" to="/workspaces/new" aria-label="新建工作区" data-testid="workspace-tab-new">＋</RouterLink>
+    <RouterLink class="ws-tab-strip__new" to="/workspaces/new" :aria-label="t('ws.newWorkspaceAria')" data-testid="workspace-tab-new">＋</RouterLink>
     <span class="ws-tab-strip__count" aria-hidden="true">{{ activeIndex + 1 }}/{{ tabs.length }}</span>
   </nav>
   <p v-else-if="stripState === 'error'" class="ws-tab-strip__error" role="alert">
     {{ projectState.error }}
-    <button type="button" @click="load">重试</button>
+    <button type="button" @click="load">{{ t('common.retry') }}</button>
   </p>
 </template>
 

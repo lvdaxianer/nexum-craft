@@ -1,6 +1,7 @@
 import { apiClient } from '@/api'
 import { createChatProtocolAdapter, summarizePermissionRules } from 'nexum-ai/surface-adapter'
 import type { ChatPermissionMode, ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import { translate } from '@/i18n'
 
 const AUTHENTICATION_REQUIRED_STATUS = 401
 
@@ -144,7 +145,7 @@ async function requestPolicy<T>(fetcher: typeof fetch, url: string, init: Reques
   if (!headers.has('content-type')) headers.set('content-type', 'application/json')
   const response = await fetcher(url, { ...init, headers })
   const payload = await response.json().catch(() => undefined) as { data?: T; message?: string } | undefined
-  if (!response.ok) throw new Error(payload?.message ?? '权限策略请求失败')
-  if (payload?.data === undefined) throw new Error('权限策略响应缺少数据')
+  if (!response.ok) throw new Error(payload?.message ?? translate('cp.policyFailed'))
+  if (payload?.data === undefined) throw new Error(translate('cp.policyNoData'))
   return payload.data
 }

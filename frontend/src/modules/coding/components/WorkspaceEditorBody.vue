@@ -7,6 +7,9 @@ import CodingTerminalPanel from './CodingTerminalPanel.vue'
 import WorkspaceMaterialUpload from '@/modules/workspace/components/WorkspaceMaterialUpload.vue'
 import WorkspaceSyncStatusPanel from '@/modules/workspace/components/WorkspaceSyncStatusPanel.vue'
 import { useCodingStore } from '../stores/coding.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 /**
  * 工作区编辑器主体：左侧可折叠文件树 + 中间 Monaco 编辑区（多标签）+ 右侧工具抽屉（变更预览 / 终端）。
@@ -29,7 +32,7 @@ const isTreeVisible = ref(true)
 const activeDockPanel = ref<DockPanel | null>(null)
 const hasOpenedTerminal = ref(false)
 const dockTitle = computed(() => {
-  const titles: Record<DockPanel, string> = { diff: '变更预览', terminal: '工作区终端', upload: '上传资料', sync: '自动同步' }
+  const titles: Record<DockPanel, string> = { get diff() { return t('cd.dockDiff') }, get terminal() { return t('cd.dockTerminal') }, get upload() { return t('cd.dockUpload') }, get sync() { return t('cd.dockSync') } }
   return activeDockPanel.value ? titles[activeDockPanel.value] : ''
 })
 
@@ -112,7 +115,7 @@ defineExpose({ relayout })
       'is-terminal-open': activeDockPanel === 'terminal',
     }"
     :data-workspace-id="props.workspaceId"
-    aria-label="工作区编辑器主体"
+    :aria-label="t('cd.editorBodyAria')"
   >
     <div v-if="isTreeVisible" class="editor-body-grid__tree"><WorkspaceFileTree :workspace-id="props.workspaceId" @upload="openUploadPanel" /></div>
     <div class="editor-body-grid__main">
@@ -124,20 +127,20 @@ defineExpose({ relayout })
             data-testid="file-tree-toggle"
             :aria-pressed="isTreeVisible"
             @click="toggleTree"
-          >☰ 文件树</button>
+          >{{ t('cd.fileTreeToggle') }}</button>
           <button
             type="button"
             class="editor-body-grid__action"
             data-testid="upload-toggle"
             :aria-pressed="activeDockPanel === 'upload'"
             @click="toggleDock('upload')"
-          >⇪ 上传资料</button>
+          >{{ t('cd.uploadToggle') }}</button>
           <button
             type="button"
             class="editor-body-grid__action"
             data-testid="editor-versions-entry"
             @click="emit('openVersions')"
-          >版本管理</button>
+          >{{ t('cd.versionManage') }}</button>
         </div>
         <div class="editor-body-grid__actions-right">
           <button
@@ -146,21 +149,21 @@ defineExpose({ relayout })
             data-testid="diff-toggle"
             :aria-pressed="activeDockPanel === 'diff'"
             @click="toggleDock('diff')"
-          >⇄ 变更预览</button>
+          >{{ t('cd.diffToggle') }}</button>
           <button
             type="button"
             class="editor-body-grid__action"
             data-testid="sync-toggle"
             :aria-pressed="activeDockPanel === 'sync'"
             @click="toggleDock('sync')"
-          >⇅ 自动同步</button>
+          >{{ t('cd.syncToggle') }}</button>
           <button
             type="button"
             class="editor-body-grid__action"
             data-testid="terminal-toggle"
             :aria-pressed="activeDockPanel === 'terminal'"
             @click="toggleDock('terminal')"
-          >⌨ 终端</button>
+          >{{ t('cd.terminalToggle') }}</button>
         </div>
       </div>
       <div class="editor-body-grid__editor"><CodeEditorPane ref="editorPaneRef" :workspace-id="props.workspaceId" /></div>
@@ -173,29 +176,29 @@ defineExpose({ relayout })
           type="button"
           class="editor-body-grid__dock-close"
           data-testid="terminal-upload-entry"
-          title="上传资料到 references/raw"
+          :title="t('cd.uploadTitle')"
           @click="openUploadPanel"
-        >⇪ 上传资料</button>
+        >{{ t('cd.uploadToggle') }}</button>
         <button
           v-if="activeDockPanel === 'sync'"
           type="button"
           class="editor-body-grid__dock-close"
           data-testid="sync-versions-entry"
           @click="emit('openVersions')"
-        >版本管理</button>
+        >{{ t('cd.versionManage') }}</button>
         <button
           type="button"
           class="editor-body-grid__dock-close"
           data-testid="editor-dock-close"
-          :aria-label="`关闭${dockTitle}面板`"
+          :aria-label="t('cd.closeDockAria', { title: dockTitle })"
           @click="closeDock"
-        >✕ 关闭</button>
+        >{{ t('cd.close') }}</button>
       </header>
       <div class="editor-body-grid__dock-body">
         <DiffPanel v-if="activeDockPanel === 'diff'" :workspace-id="props.workspaceId" />
         <WorkspaceMaterialUpload v-if="activeDockPanel === 'upload'" :workspace-id="props.workspaceId" @uploaded="handleUploaded" />
         <WorkspaceSyncStatusPanel v-if="activeDockPanel === 'sync'" :workspace-id="props.workspaceId" @open-versions="emit('openVersions')" />
-        <div v-if="hasOpenedTerminal" v-show="activeDockPanel === 'terminal'" class="editor-body-grid__terminal" data-testid="editor-terminal-panel" aria-label="终端面板">
+        <div v-if="hasOpenedTerminal" v-show="activeDockPanel === 'terminal'" class="editor-body-grid__terminal" data-testid="editor-terminal-panel" :aria-label="t('cd.terminalPanelAria')">
           <CodingTerminalPanel :workspace-id="props.workspaceId" />
         </div>
       </div>

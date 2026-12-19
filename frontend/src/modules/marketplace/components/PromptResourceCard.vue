@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { ElButton, ElTag, ElTooltip } from 'element-plus'
 import { usePromptStore } from '../stores/prompt.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ promptId: string; pending: boolean }>()
 const store = usePromptStore()
@@ -15,8 +18,8 @@ const emit = defineEmits<{
   versionHistory: [id: string]
 }>()
 
-const reviewLabel = computed(() => prompt.value ? ({ PENDING: '待审核', APPROVED: '已审核', REJECTED: '已驳回' }[prompt.value.reviewStatus]) : '')
-const publicationLabel = computed(() => prompt.value?.publicationStatus === 'PUBLIC' ? '已发布' : '未发布')
+const reviewLabel = computed(() => prompt.value ? ({ get PENDING() { return t('mk.reviewPending') }, get APPROVED() { return t('mk.reviewApproved') }, get REJECTED() { return t('mk.reviewRejected') } }[prompt.value.reviewStatus]) : '')
+const publicationLabel = computed(() => prompt.value?.publicationStatus === 'PUBLIC' ? t('mk.public') : t('mk.offline'))
 const canManage = computed(() => prompt.value?.reviewStatus === 'APPROVED')
 const canDelete = computed(() => Boolean(prompt.value && !prompt.value.enabled && prompt.value.publicationStatus === 'OFFLINE'))
 </script>
@@ -35,23 +38,23 @@ const canDelete = computed(() => Boolean(prompt.value && !prompt.value.enabled &
     </ElTooltip>
     <p v-if="prompt.description" class="resource-card__description" :title="prompt.description">{{ prompt.description }}</p>
     <pre class="prompt-preview" :title="prompt.content" data-testid="prompt-card-preview">{{ prompt.content }}</pre>
-    <div class="resource-meta"><span>v{{ prompt.version }}</span><span>{{ prompt.enabled ? '已启用' : '已停用' }}</span></div>
+    <div class="resource-meta"><span>v{{ prompt.version }}</span><span>{{ prompt.enabled ? t('mk.enabledLabel') : t('mk.disabledLabel') }}</span></div>
     <div class="resource-actions">
-      <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-edit-button" @click="emit('edit', prompt.id)">编辑</ElButton>
-      <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-version-history-button" @click="emit('versionHistory', prompt.id)">版本记录</ElButton>
+      <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-edit-button" @click="emit('edit', prompt.id)">{{ t('mk.editModel') }}</ElButton>
+      <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-version-history-button" @click="emit('versionHistory', prompt.id)">{{ t('mk.versionRecord') }}</ElButton>
       <template v-if="prompt.reviewStatus === 'PENDING'">
-        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="prompt-approve-button" @click="emit('review', prompt.id, 'APPROVE')">通过审核</ElButton>
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="prompt-reject-button" @click="emit('review', prompt.id, 'REJECT')">驳回</ElButton>
+        <ElButton type="primary" :loading="pending" :disabled="pending" data-testid="prompt-approve-button" @click="emit('review', prompt.id, 'APPROVE')">{{ t('mk.approve') }}</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="prompt-reject-button" @click="emit('review', prompt.id, 'REJECT')">{{ t('mk.reject') }}</ElButton>
       </template>
       <template v-else-if="canManage">
-        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="prompt-toggle-enabled-button" @click="emit('toggleEnabled', prompt.id)">{{ prompt.enabled ? '停用' : '启用' }}</ElButton>
-        <ElTooltip :content="!prompt.enabled ? '请先启用后再发布' : ''" :disabled="prompt.enabled && !pending" :show-after="200" placement="top">
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="prompt-toggle-enabled-button" @click="emit('toggleEnabled', prompt.id)">{{ prompt.enabled ? t('mk.disable') : t('mk.enable') }}</ElButton>
+        <ElTooltip :content="!prompt.enabled ? t('mk.publishFirst') : ''" :disabled="prompt.enabled && !pending" :show-after="200" placement="top">
           <span class="action-trigger">
-            <ElButton class="secondary-action" :loading="pending" :disabled="pending || !prompt.enabled" data-testid="prompt-toggle-publication-button" @click="emit('togglePublication', prompt.id)">{{ prompt.publicationStatus === 'PUBLIC' ? '下线' : '发布' }}</ElButton>
+            <ElButton class="secondary-action" :loading="pending" :disabled="pending || !prompt.enabled" data-testid="prompt-toggle-publication-button" @click="emit('togglePublication', prompt.id)">{{ prompt.publicationStatus === 'PUBLIC' ? t('mk.unpublish') : t('mk.publish') }}</ElButton>
           </span>
         </ElTooltip>
       </template>
-      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="prompt-delete-button" @click="emit('delete', prompt.id)">删除</ElButton>
+      <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="prompt-delete-button" @click="emit('delete', prompt.id)">{{ t('common.delete') }}</ElButton>
     </div>
   </article>
 </template>

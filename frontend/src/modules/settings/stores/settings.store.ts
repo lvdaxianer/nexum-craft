@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import { getPlatformSettingsRequest, updatePlatformSettingsRequest, type PlatformRuntime } from '../api'
+import { translate } from '@/i18n'
 
 export interface PlatformSettings {
   rootDirectory: string
@@ -31,7 +32,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function saveSettings() {
     const rootDirectory = settings.rootDirectory.trim()
-    if (!rootDirectory) throw new Error('平台根目录不能为空')
+    if (!rootDirectory) throw new Error(translate('set.rootRequired'))
 
     if (isHttpApiMode) {
       const savedSettings = await updatePlatformSettingsRequest({

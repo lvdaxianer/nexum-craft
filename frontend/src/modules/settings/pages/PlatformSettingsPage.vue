@@ -4,6 +4,9 @@ import { storeToRefs } from 'pinia'
 import { ElButton, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from 'element-plus'
 import { useSettingsStore } from '../stores/settings.store'
 import { notifyError } from '@/utils/notify'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const store = useSettingsStore()
 const { settings } = storeToRefs(store)
@@ -17,7 +20,7 @@ async function loadSettings() {
   try {
     await store.loadSettings()
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '平台设置加载失败，请稍后重试。'
+    errorMessage.value = error instanceof Error ? error.message : t('set.loadFailed')
     notifyError(errorMessage.value)
   } finally {
     isLoading.value = false
@@ -30,9 +33,9 @@ async function saveSettings() {
   errorMessage.value = ''
   try {
     await store.saveSettings()
-    ElMessage.success('保存成功，新的平台设置已生效。')
+    ElMessage.success(t('set.saved'))
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '保存失败，请稍后重试。'
+    errorMessage.value = error instanceof Error ? error.message : t('set.saveFailed')
     notifyError(errorMessage.value)
   } finally {
     isSaving.value = false
@@ -44,13 +47,13 @@ onMounted(() => { void loadSettings() })
 
 <template>
   <div class="settings-page">
-    <section class="page-heading"><div><p class="page-heading__eyebrow">SETTINGS / PRIVATE INSTANCE</p><h1>平台设置</h1><p>配置平台根目录、工作区运行环境和统一资源配额。</p></div><span class="page-heading__scope">仅平台管理员可修改</span></section>
-    <p v-if="errorMessage" class="notice notice--error" role="alert">{{ errorMessage }} <ElButton link type="danger" :disabled="isSaving" @click="saveSettings">重试</ElButton></p>
+    <section class="page-heading"><div><p class="page-heading__eyebrow">SETTINGS / PRIVATE INSTANCE</p><h1>{{ t('nav.settings') }}</h1><p>{{ t('set.desc') }}</p></div><span class="page-heading__scope">{{ t('set.adminOnly') }}</span></section>
+    <p v-if="errorMessage" class="notice notice--error" role="alert">{{ errorMessage }} <ElButton link type="danger" :disabled="isSaving" @click="saveSettings">{{ t('common.retry') }}</ElButton></p>
     <form class="settings-grid" @submit.prevent="saveSettings">
-      <section class="settings-card"><div class="settings-card__heading"><span class="settings-kicker">STORAGE BOUNDARY</span><h2>平台根目录</h2><p>保存时会由服务端创建并校验目录，只有真实存在且可写时才会生效。</p></div><label class="field"><span>根目录路径</span><ElInput v-model="settings.rootDirectory" required placeholder="/data/nexum" :disabled="isLoading" /><small>建议使用独立磁盘，并为平台服务账号授予最小权限。</small></label></section>
-      <section class="settings-card"><div class="settings-card__heading"><span class="settings-kicker">EXECUTION RUNTIME</span><h2>运行环境</h2><p>决定工作区终端和 Agent 工具的执行隔离方式。</p></div><label class="field"><span>默认运行时</span><ElSelect v-model="settings.runtime"><ElOption value="docker" label="Docker 容器" /><ElOption value="podman" label="Podman 容器" /><ElOption value="host" label="宿主机进程（受限）" /></ElSelect></label><div class="runtime-note"><span class="runtime-dot"></span><span>运行时健康检查通过 · 最近检查 2 分钟前</span></div></section>
-      <section class="settings-card settings-card--wide"><div class="settings-card__heading"><span class="settings-kicker">RESOURCE QUOTA</span><h2>资源配额</h2><p>配额作用于每个工作区，避免单个项目占用平台全部资源。</p></div><div class="quota-grid"><label class="field"><span>CPU 核心数</span><ElInputNumber v-model="settings.cpuQuota" :min="1" :max="256" /><small>核</small></label><label class="field"><span>内存上限</span><ElInputNumber v-model="settings.memoryQuota" :min="1" :max="1024" /><small>GB</small></label><label class="field"><span>存储上限</span><ElInputNumber v-model="settings.storageQuota" :min="1" :max="10000" /><small>GB</small></label></div></section>
-      <div class="form-actions"><span>修改会记录到审计日志。</span><ElButton type="primary" native-type="submit" :loading="isSaving" :disabled="isSaving || isLoading">{{ isSaving ? '保存中…' : isLoading ? '加载中…' : '保存平台设置' }}</ElButton></div>
+      <section class="settings-card"><div class="settings-card__heading"><span class="settings-kicker">STORAGE BOUNDARY</span><h2>{{ t('set.storageTitle') }}</h2><p>{{ t('set.storageDesc') }}</p></div><label class="field"><span>{{ t('set.rootPath') }}</span><ElInput v-model="settings.rootDirectory" required placeholder="/data/nexum" :disabled="isLoading" /><small>{{ t('set.rootHint') }}</small></label></section>
+      <section class="settings-card"><div class="settings-card__heading"><span class="settings-kicker">EXECUTION RUNTIME</span><h2>{{ t('set.runtimeTitle') }}</h2><p>{{ t('set.runtimeDesc') }}</p></div><label class="field"><span>{{ t('set.defaultRuntime') }}</span><ElSelect v-model="settings.runtime"><ElOption value="docker" :label="t('set.runtimeDocker')" /><ElOption value="podman" :label="t('set.runtimePodman')" /><ElOption value="host" :label="t('set.runtimeHost')" /></ElSelect></label><div class="runtime-note"><span class="runtime-dot"></span><span>{{ t('set.runtimeHealthy') }}</span></div></section>
+      <section class="settings-card settings-card--wide"><div class="settings-card__heading"><span class="settings-kicker">RESOURCE QUOTA</span><h2>{{ t('set.quotaTitle') }}</h2><p>{{ t('set.quotaDesc') }}</p></div><div class="quota-grid"><label class="field"><span>{{ t('set.cpuQuota') }}</span><ElInputNumber v-model="settings.cpuQuota" :min="1" :max="256" /><small>{{ t('set.coresUnit') }}</small></label><label class="field"><span>{{ t('set.memoryQuota') }}</span><ElInputNumber v-model="settings.memoryQuota" :min="1" :max="1024" /><small>{{ t('set.gbUnit') }}</small></label><label class="field"><span>{{ t('set.storageQuota') }}</span><ElInputNumber v-model="settings.storageQuota" :min="1" :max="10000" /><small>{{ t('set.gbUnit') }}</small></label></div></section>
+      <div class="form-actions"><span>{{ t('set.auditNote') }}</span><ElButton type="primary" native-type="submit" :loading="isSaving" :disabled="isSaving || isLoading">{{ isSaving ? t('common.saving') : isLoading ? t('common.loading') : t('set.saveSubmit') }}</ElButton></div>
     </form>
   </div>
 </template>

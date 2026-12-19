@@ -1,4 +1,5 @@
 import { getCurrentInstance, onUnmounted, ref, shallowRef } from 'vue'
+import { translate } from '@/i18n'
 
 export type AgentTaskStatus = 'idle' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
 export type AgentConnectionStatus = 'connected' | 'reconnecting' | 'disconnected'
@@ -36,7 +37,7 @@ function wait(milliseconds: number) {
  * @date 2026-12-02
  */
 function createMessage(id: string, role: AgentMessageRole, content: string): AgentMessage {
-  return { id, role, content, timestamp: '刚刚' }
+  return { id, role, content, timestamp: translate('cd.mockJustNow') }
 }
 
 /**
@@ -47,11 +48,11 @@ function createMessage(id: string, role: AgentMessageRole, content: string): Age
  */
 export function useAgentSession() {
   const messages = ref<AgentMessage[]>([
-    { id: 'agent-welcome', role: 'assistant', content: '工作区已准备好。我可以读取文件、执行命令并协助你完成编码任务。', timestamp: '刚刚' },
+    { id: 'agent-welcome', role: 'assistant', content: translate('cd.mockWelcome'), timestamp: translate('cd.mockJustNow') },
   ])
   const taskStatus = shallowRef<AgentTaskStatus>('idle')
   const connectionStatus = shallowRef<AgentConnectionStatus>('connected')
-  const statusMessage = shallowRef('等待下一条指令')
+  const statusMessage = shallowRef(translate('cd.mockWaiting'))
   const lastPrompt = shallowRef('')
   let taskRun = 0
 
@@ -83,8 +84,8 @@ export function useAgentSession() {
    */
   function completeTask(currentRun: number) {
     taskStatus.value = 'completed'
-    statusMessage.value = '任务已完成'
-    appendMessage(createMessage(`assistant-${currentRun}`, 'assistant', '我已完成检查，当前工作区没有阻塞性的变更。'))
+    statusMessage.value = translate('cd.mockDone')
+    appendMessage(createMessage(`assistant-${currentRun}`, 'assistant', translate('cd.mockDoneMsg')))
   }
 
   /**
@@ -96,8 +97,8 @@ export function useAgentSession() {
    */
   function failTask(currentRun: number) {
     taskStatus.value = 'failed'
-    statusMessage.value = '任务失败，可以检查连接后重试'
-    appendMessage(createMessage(`failed-${currentRun}`, 'assistant', '本次任务模拟失败，请确认工作区状态后重试。'))
+    statusMessage.value = translate('cd.mockFailed')
+    appendMessage(createMessage(`failed-${currentRun}`, 'assistant', translate('cd.mockFailedMsg')))
   }
 
   /**
@@ -112,8 +113,8 @@ export function useAgentSession() {
     await wait(AGENT_QUEUE_DELAY_MS)
     if (currentRun !== taskRun) return
     taskStatus.value = 'processing'
-    statusMessage.value = 'Agent 正在分析工作区'
-    appendMessage(createMessage(`tool-${currentRun}`, 'tool', '读取文件树并检查当前变更…'))
+    statusMessage.value = translate('cd.mockAnalyzing')
+    appendMessage(createMessage(`tool-${currentRun}`, 'tool', translate('cd.mockReading')))
 
     await wait(AGENT_PROCESSING_DELAY_MS)
     if (currentRun !== taskRun) return
@@ -138,7 +139,7 @@ export function useAgentSession() {
     const currentRun = ++taskRun
     lastPrompt.value = normalizedPrompt
     taskStatus.value = 'queued'
-    statusMessage.value = '任务已排队，等待 Agent 调度'
+    statusMessage.value = translate('cd.mockQueued')
     appendMessage(createMessage(`user-${currentRun}`, 'user', normalizedPrompt))
     await processAgentTask(currentRun, normalizedPrompt)
   }
@@ -153,8 +154,8 @@ export function useAgentSession() {
     if (!isBusy()) return
     taskRun += 1
     taskStatus.value = 'cancelled'
-    statusMessage.value = '任务已取消，可以继续发送新的指令'
-    messages.value = [...messages.value, { id: `cancelled-${Date.now()}`, role: 'assistant', content: '任务已取消，工作区内容保持不变。', timestamp: '刚刚' }]
+    statusMessage.value = translate('cd.mockCancelled')
+    messages.value = [...messages.value, { id: `cancelled-${Date.now()}`, role: 'assistant', content: translate('cd.mockCancelledMsg'), timestamp: translate('cd.mockJustNow') }]
   }
 
   /**
@@ -176,10 +177,10 @@ export function useAgentSession() {
   async function reconnect() {
     if (connectionStatus.value === 'reconnecting') return
     connectionStatus.value = 'reconnecting'
-    statusMessage.value = '正在重新连接 Agent…'
+    statusMessage.value = translate('cd.mockReconnecting')
     await wait(AGENT_RECONNECT_DELAY_MS)
     connectionStatus.value = 'connected'
-    statusMessage.value = '连接已恢复，等待下一条指令'
+    statusMessage.value = translate('cd.mockReconnected')
   }
 
   /**
@@ -194,7 +195,7 @@ export function useAgentSession() {
       taskStatus.value = 'failed'
     }
     connectionStatus.value = 'disconnected'
-    statusMessage.value = 'Agent 连接已断开，请重连后重试'
+    statusMessage.value = translate('cd.mockDisconnected')
   }
 
   if (getCurrentInstance()) {

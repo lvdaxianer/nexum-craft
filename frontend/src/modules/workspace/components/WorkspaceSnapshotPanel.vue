@@ -4,6 +4,9 @@ import { ElButton } from 'element-plus'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useWorkspaceStore } from '../stores/workspace.store'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 interface Props { workspaceId: string }
 const props = defineProps<Props>()
@@ -32,9 +35,9 @@ async function createSnapshot() {
   isCreating.value = true
   snapshotError.value = ''
   try {
-    await store.createSnapshot(props.workspaceId, `工作区快照 ${snapshots.value.length + 1}`)
+    await store.createSnapshot(props.workspaceId, t('ws.snapshotName', { n: snapshots.value.length + 1 }))
   } catch (error) {
-    snapshotError.value = error instanceof Error ? error.message : '创建快照失败，请重试。'
+    snapshotError.value = error instanceof Error ? error.message : t('ws.snapshotCreateFailed')
   } finally {
     isCreating.value = false
   }
@@ -48,7 +51,7 @@ async function restoreSnapshot(snapshotId: string) {
     await store.restoreSnapshot(props.workspaceId, snapshotId)
     closeRestoreConfirm()
   } catch (error) {
-    restoreError.value = error instanceof Error ? error.message : '恢复快照失败，请重试。'
+    restoreError.value = error instanceof Error ? error.message : t('ws.snapshotRestoreFailed')
   } finally {
     restoringSnapshotId.value = null
   }
@@ -71,27 +74,27 @@ function closeRestoreConfirm(): void {
     <div class="snapshot-panel__heading">
       <div>
         <span class="detail-card__kicker">SAFE POINTS</span>
-        <h2>工作区快照</h2>
+        <h2>{{ t('ws.snapshotTitle') }}</h2>
       </div>
       <ElButton :disabled="isCreating" @click="createSnapshot">
-        {{ isCreating ? '创建中…' : '创建快照' }}
+        {{ isCreating ? t('ws.snapshotCreating') : t('ws.snapshotCreate') }}
       </ElButton>
     </div>
-    <p v-if="snapshotError" class="snapshot-empty snapshot-error" role="alert">{{ snapshotError }} <ElButton link @click="loadSnapshots">重试</ElButton></p>
+    <p v-if="snapshotError" class="snapshot-empty snapshot-error" role="alert">{{ snapshotError }} <ElButton link @click="loadSnapshots">{{ t('common.retry') }}</ElButton></p>
     <div v-if="snapshots.length" class="snapshot-list">
       <div v-for="snapshot in snapshots" :key="snapshot.id" class="snapshot-row">
         <span class="snapshot-row__icon" aria-hidden="true">◇</span>
         <span class="snapshot-row__main"><strong>{{ snapshot.name }}</strong><small>{{ snapshot.createdAt }} · {{ snapshot.size }}</small></span>
-        <ElButton :disabled="Boolean(restoringSnapshotId)" @click="requestRestoreSnapshot(snapshot.id, $event)">{{ restoringSnapshotId === snapshot.id ? '恢复中…' : '恢复' }}</ElButton>
+        <ElButton :disabled="Boolean(restoringSnapshotId)" @click="requestRestoreSnapshot(snapshot.id, $event)">{{ restoringSnapshotId === snapshot.id ? t('ws.snapshotRestoring') : t('ws.snapshotRestore') }}</ElButton>
       </div>
     </div>
     <div v-else-if="isLoading" class="snapshot-loading"><ListSkeleton variant="row" :count="3" /></div>
-    <p v-else-if="!snapshotError" class="snapshot-empty">还没有快照，先保存一个可恢复的工作节点。</p>
+    <p v-else-if="!snapshotError" class="snapshot-empty">{{ t('ws.snapshotEmpty') }}</p>
     <ActionConfirmPopover
       :open="Boolean(confirmRestoreSnapshotId)"
       :reference="confirmRestoreReference"
-      title="确认恢复工作区快照？"
-      description="恢复会覆盖当前工作区状态，建议确认没有未保存的工作。"
+      :title="t('ws.snapshotRestoreTitle')"
+      :description="t('ws.snapshotRestoreDesc')"
       :submitting="Boolean(restoringSnapshotId)"
       :error="restoreError"
       danger
