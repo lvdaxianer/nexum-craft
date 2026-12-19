@@ -86,6 +86,8 @@ public class SkillPackageValidator {
         String packageName = packageNameFromFilename(originalFilename);
         String description = extractDescription(scan.entry(SKILL_MARKDOWN_NAME).content());
         List<SkillPackageEntry> entries = scan.entries().stream()
+                .filter(entry -> entry.name().equals(SKILL_MARKDOWN_NAME)
+                        || !topLevelSegment(entry.name()).isBlank())
                 .map(entry -> new SkillPackageEntry(entry.name(), entry.directory(), entry.content()))
                 .toList();
         return new SkillPackageInspection(List.of(new SkillPackage(
@@ -161,7 +163,7 @@ public class SkillPackageValidator {
             }
             return;
         }
-        if (scan.hasRootFile() || scan.topLevelSegments().isEmpty()) {
+        if (scan.topLevelSegments().isEmpty()) {
             throw invalidPackage();
         }
         for (String topLevel : scan.topLevelSegments()) {
@@ -247,7 +249,7 @@ public class SkillPackageValidator {
     }
 
     private record PackageScan(List<ZipEntryData> entries, Set<String> topLevelSegments,
-                               boolean hasRootFile, String skillMarkdownEntry) {
+                               String skillMarkdownEntry) {
         private ZipEntryData entry(String name) {
             return entries.stream().filter(item -> item.name().equals(name)).findFirst().orElse(null);
         }
@@ -259,7 +261,6 @@ public class SkillPackageValidator {
         private final Set<String> names = new HashSet<>();
         private final Set<String> topLevelSegments = new LinkedHashSet<>();
         private final List<ZipEntryData> entries = new ArrayList<>();
-        private boolean hasRootFile;
         private String skillMarkdownEntry;
         private long expandedBytes;
         private int entryCount;
@@ -280,8 +281,6 @@ public class SkillPackageValidator {
             String topLevel = topLevelSegment(entry.getName());
             if (!topLevel.isBlank()) {
                 topLevelSegments.add(topLevel);
-            } else if (!entry.isDirectory()) {
-                hasRootFile = true;
             }
             if (!entry.isDirectory() && SKILL_MARKDOWN_NAME.equals(entry.getName())) {
                 skillMarkdownEntry = entry.getName();
@@ -302,7 +301,7 @@ public class SkillPackageValidator {
         private PackageScan result() {
             return new PackageScan(List.copyOf(entries),
                     Collections.unmodifiableSet(new LinkedHashSet<>(topLevelSegments)),
-                    hasRootFile, skillMarkdownEntry);
+                    skillMarkdownEntry);
         }
 
         private Set<String> names() {

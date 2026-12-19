@@ -93,7 +93,7 @@ function submit(): void {
         >
           <ElIcon class="upload-icon"><UploadFilled /></ElIcon>
           <div class="upload-copy">拖拽 ZIP 到这里，或 <em>点击选择</em></div>
-          <div class="upload-hint">支持根目录 SKILL.md 或唯一顶层目录，压缩包最大 100 MB</div>
+          <div class="upload-hint">支持顶层 Skill 文件夹（每个文件夹需包含 SKILL.md），根目录普通文件会忽略，压缩包最大 100 MB</div>
         </ElUpload>
 
         <div v-if="file" class="file-summary" data-testid="skill-upload-file-summary">
