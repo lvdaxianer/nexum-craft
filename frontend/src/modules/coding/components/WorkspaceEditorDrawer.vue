@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElDrawer } from 'element-plus'
 import WorkspaceEditorBody from './WorkspaceEditorBody.vue'
 
@@ -25,18 +25,7 @@ const hasBeenOpened = ref(false)
 const drawerSize = computed(() => (isFullscreen.value ? '100%' : '72%'))
 
 const bodyRef = ref<InstanceType<typeof WorkspaceEditorBody> | null>(null)
-const drawerRef = ref<InstanceType<typeof ElDrawer> | null>(null)
 let fallbackTimer: number | undefined
-
-/**
- * 抽屉面板根元素（属性透传落在面板上）。
- * @return 面板元素或 undefined
- * @author lvdaxianer@yeah.net
- * @date 2026-12-19
- */
-function drawerEl(): HTMLElement | undefined {
-  return (drawerRef.value as unknown as { $el?: HTMLElement } | null)?.$el
-}
 
 function relayoutNow() {
   bodyRef.value?.relayout()
@@ -76,7 +65,7 @@ function scheduleRelayout() {
  * @date 2026-12-19
  */
 function handleTransitionEnd(event: TransitionEvent) {
-  if (event.propertyName !== 'width' || event.target !== drawerEl()) return
+  if (event.propertyName !== 'width' || event.target !== event.currentTarget) return
   clearFallbackTimer()
   relayoutNow()
 }
@@ -102,13 +91,8 @@ function toggleFullscreen() {
   scheduleRelayout()
 }
 
-onMounted(() => {
-  drawerEl()?.addEventListener('transitionend', handleTransitionEnd)
-})
-
 onBeforeUnmount(() => {
   clearFallbackTimer()
-  drawerEl()?.removeEventListener('transitionend', handleTransitionEnd)
 })
 
 watch(visible, (open) => {
@@ -124,7 +108,6 @@ watch(visible, (open) => {
 
 <template>
   <ElDrawer
-    ref="drawerRef"
     v-model="visible"
     data-testid="workspace-editor-drawer"
     :data-fullscreen="isFullscreen ? 'true' : 'false'"
@@ -136,6 +119,7 @@ watch(visible, (open) => {
     :show-close="false"
     class="workspace-editor-drawer"
     @opened="handleOpened"
+    @transitionend="handleTransitionEnd"
   >
     <template #header>
       <div class="workspace-editor-drawer__heading">

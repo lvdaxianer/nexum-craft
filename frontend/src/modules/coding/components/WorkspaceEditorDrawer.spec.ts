@@ -82,6 +82,26 @@ describe('WorkspaceEditorDrawer', () => {
     expect(handle.layout.mock.calls.length).toBeGreaterThanOrEqual(3)
   })
 
+  it('抽屉面板宽度过渡结束时立即触发 layout（不等兜底定时器）', async () => {
+    const { wrapper } = await mountDrawer()
+    mountedWrappers.push(wrapper)
+    await vi.advanceTimersByTimeAsync(400)
+    const handle = editorHandles[0]
+
+    // 先做一次全屏切换：scheduleRelayout 在面板已渲染时惰性绑定 transitionend 监听
+    await wrapper.get('[data-testid="editor-fullscreen-toggle"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(400)
+    const callsBefore = handle.layout.mock.calls.length
+
+    const panel = wrapper.get('[data-testid="workspace-editor-drawer"]').element as HTMLElement
+    const event = new Event('transitionend', { bubbles: true })
+    Object.defineProperty(event, 'propertyName', { value: 'width' })
+    panel.dispatchEvent(event)
+    await flushPromises()
+
+    expect(handle.layout.mock.calls.length).toBe(callsBefore + 1)
+  })
+
   it('关闭再打开后未保存草稿与状态保留', async () => {
     const { wrapper, store } = await mountDrawer()
     mountedWrappers.push(wrapper)
