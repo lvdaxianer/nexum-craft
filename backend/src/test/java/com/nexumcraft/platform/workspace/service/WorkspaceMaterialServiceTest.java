@@ -109,4 +109,21 @@ class WorkspaceMaterialServiceTest {
                 eq(PLATFORM_ID), eq(WORKSPACE_ID), any(), eq("references/raw/retry.md"),
                 eq(WorkspaceSyncOperation.UPSERT));
     }
+
+    @Test
+    void shouldAcceptArbitraryMaterialFileTypesWithoutConversion() {
+        AuthenticatedUser actor = Mockito.mock(AuthenticatedUser.class);
+
+        WorkspaceMaterialUploadResponse result = service.upload(actor, WORKSPACE_ID, List.of(
+                new MockMultipartFile("files", "brief.pdf", "application/pdf", new byte[] {1, 2}),
+                new MockMultipartFile("files", "diagram.png", "image/png", new byte[] {3, 4}),
+                new MockMultipartFile("files", "bundle.zip", "application/zip", new byte[] {5, 6})));
+
+        assertThat(result.uploadedCount()).isEqualTo(3);
+        assertThat(result.files()).allMatch(file -> file.status()
+                == WorkspaceMaterialUploadStatus.UPLOADED);
+        assertThat(Files.exists(workspaceRoot.resolve("references/raw/brief.pdf"))).isTrue();
+        assertThat(Files.exists(workspaceRoot.resolve("references/raw/diagram.png"))).isTrue();
+        assertThat(Files.exists(workspaceRoot.resolve("references/raw/bundle.zip"))).isTrue();
+    }
 }

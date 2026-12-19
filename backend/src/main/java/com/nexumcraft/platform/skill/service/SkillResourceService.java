@@ -14,11 +14,18 @@ import com.nexumcraft.platform.skill.web.SkillQuery;
 import com.nexumcraft.platform.skill.web.SkillResponse;
 import com.nexumcraft.platform.skill.web.SkillReviewTab;
 import com.nexumcraft.platform.skill.web.SkillVersionResponse;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import com.nexumcraft.platform.common.api.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -89,42 +96,110 @@ public class SkillResourceService {
      */
     @Transactional
     public SkillResource upload(String platformId, SkillUpload upload) {
+        return uploadBatch(platformId, upload).getFirst();
+    }
+
+    /**
+     * 校验、写入并持久化一个或多个 Skill 包。
+     *
+     * @param platformId 平台标识
+     * @param upload 上传命令
+     * @return 保存后的资源列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-19
+     */
+    @Transactional
+    public List<SkillResource> uploadBatch(String platformId, SkillUpload upload) {
         ensureUploadDependencies();
-        SkillPackageInspection inspection;
-        try (InputStream content = upload.openContent()) {
-            inspection = packageValidator.inspect(content, upload.originalFilename());
-        } catch (java.io.IOException exception) {
-            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
-        }
-        validateDerivedMetadata(inspection);
-        String normalizedName = new SkillName(inspection.packageName()).normalized();
-        Optional<SkillResource> existing = repository
-                .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
-        long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
-        String token = existing.filter(resource -> resource.getId() != null)
-                .map(resource -> String.valueOf(resource.getId()))
-                .orElseGet(() -> UUID.randomUUID().toString());
-        String objectKey = SkillObjectKeys.forResource(platformId, token, version);
-        StoredSkillFile stored;
-        try (InputStream content = upload.openContent()) {
-            stored = storage.store(objectKey, content, upload.contentLength(), upload.contentType());
-        } catch (java.io.IOException exception) {
-            throw new SkillStorageException(exception);
-        }
-        if (existing.isPresent() && versionRepository.existsBySkillResourceIdAndSha256(
-                existing.orElseThrow().getId(), stored.sha256())) {
-            SkillDomainException duplicate = new SkillDomainException(
-                    SkillErrorCode.DUPLICATE_VERSION_CONTENT);
-            deleteAfterFailure(stored.objectKey(), duplicate);
-            throw duplicate;
-        }
+        SkillPackageInspection inspection = inspect(upload);
+        List<UploadPlan> plans = planUploads(platformId, upload, inspection);
+        List<String> storedKeys = new java.util.ArrayList<>();
         try {
-            existing.ifPresent(this::cancelGlobalIfReferenced);
+            storePlans(upload, plans, storedKeys);
+            plans.forEach(plan -> plan.existing().ifPresent(this::cancelGlobalIfReferenced));
+            return plans.stream().map(plan -> persistUploadedResource(
+                    platformId, plan.existing(), upload, plan.skillPackage(),
+                    plan.stored(), plan.version())).toList();
         } catch (RuntimeException exception) {
-            deleteAfterFailure(stored.objectKey(), exception);
+            cleanupStoredObjects(storedKeys, exception);
             throw exception;
         }
-        return persistUploadedResource(platformId, existing, upload, inspection, stored, version);
+    }
+
+    private SkillPackageInspection inspect(SkillUpload upload) {
+        try (InputStream content = upload.openContent()) {
+            return packageValidator.inspect(content, upload.originalFilename());
+        } catch (IOException exception) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        }
+    }
+
+    private List<UploadPlan> planUploads(String platformId, SkillUpload upload,
+                                         SkillPackageInspection inspection) {
+        Set<String> names = new HashSet<>();
+        List<UploadPlan> plans = new java.util.ArrayList<>();
+        for (SkillPackage skillPackage : inspection.packages()) {
+            validateDerivedMetadata(skillPackage);
+            String normalizedName = new SkillName(skillPackage.packageName()).normalized();
+            if (!names.add(normalizedName)) {
+                throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+            }
+            Optional<SkillResource> existing = repository
+                    .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
+            long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
+            String token = existing.filter(resource -> resource.getId() != null)
+                    .map(resource -> String.valueOf(resource.getId()))
+                    .orElseGet(() -> UUID.randomUUID().toString());
+            plans.add(new UploadPlan(skillPackage, existing,
+                    SkillObjectKeys.forResource(platformId, token, version), version));
+        }
+        return plans;
+    }
+
+    private void storePlans(SkillUpload upload, List<UploadPlan> plans, List<String> storedKeys) {
+        for (UploadPlan plan : plans) {
+            StoredSkillFile stored = storePlan(upload, plan);
+            storedKeys.add(stored.objectKey());
+            if (plan.existing().isPresent() && versionRepository.existsBySkillResourceIdAndSha256(
+                    plan.existing().orElseThrow().getId(), stored.sha256())) {
+                throw new SkillDomainException(SkillErrorCode.DUPLICATE_VERSION_CONTENT);
+            }
+            plan.setStored(stored);
+        }
+    }
+
+    private StoredSkillFile storePlan(SkillUpload upload, UploadPlan plan) {
+        byte[] packageBytes = packageBytes(plan.skillPackage());
+        return storage.store(plan.objectKey(), new ByteArrayInputStream(packageBytes),
+                packageBytes.length, upload.contentType());
+    }
+
+    private byte[] packageBytes(SkillPackage skillPackage) {
+        try {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            Set<String> names = new HashSet<>();
+            try (ZipOutputStream zip = new ZipOutputStream(output)) {
+                for (SkillPackageEntry entry : skillPackage.entries()) {
+                    if (entry.path().isBlank() || !names.add(entry.path())) {
+                        continue;
+                    }
+                    String name = entry.directory() && !entry.path().endsWith("/")
+                            ? entry.path() + "/" : entry.path();
+                    zip.putNextEntry(new ZipEntry(name));
+                    if (!entry.directory()) {
+                        zip.write(entry.content());
+                    }
+                    zip.closeEntry();
+                }
+            }
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new SkillStorageException(exception);
+        }
+    }
+
+    private void cleanupStoredObjects(List<String> objectKeys, RuntimeException original) {
+        objectKeys.forEach(objectKey -> deleteAfterFailure(objectKey, original));
     }
 
     /**
@@ -414,25 +489,19 @@ public class SkillResourceService {
     }
 
     private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,
-                                                  SkillUpload upload, SkillPackageInspection inspection,
+                                                  SkillUpload upload, SkillPackage skillPackage,
                                                   StoredSkillFile stored, long version) {
-        String objectKey = stored.objectKey();
-        try {
-            SkillResourceDraft draft = new SkillResourceDraft(
-                    inspection.packageName(), inspection.description(), "[]", upload.originalFilename(),
-                    stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
-            if (existing.isEmpty()) {
-                SkillResource resource = repository.saveAndFlush(SkillResource.create(platformId, draft));
-                versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
-                return resource;
-            }
-            SkillResource resource = existing.orElseThrow();
+        SkillResourceDraft draft = new SkillResourceDraft(
+                skillPackage.packageName(), skillPackage.description(), "[]", upload.originalFilename(),
+                stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
+        if (existing.isEmpty()) {
+            SkillResource resource = repository.saveAndFlush(SkillResource.create(platformId, draft));
             versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
             return resource;
-        } catch (RuntimeException exception) {
-            deleteAfterFailure(objectKey, exception);
-            throw exception;
         }
+        SkillResource resource = existing.orElseThrow();
+        versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
+        return resource;
     }
 
     private void ensureUploadDependencies() {
@@ -447,9 +516,9 @@ public class SkillResourceService {
                 && storage.exists(objectKey);
     }
 
-    private void validateDerivedMetadata(SkillPackageInspection inspection) {
-        if (inspection.packageName().length() > MAX_SKILL_NAME_LENGTH
-                || inspection.description().length() > MAX_SKILL_DESCRIPTION_LENGTH) {
+    private void validateDerivedMetadata(SkillPackage skillPackage) {
+        if (skillPackage.packageName().length() > MAX_SKILL_NAME_LENGTH
+                || skillPackage.description().length() > MAX_SKILL_DESCRIPTION_LENGTH) {
             throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
         }
     }
@@ -496,6 +565,46 @@ public class SkillResourceService {
 
     private long nextVersion(UUID resourceId) {
         return versionRepository.findMaxVersionBySkillResourceId(resourceId) + 1L;
+    }
+
+    private static final class UploadPlan {
+        private final SkillPackage skillPackage;
+        private final Optional<SkillResource> existing;
+        private final String objectKey;
+        private final long version;
+        private StoredSkillFile stored;
+
+        private UploadPlan(SkillPackage skillPackage, Optional<SkillResource> existing,
+                           String objectKey, long version) {
+            this.skillPackage = skillPackage;
+            this.existing = existing;
+            this.objectKey = objectKey;
+            this.version = version;
+        }
+
+        private SkillPackage skillPackage() {
+            return skillPackage;
+        }
+
+        private Optional<SkillResource> existing() {
+            return existing;
+        }
+
+        private String objectKey() {
+            return objectKey;
+        }
+
+        private long version() {
+            return version;
+        }
+
+        private StoredSkillFile stored() {
+            return stored;
+        }
+
+        private void setStored(StoredSkillFile value) {
+            stored = value;
+        }
     }
 
 }

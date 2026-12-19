@@ -8,5 +8,6 @@ public record CodingFileResponse(
         String kind,
         String language,
         String content,
-        String saveStatus) {
+        String saveStatus,
+        boolean binary) {
 }

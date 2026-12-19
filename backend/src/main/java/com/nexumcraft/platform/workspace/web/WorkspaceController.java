@@ -92,6 +92,24 @@ public class WorkspaceController {
         return ApiResponse.success(codingService.saveFile(actor, id, fileId, request));
     }
 
+    /**
+     * 删除工作区根目录内的文件或目录。
+     *
+     * @param actor 当前操作者
+     * @param id 工作区标识
+     * @param fileId 服务端返回的相对路径 ID
+     * @return 删除结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-19
+     */
+    @DeleteMapping("/{id}/files/{fileId}")
+    public ApiResponse<CodingFileDeleteResponse> deleteFile(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @PathVariable String fileId) {
+        return ApiResponse.success(codingService.deleteFile(actor, id, fileId));
+    }
+
     @PostMapping("/{id}/terminal")
     public ApiResponse<List<CodingTerminalLineResponse>> terminal(
             @AuthenticationPrincipal AuthenticatedUser actor,

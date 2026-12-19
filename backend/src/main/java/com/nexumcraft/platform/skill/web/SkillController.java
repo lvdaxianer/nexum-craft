@@ -94,7 +94,7 @@ public class SkillController {
      * 上传 Skill 包，首次进入待审核状态。
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<SkillResponse>> upload(
+    public ResponseEntity<ApiResponse<SkillUploadResponse>> upload(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestPart("file") MultipartFile file) throws IOException {
         Objects.requireNonNull(file, "file");
@@ -104,10 +104,13 @@ public class SkillController {
         SkillUpload upload = new SkillUpload(
                 file.getOriginalFilename(), contentType, content.length,
                 () -> new ByteArrayInputStream(content));
-        SkillResource saved = service.upload(actor.platformId(), upload);
-        auditService.record(actor, "SKILL_UPLOADED", saved.getId(), "name=" + saved.getName());
+        List<SkillResource> saved = service.uploadBatch(actor.platformId(), upload);
+        saved.forEach(resource -> auditService.record(
+                actor, "SKILL_UPLOADED", resource.getId(), "name=" + resource.getName()));
+        SkillUploadResponse response = new SkillUploadResponse(saved.stream()
+                .map(SkillResponse::from).toList());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(SkillResponse.from(saved)));
+                .body(ApiResponse.success(response));
     }
 
     /**

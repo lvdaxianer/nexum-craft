@@ -19,7 +19,7 @@
 
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
-| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；本次新增 `GET/POST /api/v1/workspaces/{id}/materials` |
+| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；资料上传接受任意文件类型，Coding 支持完整工作区读写和安全删除 |
 | `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive`、`POST /api/v1/workspaces/{workspaceId}/session/restore` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 终端仅保留受控命令执行；终端上传接口、按钮和拖拽入口已移除，文件资料统一使用 `materials` 接口写入 `references/raw/`。
@@ -54,6 +54,7 @@
 | POST | `/api/v1/workspaces/{workspaceId}/recover` | 从最近 checkpoint 原子恢复缺失或空工作区 |
 | GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
+| DELETE | `/api/v1/workspaces/{id}/files/{fileId}` | 删除工作区 root 内的文件或递归删除目录 |
 | POST | `/api/v1/workspaces/{id}/terminal/exec` | 在虚拟工作区根目录内执行白名单终端命令 |
 | POST | `/api/v1/workspaces/{id}/terminal` | Coding 工作台兼容的受控终端命令接口 |
 | GET | `/api/v1/workspaces/{workspaceId}/session` | 获取或创建工作区对应的会话绑定与仓库来源上下文 |
@@ -404,7 +405,7 @@ curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/nam
 
 ## 5. 原始资料上传
 
-工作区资料接口供项目用户读取或上传需求、接口、数据表等原始资料。资料固定存放在当前工作区的 `references/raw/`，不接受客户端目录参数；服务端只使用 multipart 文件名的单层文件名，拒绝绝对路径、包含 `/` 或 `\\` 的路径、`.`、`..`、控制字符和超过 128 个字符的名称。
+工作区资料接口供项目用户读取或上传任意类型的工作区资料。资料固定存放在当前工作区的 `references/raw/`，不接受客户端目录参数；服务端不限制扩展名或 MIME 类型，只使用 multipart 文件名的单层文件名，拒绝绝对路径、包含 `/` 或 `\\` 的路径、`.`、`..`、控制字符和超过 128 个字符的名称。
 
 ### 5.1 刷新后读取
 
@@ -635,7 +636,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 ### 11.1 查询文件和输出
 
-`GET /api/v1/workspaces/{id}/coding` 读取工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
+`GET /api/v1/workspaces/{id}/coding` 读取整个工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；普通 `git/` 目录及其子目录正常返回，任意隐藏仓库控制目录 `.git/` 及其内容不返回；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
 
 ```json
 {
@@ -647,7 +648,8 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
       "kind": "file",
       "language": "vue",
       "content": "<template>hello</template>\n",
-      "saveStatus": "saved"
+      "saveStatus": "saved",
+      "binary": false
     }
   ],
   "terminalLines": [],
@@ -666,9 +668,26 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 }
 ```
 
-服务端会规范化路径，并拒绝绝对路径或 `..` 越出 workspace root 的请求，成功返回 `200` 和保存后的文件摘要。
+服务端会规范化路径，并拒绝绝对路径、`..` 越出 workspace root、符号链接越界和 `.git/` 元数据路径的请求，成功返回 `200` 和保存后的文件摘要。超过 1 MB 或无法严格按 UTF-8 解码的文件返回 `binary: true`、`content: null`，不可编辑和保存。
 
-### 11.3 Coding 工作台终端
+### 11.3 删除文件或目录
+
+`DELETE /api/v1/workspaces/{id}/files/{fileId}` 使用服务端返回的文件树 `id`，不接受客户端路径替代 `fileId`。文件删除直接移除目标；目录删除递归移除目录及其子项。工作区根目录、`.git/`、符号链接、越界路径和不存在目标均返回 `400 VALIDATION_ERROR`，不会影响其它工作区。
+
+成功响应：
+
+```json
+{ "deleted": true }
+```
+
+```bash
+curl --request DELETE "${BASE}/api/v1/workspaces/${WORKSPACE_ID}/files/${FILE_ID}" \
+  --header "Authorization: Bearer ${TOKEN}"
+```
+
+删除的受管文件会写入同步 outbox，并记录 `CODING_FILE_DELETED` 审计事件；普通 `git/` 可删除，隐藏 `.git/` 不可删除。
+
+### 11.4 Coding 工作台终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 

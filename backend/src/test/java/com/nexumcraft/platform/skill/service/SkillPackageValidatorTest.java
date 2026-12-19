@@ -87,6 +87,57 @@ class SkillPackageValidatorTest {
     }
 
     /**
+     * 多顶层目录包应拆分为多个独立 Skill inspection。
+     */
+    @Test
+    void shouldInspectMultipleSkillDirectories() throws IOException {
+        byte[] zip = zipEntries(
+                entry("A/SKILL.md", "---\ndescription: A desc\n---"),
+                entry("A/scripts/a.sh", "echo A"),
+                entry("B/SKILL.md", "---\ndescription: B desc\n---"),
+                entry("B/scripts/b.sh", "echo B"));
+
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "zz.zip");
+
+        assertThat(inspection.packages()).extracting(SkillPackage::packageName)
+                .containsExactly("A", "B");
+        assertThat(inspection.packages().getFirst().entries())
+                .extracting(SkillPackageEntry::path)
+                .containsExactly("SKILL.md", "scripts/a.sh");
+        assertThat(inspection.packages()).extracting(SkillPackage::description)
+                .containsExactly("A desc", "B desc");
+    }
+
+    /**
+     * 多 Skill 包混入顶层普通文件时必须整体拒绝。
+     */
+    @Test
+    void shouldRejectMultipleSkillDirectoriesWithRootFile() throws IOException {
+        byte[] zip = zipEntries(
+                entry("A/SKILL.md", "content"),
+                entry("README.md", "not assigned"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "zz.zip"))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
+    /**
+     * 多 Skill 包中缺失 SKILL.md 的目录必须整体拒绝。
+     */
+    @Test
+    void shouldRejectMultipleSkillDirectoriesWhenOneIsMissingSkillMarkdown() throws IOException {
+        byte[] zip = zipEntries(
+                entry("A/SKILL.md", "content"),
+                entry("B/readme.md", "missing entry"));
+
+        assertThatThrownBy(() -> validator.inspect(
+                new ByteArrayInputStream(zip), "zz.zip"))
+                .isInstanceOf(SkillDomainException.class);
+    }
+
+    /**
      * 单目录包不能在顶层混入文件。
      */
     @Test

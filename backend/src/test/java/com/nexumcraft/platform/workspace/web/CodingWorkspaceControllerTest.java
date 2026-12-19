@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.workspace.web;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,6 +40,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
+import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -209,6 +211,77 @@ class CodingWorkspaceControllerTest {
                 .andExpect(jsonPath("$.data[0].type").value("output"))
                 .andReturn().getResponse().getContentAsString();
         org.junit.jupiter.api.Assertions.assertTrue(response.contains(workspace.getPath()));
+    }
+
+    @Test
+    void shouldReadWholeWorkspaceAndHideRepositoryMetadata() throws Exception {
+        String token = login("admin");
+        WorkspaceConfiguration workspace = saveWorkspace("coding-tree");
+        Path root = Path.of(workspace.getPath());
+        Files.createDirectories(root.resolve("git/nexum-ai-test/.git"));
+        Files.writeString(root.resolve("git/nexum-ai-test/README.md"), "# test\n");
+        Files.write(root.resolve("git/nexum-ai-test/image.bin"), new byte[] {(byte) 0xc3, 0x28});
+        Files.writeString(root.resolve("git/nexum-ai-test/.git/config"), "[core]\n");
+
+        String response = mockMvc.perform(get("/api/v1/workspaces/{id}/coding", workspace.getId())
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.files[*].path")
+                        .value(org.hamcrest.Matchers.hasItems(
+                                "git", "git/nexum-ai-test", "git/nexum-ai-test/README.md",
+                                "git/nexum-ai-test/image.bin")))
+                .andExpect(jsonPath("$.data.files[*].path")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(
+                                "git/nexum-ai-test/.git/config"))))
+                .andReturn().getResponse().getContentAsString();
+
+        org.assertj.core.api.Assertions.assertThat(response)
+                .contains("\"binary\":true");
+    }
+
+    @Test
+    void shouldDeleteWorkspaceFileAndDirectoryRecursively() throws Exception {
+        String token = login("admin");
+        WorkspaceConfiguration workspace = saveWorkspace("coding-delete");
+        Path root = Path.of(workspace.getPath());
+        Files.createDirectories(root.resolve("git/nexum-ai-test"));
+        Files.writeString(root.resolve("git/nexum-ai-test/README.md"), "# test\n");
+        Files.writeString(root.resolve("git/nexum-ai-test/notes.txt"), "notes\n");
+        String fileId = fileId("git/nexum-ai-test/README.md");
+        String directoryId = fileId("git/nexum-ai-test");
+
+        mockMvc.perform(delete("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(), fileId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(true));
+        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(root.resolve("git/nexum-ai-test/README.md")));
+
+        mockMvc.perform(delete("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(), directoryId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(true));
+        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(root.resolve("git/nexum-ai-test")));
+    }
+
+    @Test
+    void shouldRejectDeletingHiddenRepositoryMetadata() throws Exception {
+        String token = login("admin");
+        WorkspaceConfiguration workspace = saveWorkspace("coding-hidden-delete");
+        Path root = Path.of(workspace.getPath());
+        Files.createDirectories(root.resolve("git/.git"));
+        Files.writeString(root.resolve("git/.git/config"), "[core]\n");
+
+        mockMvc.perform(delete("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(),
+                        fileId("git/.git"))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+        org.junit.jupiter.api.Assertions.assertTrue(Files.exists(root.resolve("git/.git/config")));
+    }
+
+    private String fileId(String path) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(path.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private WorkspaceConfiguration saveWorkspace(String name) throws Exception {

@@ -2,12 +2,16 @@ package com.nexumcraft.platform.skill.service;
 
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
-import java.io.FilterInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -15,14 +19,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 对 Skill ZIP 包执行有界的路径和内容校验。
+ * 对 Skill ZIP 包执行有界的路径、内容和多包结构校验。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-05
  */
 public class SkillPackageValidator {
     private static final int ENTRY_BUFFER_BYTES = 4096;
-    private static final int MAX_SKILL_MARKDOWN_BYTES = 1024 * 1024;
     private static final String SKILL_MARKDOWN_NAME = "SKILL.md";
     private static final Pattern WRAPPED_SKILL_MARKDOWN = Pattern.compile("[^/]+/SKILL\\.md");
     private final long maxArchiveBytes;
@@ -45,21 +48,17 @@ public class SkillPackageValidator {
         this.maxExpandedBytes = maxExpandedBytes;
     }
 
-    /**
-     * 校验 ZIP 包路径、条目数量、压缩包大小和解压大小。
-     *
-     * @param input ZIP 输入流
-     */
+    /** 校验 ZIP 包。 */
     public void validate(InputStream input) {
         inspect(input, "skill.zip");
     }
 
     /**
-     * 校验并解析 Skill ZIP 包的结构和元数据。
+     * 校验并解析 Skill ZIP 包。
      *
      * @param input ZIP 输入流
      * @param originalFilename 上传文件名
-     * @return 包结构和元数据摘要
+     * @return 一个或多个独立 Skill 摘要
      */
     public SkillPackageInspection inspect(InputStream input, String originalFilename) {
         if (input == null) {
@@ -77,15 +76,51 @@ public class SkillPackageValidator {
             throws IOException {
         PackageScan scan = scanEntries(zip);
         validateLayout(scan);
-        boolean flat = SKILL_MARKDOWN_NAME.equals(scan.skillMarkdownEntry());
-        String packageName = flat ? packageNameFromFilename(originalFilename)
-                : wrappedPackageName(scan.skillMarkdownEntry(), scan.topLevelSegments());
-        return new SkillPackageInspection(
-                packageName, scan.skillMarkdownEntry(), extractDescription(scan.skillMarkdownContent()));
+        if (scan.skillMarkdownEntry() != null) {
+            return flatInspection(scan, originalFilename);
+        }
+        return wrappedInspection(scan);
+    }
+
+    private SkillPackageInspection flatInspection(PackageScan scan, String originalFilename) {
+        String packageName = packageNameFromFilename(originalFilename);
+        String description = extractDescription(scan.entry(SKILL_MARKDOWN_NAME).content());
+        List<SkillPackageEntry> entries = scan.entries().stream()
+                .map(entry -> new SkillPackageEntry(entry.name(), entry.directory(), entry.content()))
+                .toList();
+        return new SkillPackageInspection(List.of(new SkillPackage(
+                packageName, description, entries)));
+    }
+
+    private SkillPackageInspection wrappedInspection(PackageScan scan) {
+        List<SkillPackage> packages = new ArrayList<>();
+        for (String topLevel : scan.topLevelSegments()) {
+            String markdownPath = topLevel + "/" + SKILL_MARKDOWN_NAME;
+            ZipEntryData markdown = scan.entry(markdownPath);
+            if (markdown == null || markdown.directory()) {
+                throw invalidPackage();
+            }
+            List<SkillPackageEntry> entries = scan.entries().stream()
+                    .filter(entry -> entry.name().equals(topLevel)
+                            || entry.name().startsWith(topLevel + "/"))
+                    .map(entry -> relativeEntry(topLevel, entry))
+                    .toList();
+            packages.add(new SkillPackage(topLevel,
+                    extractDescription(markdown.content()), entries, markdownPath));
+        }
+        return new SkillPackageInspection(packages);
+    }
+
+    private SkillPackageEntry relativeEntry(String topLevel, ZipEntryData entry) {
+        String prefix = topLevel + "/";
+        String relative = entry.name().equals(topLevel)
+                ? ""
+                : entry.name().substring(prefix.length());
+        return new SkillPackageEntry(relative, entry.directory(), entry.content());
     }
 
     private PackageScan scanEntries(ZipInputStream zip) throws IOException {
-        EntryScan scan = new EntryScan(maxEntryCount);
+        EntryScan scan = new EntryScan(maxEntryCount, maxExpandedBytes);
         ZipEntry entry;
         while ((entry = zip.getNextEntry()) != null) {
             scanEntry(zip, scan, entry);
@@ -97,53 +132,44 @@ public class SkillPackageValidator {
         validateEntryName(entry.getName(), scan.names());
         scan.incrementEntryCount();
         scan.recordLayout(entry);
-        boolean isSkillMarkdown = !entry.isDirectory()
-                && (SKILL_MARKDOWN_NAME.equals(entry.getName())
-                || WRAPPED_SKILL_MARKDOWN.matcher(entry.getName()).matches());
-        byte[] capture = isSkillMarkdown ? new byte[MAX_SKILL_MARKDOWN_BYTES] : null;
-        EntryReadResult result = readEntry(zip, scan.expandedBytes(), capture);
-        if (isSkillMarkdown && scan.skillMarkdownEntry() != null) {
-            throw invalidPackage();
+        byte[] content = readEntry(zip, scan, entry.isDirectory());
+        scan.add(new ZipEntryData(entry.getName(), entry.isDirectory(), content));
+    }
+
+    private byte[] readEntry(ZipInputStream zip, EntryScan scan, boolean directory)
+            throws IOException {
+        if (directory) {
+            return new byte[0];
         }
-        scan.update(result, isSkillMarkdown ? entry.getName() : null);
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        byte[] buffer = new byte[ENTRY_BUFFER_BYTES];
+        int read;
+        while ((read = zip.read(buffer)) != -1) {
+            scan.addExpandedBytes(read);
+            content.write(buffer, 0, read);
+        }
+        return content.toByteArray();
     }
 
     private void validateLayout(PackageScan scan) {
-        if (scan.skillMarkdownEntry() == null) {
-            throw invalidPackage();
-        }
-        boolean flat = SKILL_MARKDOWN_NAME.equals(scan.skillMarkdownEntry());
-        if (!flat && scan.hasRootFile()) {
-            throw invalidPackage();
-        }
-    }
-
-    private EntryReadResult readEntry(ZipInputStream zip, long expandedBytes, byte[] capture)
-            throws IOException {
-        byte[] buffer = new byte[ENTRY_BUFFER_BYTES];
-        ByteArrayOutputStream captured = capture == null
-                ? null : new ByteArrayOutputStream(Math.min(capture.length, ENTRY_BUFFER_BYTES));
-        int read;
-        int capturedBytes = 0;
-        while ((read = zip.read(buffer)) != -1) {
-            expandedBytes += read;
-            if (expandedBytes > maxExpandedBytes) {
+        if (scan.skillMarkdownEntry() != null) {
+            boolean hasWrappedMarkdown = scan.entries().stream()
+                    .anyMatch(entry -> !entry.directory()
+                            && WRAPPED_SKILL_MARKDOWN.matcher(entry.name()).matches());
+            if (hasWrappedMarkdown) {
                 throw invalidPackage();
             }
-            capturedBytes = captureBytes(captured, capture, buffer, read, capturedBytes);
+            return;
         }
-        return new EntryReadResult(expandedBytes,
-                captured == null ? new byte[0] : captured.toByteArray());
-    }
-
-    private int captureBytes(ByteArrayOutputStream captured, byte[] capture, byte[] buffer,
-                             int read, int capturedBytes) {
-        if (captured == null || capturedBytes >= capture.length) {
-            return capturedBytes;
+        if (scan.hasRootFile() || scan.topLevelSegments().isEmpty()) {
+            throw invalidPackage();
         }
-        int toCapture = Math.min(read, capture.length - capturedBytes);
-        captured.write(buffer, 0, toCapture);
-        return capturedBytes + toCapture;
+        for (String topLevel : scan.topLevelSegments()) {
+            String markdownPath = topLevel + "/" + SKILL_MARKDOWN_NAME;
+            if (scan.entry(markdownPath) == null) {
+                throw invalidPackage();
+            }
+        }
     }
 
     private void validateEntryName(String name, Set<String> names) {
@@ -180,19 +206,7 @@ public class SkillPackageValidator {
         }
         String lower = filename.toLowerCase(Locale.ROOT);
         return lower.endsWith(".zip")
-                ? filename.substring(0, filename.length() - 4)
-                : filename;
-    }
-
-    private String wrappedPackageName(String skillEntry, Set<String> topLevelSegments) {
-        if (!skillEntry.contains("/") || topLevelSegments.size() != 1) {
-            throw invalidPackage();
-        }
-        String packageName = topLevelSegments.iterator().next();
-        if (!skillEntry.equals(packageName + "/SKILL.md")) {
-            throw invalidPackage();
-        }
-        return packageName;
+                ? filename.substring(0, filename.length() - 4) : filename;
     }
 
     private String extractDescription(byte[] content) {
@@ -203,27 +217,17 @@ public class SkillPackageValidator {
         if (!markdown.startsWith("---")) {
             return "";
         }
-        String frontmatter = frontmatter(markdown);
-        if (frontmatter.isEmpty()) {
+        int start = markdown.indexOf('\n');
+        int end = start < 0 ? -1 : markdown.indexOf("\n---", start + 1);
+        if (end < 0) {
             return "";
         }
-        for (String line : frontmatter.split("\\R")) {
-            if (!line.startsWith("description:")) {
-                continue;
+        for (String line : markdown.substring(start + 1, end).split("\\R")) {
+            if (line.startsWith("description:")) {
+                return unquote(line.substring("description:".length()).trim());
             }
-            String value = line.substring("description:".length()).trim();
-            return unquote(value);
         }
         return "";
-    }
-
-    private String frontmatter(String markdown) {
-        int frontmatterStart = markdown.indexOf('\n');
-        if (frontmatterStart < 0) {
-            return "";
-        }
-        int frontmatterEnd = markdown.indexOf("\n---", frontmatterStart + 1);
-        return frontmatterEnd < 0 ? "" : markdown.substring(frontmatterStart + 1, frontmatterEnd);
     }
 
     private String unquote(String value) {
@@ -239,27 +243,30 @@ public class SkillPackageValidator {
         return new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
     }
 
-    private record EntryReadResult(long expandedBytes, byte[] capturedContent) {
+    private record ZipEntryData(String name, boolean directory, byte[] content) {
     }
 
-    private record PackageScan(Set<String> topLevelSegments, boolean hasRootFile,
-                                String skillMarkdownEntry, byte[] skillMarkdownContent) {
+    private record PackageScan(List<ZipEntryData> entries, Set<String> topLevelSegments,
+                               boolean hasRootFile, String skillMarkdownEntry) {
+        private ZipEntryData entry(String name) {
+            return entries.stream().filter(item -> item.name().equals(name)).findFirst().orElse(null);
+        }
     }
 
     private static final class EntryScan {
         private final int maxEntryCount;
-        private final Set<String> names;
-        private final Set<String> topLevelSegments;
+        private final long maxExpandedBytes;
+        private final Set<String> names = new HashSet<>();
+        private final Set<String> topLevelSegments = new LinkedHashSet<>();
+        private final List<ZipEntryData> entries = new ArrayList<>();
         private boolean hasRootFile;
         private String skillMarkdownEntry;
-        private byte[] skillMarkdownContent;
         private long expandedBytes;
         private int entryCount;
 
-        private EntryScan(int maxEntryCount) {
+        private EntryScan(int maxEntryCount, long maxExpandedBytes) {
             this.maxEntryCount = maxEntryCount;
-            this.names = new HashSet<>(maxEntryCount);
-            this.topLevelSegments = new HashSet<>(maxEntryCount);
+            this.maxExpandedBytes = maxExpandedBytes;
         }
 
         private void incrementEntryCount() {
@@ -270,37 +277,36 @@ public class SkillPackageValidator {
         }
 
         private void recordLayout(ZipEntry entry) {
-            String topLevelSegment = topLevelSegment(entry.getName());
-            if (!topLevelSegment.isBlank()) {
-                topLevelSegments.add(topLevelSegment);
+            String topLevel = topLevelSegment(entry.getName());
+            if (!topLevel.isBlank()) {
+                topLevelSegments.add(topLevel);
             } else if (!entry.isDirectory()) {
                 hasRootFile = true;
             }
+            if (!entry.isDirectory() && SKILL_MARKDOWN_NAME.equals(entry.getName())) {
+                skillMarkdownEntry = entry.getName();
+            }
         }
 
-        private void update(EntryReadResult result, String skillEntry) {
-            expandedBytes = result.expandedBytes();
-            if (skillEntry != null) {
-                skillMarkdownEntry = skillEntry;
-                skillMarkdownContent = result.capturedContent();
+        private void add(ZipEntryData entry) {
+            entries.add(entry);
+        }
+
+        private void addExpandedBytes(long bytes) {
+            expandedBytes += bytes;
+            if (expandedBytes > maxExpandedBytes) {
+                throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
             }
         }
 
         private PackageScan result() {
-            return new PackageScan(topLevelSegments, hasRootFile,
-                    skillMarkdownEntry, skillMarkdownContent);
+            return new PackageScan(List.copyOf(entries),
+                    Collections.unmodifiableSet(new LinkedHashSet<>(topLevelSegments)),
+                    hasRootFile, skillMarkdownEntry);
         }
 
         private Set<String> names() {
             return names;
-        }
-
-        private long expandedBytes() {
-            return expandedBytes;
-        }
-
-        private String skillMarkdownEntry() {
-            return skillMarkdownEntry;
         }
     }
 

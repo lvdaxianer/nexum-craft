@@ -8,12 +8,17 @@
 
 ### Requirement: Users can upload multiple workspace materials
 
-系统 SHALL 允许有权访问工作区的用户上传一个或多个资料文件，并将每个成功文件真实写入当前工作区的 `references/raw/` 目录。
+系统 SHALL 允许有权访问工作区的用户上传一个或多个任意文件，并将每个成功文件真实写入当前工作区的 `references/raw/` 目录；上传入口不得按文件扩展名或客户端声明的 MIME 类型拒绝合法文件。
 
 #### Scenario: Upload materials successfully
 
 - **WHEN** 用户选择多个合法资料文件并提交上传
 - **THEN** 每个文件写入 `references/raw/`，响应返回虚拟路径和文件大小，刷新后文件仍可见
+
+#### Scenario: Upload arbitrary file types
+
+- **WHEN** 用户上传 Markdown、文本、PDF、图片、ZIP 或其它文件类型
+- **THEN** 服务端只执行文件名、大小、路径边界和存储安全校验，不因扩展名或 MIME 类型不在预设列表而拒绝文件
 
 #### Scenario: Upload through the workspace surface
 
@@ -22,7 +27,7 @@
 
 ### Requirement: Material upload cannot escape references/raw
 
-系统 SHALL 忽略或拒绝客户端提供的任意目标路径，资料上传只能落在目标工作区的 `references/raw/` 下，且不得覆盖 `git`、`artifacts`、工作区根目录或其它工作区。
+系统 SHALL 忽略或拒绝客户端提供的任意目标路径，资料上传只能落在目标工作区的 `references/raw/` 下，且不得覆盖 `git/`、`artifacts/`、工作区根目录或其它工作区。
 
 #### Scenario: Reject path escape attempt
 

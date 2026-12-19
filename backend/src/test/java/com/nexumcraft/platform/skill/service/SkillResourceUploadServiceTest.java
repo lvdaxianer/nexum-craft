@@ -21,6 +21,7 @@ import com.nexumcraft.platform.skill.domain.SkillResourceVersion;
 import com.nexumcraft.platform.skill.repository.SkillResourceRepository;
 import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import java.io.ByteArrayInputStream;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,51 @@ class SkillResourceUploadServiceTest {
 
         verify(repository, never()).saveAndFlush(any());
         verify(validator).inspect(any(), eq("skill.zip"));
+    }
+
+    /**
+     * 多 Skill 批次应为每个目录创建独立资源和对象。
+     */
+    @Test
+    void shouldPersistEverySkillInBatch() {
+        SkillPackageInspection inspection = new SkillPackageInspection(List.of(
+                new SkillPackage("A", "A description", List.of(
+                        new SkillPackageEntry("SKILL.md", false, "a".getBytes()))),
+                new SkillPackage("B", "B description", List.of(
+                        new SkillPackageEntry("SKILL.md", false, "b".getBytes())))));
+        when(validator.inspect(any(), anyString())).thenReturn(inspection);
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate(anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenAnswer(invocation -> new StoredSkillFile(
+                        invocation.getArgument(0), 32L, invocation.getArgument(0)));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<SkillResource> resources = service.uploadBatch("platform-a", upload("zz.zip"));
+
+        assertThat(resources).hasSize(2).extracting(SkillResource::getName)
+                .containsExactly("A", "B");
+        verify(storage, org.mockito.Mockito.times(2))
+                .store(anyString(), any(), anyLong(), eq("application/zip"));
+    }
+
+    /**
+     * 批次中出现重复名称时不得写入任何对象。
+     */
+    @Test
+    void shouldRejectDuplicateNamesBeforeBatchStorage() {
+        when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
+                new SkillPackage("A", "one", List.of()),
+                new SkillPackage("a", "two", List.of()))));
+
+        assertThatThrownBy(() -> service.uploadBatch("platform-a", upload("zz.zip")))
+                .isInstanceOf(SkillDomainException.class)
+                .satisfies(error -> assertThat(((SkillDomainException) error).getCode())
+                        .isEqualTo(SkillErrorCode.INVALID_RESOURCE));
+        verify(storage, never()).store(anyString(), any(), anyLong(), anyString());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     /**

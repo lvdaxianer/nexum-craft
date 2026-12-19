@@ -9,15 +9,22 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.web.CodingDiffLineResponse;
 import com.nexumcraft.platform.workspace.web.CodingFileRequest;
+import com.nexumcraft.platform.workspace.web.CodingFileDeleteResponse;
 import com.nexumcraft.platform.workspace.web.CodingFileResponse;
 import com.nexumcraft.platform.workspace.web.CodingTerminalLineResponse;
 import com.nexumcraft.platform.workspace.web.CodingTerminalRequest;
 import com.nexumcraft.platform.workspace.web.CodingWorkspaceResponse;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -88,6 +95,7 @@ public class CodingWorkspaceService {
         if (Files.isDirectory(target)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
         }
+        ensureEditable(target, request.content());
         try {
             Files.createDirectories(target.getParent());
             Files.writeString(target, request.content(), StandardCharsets.UTF_8,
@@ -101,10 +109,50 @@ public class CodingWorkspaceService {
         }
     }
 
+    /**
+     * 删除工作区根目录内的文件或目录。
+     *
+     * @param actor 当前主体
+     * @param workspaceId 工作区标识
+     * @param fileId 服务端返回的相对路径 ID
+     * @return 删除结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-19
+     */
+    @Transactional
+    public CodingFileDeleteResponse deleteFile(
+            AuthenticatedUser actor, UUID workspaceId, String fileId) {
+        Path root = root(accessPolicy.requireActiveWorkspace(actor, workspaceId));
+        Path target = resolve(root, decodeFileId(fileId));
+        if (target.equals(root) || !Files.exists(target) || Files.isSymbolicLink(target)) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        if (Files.isDirectory(target) && containsHiddenRepository(target)) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        List<String> deletedPaths = collectPaths(root, target);
+        try {
+            Files.walkFileTree(target, new DeleteVisitor());
+            deletedPaths.forEach(path -> enqueueFileDeletion(workspaceId, root, path));
+            auditService.record(actor, "CODING_FILE_DELETED", workspaceId,
+                    "path=" + root.relativize(target).toString().replace('\\', '/'));
+            return new CodingFileDeleteResponse(true);
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
     private void enqueueFileChange(UUID workspaceId, Path root, String relativePath) {
         if (syncService != null) {
             syncService.enqueueFileChange(platformProperties.getPlatformId(), workspaceId, root,
                     relativePath, com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation.UPSERT);
+        }
+    }
+
+    private void enqueueFileDeletion(UUID workspaceId, Path root, String relativePath) {
+        if (syncService != null) {
+            syncService.enqueueFileChange(platformProperties.getPlatformId(), workspaceId, root,
+                    relativePath, com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation.DELETE);
         }
     }
 
@@ -144,6 +192,8 @@ public class CodingWorkspaceService {
     private List<CodingFileResponse> listFiles(Path root) {
         try (var paths = Files.walk(root)) {
             return paths.filter(path -> !path.equals(root))
+                    .filter(path -> !isHiddenRepositoryPath(root, path))
+                    .filter(path -> !Files.isSymbolicLink(path))
                     .sorted(Comparator.comparing(path -> root.relativize(path).toString()))
                     .map(path -> toFileResponse(root, path, "saved"))
                     .toList();
@@ -156,10 +206,12 @@ public class CodingWorkspaceService {
         String relativePath = root.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
         boolean directory = Files.isDirectory(path);
         String content = null;
+        boolean binary = false;
         if (!directory) {
             try {
-                if (Files.size(path) <= MAX_FILE_BYTES) {
-                    content = Files.readString(path, StandardCharsets.UTF_8);
+                binary = isBinary(path);
+                if (!binary) {
+                    content = decodeText(path);
                 }
             } catch (IOException exception) {
                 throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
@@ -172,7 +224,44 @@ public class CodingWorkspaceService {
                 directory ? "folder" : "file",
                 directory ? null : language(path.getFileName().toString()),
                 content,
-                saveStatus);
+                saveStatus,
+                binary);
+    }
+
+    private void ensureEditable(Path target, String content) {
+        if (content.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES
+                || (Files.exists(target) && isBinary(target))) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+        }
+    }
+
+    private boolean isBinary(Path path) {
+        try {
+            if (Files.size(path) > MAX_FILE_BYTES) {
+                return true;
+            }
+            decode(Files.readAllBytes(path));
+            return false;
+        } catch (CharacterCodingException exception) {
+            return true;
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private String decodeText(Path path) throws IOException {
+        try {
+            return decode(Files.readAllBytes(path));
+        } catch (CharacterCodingException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private String decode(byte[] content) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(content)).toString();
     }
 
     private List<CodingTerminalLineResponse> terminalLines(String output, int exitCode) {
@@ -210,18 +299,124 @@ public class CodingWorkspaceService {
     }
 
     private Path resolve(Path root, String relativePath) {
-        if (relativePath == null || relativePath.isBlank()) {
+        try {
+            if (relativePath == null || relativePath.isBlank()) {
+                throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+            }
+            Path requested = Path.of(relativePath);
+            if (requested.isAbsolute() || relativePath.contains("\\")) {
+                throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+            }
+            Path target = root.resolve(requested).normalize();
+            if (!target.startsWith(root) || isHiddenRepositoryPath(root, target)) {
+                throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+            }
+            ensureSafeTarget(root, target);
+            return target;
+        } catch (java.nio.file.InvalidPathException exception) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
         }
-        Path requested = Path.of(relativePath);
-        if (requested.isAbsolute()) {
+    }
+
+    private void ensureSafeTarget(Path root, Path target) {
+        try {
+            Path current = root;
+            for (int index = root.getNameCount(); index < target.getNameCount(); index++) {
+                current = current.resolve(target.getName(index));
+                rejectSymbolicLink(current);
+                if (!Files.exists(current)) {
+                    break;
+                }
+            }
+            Path existing = current;
+            if (!Files.exists(existing)) {
+                existing = existing.getParent();
+            }
+            if (existing != null && !existing.toRealPath().startsWith(root.toRealPath())) {
+                throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+            }
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void rejectSymbolicLink(Path path) {
+        if (Files.isSymbolicLink(path)) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
         }
-        Path target = root.resolve(requested).normalize();
-        if (!target.startsWith(root)) {
+    }
+
+    private boolean isHiddenRepositoryPath(Path root, Path path) {
+        Path relative = root.relativize(path);
+        for (Path segment : relative) {
+            if (segment.toString().equals(".git")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String decodeFileId(String fileId) {
+        try {
+            return new String(Base64.getUrlDecoder().decode(fileId), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException exception) {
             throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
         }
-        return target;
+    }
+
+    private List<String> collectPaths(Path root, Path target) {
+        List<String> paths = new ArrayList<>();
+        try {
+            Files.walkFileTree(target, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    paths.add(relative(root, file));
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path directory, IOException exception) {
+                    paths.add(relative(root, directory));
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            return paths;
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private boolean containsHiddenRepository(Path directory) {
+        try (var paths = Files.walk(directory)) {
+            return paths.anyMatch(path -> !path.equals(directory)
+                    && isHiddenRepositoryPath(directory, path));
+        } catch (IOException exception) {
+            throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private String relative(Path root, Path path) {
+        return root.relativize(path).toString()
+                .replace(path.getFileSystem().getSeparator(), "/");
+    }
+
+    private final class DeleteVisitor extends SimpleFileVisitor<Path> {
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
+                throws IOException {
+            Files.delete(file);
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult postVisitDirectory(Path directory, IOException exception)
+                throws IOException {
+            if (exception != null) {
+                throw exception;
+            }
+            Files.delete(directory);
+            return FileVisitResult.CONTINUE;
+        }
     }
 
     private WorkspaceConfiguration findWorkspace(UUID id) {

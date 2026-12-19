@@ -10,7 +10,7 @@
 | 数据隔离 | 所有逻辑 Skill 与版本按当前认证用户的 `platformId` 隔离 |
 | 认证 | Bearer Access Token + `menu:marketplace:skill`；读接口还需要 `platform:skill:read`、`platform:skill:manage` 或 `platform:user:manage`，写接口还需要 `platform:skill:manage` 或 `platform:user:manage`；错误响应包含 `errorCode`、`message`、`traceId` |
 
-项目引用、项目选择、批量上传和运行时 Session 私有 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件。
+项目引用、项目选择和运行时 Session 私有 Skill 注入不属于本接口范围。一次上传只接收一个 ZIP 文件，但一个 ZIP 可以创建多个独立 Skill。
 Skill 被复制到独立会话后使用物理文件快照；后续版本上传或切换不会改变既有会话文件。
 Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态独立；场景模板选择的 Skill 始终以 Session 私有 Skill 注入，不会自动成为全局 Skill。
 
@@ -22,7 +22,7 @@ Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态
 | --- | --- | --- |
 | `SkillController` | `GET /api/v1/skills` | 查询按逻辑 Skill 聚合的已审核/待审核 Tab |
 | `SkillController` | `GET /api/v1/skills/options` | 查询可用于项目和场景模板绑定的 Skill |
-| `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，创建新版本 |
+| `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，批量创建新版本 |
 | `SkillController` | `GET /api/v1/skills/{id}/versions` | 查询版本历史 |
 | `SkillController` | `GET /api/v1/skills/{id}/content` | 下载当前版本（兼容路由） |
 | `SkillController` | `GET /api/v1/skills/{id}/versions/{version}/content` | 下载指定版本 |
@@ -103,11 +103,31 @@ Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `file` | 文件 | 是 | ZIP Skill 包；支持根目录 `SKILL.md` 或唯一顶层目录下的 `SKILL.md` |
+| `file` | 文件 | 是 | ZIP Skill 包；支持根目录 `SKILL.md`、唯一顶层目录，或多个顶层 Skill 目录 |
 
 服务端限制 ZIP 原始大小 100 MB、条目数 2000、解压后总大小 500 MB，并拒绝路径穿越、重复条目及不安全路径。
 扁平包名称取 ZIP 文件名去掉 `.zip`；单目录包名称取唯一顶层目录名。服务端从 `SKILL.md` frontmatter 的
 `description` 字段提取描述，标签固定为空数组。
+
+多 Skill ZIP 形如 `zz.zip/A/SKILL.md`、`zz.zip/B/SKILL.md`、`zz.zip/C/SKILL.md`；每个顶层目录必须包含直接子路径
+`<目录名>/SKILL.md`，不能混入顶层普通文件。服务端为每个目录生成独立资源和独立 ZIP 对象；任一目录非法、同批次名称重复或对象存储失败时整批失败，不返回部分资源。
+
+成功响应统一为批量结构，即使只有一个 Skill 也返回 `data.skills`：
+
+```json
+{
+  "skills": [
+    { "id": "<uuid>", "name": "A", "version": 1, "reviewStatus": "PENDING", "enabled": false, "publicationStatus": "OFFLINE" },
+    { "id": "<uuid>", "name": "B", "version": 1, "reviewStatus": "PENDING", "enabled": false, "publicationStatus": "OFFLINE" }
+  ]
+}
+```
+
+```bash
+curl --request POST "$BASE/api/v1/skills" \
+  --header "Authorization: Bearer $TOKEN" \
+  --form 'file=@zz.zip'
+```
 
 首次上传创建 v1；同一平台同名上传创建下一个递增版本。旧版本对象、审核结果和版本号永久保留，逻辑 Skill
 的当前投影不自动改变。新版本固定为 `PENDING`、停用、下架；审核通过后仍需显式切换才成为当前版本。

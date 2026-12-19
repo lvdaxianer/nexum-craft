@@ -93,7 +93,7 @@ class SkillControllerContractTest {
         when(service.listVersions(anyString(), any(UUID.class), anyInt(), anyInt()))
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
-        when(service.upload(anyString(), any())).thenReturn(resource);
+        when(service.uploadBatch(anyString(), any())).thenReturn(List.of(resource));
         when(service.approve(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
         when(service.reject(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
         when(service.approveVersion(anyString(), any(UUID.class), anyLong(), anyLong(), anyString()))
@@ -203,13 +203,13 @@ class SkillControllerContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                                 .authentication(principal("admin", MANAGE_PERMISSION))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.reviewStatus").value("PENDING"))
-                .andExpect(jsonPath("$.data.enabled").value(false))
-                .andExpect(jsonPath("$.data.globalReferenced").value(false));
+                .andExpect(jsonPath("$.data.skills[0].reviewStatus").value("PENDING"))
+                .andExpect(jsonPath("$.data.skills[0].enabled").value(false))
+                .andExpect(jsonPath("$.data.skills[0].globalReferenced").value(false));
 
         ArgumentCaptor<com.nexumcraft.platform.skill.service.SkillUpload> upload =
                 ArgumentCaptor.forClass(com.nexumcraft.platform.skill.service.SkillUpload.class);
-        verify(service).upload(org.mockito.ArgumentMatchers.eq(PLATFORM_ID), upload.capture());
+        verify(service).uploadBatch(org.mockito.ArgumentMatchers.eq(PLATFORM_ID), upload.capture());
         org.assertj.core.api.Assertions.assertThat(upload.getValue().originalFilename())
                 .isEqualTo("skill.zip");
     }
