@@ -15,7 +15,7 @@ vi.mock('../api', async (importOriginal) => {
   }
 })
 
-export const bodyEditorHandles: Array<{ layout: ReturnType<typeof vi.fn> }> = []
+const bodyEditorHandles: Array<{ layout: ReturnType<typeof vi.fn> }> = []
 
 vi.mock('../monaco-adapter', () => ({
   createCodeEditor: vi.fn(async (_container: HTMLElement, _options: Record<string, unknown>) => {
@@ -85,7 +85,7 @@ describe('WorkspaceEditorBody 终端面板', () => {
     expect(MockTerminal.last).toBeTruthy()
     expect(wrapper.get('[data-testid="terminal-toggle"]').attributes('aria-pressed')).toBe('true')
 
-    await wrapper.get('[data-testid="editor-terminal-panel"] [data-testid="terminal-close"]').trigger('click')
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="editor-terminal-panel"]').exists()).toBe(false)
@@ -104,7 +104,7 @@ describe('WorkspaceEditorBody 终端面板', () => {
     const callsAfterOpen = handle.layout.mock.calls.length
     expect(callsAfterOpen).toBeGreaterThan(0)
 
-    await wrapper.get('[data-testid="editor-terminal-panel"] [data-testid="terminal-close"]').trigger('click')
+    await wrapper.get('[data-testid="terminal-toggle"]').trigger('click')
     await flushPromises()
     expect(handle.layout.mock.calls.length).toBeGreaterThan(callsAfterOpen)
   })

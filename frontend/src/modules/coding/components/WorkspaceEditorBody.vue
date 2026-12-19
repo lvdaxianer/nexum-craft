@@ -65,11 +65,7 @@ defineExpose({ relayout })
       <div class="editor-body-grid__diff"><DiffPanel :workspace-id="props.workspaceId" /></div>
     </div>
     <aside v-if="isTerminalOpen" class="editor-body-grid__terminal" data-testid="editor-terminal-panel" aria-label="终端面板">
-      <div class="editor-body-grid__terminal-head">
-        <span class="editor-body-grid__terminal-title">终端</span>
-        <button type="button" class="editor-body-grid__terminal-close" data-testid="terminal-close" aria-label="关闭终端面板" @click="toggleTerminal">✕</button>
-      </div>
-      <div class="editor-body-grid__terminal-body"><CodingTerminalPanel :workspace-id="props.workspaceId" /></div>
+      <CodingTerminalPanel :workspace-id="props.workspaceId" />
     </aside>
   </section>
 </template>
@@ -83,13 +79,8 @@ defineExpose({ relayout })
 .editor-body-grid__actions { display: flex; justify-content: flex-end; }
 .editor-body-grid__terminal-toggle { padding: 0.3rem 0.75rem; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 0.7rem; font-weight: 800; }
 .editor-body-grid__terminal-toggle:hover, .editor-body-grid__terminal-toggle[aria-pressed='true'] { border-color: var(--color-accent); color: var(--color-accent); }
-.editor-body-grid__terminal { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
-.editor-body-grid__terminal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.editor-body-grid__terminal-title { color: var(--color-text-muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
-.editor-body-grid__terminal-close { padding: 0.15rem 0.45rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.72rem; }
-.editor-body-grid__terminal-close:hover { background: var(--color-danger-soft); color: var(--color-danger); }
-.editor-body-grid__terminal-body { display: flex; min-width: 0; min-height: 0; flex: 1; }
-.editor-body-grid__terminal-body > * { width: 100%; }
+.editor-body-grid__terminal { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.editor-body-grid__terminal > * { width: 100%; }
 @media (max-width: 48rem) {
   .editor-body-grid, .editor-body-grid.is-terminal-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(10rem, 0.4fr) minmax(0, 1fr) auto; }
   .editor-body-grid__main { grid-template-rows: auto minmax(14rem, 1fr) minmax(8rem, 0.3fr); }
