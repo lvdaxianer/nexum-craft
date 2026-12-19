@@ -60,6 +60,8 @@ describe('WorkspaceEditorDrawer', () => {
     expect(wrapper.find('.editor-pane').exists()).toBe(true)
     expect(wrapper.find('.diff-panel').exists()).toBe(true)
     expect(wrapper.text()).toContain('变更预览')
+    expect(wrapper.find('[data-testid="editor-terminal-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="terminal-toggle"]').exists()).toBe(true)
   })
 
   it('抽屉打开完成后与全屏切换后都触发 Monaco layout', async () => {
