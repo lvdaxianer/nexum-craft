@@ -8,7 +8,7 @@
 
 ### Requirement: Skill resources are persisted with package metadata
 
-系统 SHALL 持久化平台范围内的逻辑 Skill 与其不可变版本元数据，并将每个 Skill 包文件保存到受平台配置管理的文件存储中；上传请求只需要一个合法 ZIP 文件，系统 SHALL 从包名、包结构和 `SKILL.md` 描述生成名称与描述，并在列表响应返回稳定资源 ID、版本、标签、文件摘要、审核状态、启用状态和发布状态。一个 ZIP 可以包含多个顶层 Skill 目录，系统 SHALL 为每个合法目录创建独立 Skill 资源并以批量结果返回。
+系统 SHALL 持久化平台范围内的逻辑 Skill 与其不可变版本元数据，并将每个 Skill 包文件保存到受平台配置管理的文件存储中；上传请求只需要一个合法 ZIP 文件，系统 SHALL 从包名、包结构和 `SKILL.md` 描述生成名称与描述，并在列表响应返回稳定资源 ID、版本、标签、文件摘要、审核状态、启用状态和发布状态。一个 ZIP 可以包含多个顶层 Skill 目录，系统 SHALL 为每个合法目录创建独立 Skill 资源并以批量结果返回。多 Skill ZIP 根目录中的普通文件 SHALL 被忽略，不参与 Skill 解析、校验布局或拆出的 Skill ZIP 内容。
 
 #### Scenario: Flat package derives name from ZIP filename
 
@@ -50,9 +50,14 @@
 - **WHEN** 上传内容不是合法 ZIP 或无法读取
 - **THEN** 系统返回稳定校验错误且不创建逻辑 Skill、版本、文件对象或成功审计记录
 
+#### Scenario: Root files are ignored for directory packages
+
+- **WHEN** 多 Skill ZIP 包含 `A/SKILL.md`、`B/SKILL.md` 以及根目录的 `MANIFEST.md`、`README.md` 等普通文件
+- **THEN** 系统忽略根目录普通文件，只按顶层 Skill 目录创建 `A`、`B`，且这些文件不会进入任一 Skill 的 ZIP 内容
+
 #### Scenario: Invalid package layout is rejected without a resource
 
-- **WHEN** ZIP 缺少合法的 `SKILL.md`，某个顶层 Skill 目录缺少直接的 `SKILL.md`，包含顶层普通文件，或存在无法归属到唯一顶层 Skill 目录的条目
+- **WHEN** ZIP 缺少合法的 `SKILL.md`，某个顶层 Skill 目录缺少直接的 `SKILL.md`，或存在无法归属到唯一顶层 Skill 目录的目录条目
 - **THEN** 系统返回稳定校验错误且不留下可见逻辑 Skill、版本或半成品元数据
 
 #### Scenario: One invalid Skill rejects the whole batch

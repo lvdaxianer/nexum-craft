@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-19
+goal: 让包含 MANIFEST.md 等根目录文件的多 Skill ZIP 可以正常批量上传

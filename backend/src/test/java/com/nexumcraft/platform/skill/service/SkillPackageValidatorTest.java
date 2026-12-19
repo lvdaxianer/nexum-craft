@@ -54,6 +54,24 @@ class SkillPackageValidatorTest {
     }
 
     /**
+     * 扁平包中的根目录普通文件应被忽略。
+     */
+    @Test
+    void shouldIgnoreRootFilesWhenInspectingFlatPackage() throws IOException {
+        byte[] zip = zipEntries(
+                entry("SKILL.md", "content"),
+                entry("MANIFEST.md", "not assigned"),
+                entry("scripts/check.sh", "echo ok"));
+
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "code-review.zip");
+
+        assertThat(inspection.packages().getFirst().entries())
+                .extracting(SkillPackageEntry::path)
+                .containsExactly("SKILL.md", "scripts/check.sh");
+    }
+
+    /**
      * 单顶层目录包应使用目录名作为 Skill 名称。
      */
     @Test
@@ -110,17 +128,23 @@ class SkillPackageValidatorTest {
     }
 
     /**
-     * 多 Skill 包混入顶层普通文件时必须整体拒绝。
+     * 多 Skill 包中的顶层普通文件应被忽略，只处理顶层 Skill 文件夹。
      */
     @Test
-    void shouldRejectMultipleSkillDirectoriesWithRootFile() throws IOException {
+    void shouldIgnoreRootFilesWhenInspectingMultipleSkillDirectories() throws IOException {
         byte[] zip = zipEntries(
                 entry("A/SKILL.md", "content"),
-                entry("README.md", "not assigned"));
+                entry("B/SKILL.md", "content"),
+                entry("MANIFEST.md", "not assigned"));
 
-        assertThatThrownBy(() -> validator.inspect(
-                new ByteArrayInputStream(zip), "zz.zip"))
-                .isInstanceOf(SkillDomainException.class);
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "zz.zip");
+
+        assertThat(inspection.packages()).extracting(SkillPackage::packageName)
+                .containsExactly("A", "B");
+        assertThat(inspection.packages()).allSatisfy(skill -> assertThat(skill.entries())
+                .extracting(SkillPackageEntry::path)
+                .containsExactly("SKILL.md"));
     }
 
     /**
@@ -138,17 +162,21 @@ class SkillPackageValidatorTest {
     }
 
     /**
-     * 单目录包不能在顶层混入文件。
+     * 单目录包中的顶层普通文件应被忽略。
      */
     @Test
-    void shouldRejectWrappedPackageWithRootFile() throws IOException {
+    void shouldIgnoreRootFilesWhenInspectingSingleDirectoryPackage() throws IOException {
         byte[] zip = zipEntries(
                 entry("README.md", "content"),
                 entry("code-review/SKILL.md", "content"));
 
-        assertThatThrownBy(() -> validator.inspect(
-                new ByteArrayInputStream(zip), "mixed.zip"))
-                .isInstanceOf(SkillDomainException.class);
+        SkillPackageInspection inspection = validator.inspect(
+                new ByteArrayInputStream(zip), "mixed.zip");
+
+        assertThat(inspection.packageName()).isEqualTo("code-review");
+        assertThat(inspection.packages().getFirst().entries())
+                .extracting(SkillPackageEntry::path)
+                .containsExactly("SKILL.md");
     }
 
     /**
