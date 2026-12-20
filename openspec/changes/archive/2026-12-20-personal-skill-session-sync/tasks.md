@@ -21,9 +21,9 @@
 
 ## 4. 集成与质量门禁
 
-- [ ] 4.1 运行后端个人 Skill、Session、Runtime Gateway 和 Controller 定向测试；运行前端定向测试、类型检查和生产构建。
-- [ ] 4.2 执行 OpenSpec 严格校验、API 文档覆盖、代码审查、后端可靠性、前端交互、日志边界和项目卫生检查。
-- [ ] 4.3 完成 per-task audit，验证免审核上传、用户隔离、指纹短路、个人来源清理、模板 Skill 保留、失败重试和现有广场回归。
+- [x] 4.1 运行后端个人 Skill、Session、Runtime Gateway 和 Controller 定向测试；运行前端定向测试、类型检查和生产构建。
+- [x] 4.2 执行 OpenSpec 严格校验、API 文档覆盖、代码审查、后端可靠性、前端交互、日志边界和项目卫生检查。
+- [x] 4.3 完成 per-task audit，验证免审核上传、用户隔离、指纹短路、个人来源清理、模板 Skill 保留、失败重试和现有广场回归。
 
 ## Workflow follow-up
 
