@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElDrawer, ElMessage } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SessionChatPane from '../components/SessionChatPane.vue'
@@ -17,9 +17,6 @@ const sessionStore = useSessionStore()
 const creating = shallowRef(false)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
-const deleteSessionId = shallowRef<string | null>(null)
-const deletePending = shallowRef(false)
-const deleteError = shallowRef('')
 
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
@@ -217,51 +214,32 @@ async function restoreSession(id: string): Promise<void> {
 }
 
 /**
- * 打开永久删除确认对话框，不直接执行破坏性操作。
+ * 永久删除归档会话并刷新当前列表。
  * @param id 会话标识
  * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-18
  */
-function requestDeleteSession(id: string): void {
-  deleteSessionId.value = id
-  deleteError.value = ''
-}
-
-/**
- * 确认永久删除归档会话，失败时保留对话框和重试上下文。
- * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-18
- */
-async function confirmDeleteSession(): Promise<void> {
-  const id = deleteSessionId.value
-  if (!id || deletePending.value) return
-  deletePending.value = true
-  deleteError.value = ''
+async function deleteSession(id: string): Promise<void> {
   try {
     await sessionStore.deleteSession(id)
     if (activeSessionId.value === id) updateQuery({ session: undefined })
-    deleteSessionId.value = null
     ElMessage.success(t('session.deletedToast'))
   } catch (error) {
-    deleteError.value = error instanceof Error ? error.message : t('session.deleteFailed')
-  } finally {
-    deletePending.value = false
+    notifyError(error instanceof Error ? error.message : t('session.deleteFailed'))
   }
 }
 
 /**
- * 关闭永久删除确认对话框。
+ * 批量永久删除选中的归档会话，单个失败不阻塞其余删除。
+ * @param ids 会话标识集合
  * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-18
  */
-function closeDeleteDialog(): void {
-  if (!deletePending.value) {
-    deleteSessionId.value = null
-    deleteError.value = ''
-  }
+async function deleteSessions(ids: string[]): Promise<void> {
+  const results = await Promise.allSettled(ids.map((id) => sessionStore.deleteSession(id)))
+  const failed = results.filter((result) => result.status === 'rejected').length
+  const success = results.length - failed
+  if (activeSessionId.value && ids.includes(activeSessionId.value)) updateQuery({ session: undefined })
+  if (success) ElMessage.success(t('session.batchDeletedToast', { count: success }))
+  if (failed) notifyError(t('session.batchDeleteFailedToast', { count: failed }))
 }
 
 /**
@@ -327,31 +305,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @page-change="changePage"
         @archive="archiveSession"
         @restore="restoreSession"
-        @delete="requestDeleteSession"
+        @delete="deleteSession"
+        @batch-delete="deleteSessions"
         @fork="forkSession"
         @rename="renameSession"
       />
       <SessionChatPane :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
     </div>
-    <ElDrawer
-      :model-value="Boolean(deleteSessionId)"
-      :title="t('session.deleteTitle')"
-      size="min(100%, 30rem)"
-      :close-on-click-modal="!deletePending"
-      :close-on-press-escape="!deletePending"
-      :show-close="!deletePending"
-      data-testid="delete-session-dialog"
-      @update:model-value="(visible: boolean) => { if (!visible) closeDeleteDialog() }"
-    >
-      <p>{{ t('session.deleteDesc') }}</p>
-      <p v-if="deleteError" data-testid="delete-session-error" class="session-delete-error" role="alert">{{ deleteError }}</p>
-      <template #footer>
-        <ElButton :disabled="deletePending" @click="closeDeleteDialog">{{ t('session.cancel') }}</ElButton>
-        <ElButton type="danger" :loading="deletePending" :disabled="deletePending" data-testid="confirm-delete-session" @click="confirmDeleteSession">
-          {{ deletePending ? t('session.deleting') : t('session.deleteConfirm') }}
-        </ElButton>
-      </template>
-    </ElDrawer>
   </main>
 </template>
 

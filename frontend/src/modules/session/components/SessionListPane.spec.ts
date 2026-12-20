@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api'
@@ -262,9 +262,12 @@ describe('SessionListPane', () => {
       global: { plugins: [pinia] },
     })
 
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
     wrapper.get('[data-session-id="session-1"]').findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'delete')
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
+    expect(confirm).toHaveBeenCalled()
     expect(wrapper.emitted('delete')).toEqual([['session-1']])
+    confirm.mockRestore()
   })
 })

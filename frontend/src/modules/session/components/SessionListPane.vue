@@ -27,6 +27,7 @@ const emit = defineEmits<{
   archive: [sessionId: string]
   restore: [sessionId: string]
   delete: [sessionId: string]
+  'batch-delete': [sessionIds: string[]]
   fork: [sessionId: string]
   rename: [sessionId: string, title: string]
   'clear-filters': []
@@ -37,11 +38,15 @@ const vClickOutside = ClickOutside
 const sessionStore = useSessionStore()
 const searchInput = shallowRef(props.searchQuery)
 const tagMenuSessionId = shallowRef('')
+const selectionMode = shallowRef(false)
+const selectedIds = shallowRef<string[]>([])
 let tagMenuHideTimer: ReturnType<typeof setTimeout> | undefined
 
 const emptyTitle = computed(() => t(props.archived ? 'session.emptyArchived' : 'session.emptyActive'))
 const emptyDescription = computed(() => t(props.archived ? 'session.emptyArchivedDesc' : 'session.emptyActiveDesc'))
 const selectedTag = computed(() => sessionStore.tags.find((tag) => tag.id === props.selectedTagId))
+const selectedCount = computed(() => selectedIds.value.length)
+const allSelected = computed(() => sessionStore.items.length > 0 && sessionStore.items.every((session) => selectedIds.value.includes(session.id)))
 
 function handleSessionCommand(sessionId: string, command: string): void {
   const session = sessionStore.getSessionById(sessionId)
@@ -51,7 +56,7 @@ function handleSessionCommand(sessionId: string, command: string): void {
   else if (command === 'tags') toggleTagMenu(session.id)
   else if (command === 'archive') void confirmArchive(session.id)
   else if (command === 'restore') emit('restore', session.id)
-  else if (command === 'delete') emit('delete', session.id)
+  else if (command === 'delete') void confirmDeleteSession(session.id)
 }
 
 function tagChipStyle(tag: SessionTagRecord): Record<string, string> {
@@ -65,6 +70,76 @@ function tagChipStyle(tag: SessionTagRecord): Record<string, string> {
 watch(() => props.searchQuery, (value) => {
   searchInput.value = value
 })
+
+/**
+ * 列表刷新后清理已不存在的选中项。
+ */
+watch(() => sessionStore.items, (items) => {
+  const alive = items.map((session) => session.id)
+  const next = selectedIds.value.filter((id) => alive.includes(id))
+  if (next.length !== selectedIds.value.length) selectedIds.value = next
+})
+
+/**
+ * 进入或退出归档会话的多选模式。
+ * @return 无返回值
+ */
+function toggleSelectionMode(): void {
+  selectionMode.value = !selectionMode.value
+  selectedIds.value = []
+}
+
+/**
+ * 切换单个归档会话的选中状态。
+ * @param id 会话标识
+ * @return 无返回值
+ */
+function toggleSelectSession(id: string): void {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id]
+}
+
+/**
+ * 全选或取消全选当前页的归档会话。
+ * @return 无返回值
+ */
+function toggleSelectAll(): void {
+  selectedIds.value = allSelected.value ? [] : sessionStore.items.map((session) => session.id)
+}
+
+/**
+ * 请求永久删除前的确认弹框。
+ * @param id 会话标识
+ * @return 无返回值
+ */
+async function confirmDeleteSession(id: string): Promise<void> {
+  try {
+    await ElMessageBox.confirm(t('session.deleteDesc'), t('session.deleteTitle'), {
+      type: 'warning', confirmButtonText: t('session.deleteConfirm'), cancelButtonText: t('session.cancel'), confirmButtonClass: 'el-button--danger',
+    })
+    emit('delete', id)
+  } catch {
+    // 用户取消确认时保持当前列表。
+  }
+}
+
+/**
+ * 确认后批量永久删除选中的归档会话。
+ * @return 无返回值
+ */
+async function confirmBatchDelete(): Promise<void> {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(t('session.batchDeleteConfirm', { count: ids.length }), t('session.deleteTitle'), {
+      type: 'warning', confirmButtonText: t('session.deleteConfirm'), cancelButtonText: t('session.cancel'), confirmButtonClass: 'el-button--danger',
+    })
+  } catch {
+    return
+  }
+  emit('batch-delete', ids)
+}
 
 /**
  * 重新加载当前列表查询。
@@ -230,6 +305,14 @@ async function renameSession(id: string, title: string): Promise<void> {
           <h1>{{ props.archived ? t('session.titleArchived') : t('session.titleActive') }}</h1>
         </div>
         <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? t('session.creating') : t('session.createNew') }}</button>
+        <button
+          v-else
+          class="create-button session-select-toggle"
+          :class="{ 'is-active': selectionMode }"
+          type="button"
+          data-testid="toggle-selection-mode"
+          @click="toggleSelectionMode"
+        >{{ selectionMode ? t('session.doneSelect') : t('session.selectMode') }}</button>
       </div>
       <button v-if="selectedTag" class="active-tag-chip" type="button" :style="tagChipStyle(selectedTag)" :aria-label="t('session.tagsOf', { title: selectedTag.name })" data-testid="active-tag-chip" @click="emit('clear-tag')">
         <span :style="{ backgroundColor: selectedTag.color || 'var(--color-text-secondary)' }" aria-hidden="true"></span>
@@ -265,7 +348,17 @@ async function renameSession(id: string, title: string): Promise<void> {
           @mouseenter="cancelTagMenuHide"
           @mouseleave="scheduleTagMenuHide"
         >
-          <button class="session-row__select" type="button" @click="emit('select', session.id)">
+          <input
+            v-if="props.archived && selectionMode"
+            class="session-row__checkbox"
+            type="checkbox"
+            :checked="selectedIds.includes(session.id)"
+            :data-testid="`select-session-${session.id}`"
+            :aria-label="t('session.selectSessionAria', { title: session.title })"
+            @click.stop
+            @change="toggleSelectSession(session.id)"
+          >
+          <button class="session-row__select" type="button" @click="props.archived && selectionMode ? toggleSelectSession(session.id) : emit('select', session.id)">
             <span class="session-row__status" :class="`is-${session.status.toLowerCase()}`"></span>
             <span class="session-row__body">
               <strong>{{ session.title }}</strong>
@@ -275,7 +368,7 @@ async function renameSession(id: string, title: string): Promise<void> {
               </span>
             </span>
           </button>
-          <div class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
+          <div v-if="!(props.archived && selectionMode)" class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
             <ElDropdown trigger="click" placement="bottom-end" @command="(command: string) => handleSessionCommand(session.id, command)">
               <button
                 class="session-row__more"
@@ -318,6 +411,18 @@ async function renameSession(id: string, title: string): Promise<void> {
           </div>
         </article>
       </nav>
+    </div>
+
+    <div v-if="props.archived && selectionMode" class="session-batch-bar" data-testid="batch-delete-bar">
+      <label class="session-batch-bar__select-all">
+        <input type="checkbox" :checked="allSelected" :aria-label="t('session.selectAll')" data-testid="select-all-sessions" @change="toggleSelectAll">
+        <span>{{ t('session.selectAll') }}</span>
+      </label>
+      <span class="session-batch-bar__count">{{ t('session.selectedCount', { count: selectedCount }) }}</span>
+      <button class="session-batch-bar__cancel" type="button" @click="toggleSelectionMode">{{ t('session.doneSelect') }}</button>
+      <button class="session-batch-bar__delete" type="button" :disabled="!selectedCount" data-testid="batch-delete" @click="confirmBatchDelete">
+        {{ t('session.batchDelete', { count: selectedCount }) }}
+      </button>
     </div>
 
     <footer v-if="sessionStore.listState.totalPages > 1" class="session-list-pane__pagination">
@@ -606,6 +711,60 @@ h1 {
 }
 
 .session-row__more:disabled { cursor: wait; opacity: 0.45; }
+
+.session-select-toggle.is-active { background: var(--color-accent-soft); color: var(--color-accent); }
+
+.session-row__checkbox {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: 0 0 auto;
+  margin: 0.72rem 0 0 0.55rem;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.session-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.85rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.session-batch-bar__select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.7rem;
+}
+
+.session-batch-bar__select-all input { accent-color: var(--color-accent); cursor: pointer; }
+
+.session-batch-bar__count { min-width: 0; flex: 1; color: var(--color-text-muted); font-size: 0.68rem; }
+
+.session-batch-bar button {
+  padding: 0.42rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.session-batch-bar__cancel { background: transparent; color: var(--color-text-secondary); }
+
+.session-batch-bar__cancel:hover { background: var(--color-surface-inset); color: var(--color-text-primary); }
+
+.session-batch-bar__delete { background: var(--color-danger); color: #fff; }
+
+.session-batch-bar__delete:hover:not(:disabled) { filter: brightness(1.06); }
+
+.session-batch-bar__delete:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .session-list-pane__pagination {
   display: grid;

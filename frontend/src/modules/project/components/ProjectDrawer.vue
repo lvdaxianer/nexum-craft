@@ -308,22 +308,24 @@ function handleCreated(workspace: WorkspaceRecord): void {
             <strong>{{ workspace.name }}</strong>
             <small>{{ workspace.branch }} · {{ workspace.archived ? t('pj.archived') : workspaceStatusLabels[workspace.status] }}</small>
           </span>
-          <template v-if="deletingId === workspace.id">
-            <span class="workspace-row__confirm">
-              <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? t('pj.deleting') : t('pj.confirmDelete') }}</ElButton>
-              <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">{{ t('common.cancel') }}</ElButton>
-            </span>
-          </template>
-          <template v-else-if="workspace.archived">
-            <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">{{ t('pj.restoreBtn') }}</ElButton>
-            <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
-          </template>
-          <template v-else>
-            <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">{{ t('pj.enter') }}</ElButton>
-            <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">{{ t('ws.cloneSession') }}</ElButton>
-            <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">{{ t('ws.detail') }}</ElButton>
-            <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">{{ t('pj.archive') }}</ElButton>
-          </template>
+          <span class="workspace-row__actions">
+            <template v-if="deletingId === workspace.id">
+              <span class="workspace-row__confirm">
+                <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? t('pj.deleting') : t('pj.confirmDelete') }}</ElButton>
+                <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">{{ t('common.cancel') }}</ElButton>
+              </span>
+            </template>
+            <template v-else-if="workspace.archived">
+              <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">{{ t('pj.restoreBtn') }}</ElButton>
+              <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
+            </template>
+            <template v-else>
+              <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">{{ t('pj.enter') }}</ElButton>
+              <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">{{ t('ws.cloneSession') }}</ElButton>
+              <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">{{ t('ws.detail') }}</ElButton>
+              <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">{{ t('pj.archive') }}</ElButton>
+            </template>
+          </span>
         </li>
       </ul>
     </div>
@@ -611,6 +613,20 @@ function handleCreated(workspace: WorkspaceRecord): void {
 }
 
 .workspace-row__confirm { display: flex; gap: 0.35rem; }
+
+.workspace-row__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  margin-left: auto;
+}
+
+.workspace-row__actions .el-button {
+  margin-left: 0;
+  padding: 0.35rem 0.45rem;
+}
 
 .workspace-row--archived { opacity: 0.72; }
 
