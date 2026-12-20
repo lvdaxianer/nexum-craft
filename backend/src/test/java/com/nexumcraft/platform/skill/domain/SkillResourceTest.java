@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Locale;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,6 +28,20 @@ class SkillResourceTest {
         assertThat(resource.isPublic()).isFalse();
         assertThat(resource.isGlobalReferenced()).isFalse();
         assertThat(resource.getVersion()).isOne();
+    }
+
+    /** 个人上传资源应直接可用且绑定当前用户。 */
+    @Test
+    void shouldCreatePersonalResourceAsApprovedAndEnabled() {
+        UUID ownerId = UUID.fromString("019b4f2c-0000-7000-8000-000000000001");
+
+        SkillResource resource = SkillResource.createPersonal("platform-a", ownerId, draft("Personal"));
+
+        assertThat(resource.isPersonal()).isTrue();
+        assertThat(resource.getOwnerId()).isEqualTo(ownerId);
+        assertThat(resource.getReviewStatus()).isEqualTo(SkillReviewStatus.APPROVED);
+        assertThat(resource.isEnabled()).isTrue();
+        assertThat(resource.isPublic()).isFalse();
     }
 
     /**

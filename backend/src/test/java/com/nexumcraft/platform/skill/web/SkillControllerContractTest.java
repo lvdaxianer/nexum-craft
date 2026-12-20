@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +23,7 @@ import com.nexumcraft.platform.skill.service.SkillFileDownload;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillAuditService;
 import com.nexumcraft.platform.skill.service.SkillGlobalReferenceService;
+import com.nexumcraft.platform.skill.service.PersonalSkillLibraryService;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -79,6 +81,9 @@ class SkillControllerContractTest {
     @MockBean
     private SkillGlobalReferenceService globalReferenceService;
 
+    @MockBean
+    private PersonalSkillLibraryService personalSkillLibraryService;
+
     private SkillResource resource;
 
     @BeforeEach
@@ -94,6 +99,8 @@ class SkillControllerContractTest {
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
         when(service.uploadBatch(anyString(), any())).thenReturn(List.of(resource));
+        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(resource);
+        when(personalSkillLibraryService.list(anyString(), any(UUID.class))).thenReturn(List.of(resource));
         when(service.approve(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
         when(service.reject(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
         when(service.approveVersion(anyString(), any(UUID.class), anyLong(), anyLong(), anyString()))
@@ -212,6 +219,51 @@ class SkillControllerContractTest {
         verify(service).uploadBatch(org.mockito.ArgumentMatchers.eq(PLATFORM_ID), upload.capture());
         org.assertj.core.api.Assertions.assertThat(upload.getValue().originalFilename())
                 .isEqualTo("skill.zip");
+    }
+
+    /** 个人 Skill 上传直接可用，并通过个人库接口读取。 */
+    @Test
+    void shouldUploadAndListPersonalSkillsWithoutReview() throws Exception {
+        SkillResource personal = SkillResource.createPersonal(
+                PLATFORM_ID, TestIds.id(1L), new SkillResourceDraft(
+                        "Personal Skill", "personal helper", "[]", "skill.zip",
+                        "skills/personal/v1/package.zip", "application/zip", 3L, "sha-personal"));
+        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(personal);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "skill.zip", "application/zip", skillPackage());
+
+        mockMvc.perform(multipart("/api/v1/skills/mine").file(file)
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.skills[0].personal").value(true))
+                .andExpect(jsonPath("$.data.skills[0].reviewStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.data.skills[0].enabled").value(true));
+
+        mockMvc.perform(get("/api/v1/skills/mine")
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].personal").value(false));
+    }
+
+    /** 公共 Skill 的加入与移除只操作当前用户个人库绑定。 */
+    @Test
+    void shouldAddAndRemoveMarketplaceSkillFromPersonalLibrary() throws Exception {
+        UUID skillId = TestIds.id(7L);
+        var reader = org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.authentication(
+                        principal("reader", READ_PERMISSION));
+
+        mockMvc.perform(put("/api/v1/skills/mine/" + skillId).with(reader))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/skills/mine/" + skillId).with(reader))
+                .andExpect(status().isNoContent());
+
+        verify(personalSkillLibraryService).add(PLATFORM_ID, TestIds.id(1L), skillId);
+        verify(personalSkillLibraryService).remove(PLATFORM_ID, TestIds.id(1L), skillId);
     }
 
     /** 已审核且已启用资源可以显式引用到 Runtime 全局注册表。 */
