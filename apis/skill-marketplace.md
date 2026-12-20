@@ -141,7 +141,8 @@ curl --request POST "$BASE/api/v1/skills" \
 
 个人接口复用 Skill 广场的 ZIP 结构、路径安全、大小、条目数量、批量原子性和版本化规则。
 `POST /api/v1/skills/mine` 的上传资源写入当前认证用户的 `ownerId` 范围，版本直接为
-`APPROVED`、启用且可用于个人会话，不进入人工审核队列；响应仍使用 `data.skills` 批量结构。
+`APPROVED`、启用且可用于个人会话，不进入人工审核队列；一个 ZIP 中解析出的每个 Skill 都会创建独立资源，
+响应 `data.skills` 必须返回全部创建资源，并为每个资源记录成功上传审计。
 个人资源不会出现在 Skill 广场或公共选项中，但会出现在该用户的个人库中。
 
 `GET /api/v1/skills/mine` 返回当前用户自己上传的资源，以及通过

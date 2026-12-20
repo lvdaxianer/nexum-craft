@@ -99,10 +99,11 @@ public class SkillController {
             @RequestPart("file") MultipartFile file) throws IOException {
         Objects.requireNonNull(file, "file");
         SkillUpload upload = toUpload(file);
-        SkillResource saved = service.uploadPersonal(actor.platformId(), actor.id(), upload);
-        auditService.record(actor, "PERSONAL_SKILL_UPLOADED", saved.getId(),
-                "name=" + saved.getName());
-        SkillUploadResponse response = new SkillUploadResponse(List.of(SkillResponse.from(saved)));
+        List<SkillResource> saved = service.uploadPersonal(actor.platformId(), actor.id(), upload);
+        saved.forEach(resource -> auditService.record(
+                actor, "PERSONAL_SKILL_UPLOADED", resource.getId(), "name=" + resource.getName()));
+        SkillUploadResponse response = new SkillUploadResponse(saved.stream()
+                .map(SkillResponse::from).toList());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
     }
 

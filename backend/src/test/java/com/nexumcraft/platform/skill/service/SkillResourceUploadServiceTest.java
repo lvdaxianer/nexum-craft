@@ -124,13 +124,45 @@ class SkillResourceUploadServiceTest {
         when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        SkillResource resource = service.uploadPersonal("platform-a", ownerId, upload("skill.zip"));
+        List<SkillResource> resources = service.uploadPersonal("platform-a", ownerId, upload("skill.zip"));
 
+        assertThat(resources).hasSize(1);
+        SkillResource resource = resources.getFirst();
         assertThat(resource.isPersonal()).isTrue();
         assertThat(resource.getOwnerId()).isEqualTo(ownerId);
         assertThat(resource.getReviewStatus()).isEqualTo(com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
         assertThat(resource.isEnabled()).isTrue();
         verify(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
+    }
+
+    /** 个人多 Skill 批次必须保留全部资源并让每个资源直接可用。 */
+    @Test
+    void shouldUploadEveryPersonalSkillInBatchAsImmediatelyUsable() {
+        UUID ownerId = TestIds.id(32L);
+        when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
+                new SkillPackage("A", "one", List.of()),
+                new SkillPackage("B", "two", List.of()))));
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate(anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenAnswer(invocation -> new StoredSkillFile(
+                        invocation.getArgument(0), 32L, invocation.getArgument(0)));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<SkillResource> resources = service.uploadPersonal(
+                "platform-a", ownerId, upload("skills.zip"));
+
+        assertThat(resources).hasSize(2).allSatisfy(resource -> {
+            assertThat(resource.isPersonal()).isTrue();
+            assertThat(resource.getOwnerId()).isEqualTo(ownerId);
+            assertThat(resource.getReviewStatus())
+                    .isEqualTo(com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
+            assertThat(resource.isEnabled()).isTrue();
+        });
+        verify(versionRepository, org.mockito.Mockito.times(2))
+                .saveAndFlush(any(SkillResourceVersion.class));
     }
 
     /**
