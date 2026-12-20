@@ -36,6 +36,7 @@ class ConversationSessionPersistenceTest {
 
         ConversationSession session = new ConversationSession(
                 platformId, ownerId, workspace.getId(), "runtime-conversation-session");
+        session.recordPersonalSkillFingerprint("fingerprint-v1");
         ConversationTag tag = new ConversationTag(platformId, ownerId, "代码开发", "#13a866");
         entityManager.persist(session);
         entityManager.persist(tag);
@@ -50,6 +51,7 @@ class ConversationSessionPersistenceTest {
         assertThat(reloaded).isNotNull();
         assertThat(reloaded.getStatus()).isEqualTo(ConversationSessionStatus.ACTIVE);
         assertThat(reloaded.getWorkspaceId()).isEqualTo(workspace.getId());
+        assertThat(reloaded.getPersonalSkillFingerprint()).isEqualTo("fingerprint-v1");
         assertThat(reloadedWorkspace.getOwnerId()).isEqualTo(ownerId);
         assertThat(reloadedWorkspace.getTags()).containsExactly("临时");
         assertThat(reloadedTag.getNormalizedName()).isEqualTo("代码开发");

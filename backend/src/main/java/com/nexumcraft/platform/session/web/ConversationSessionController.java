@@ -4,6 +4,7 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
 import com.nexumcraft.platform.session.service.ConversationSessionService;
+import com.nexumcraft.platform.session.service.PersonalSkillSessionSyncService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -29,9 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/sessions")
 public class ConversationSessionController {
     private final ConversationSessionService service;
+    private final PersonalSkillSessionSyncService personalSkillSyncService;
 
-    public ConversationSessionController(ConversationSessionService service) {
+    public ConversationSessionController(
+            ConversationSessionService service, PersonalSkillSessionSyncService personalSkillSyncService) {
         this.service = service;
+        this.personalSkillSyncService = personalSkillSyncService;
     }
 
     @PostMapping
@@ -83,6 +87,13 @@ public class ConversationSessionController {
     public ApiResponse<ConversationSessionResponse> restore(
             @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
         return ApiResponse.success(service.restore(actor, id));
+    }
+
+    /** 将当前用户个人 Skill 集合同步到会话 Runtime。 */
+    @PostMapping("/{id}/personal-skills/sync")
+    public ApiResponse<PersonalSkillSyncResponse> syncPersonalSkills(
+            @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
+        return ApiResponse.success(personalSkillSyncService.sync(actor, id));
     }
 
     /**

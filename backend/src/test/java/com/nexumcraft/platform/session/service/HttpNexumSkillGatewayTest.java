@@ -23,6 +23,7 @@ class HttpNexumSkillGatewayTest {
     private final AtomicReference<String> registerBody = new AtomicReference<>();
     private final AtomicReference<String> unregisterPath = new AtomicReference<>();
     private final AtomicReference<String> sessionBody = new AtomicReference<>();
+    private final AtomicReference<String> sessionMethod = new AtomicReference<>();
     private final AtomicInteger responseStatus = new AtomicInteger(200);
 
     @BeforeEach
@@ -37,6 +38,7 @@ class HttpNexumSkillGatewayTest {
             respond(exchange, "");
         });
         runtime.createContext("/api/nexum/session/session-1/skills", exchange -> {
+            sessionMethod.set(exchange.getRequestMethod());
             sessionBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             respond(exchange, "{\"data\":[]}");
         });
@@ -97,6 +99,32 @@ class HttpNexumSkillGatewayTest {
                 .isInstanceOf(ProjectException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
+    }
+
+    @Test
+    void replacesOnlyPersonalSkillsWithAtomicSourcePayload() {
+        HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.replacePersonalSessionSkills("session-1", java.util.List.of(
+                new NexumSkillGateway.SessionSkillSource(
+                        "personal-review", Path.of("/runtime/workspace/.nexum/skills/personal/review"))));
+
+        assertThat(sessionMethod.get()).isEqualTo("PUT");
+        assertThat(sessionBody.get()).contains("\"source\":\"personal\"");
+        assertThat(sessionBody.get()).contains("\"name\":\"personal-review\"");
+        assertThat(sessionBody.get()).contains("/runtime/workspace/.nexum/skills/personal/review");
+    }
+
+    @Test
+    void sendsEmptyPersonalCollectionToClearRuntimeSource() {
+        HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.replacePersonalSessionSkills("session-1", java.util.List.of());
+
+        assertThat(sessionMethod.get()).isEqualTo("PUT");
+        assertThat(sessionBody.get()).isEqualTo("{\"source\":\"personal\",\"skills\":[]}");
     }
 
     private void respond(HttpExchange exchange, String json) throws IOException {

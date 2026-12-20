@@ -33,6 +33,9 @@ public interface NexumSkillGateway {
      */
     void addToSession(String sessionId, List<SessionSkillSource> skills);
 
+    /** 原子替换目标 Session 的 personal 来源 Skill，空集合也必须清理旧条目。 */
+    void replacePersonalSessionSkills(String sessionId, List<SessionSkillSource> skills);
+
     /**
      * Session 私有 Skill 的 Runtime 来源。
      */
