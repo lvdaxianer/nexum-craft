@@ -8,13 +8,15 @@ import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.session.service.ConversationSessionService;
+import com.nexumcraft.platform.session.service.PersonalSkillSessionSyncService;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ConversationSessionControllerTest {
     private final ConversationSessionService service = mock(ConversationSessionService.class);
-    private final ConversationSessionController controller = new ConversationSessionController(service);
+    private final ConversationSessionController controller = new ConversationSessionController(
+            service, mock(PersonalSkillSessionSyncService.class));
 
     @Test
     void listExposesStablePageMetadataForTheSessionMode() {

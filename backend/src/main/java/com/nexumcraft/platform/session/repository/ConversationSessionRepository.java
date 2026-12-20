@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,17 @@ import org.springframework.data.repository.query.Param;
 /** 快速会话元数据持久化接口，所有查询都绑定平台和用户范围。 */
 public interface ConversationSessionRepository extends JpaRepository<ConversationSession, UUID> {
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndId(
+            String platformId, UUID ownerId, UUID id);
+
+    /** 锁定当前用户会话，防止个人 Skill 同步并发覆盖指纹。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select session from ConversationSession session
+            where session.platformId = :platformId
+              and session.ownerId = :ownerId
+              and session.id = :id
+            """)
+    Optional<ConversationSession> findByPlatformIdAndOwnerIdAndIdForUpdate(
             String platformId, UUID ownerId, UUID id);
 
     Optional<ConversationSession> findByPlatformIdAndId(String platformId, UUID id);

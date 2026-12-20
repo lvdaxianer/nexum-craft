@@ -35,4 +35,15 @@ class ConversationSessionTest {
         assertThat(session.getTitle()).isEqualTo("我的快速会话");
         assertThat(session.getTitleSource()).isEqualTo(ConversationSessionTitleSource.MANUAL);
     }
+
+    @Test
+    void storesTheLastSuccessfulPersonalSkillFingerprint() {
+        ConversationSession session = new ConversationSession(
+                "platform-test", UUID.randomUUID(), UUID.randomUUID(), "runtime-session");
+
+        assertThat(session.getPersonalSkillFingerprint()).isNull();
+        session.recordPersonalSkillFingerprint("fingerprint-v1");
+
+        assertThat(session.getPersonalSkillFingerprint()).isEqualTo("fingerprint-v1");
+    }
 }

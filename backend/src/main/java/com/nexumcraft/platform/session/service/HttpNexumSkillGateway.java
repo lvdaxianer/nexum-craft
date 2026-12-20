@@ -75,6 +75,15 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
                         sessionBody(skills)));
     }
 
+    @Override
+    public void replacePersonalSessionSkills(
+            String sessionId, List<NexumSkillGateway.SessionSkillSource> skills) {
+        execute("session personal skills replace", sessionId, skills.size(),
+                "Runtime 个人会话 Skill 替换失败",
+                () -> send("PUT", "/api/nexum/session/" + encode(sessionId) + "/skills",
+                        personalSessionBody(skills)));
+    }
+
     private ObjectNode globalBody(String skillName, Path skillDirectory) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("name", skillName);
@@ -83,6 +92,17 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
     }
 
     private ArrayNode sessionBody(List<NexumSkillGateway.SessionSkillSource> skills) {
+        return sessionSources(skills);
+    }
+
+    private ObjectNode personalSessionBody(List<NexumSkillGateway.SessionSkillSource> skills) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("source", "personal");
+        body.set("skills", sessionSources(skills));
+        return body;
+    }
+
+    private ArrayNode sessionSources(List<NexumSkillGateway.SessionSkillSource> skills) {
         ArrayNode body = objectMapper.createArrayNode();
         skills.forEach(skill -> {
             ObjectNode source = objectMapper.createObjectNode();

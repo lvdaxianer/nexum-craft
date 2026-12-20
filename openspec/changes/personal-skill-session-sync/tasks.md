@@ -8,10 +8,10 @@
 
 ## 2. Session 个人 Skill 同步
 
-- [ ] 2.1 增加个人 Skill 集合快照、稳定指纹和 Session 最近同步指纹迁移；补充顺序无关、版本变化和空集合测试。
-- [ ] 2.2 增加个人 Skill 工作区物化与安全清理，隔离 `.nexum/skills/personal/` 和项目模板目录；补充路径穿越、旧残留和失败补偿测试。
-- [ ] 2.3 扩展 Runtime Gateway 与 HTTP 契约，支持 personal 来源批量 replace；补充只替换个人来源、空集合、超时和稳定错误测试。
-- [ ] 2.4 增加 `POST /api/v1/sessions/{id}/personal-skills/sync`，实现指纹短路、并发保护、成功后确认和失败重试；更新 `apis/session-management.md` 与相关 Controller 测试。
+- [x] 2.1 增加个人 Skill 集合快照、稳定指纹和 Session 最近同步指纹迁移；补充顺序无关、版本变化和空集合测试。
+- [x] 2.2 增加个人 Skill 工作区物化与安全清理，隔离 `.nexum/skills/personal/` 和项目模板目录；补充路径穿越、旧残留和失败补偿测试。
+- [x] 2.3 扩展 Runtime Gateway 与 HTTP 契约，支持 personal 来源批量 replace；补充只替换个人来源、空集合、超时和稳定错误测试。
+- [x] 2.4 增加 `POST /api/v1/sessions/{id}/personal-skills/sync`，实现指纹短路、并发保护、成功后确认和失败重试；更新 `apis/session-management.md` 与相关 Controller 测试。
 
 ## 3. 前端个人 Skill 与会话入口
 

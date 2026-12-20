@@ -35,6 +35,9 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "request_fingerprint", length = 128)
     private String requestFingerprint;
 
+    @Column(name = "personal_skill_fingerprint", length = 128)
+    private String personalSkillFingerprint;
+
     @Column(nullable = false, length = 255)
     private String title;
 
@@ -188,12 +191,21 @@ public class ConversationSession extends BasePlatformEntity {
         if (sequence > lastEventSequence) lastEventSequence = sequence;
     }
 
+    /** 记录最近一次完整成功的个人 Skill 同步指纹。 */
+    public void recordPersonalSkillFingerprint(String fingerprint) {
+        if (fingerprint == null || fingerprint.isBlank()) {
+            throw new IllegalArgumentException("personal skill fingerprint is required");
+        }
+        personalSkillFingerprint = fingerprint;
+    }
+
     public UUID getOwnerId() { return ownerId; }
     public UUID getWorkspaceId() { return workspaceId; }
     public String getRuntimeSessionId() { return runtimeSessionId; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public String getIdempotencyScope() { return idempotencyScope; }
     public String getRequestFingerprint() { return requestFingerprint; }
+    public String getPersonalSkillFingerprint() { return personalSkillFingerprint; }
     public String getTitle() { return title; }
     public ConversationSessionTitleSource getTitleSource() { return titleSource; }
     public ConversationSessionStatus getStatus() { return status; }

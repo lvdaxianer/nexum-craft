@@ -18,6 +18,7 @@ import com.nexumcraft.platform.common.web.GlobalExceptionHandler;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
 import com.nexumcraft.platform.session.service.ConversationSessionService;
+import com.nexumcraft.platform.session.service.PersonalSkillSessionSyncService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,9 @@ class ConversationSessionControllerContractTest {
 
     @MockBean
     private ConversationSessionService service;
+
+    @MockBean
+    private PersonalSkillSessionSyncService personalSkillSyncService;
 
     @MockBean
     private AuthService authService;
@@ -113,5 +117,20 @@ class ConversationSessionControllerContractTest {
                 .andExpect(status().isNoContent());
 
         verify(service).delete(any(), eq(TestIds.id(44L)));
+    }
+
+    @Test
+    void synchronizesPersonalSkillsForSession() throws Exception {
+        when(personalSkillSyncService.sync(any(), eq(TestIds.id(45L))))
+                .thenReturn(new PersonalSkillSyncResponse(
+                        TestIds.id(45L), "fingerprint-v1", true));
+
+        mockMvc.perform(post("/api/v1/sessions/{id}/personal-skills/sync", TestIds.id(45L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessionId").value(TestIds.id(45L).toString()))
+                .andExpect(jsonPath("$.data.fingerprint").value("fingerprint-v1"))
+                .andExpect(jsonPath("$.data.changed").value(true));
+
+        verify(personalSkillSyncService).sync(any(), eq(TestIds.id(45L)));
     }
 }

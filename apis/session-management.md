@@ -22,9 +22,10 @@
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/restore` | [归档和恢复](#35-归档和恢复) | 已覆盖 |
 | `ConversationSessionController` | `DELETE /api/v1/sessions/{id}` | [永久删除已归档会话](#36-永久删除已归档会话) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/fork` | [Fork 会话](#37-fork-会话) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/{id}/personal-skills/sync` | [同步个人 Skill](#38-同步个人-skill) | 已覆盖 |
 | `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | [标签管理](#4-标签管理与绑定) | 已覆盖 |
 | `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | [给会话添加或移除标签](#43-给会话添加或移除标签) | 已覆盖 |
-| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#38-会话同源-chatsse-代理) | 已覆盖 |
+| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#39-会话同源-chatsse-代理) | 已覆盖 |
 
 除会话永久删除、标签删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
 
@@ -158,7 +159,37 @@ Fork 只允许活动会话。服务端复制临时工作区内容，调用 Runti
 
 请求体为空；成功返回 `201`，响应对象中的 `forkedFromId` 指向源会话。工作区复制、Runtime Fork 或平台保存失败时，服务端清理目标副本并保留源会话不变。
 
-### 3.7 会话同源 Chat/SSE 代理
+### 3.8 同步个人 Skill
+
+`POST /api/v1/sessions/{id}/personal-skills/sync`
+
+将当前用户“我的 Skill”集合同步到指定的活动快速会话。服务端按用户和平台范围锁定会话，计算个人 Skill 集合指纹；若与会话最近一次成功同步的指纹一致，直接短路返回，不重复下载、物化或调用 Runtime。
+
+指纹变化时，服务端先把个人 Skill 包物化到会话工作区的 `.nexum/skills/personal/<resource-id>/v<version>/`，再通过 Runtime 的 `personal` 来源批量替换接口更新会话，最后清理旧个人目录并保存新指纹。项目模板目录（例如 `.nexum/skills/template`）不属于个人来源，永远不会被该接口清理。空集合也会发送 replace 请求以清除 Runtime 中的旧个人来源。
+
+```http
+POST /api/v1/sessions/<SESSION_ID>/personal-skills/sync HTTP/1.1
+Authorization: Bearer <ACCESS_TOKEN>
+Accept: application/json
+```
+
+成功 `200`：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "sessionId": "<SESSION_ID>",
+    "fingerprint": "<SHA256>",
+    "changed": true
+  }
+}
+```
+
+`changed=false` 表示本次请求命中指纹短路；不是本人会话返回 `404 NOT_FOUND`，归档会话返回 `409 WORKSPACE_ARCHIVED`，工作区路径越界返回 `403 PATH_OUT_OF_BOUND`，个人 Skill 物化失败返回 `503 SKILL_PROVISION_FAILED`，Runtime 不可用返回 `503 DELIVERY_NEXUM_UNAVAILABLE`。上述失败不会保存新指纹，客户端可以安全重试。
+
+### 3.9 会话同源 Chat/SSE 代理
 
 `ANY /api/v1/sessions/{sessionId}/nexum/**`
 
