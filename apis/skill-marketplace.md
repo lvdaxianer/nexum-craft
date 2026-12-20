@@ -5,7 +5,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 基础 URL | `/api/v1` |
-| 模块职责 | Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、Runtime 全局引用、下载和删除 |
+| 模块职责 | Skill 广场与个人 Skill ZIP 上传、版本审核、当前版本切换、启停、发布/下架、Runtime 全局引用、下载和删除 |
 | 文件存储 | Dinghai File Storage；开发/测试使用隔离的 local 根目录 |
 | 数据隔离 | 所有逻辑 Skill 与版本按当前认证用户的 `platformId` 隔离 |
 | 认证 | Bearer Access Token + `menu:marketplace:skill`；读接口还需要 `platform:skill:read`、`platform:skill:manage` 或 `platform:user:manage`，写接口还需要 `platform:skill:manage` 或 `platform:user:manage`；错误响应包含 `errorCode`、`message`、`traceId` |
@@ -21,8 +21,12 @@ Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态
 | Controller | 对外端点 | 说明 |
 | --- | --- | --- |
 | `SkillController` | `GET /api/v1/skills` | 查询按逻辑 Skill 聚合的已审核/待审核 Tab |
-| `SkillController` | `GET /api/v1/skills/options` | 查询可用于项目和场景模板绑定的 Skill |
+| `SkillController` | `GET /api/v1/skills/options` | 查询可用于项目和场景模板绑定的公共 Skill |
 | `SkillController` | `POST /api/v1/skills` | 上传一个 ZIP，批量创建新版本 |
+| `SkillController` | `GET /api/v1/skills/mine` | 查询当前用户的个人 Skill |
+| `SkillController` | `POST /api/v1/skills/mine` | 上传个人 Skill，成功后直接可用 |
+| `SkillController` | `PUT /api/v1/skills/mine/{id}` | 将公共 Skill 加入当前用户个人库 |
+| `SkillController` | `DELETE /api/v1/skills/mine/{id}` | 移除当前用户的公共 Skill 绑定 |
 | `SkillController` | `GET /api/v1/skills/{id}/versions` | 查询版本历史 |
 | `SkillController` | `GET /api/v1/skills/{id}/content` | 下载当前版本（兼容路由） |
 | `SkillController` | `GET /api/v1/skills/{id}/versions/{version}/content` | 下载指定版本 |
@@ -90,7 +94,7 @@ Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态
 
 `GET /api/v1/skills/options`
 
-该接口供新建项目和场景模板表单使用，只返回当前版本已审核、已启用、已发布且未逻辑删除的 Skill。
+该接口供新建项目和场景模板表单使用，只返回当前版本已审核、已启用、已发布且未逻辑删除的公共 Skill。
 它与审核列表的可见性语义不同，不返回已审核但停用或下架的资源。
 
 返回值是 `SkillResponse` 数组，使用统一 `code/message/data` 响应封装。
@@ -133,21 +137,35 @@ curl --request POST "$BASE/api/v1/skills" \
 的当前投影不自动改变。新版本固定为 `PENDING`、停用、下架；审核通过后仍需显式切换才成为当前版本。
 同一逻辑 Skill 已存在相同 SHA 时返回 `409 SKILL_DUPLICATE_VERSION_CONTENT`，不会留下新对象。
 
-### 2.4 查询版本历史
+### 2.4 个人 Skill
+
+个人接口复用 Skill 广场的 ZIP 结构、路径安全、大小、条目数量、批量原子性和版本化规则。
+`POST /api/v1/skills/mine` 的上传资源写入当前认证用户的 `ownerId` 范围，版本直接为
+`APPROVED`、启用且可用于个人会话，不进入人工审核队列；响应仍使用 `data.skills` 批量结构。
+个人资源不会出现在 Skill 广场或公共选项中，但会出现在该用户的个人库中。
+
+`GET /api/v1/skills/mine` 返回当前用户自己上传的资源，以及通过
+`PUT /api/v1/skills/mine/{id}` 加入的公共资源。加入操作要求目标公共 Skill 当前已审核、启用、发布；
+重复加入保持幂等。`DELETE /api/v1/skills/mine/{id}` 只解除公共资源绑定，不删除公共资源。
+个人资源和绑定均按当前认证用户及 `platformId` 隔离，跨用户或跨平台资源统一按不存在处理。
+
+个人资源响应额外包含 `personal: true`；公共资源响应为 `personal: false`。
+
+### 2.5 查询版本历史
 
 `GET /api/v1/skills/{id}/versions?page=1&pageSize=20`
 
 返回 `SkillVersionResponse` 分页。版本摘要包含版本描述、文件名、大小、SHA、审核状态、审核意见、审核人、审核时间
 和 `current` 标记；不返回对象存储 Key。
 
-### 2.5 下载内容
+### 2.6 下载内容
 
 `GET /api/v1/skills/{id}/content` 下载逻辑 Skill 的当前版本，保留原有兼容语义。
 
 `GET /api/v1/skills/{id}/versions/{version}/content` 下载指定版本。两个路由都返回 Dinghai 中的 ZIP 流，内容类型和长度
 取对应版本保存的元数据；读取不会改变审核、启用、发布或当前版本状态。
 
-### 2.6 审核版本
+### 2.7 审核版本
 
 `POST /api/v1/skills/{id}/versions/{version}/review`
 
@@ -161,7 +179,7 @@ curl --request POST "$BASE/api/v1/skills" \
 `version` 是该版本记录的 `lockVersion`。只有 `PENDING` 版本可审核。旧的
 `POST /api/v1/skills/{id}/review` 保留为当前版本兼容路由。
 
-### 2.7 切换当前版本
+### 2.8 切换当前版本
 
 `POST /api/v1/skills/{id}/versions/{version}/current`
 
@@ -169,7 +187,7 @@ curl --request POST "$BASE/api/v1/skills" \
 目标版本必须审核通过；否则返回 `409 SKILL_REVIEW_REQUIRED`。成功后只更新逻辑 Skill 的当前投影，旧版本文件和审核记录不变。
 切换不会自动改变启用或发布状态。
 
-### 2.8 启用、停用、发布和下架
+### 2.9 启用、停用、发布和下架
 
 启停：`POST /api/v1/skills/{id}/enabled`，请求体 `{"enabled":true,"version":9}`。
 发布：`POST /api/v1/skills/{id}/publication`，请求体 `{"published":true,"version":9}`。
@@ -177,7 +195,7 @@ curl --request POST "$BASE/api/v1/skills" \
 启用和发布只作用于逻辑 Skill 的当前版本；启用要求当前版本已审核通过，发布要求已审核且已启用。
 停用自动下架；下架不会自动停用。请求中的 `version` 校验逻辑 Skill 的 `resourceLockVersion`。
 
-### 2.9 引用或取消 Runtime 全局 Skill
+### 2.10 引用或取消 Runtime 全局 Skill
 
 引用：`POST /api/v1/skills/{id}/global`，请求体为 `{"version":9}`，其中 `version` 是逻辑 Skill 的
 `resourceLockVersion`。只有当前版本、审核状态为 `APPROVED` 且已启用的 Skill 可以引用；是否 `PUBLIC`
@@ -201,7 +219,7 @@ curl -X DELETE "$BASE/api/v1/skills/7/global?version=9" \
 下列操作会先取消全局引用，Runtime 注销失败则原操作失败且保留 `globalReferenced=true`：驳回、上传/编辑新版本、切换当前版本、停用和删除。
 重试成功注销后才允许继续变更。
 
-### 2.10 删除 Skill
+### 2.11 删除 Skill
 
 `DELETE /api/v1/skills/{id}?version=9`
 

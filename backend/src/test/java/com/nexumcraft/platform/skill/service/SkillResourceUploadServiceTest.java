@@ -23,6 +23,7 @@ import com.nexumcraft.platform.skill.repository.SkillResourceVersionRepository;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -109,6 +110,27 @@ class SkillResourceUploadServiceTest {
                 .containsExactly("A", "B");
         verify(storage, org.mockito.Mockito.times(2))
                 .store(anyString(), any(), anyLong(), eq("application/zip"));
+    }
+
+    /** 个人上传应跳过人工审核并直接返回可用资源。 */
+    @Test
+    void shouldUploadPersonalSkillAsImmediatelyUsable() {
+        UUID ownerId = TestIds.id(31L);
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+                .thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(new StoredSkillFile("skills/personal/package.zip", 32L, "sha-personal"));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        SkillResource resource = service.uploadPersonal("platform-a", ownerId, upload("skill.zip"));
+
+        assertThat(resource.isPersonal()).isTrue();
+        assertThat(resource.getOwnerId()).isEqualTo(ownerId);
+        assertThat(resource.getReviewStatus()).isEqualTo(com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
+        assertThat(resource.isEnabled()).isTrue();
+        verify(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
     }
 
     /**

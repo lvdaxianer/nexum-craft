@@ -107,7 +107,11 @@ public class SkillGlobalReferenceService {
      * 在平台边界内以悲观锁读取资源。
      */
     private SkillResource findForUpdate(String platformId, UUID skillId) {
-        return repository.findByPlatformIdAndIdForUpdate(platformId, skillId)
+        SkillResource resource = repository.findByPlatformIdAndIdForUpdate(platformId, skillId)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        if (resource.isPersonal()) {
+            throw new SkillDomainException(SkillErrorCode.NOT_FOUND);
+        }
+        return resource;
     }
 }

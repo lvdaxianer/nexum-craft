@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * 平台范围内的 Skill 资源聚合根。
@@ -18,6 +19,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "skill_resources")
 public class SkillResource extends BasePlatformEntity {
+    @Column(name = "owner_id")
+    private UUID ownerId;
     @Column(nullable = false, length = 128)
     private String name;
     @Column(name = "normalized_name", nullable = false, length = 128)
@@ -78,6 +81,18 @@ public class SkillResource extends BasePlatformEntity {
         globalReferenced = false;
     }
 
+    private SkillResource(String platformId, UUID ownerId, SkillResourceDraft draft) {
+        this(platformId, draft);
+        if (ownerId == null) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        }
+        this.ownerId = ownerId;
+        reviewStatus = SkillReviewStatus.APPROVED;
+        reviewedBy = ownerId.toString();
+        reviewedAt = Instant.now();
+        enabled = true;
+    }
+
     /**
      * 创建待审核、停用、下架的 Skill 资源。
      *
@@ -87,6 +102,19 @@ public class SkillResource extends BasePlatformEntity {
      */
     public static SkillResource create(String platformId, SkillResourceDraft draft) {
         return new SkillResource(platformId, draft);
+    }
+
+    /**
+     * 创建个人上传后直接可用的 Skill 资源。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 个人资源所有者
+     * @param draft 包和元数据
+     * @return 个人 Skill 资源
+     */
+    public static SkillResource createPersonal(
+            String platformId, UUID ownerId, SkillResourceDraft draft) {
+        return new SkillResource(platformId, ownerId, draft);
     }
 
     /**
@@ -280,4 +308,6 @@ public class SkillResource extends BasePlatformEntity {
     public boolean isPublic() { return publicationStatus == SkillPublicationStatus.PUBLIC; }
     public boolean isDeleted() { return deleted; }
     public boolean isGlobalReferenced() { return globalReferenced; }
+    public UUID getOwnerId() { return ownerId; }
+    public boolean isPersonal() { return ownerId != null; }
 }

@@ -110,15 +110,33 @@ public class SkillResourceService {
      */
     @Transactional
     public List<SkillResource> uploadBatch(String platformId, SkillUpload upload) {
+        return uploadBatch(platformId, null, upload);
+    }
+
+    /**
+     * 校验、写入并持久化个人 Skill 包，个人版本直接可用。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 个人资源所有者
+     * @param upload 上传命令
+     * @return 保存后的个人资源列表
+     */
+    @Transactional
+    public SkillResource uploadPersonal(String platformId, UUID ownerId, SkillUpload upload) {
+        if (ownerId == null) throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        return uploadBatch(platformId, ownerId, upload).getFirst();
+    }
+
+    private List<SkillResource> uploadBatch(String platformId, UUID ownerId, SkillUpload upload) {
         ensureUploadDependencies();
         SkillPackageInspection inspection = inspect(upload);
-        List<UploadPlan> plans = planUploads(platformId, upload, inspection);
+        List<UploadPlan> plans = planUploads(platformId, ownerId, inspection);
         List<String> storedKeys = new java.util.ArrayList<>();
         try {
             storePlans(upload, plans, storedKeys);
             plans.forEach(plan -> plan.existing().ifPresent(this::cancelGlobalIfReferenced));
             return plans.stream().map(plan -> persistUploadedResource(
-                    platformId, plan.existing(), upload, plan.skillPackage(),
+                    platformId, ownerId, plan.existing(), upload, plan.skillPackage(),
                     plan.stored(), plan.version())).toList();
         } catch (RuntimeException exception) {
             cleanupStoredObjects(storedKeys, exception);
@@ -134,7 +152,7 @@ public class SkillResourceService {
         }
     }
 
-    private List<UploadPlan> planUploads(String platformId, SkillUpload upload,
+    private List<UploadPlan> planUploads(String platformId, UUID ownerId,
                                          SkillPackageInspection inspection) {
         Set<String> names = new HashSet<>();
         List<UploadPlan> plans = new java.util.ArrayList<>();
@@ -146,6 +164,7 @@ public class SkillResourceService {
             }
             Optional<SkillResource> existing = repository
                     .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
+            validateOwnership(existing, ownerId);
             long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
             String token = existing.filter(resource -> resource.getId() != null)
                     .map(resource -> String.valueOf(resource.getId()))
@@ -277,6 +296,7 @@ public class SkillResourceService {
     public SkillFileDownload openContent(String platformId, UUID id) {
         SkillResource resource = repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        ensureMarketplaceResource(resource);
         return storage.open(resource.getObjectKey());
     }
 
@@ -488,20 +508,45 @@ public class SkillResourceService {
         repository.saveAndFlush(resource);
     }
 
-    private SkillResource persistUploadedResource(String platformId, Optional<SkillResource> existing,
+    private SkillResource persistUploadedResource(String platformId, UUID ownerId,
+                                                  Optional<SkillResource> existing,
                                                   SkillUpload upload, SkillPackage skillPackage,
                                                   StoredSkillFile stored, long version) {
         SkillResourceDraft draft = new SkillResourceDraft(
                 skillPackage.packageName(), skillPackage.description(), "[]", upload.originalFilename(),
                 stored.objectKey(), upload.contentType(), stored.contentLength(), stored.sha256());
         if (existing.isEmpty()) {
-            SkillResource resource = repository.saveAndFlush(SkillResource.create(platformId, draft));
-            versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
-            return resource;
+            SkillResource resource = ownerId == null
+                    ? SkillResource.create(platformId, draft)
+                    : SkillResource.createPersonal(platformId, ownerId, draft);
+            SkillResource saved = repository.saveAndFlush(resource);
+            SkillResourceVersion resourceVersion = SkillResourceVersion.create(saved, version, draft);
+            approvePersonalVersion(ownerId, resourceVersion);
+            versionRepository.saveAndFlush(resourceVersion);
+            return saved;
         }
         SkillResource resource = existing.orElseThrow();
-        versionRepository.saveAndFlush(SkillResourceVersion.create(resource, version, draft));
+        SkillResourceVersion resourceVersion = SkillResourceVersion.create(resource, version, draft);
+        approvePersonalVersion(ownerId, resourceVersion);
+        versionRepository.saveAndFlush(resourceVersion);
+        if (ownerId != null) {
+            resource.switchToVersion(resourceVersion);
+            repository.saveAndFlush(resource);
+        }
         return resource;
+    }
+
+    private void approvePersonalVersion(UUID ownerId, SkillResourceVersion resourceVersion) {
+        if (ownerId != null) resourceVersion.approve(ownerId.toString());
+    }
+
+    private void validateOwnership(Optional<SkillResource> existing, UUID ownerId) {
+        if (existing.isEmpty()) return;
+        SkillResource resource = existing.orElseThrow();
+        if (ownerId == null && resource.isPersonal()) throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
+        if (ownerId != null && (!resource.isPersonal() || !ownerId.equals(resource.getOwnerId()))) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
+        }
     }
 
     private void ensureUploadDependencies() {
@@ -538,18 +583,24 @@ public class SkillResourceService {
     }
 
     private SkillResource findForUpdate(String platformId, UUID id) {
-        return repository.findByPlatformIdAndIdForUpdate(platformId, id)
+        SkillResource resource = repository.findByPlatformIdAndIdForUpdate(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        ensureMarketplaceResource(resource);
+        return resource;
     }
 
     private SkillResource findResource(String platformId, UUID id) {
-        return repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
+        SkillResource resource = repository.findByPlatformIdAndIdAndDeletedFalse(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        ensureMarketplaceResource(resource);
+        return resource;
     }
 
     private SkillResource findResourceForUpdate(String platformId, UUID id) {
-        return repository.findByPlatformIdAndIdForUpdate(platformId, id)
+        SkillResource resource = repository.findByPlatformIdAndIdForUpdate(platformId, id)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+        ensureMarketplaceResource(resource);
+        return resource;
     }
 
     private SkillResourceVersion findVersion(String platformId, UUID id, long version) {
@@ -561,6 +612,12 @@ public class SkillResourceService {
     private SkillResourceVersion findVersionForUpdate(UUID resourceId, long version) {
         return versionRepository.findBySkillResourceIdAndVersionForUpdate(resourceId, version)
                 .orElseThrow(() -> new SkillDomainException(SkillErrorCode.NOT_FOUND));
+    }
+
+    private void ensureMarketplaceResource(SkillResource resource) {
+        if (resource.isPersonal()) {
+            throw new SkillDomainException(SkillErrorCode.NOT_FOUND);
+        }
     }
 
     private long nextVersion(UUID resourceId) {

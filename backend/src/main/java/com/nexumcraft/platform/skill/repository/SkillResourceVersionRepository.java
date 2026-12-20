@@ -78,6 +78,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
             select version from SkillResourceVersion version
             where version.platformId = :platformId
               and version.skillResource.deleted = false
+              and version.skillResource.ownerId is null
               and version.reviewStatus in :reviewStatuses
               and version.version = version.skillResource.version
               and (:keyword = '' or lower(version.skillResource.name) like concat('%', :keyword, '%'))
@@ -99,6 +100,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
             select version from SkillResourceVersion version
             where version.platformId = :platformId
               and version.skillResource.deleted = false
+              and version.skillResource.ownerId is null
               and version.skillResource.reviewStatus = :reviewStatus
               and version.skillResource.publicationStatus = :publicationStatus
               and version.skillResource.enabled = true
@@ -123,6 +125,7 @@ public interface SkillResourceVersionRepository extends JpaRepository<SkillResou
             select version from SkillResourceVersion version
             where version.platformId = :platformId
               and version.skillResource.deleted = false
+              and version.skillResource.ownerId is null
               and version.reviewStatus = :reviewStatus
               and version.version = (
                   select max(candidate.version)

@@ -9,6 +9,7 @@ import com.nexumcraft.platform.skill.domain.SkillResource;
 import com.nexumcraft.platform.skill.service.SkillFileDownload;
 import com.nexumcraft.platform.skill.service.SkillAuditService;
 import com.nexumcraft.platform.skill.service.SkillGlobalReferenceService;
+import com.nexumcraft.platform.skill.service.PersonalSkillLibraryService;
 import com.nexumcraft.platform.skill.service.SkillResourceService;
 import com.nexumcraft.platform.skill.service.SkillUpload;
 import jakarta.validation.Valid;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -46,6 +48,7 @@ public class SkillController {
     private final SkillResourceService service;
     private final SkillAuditService auditService;
     private final SkillGlobalReferenceService globalReferenceService;
+    private final PersonalSkillLibraryService personalSkillLibraryService;
 
     /**
      * 创建 Skill 控制器。
@@ -53,10 +56,12 @@ public class SkillController {
      * @param service Skill 资源服务
      */
     public SkillController(SkillResourceService service, SkillAuditService auditService,
-                           SkillGlobalReferenceService globalReferenceService) {
+                           SkillGlobalReferenceService globalReferenceService,
+                           PersonalSkillLibraryService personalSkillLibraryService) {
         this.service = service;
         this.auditService = auditService;
         this.globalReferenceService = globalReferenceService;
+        this.personalSkillLibraryService = personalSkillLibraryService;
     }
 
     /**
@@ -76,6 +81,49 @@ public class SkillController {
     public ApiResponse<List<SkillResponse>> options(
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return ApiResponse.success(service.listOptions(actor.platformId()));
+    }
+
+    /** 查询当前用户的个人 Skill，包括个人上传和已加入的公共 Skill。 */
+    @GetMapping("/mine")
+    public ApiResponse<List<SkillResponse>> personalSkills(
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        List<SkillResponse> skills = personalSkillLibraryService.list(actor.platformId(), actor.id())
+                .stream().map(SkillResponse::from).toList();
+        return ApiResponse.success(skills);
+    }
+
+    /** 上传个人 Skill，沿用 Skill 广场的 ZIP 校验和存储规则但跳过审核。 */
+    @PostMapping(value = "/mine", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<SkillUploadResponse>> uploadPersonal(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        Objects.requireNonNull(file, "file");
+        SkillUpload upload = toUpload(file);
+        SkillResource saved = service.uploadPersonal(actor.platformId(), actor.id(), upload);
+        auditService.record(actor, "PERSONAL_SKILL_UPLOADED", saved.getId(),
+                "name=" + saved.getName());
+        SkillUploadResponse response = new SkillUploadResponse(List.of(SkillResponse.from(saved)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+    }
+
+    /** 将一个公共 Skill 加入当前用户的个人库。 */
+    @PutMapping("/mine/{id}")
+    public ResponseEntity<Void> addPersonalSkill(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        personalSkillLibraryService.add(actor.platformId(), actor.id(), id);
+        auditService.record(actor, "PERSONAL_SKILL_ADDED", id, "source=marketplace");
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 移除当前用户对公共 Skill 的个人库绑定。 */
+    @DeleteMapping("/mine/{id}")
+    public ResponseEntity<Void> removePersonalSkill(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id) {
+        personalSkillLibraryService.remove(actor.platformId(), actor.id(), id);
+        auditService.record(actor, "PERSONAL_SKILL_REMOVED", id, "source=marketplace");
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -98,12 +146,7 @@ public class SkillController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestPart("file") MultipartFile file) throws IOException {
         Objects.requireNonNull(file, "file");
-        byte[] content = file.getBytes();
-        String contentType = file.getContentType() == null
-                ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.getContentType();
-        SkillUpload upload = new SkillUpload(
-                file.getOriginalFilename(), contentType, content.length,
-                () -> new ByteArrayInputStream(content));
+        SkillUpload upload = toUpload(file);
         List<SkillResource> saved = service.uploadBatch(actor.platformId(), upload);
         saved.forEach(resource -> auditService.record(
                 actor, "SKILL_UPLOADED", resource.getId(), "name=" + resource.getName()));
@@ -277,5 +320,13 @@ public class SkillController {
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
+    }
+
+    private SkillUpload toUpload(MultipartFile file) throws IOException {
+        byte[] content = file.getBytes();
+        String contentType = file.getContentType() == null
+                ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.getContentType();
+        return new SkillUpload(file.getOriginalFilename(), contentType, content.length,
+                () -> new ByteArrayInputStream(content));
     }
 }

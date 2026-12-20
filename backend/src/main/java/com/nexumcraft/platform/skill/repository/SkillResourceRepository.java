@@ -49,6 +49,9 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, UU
      */
     Optional<SkillResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
+    /** 按用户读取未删除的个人 Skill。 */
+    List<SkillResource> findByPlatformIdAndOwnerIdAndDeletedFalse(String platformId, UUID ownerId);
+
     /** 批量读取平台内未删除 Skill 资源。 */
     List<SkillResource> findByPlatformIdAndIdInAndDeletedFalse(String platformId, Collection<UUID> ids);
 
