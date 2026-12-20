@@ -122,9 +122,9 @@ public class SkillResourceService {
      * @return 保存后的个人资源列表
      */
     @Transactional
-    public SkillResource uploadPersonal(String platformId, UUID ownerId, SkillUpload upload) {
+    public List<SkillResource> uploadPersonal(String platformId, UUID ownerId, SkillUpload upload) {
         if (ownerId == null) throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
-        return uploadBatch(platformId, ownerId, upload).getFirst();
+        return uploadBatch(platformId, ownerId, upload);
     }
 
     private List<SkillResource> uploadBatch(String platformId, UUID ownerId, SkillUpload upload) {

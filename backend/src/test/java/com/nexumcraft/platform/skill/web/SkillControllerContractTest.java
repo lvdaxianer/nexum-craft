@@ -99,7 +99,7 @@ class SkillControllerContractTest {
                 .thenReturn(com.nexumcraft.platform.common.api.PageResponse.of(
                         java.util.List.of(), 1, 20, 0));
         when(service.uploadBatch(anyString(), any())).thenReturn(List.of(resource));
-        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(resource);
+        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(List.of(resource));
         when(personalSkillLibraryService.list(anyString(), any(UUID.class))).thenReturn(List.of(resource));
         when(service.approve(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
         when(service.reject(anyString(), any(UUID.class), anyLong(), anyString())).thenReturn(resource);
@@ -228,7 +228,7 @@ class SkillControllerContractTest {
                 PLATFORM_ID, TestIds.id(1L), new SkillResourceDraft(
                         "Personal Skill", "personal helper", "[]", "skill.zip",
                         "skills/personal/v1/package.zip", "application/zip", 3L, "sha-personal"));
-        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(personal);
+        when(service.uploadPersonal(anyString(), any(UUID.class), any())).thenReturn(List.of(personal));
         MockMultipartFile file = new MockMultipartFile(
                 "file", "skill.zip", "application/zip", skillPackage());
 
@@ -247,6 +247,36 @@ class SkillControllerContractTest {
                                 .authentication(principal("reader", READ_PERMISSION))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].personal").value(false));
+    }
+
+    /** 个人上传的多 Skill ZIP 必须返回全部资源并逐项审计。 */
+    @Test
+    void shouldReturnAndAuditEveryPersonalSkillFromBatchUpload() throws Exception {
+        SkillResource personal = SkillResource.createPersonal(
+                PLATFORM_ID, TestIds.id(1L), new SkillResourceDraft(
+                        "Personal Skill", "personal helper", "[]", "skill.zip",
+                        "skills/personal/v1/package.zip", "application/zip", 3L, "sha-personal"));
+        SkillResource secondPersonal = SkillResource.createPersonal(
+                PLATFORM_ID, TestIds.id(2L), new SkillResourceDraft(
+                        "Second Personal Skill", "second helper", "[]", "skills.zip",
+                        "skills/personal/v2/package.zip", "application/zip", 4L, "sha-second"));
+        when(service.uploadPersonal(anyString(), any(UUID.class), any()))
+                .thenReturn(List.of(personal, secondPersonal));
+
+        mockMvc.perform(multipart("/api/v1/skills/mine")
+                        .file(new MockMultipartFile(
+                                "file", "skills.zip", "application/zip", skillPackage()))
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.skills", org.hamcrest.Matchers.hasSize(2)));
+
+        verify(auditService, org.mockito.Mockito.times(2)).record(
+                org.mockito.ArgumentMatchers.any(AuthenticatedUser.class),
+                org.mockito.ArgumentMatchers.eq("PERSONAL_SKILL_UPLOADED"),
+                org.mockito.ArgumentMatchers.nullable(UUID.class),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     /** 公共 Skill 的加入与移除只操作当前用户个人库绑定。 */
