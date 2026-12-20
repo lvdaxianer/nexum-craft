@@ -15,6 +15,7 @@ const emit = defineEmits<{
   toggleEnabled: [id: string]
   togglePublication: [id: string]
   toggleGlobal: [id: string]
+  togglePersonal: [id: string]
 }>()
 
 const store = useMarketplaceStore()
@@ -23,6 +24,7 @@ const pending = computed(() => Boolean(store.skillPendingActions[props.skillId])
 const canManageState = computed(() => skill.value?.reviewStatus === 'APPROVED')
 const canReferenceGlobal = computed(() => canManageState.value && skill.value?.enabled && skill.value?.current)
 const canDelete = computed(() => skill.value && !skill.value.enabled && skill.value.publicationStatus === 'OFFLINE')
+const inPersonalLibrary = computed(() => skill.value ? store.isSkillInPersonalLibrary(skill.value.id) : false)
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -76,6 +78,7 @@ function formatFileSize(bytes: number): string {
         <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-enabled-button" @click="emit('toggleEnabled', skill.id)">{{ skill.enabled ? t('mk.disable') : t('mk.enable') }}</ElButton>
         <ElButton v-if="skill.enabled || skill.publicationStatus === 'PUBLIC'" class="secondary-action" :loading="pending" :disabled="pending || !skill.enabled" data-testid="skill-toggle-publication-button" @click="emit('togglePublication', skill.id)">{{ skill.publicationStatus === 'PUBLIC' ? t('mk.unpublish') : t('mk.publish') }}</ElButton>
         <ElButton v-if="canReferenceGlobal" class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-global-button" @click="emit('toggleGlobal', skill.id)">{{ skill.globalReferenced ? t('mk.toggleGlobalOff') : t('mk.toggleGlobalOn') }}</ElButton>
+        <ElButton class="secondary-action" :loading="pending" :disabled="pending" data-testid="skill-toggle-personal-button" @click="emit('togglePersonal', skill.id)">{{ inPersonalLibrary ? t('mk.removeFromPersonal') : t('mk.addToPersonal') }}</ElButton>
       </template>
       <ElButton v-if="canDelete" type="danger" plain :loading="pending" :disabled="pending" data-testid="skill-delete-button" @click="emit('delete', skill.id)">{{ t('common.delete') }}</ElButton>
     </div>

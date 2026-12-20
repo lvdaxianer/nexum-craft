@@ -56,6 +56,37 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('SKILL MARKETPLACE')
   })
 
+  it('renders the personal Skill library with its synchronization marker', async () => {
+    const personal = buildSkill({ id: 'personal-skill', name: '我的审查助手', personal: true, reviewStatus: 'APPROVED', enabled: true })
+    vi.spyOn(marketplaceApi, 'listPersonalSkillsRequest').mockResolvedValue([personal])
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="my-skills-panel"]').text()).toContain('我的 Skill')
+    expect(wrapper.get('[data-testid="personal-skill-personal-skill"]').text()).toContain('我的审查助手')
+    expect(wrapper.get('[data-testid="personal-sync-status"]').text()).toContain('等待会话同步')
+  })
+
+  it('keeps the personal upload drawer open and preserves the error for retry', async () => {
+    vi.spyOn(marketplaceApi, 'listPersonalSkillsRequest').mockResolvedValue([])
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
+    const upload = vi.spyOn(marketplaceApi, 'uploadPersonalSkillResourceRequest').mockRejectedValue(new Error('个人 Skill 校验失败'))
+    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="personal-skill-upload-button"]').trigger('click')
+    const uploadInput = wrapper.get('[data-testid="skill-upload-upload"] input[type="file"]')
+    Object.defineProperty(uploadInput.element, 'files', { value: [new File(['SKILL.md'], 'personal.zip', { type: 'application/zip' })] })
+    await uploadInput.trigger('change')
+    await wrapper.get('[data-testid="skill-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="skill-upload-dialog"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="my-skills-panel"]').text()).toContain('个人 Skill 校验失败')
+  })
+
   it('renders the MCP marketplace view', async () => {
     const wrapper = mount(McpMarketplacePage, {
       global: { plugins: [createPinia()], stubs: { RouterLink: true } },

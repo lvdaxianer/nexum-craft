@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
-import { createModelRequest, deleteModelRequest, getSkillVersionContentUrl, listModelsRequest, listSkillVersionsRequest, probeModelRequest, setCurrentSkillVersionRequest, setModelEnabledRequest, updateModelRequest } from './api'
+import { addSkillToPersonalLibraryRequest, createModelRequest, deleteModelRequest, getSkillVersionContentUrl, listModelsRequest, listPersonalSkillsRequest, listSkillVersionsRequest, probeModelRequest, removeSkillFromPersonalLibraryRequest, setCurrentSkillVersionRequest, setModelEnabledRequest, updateModelRequest, uploadPersonalSkillResourceRequest } from './api'
 import { getPromptVersionRequest, listPromptVersionsRequest } from './prompt-api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
@@ -97,6 +97,36 @@ describe('marketplace Skill version API', () => {
 
   it('builds an exact version download URL', () => {
     expect(getSkillVersionContentUrl('skill/7', 2)).toBe('/api/v1/skills/skill%2F7/versions/2/content')
+  })
+})
+
+describe('personal Skill API', () => {
+  it('uses the personal library routes and normalizes personal markers', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue([
+      { id: 7, name: '我的审查', description: '', tags: '[]', originalFilename: 'review.zip', contentType: 'application/zip', fileSize: 20, sha256: 'sha', version: 2, lockVersion: 3, reviewStatus: 'APPROVED', reviewComment: null, reviewedBy: 'alice', reviewedAt: null, enabled: true, publicationStatus: 'OFFLINE', current: true, resourceLockVersion: 3, globalReferenced: false, personal: true },
+    ])
+    const skills = await listPersonalSkillsRequest()
+    expect(skills[0]).toMatchObject({ id: '7', personal: true, tags: [] })
+    expect(get).toHaveBeenCalledWith('/skills/mine')
+    get.mockRestore()
+  })
+
+  it('uploads and changes public membership through personal routes', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ skills: [] })
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue(null)
+    const del = vi.spyOn(apiClient, 'delete').mockResolvedValue(null)
+    const file = new File(['zip'], 'my-skill.zip', { type: 'application/zip' })
+
+    await uploadPersonalSkillResourceRequest({ file })
+    await addSkillToPersonalLibraryRequest('skill/7')
+    await removeSkillFromPersonalLibraryRequest('skill/7')
+
+    expect(post).toHaveBeenCalledWith('/skills/mine', expect.any(FormData))
+    expect(put).toHaveBeenCalledWith('/skills/mine/skill%2F7', undefined)
+    expect(del).toHaveBeenCalledWith('/skills/mine/skill%2F7')
+    post.mockRestore()
+    put.mockRestore()
+    del.mockRestore()
   })
 })
 

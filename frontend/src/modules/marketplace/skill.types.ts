@@ -24,6 +24,8 @@ export interface SkillResource {
   resourceLockVersion: number
   /** Runtime Global Registry 引用状态；旧接口响应可能没有该字段。 */
   globalReferenced?: boolean
+  /** 个人库资源由 /skills/mine 返回；公共广场资源为 false 或缺省。 */
+  personal?: boolean
 }
 
 export interface SkillVersion {

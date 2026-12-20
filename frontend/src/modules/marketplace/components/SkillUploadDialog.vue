@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
 
-const props = defineProps<{ open: boolean; submitting: boolean; error: string }>()
+const props = defineProps<{ open: boolean; submitting: boolean; error: string; personal?: boolean }>()
 const emit = defineEmits<{ close: []; submit: [input: SkillUploadInput] }>()
 
 const file = shallowRef<File | null>(null)
@@ -77,7 +77,7 @@ function submit(): void {
       </div>
     </template>
 
-    <p class="skill-upload-dialog__description">{{ t('mk.uploadDesc') }}</p>
+    <p class="skill-upload-dialog__description">{{ personal ? t('mk.personalUploadDesc') : t('mk.uploadDesc') }}</p>
 
     <ElForm id="skill-upload-form" data-testid="skill-upload-form" label-position="top" @submit.prevent="submit">
       <div class="skill-upload-dialog__field">
@@ -115,7 +115,7 @@ function submit(): void {
     <template #footer>
       <div class="skill-upload-dialog__actions">
         <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" native-type="submit" form="skill-upload-form" :loading="submitting" :disabled="submitting">{{ submitting ? t('mk.submitting') : t('mk.submitReview') }}</ElButton>
+        <ElButton type="primary" native-type="submit" form="skill-upload-form" :loading="submitting" :disabled="submitting">{{ submitting ? t('mk.submitting') : personal ? t('mk.uploadPersonalSubmit') : t('mk.submitReview') }}</ElButton>
       </div>
     </template>
   </ElDrawer>

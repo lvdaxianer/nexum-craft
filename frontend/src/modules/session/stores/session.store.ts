@@ -4,16 +4,24 @@ import {
   DEFAULT_SESSION_PAGE,
   DEFAULT_SESSION_PAGE_SIZE,
   listSessionsRequest,
+  syncPersonalSkillsRequest,
   type QuickSessionListQuery,
   type QuickSessionPage,
   type QuickSessionRecord,
 } from '../quick-session-api'
 import { createSessionActions } from './session-actions'
 import { useSessionTagStore } from './session-tag.store'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
 import { translate } from '@/i18n'
 
 export interface SessionListState extends QuickSessionPage {
   loading: boolean
+  error: string
+}
+
+export interface PersonalSkillSyncState {
+  status: 'idle' | 'pending' | 'success' | 'error'
+  fingerprint: string
   error: string
 }
 
@@ -31,6 +39,8 @@ export const useSessionStore = defineStore('quick-session', () => {
   const pendingActions = shallowRef<Record<string, boolean>>({})
   const activeQuery = shallowRef<QuickSessionListQuery>({ page: DEFAULT_SESSION_PAGE, pageSize: DEFAULT_SESSION_PAGE_SIZE, status: 'ACTIVE' })
   const tagStore = useSessionTagStore()
+  const personalSkillSync = shallowRef<Record<string, PersonalSkillSyncState>>({})
+  const personalSkillSyncPromises = new Map<string, Promise<boolean>>()
   let listRequestSerial = 0
 
   function reset() {
@@ -38,6 +48,8 @@ export const useSessionStore = defineStore('quick-session', () => {
     listState.value = { ...emptyPage, loading: false, error: '' }
     activeQuery.value = { page: DEFAULT_SESSION_PAGE, pageSize: DEFAULT_SESSION_PAGE_SIZE, status: 'ACTIVE' }
     pendingActions.value = {}
+    personalSkillSync.value = {}
+    personalSkillSyncPromises.clear()
     tagStore.reset()
   }
 
@@ -47,6 +59,40 @@ export const useSessionStore = defineStore('quick-session', () => {
   const tags = computed(() => tagStore.tags)
   const tagError = computed(() => tagStore.tagError)
   const tagLoading = computed(() => tagStore.tagLoading)
+
+  function personalSkillSyncStateFor(id: string): PersonalSkillSyncState {
+    return personalSkillSync.value[id] ?? { status: 'idle', fingerprint: '', error: '' }
+  }
+
+  async function syncPersonalSkills(sessionId: string): Promise<boolean> {
+    const existing = personalSkillSyncPromises.get(sessionId)
+    if (existing) return existing
+    const promise = syncPersonalSkillsRequest(sessionId)
+      .then((result) => {
+        personalSkillSync.value = {
+          ...personalSkillSync.value,
+          [sessionId]: { status: 'success', fingerprint: result.fingerprint, error: '' },
+        }
+        useMarketplaceStore().markPersonalSkillsSynced()
+        return true
+      })
+      .catch((error) => {
+        personalSkillSync.value = {
+          ...personalSkillSync.value,
+          [sessionId]: {
+            status: 'error', fingerprint: '', error: error instanceof Error ? error.message : translate('session.personalSkillSyncFailed'),
+          },
+        }
+        return false
+      })
+      .finally(() => personalSkillSyncPromises.delete(sessionId))
+    personalSkillSync.value = {
+      ...personalSkillSync.value,
+      [sessionId]: { status: 'pending', fingerprint: '', error: '' },
+    }
+    personalSkillSyncPromises.set(sessionId, promise)
+    return promise
+  }
 
   /**
    * 按会话标识和字段内容复用未变化的行对象。
@@ -158,7 +204,10 @@ export const useSessionStore = defineStore('quick-session', () => {
     loadTags: tagStore.loadTags,
     loading,
     pendingActions,
+    personalSkillSync,
+    personalSkillSyncStateFor,
     reset,
+    syncPersonalSkills,
     tags,
     tagError,
     tagLoading,

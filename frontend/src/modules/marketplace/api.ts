@@ -84,6 +84,28 @@ export function uploadSkillResourceRequest(input: SkillUploadInput): Promise<Ski
   return apiClient.post<BackendSkillUploadResponse, FormData>('/skills', form).then(normalizeSkillUploadResponse)
 }
 
+/** 查询当前用户的个人 Skill 库。 */
+export function listPersonalSkillsRequest(): Promise<SkillResource[]> {
+  return apiClient.get<BackendSkillResource[]>('/skills/mine').then((items) => items.map(normalizeSkill))
+}
+
+/** 上传个人 Skill；服务端沿用广场 ZIP 校验但直接可用。 */
+export function uploadPersonalSkillResourceRequest(input: SkillUploadInput): Promise<SkillResource[]> {
+  const form = new FormData()
+  form.set('file', input.file)
+  return apiClient.post<BackendSkillUploadResponse, FormData>('/skills/mine', form).then(normalizeSkillUploadResponse)
+}
+
+/** 将公共 Skill 加入当前用户的个人库。 */
+export function addSkillToPersonalLibraryRequest(id: string): Promise<void> {
+  return apiClient.put<null, undefined>(`/skills/mine/${encodeURIComponent(id)}`, undefined).then(() => undefined)
+}
+
+/** 从当前用户的个人库移除公共 Skill。 */
+export function removeSkillFromPersonalLibraryRequest(id: string): Promise<void> {
+  return apiClient.delete<null>(`/skills/mine/${encodeURIComponent(id)}`).then(() => undefined)
+}
+
 export function reviewSkillResourceRequest(id: string, input: SkillReviewInput): Promise<SkillResource> {
   return apiClient.post<BackendSkillResource, SkillReviewInput>(`/skills/${id}/review`, input).then(normalizeSkill)
 }

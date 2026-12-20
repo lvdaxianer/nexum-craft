@@ -6,6 +6,7 @@ import type { WorkspaceDiffContentResponse, WorkspaceDiffFile, WorkspaceMaterial
 import type { DashboardActivity, DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { Department, OrganizationRole, OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
+import type { SkillResource } from '@/modules/marketplace/skill.types'
 import type { PlatformSettingsRecord } from '@/modules/settings/api'
 import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '@/modules/project/constants'
 import { deriveRepositoryDirectory } from '@/modules/project/repository-config'
@@ -58,6 +59,9 @@ const QUICK_SESSION_ID_PATH = /^\/sessions\/([^/]+)$/
 const QUICK_SESSION_ARCHIVE_PATH = /^\/sessions\/([^/]+)\/archive$/
 const QUICK_SESSION_RESTORE_PATH = /^\/sessions\/([^/]+)\/restore$/
 const QUICK_SESSION_FORK_PATH = /^\/sessions\/([^/]+)\/fork$/
+const PERSONAL_SKILLS_PATH = /^\/skills\/mine$/
+const PERSONAL_SKILL_ID_PATH = /^\/skills\/mine\/([^/]+)$/
+const PERSONAL_SKILL_SYNC_PATH = /^\/sessions\/([^/]+)\/personal-skills\/sync$/
 const SESSION_TAG_PATH = /^\/session-tags$/
 const SESSION_TAG_ID_PATH = /^\/session-tags\/([^/]+)$/
 const SESSION_TAG_ATTACH_PATH = /^\/session-tags\/sessions\/([^/]+)\/tags\/([^/]+)$/
@@ -98,6 +102,8 @@ export interface MockDatabase {
   snapshots: WorkspaceSnapshot[]
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
+  personalSkills: SkillResource[]
+  personalSkillFingerprints: Record<string, string>
   platformSettings: PlatformSettingsRecord
   quickSessions: MockQuickSession[]
   sessionTags: MockSessionTag[]
@@ -317,6 +323,8 @@ export function createMockDatabase(): MockDatabase {
     snapshots: clone(workspaceSnapshotFixtures),
     codingFilesByWorkspace: clone(codingFilesByWorkspace),
     models: clone(modelFixtures),
+    personalSkills: [],
+    personalSkillFingerprints: {},
     platformSettings: {
       rootDirectory: '/data/nexum',
       runtime: 'docker',
@@ -1354,6 +1362,63 @@ function handleForkQuickSession(request: ApiRequest, database: MockDatabase) {
   return clone(forked)
 }
 
+function personalSkillFingerprint(database: MockDatabase): string {
+  return database.personalSkills
+    .map((skill) => `${skill.id}:${skill.version}:${skill.sha256}`)
+    .sort()
+    .join('|') || 'empty'
+}
+
+function handleSyncPersonalSkills(request: ApiRequest, database: MockDatabase) {
+  const sessionId = getPathMatch(request.path, PERSONAL_SKILL_SYNC_PATH)?.[1] ?? ''
+  const fingerprint = personalSkillFingerprint(database)
+  const changed = database.personalSkillFingerprints[sessionId] !== fingerprint
+  database.personalSkillFingerprints[sessionId] = fingerprint
+  return { sessionId, fingerprint, changed }
+}
+
+function handleListPersonalSkills(_request: ApiRequest, database: MockDatabase) {
+  return clone(database.personalSkills)
+}
+
+function handleUploadPersonalSkill(request: ApiRequest, database: MockDatabase) {
+  const file = request.body instanceof FormData ? request.body.get('file') : null
+  const filename = file instanceof File ? file.name : 'personal-skill.zip'
+  const skill: SkillResource = {
+    id: createId('personal-skill'),
+    name: filename.replace(/\.zip$/i, '') || '个人 Skill',
+    description: 'Mock 个人 Skill（已直接可用）',
+    tags: [],
+    originalFilename: filename,
+    contentType: file instanceof File && file.type ? file.type : 'application/zip',
+    fileSize: file instanceof File ? file.size : 0,
+    sha256: `mock-${filename}`,
+    version: 1,
+    lockVersion: 1,
+    reviewStatus: 'APPROVED',
+    reviewComment: null,
+    reviewedBy: 'mock',
+    reviewedAt: new Date().toISOString(),
+    enabled: true,
+    publicationStatus: 'OFFLINE',
+    current: true,
+    resourceLockVersion: 1,
+    globalReferenced: false,
+    personal: true,
+  }
+  database.personalSkills = [skill, ...database.personalSkills.filter((item) => item.name !== skill.name)]
+  return { skills: [clone(skill)] }
+}
+
+function handleRemovePersonalSkill(request: ApiRequest, database: MockDatabase) {
+  const id = getPathMatch(request.path, PERSONAL_SKILL_ID_PATH)?.[1] ?? ''
+  const skill = database.personalSkills.find((item) => item.id === id)
+  if (!skill) throw new ApiError(404, 'NOT_FOUND', '个人 Skill 不存在')
+  if (skill.personal) throw new ApiError(409, 'INVALID_STATE', '上传的个人 Skill 不支持移除')
+  database.personalSkills = database.personalSkills.filter((item) => item.id !== id)
+  return null
+}
+
 /**
  * 返回用户会话标签。
  * @param _request 标签列表请求
@@ -1467,6 +1532,10 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: QUICK_SESSION_ARCHIVE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ARCHIVED') },
     { method: 'POST', pattern: QUICK_SESSION_RESTORE_PATH, handler: (request, database) => handleQuickSessionStatus(request, database, 'ACTIVE') },
     { method: 'POST', pattern: QUICK_SESSION_FORK_PATH, handler: handleForkQuickSession },
+    { method: 'POST', pattern: PERSONAL_SKILL_SYNC_PATH, handler: handleSyncPersonalSkills },
+    { method: 'GET', pattern: PERSONAL_SKILLS_PATH, handler: handleListPersonalSkills },
+    { method: 'POST', pattern: PERSONAL_SKILLS_PATH, handler: handleUploadPersonalSkill },
+    { method: 'DELETE', pattern: PERSONAL_SKILL_ID_PATH, handler: handleRemovePersonalSkill },
     { method: 'GET', pattern: SESSION_TAG_PATH, handler: handleListSessionTags },
     { method: 'POST', pattern: SESSION_TAG_PATH, handler: handleCreateSessionTag },
     { method: 'PATCH', pattern: SESSION_TAG_ID_PATH, handler: handleUpdateSessionTag },

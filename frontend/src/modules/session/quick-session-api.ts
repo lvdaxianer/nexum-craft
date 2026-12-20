@@ -44,6 +44,12 @@ export interface QuickSessionPage {
   hasNext: boolean
 }
 
+export interface PersonalSkillSyncResult {
+  sessionId: string
+  fingerprint: string
+  changed: boolean
+}
+
 export interface QuickSessionCreateInput {
   name?: string
   type?: QuickSessionWorkspaceType
@@ -226,6 +232,13 @@ export function forkQuickSessionRequest(sessionId: string, idempotencyKey = crea
   return apiClient.post<BackendQuickSessionRecord>(`/sessions/${encodeURIComponent(sessionId)}/fork`, undefined, {
     headers: { 'Idempotency-Key': idempotencyKey },
   }).then(normalizeSession)
+}
+
+/** 在进入聊天前同步当前用户个人 Skill，并返回服务端版本指纹。 */
+export function syncPersonalSkillsRequest(sessionId: string): Promise<PersonalSkillSyncResult> {
+  return apiClient.post<{ sessionId: string; fingerprint: string; changed: boolean }>(
+    `/sessions/${encodeURIComponent(sessionId)}/personal-skills/sync`,
+  ).then((result) => ({ ...result, sessionId: String(result.sessionId) }))
 }
 
 /**
