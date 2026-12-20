@@ -100,6 +100,29 @@ describe('marketplace model store', () => {
 })
 
 describe('marketplace Skill version store', () => {
+  it('loads personal Skills and exposes upload or marketplace membership states', async () => {
+    const personal = { ...versionedSkill, id: 'personal-1', personal: true, version: 3 }
+    const publicSkill = { ...versionedSkill, id: 'public-1', personal: false }
+    vi.spyOn(marketplaceApi, 'listPersonalSkillsRequest').mockResolvedValue([personal])
+    vi.spyOn(marketplaceApi, 'uploadPersonalSkillResourceRequest').mockResolvedValue([publicSkill])
+    vi.spyOn(marketplaceApi, 'addSkillToPersonalLibraryRequest').mockResolvedValue()
+    vi.spyOn(marketplaceApi, 'removeSkillFromPersonalLibraryRequest').mockResolvedValue()
+    vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [publicSkill], page: 1, pageSize: 20, total: 1, totalPages: 1 })
+
+    const store = useMarketplaceStore()
+    await store.loadPersonalSkills()
+    expect(store.personalSkills[0]).toMatchObject({ id: 'personal-1', personal: true, version: 3 })
+    expect(store.personalSyncState).toBe('unknown')
+
+    await store.uploadPersonalSkill({ file: new File(['zip'], 'skill.zip', { type: 'application/zip' }) })
+    expect(store.personalSyncState).toBe('stale')
+    await store.loadSkills('REVIEWED')
+    await store.addSkillToPersonalLibrary('public-1')
+    expect(store.isSkillInPersonalLibrary('public-1')).toBe(true)
+    await store.removeSkillFromPersonalLibrary('public-1')
+    expect(store.isSkillInPersonalLibrary('public-1')).toBe(false)
+  })
+
   it('keeps one representative Skill per tab when the API returns duplicate versions', async () => {
     const first = { ...versionedSkill, version: 1, current: false }
     const current = { ...versionedSkill, version: 2, current: true }

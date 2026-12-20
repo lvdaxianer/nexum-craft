@@ -23,6 +23,9 @@ const selectedTagId = computed(() => String(route.query.tag ?? ''))
 const searchQuery = computed(() => String(route.query.q ?? ''))
 const hasFilters = computed(() => Boolean(selectedTagId.value || searchQuery.value))
 const activeSessionId = computed(() => String(route.query.session ?? sessionStore.items[0]?.id ?? ''))
+const personalSkillSyncState = computed(() => activeSessionId.value
+  ? sessionStore.personalSkillSyncStateFor(activeSessionId.value)
+  : { status: 'idle' as const, fingerprint: '', error: '' })
 const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
 
 /**
@@ -63,6 +66,11 @@ function updateQuery(next: Record<string, string | undefined>): void {
  */
 async function loadPage(): Promise<void> {
   await Promise.all([sessionStore.loadTags(), sessionStore.loadSessions(currentListQuery())])
+}
+
+async function prepareSession(sessionId = activeSessionId.value): Promise<void> {
+  if (!sessionId || archived.value) return
+  await sessionStore.syncPersonalSkills(sessionId)
 }
 
 /**
@@ -263,6 +271,7 @@ watch(() => [route.name, route.query.tag, route.query.q, route.query.page], load
 watch(() => route.query.session, (sessionId) => {
   if (sessionId) mobilePane.value = 'chat'
 })
+watch(activeSessionId, (sessionId) => { void prepareSession(sessionId) }, { immediate: true })
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'
   window.addEventListener('keydown', handleKeydown)
@@ -310,7 +319,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @fork="forkSession"
         @rename="renameSession"
       />
-      <SessionChatPane :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
+      <SessionChatPane v-if="!activeSessionId || archived || personalSkillSyncState.status === 'success'" :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
+      <section v-else class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+        <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
+        <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+        <strong v-else>{{ t('session.personalSkillSyncFailed') }}</strong>
+        <p v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
+        <p v-else>{{ personalSkillSyncState.error }}</p>
+        <button v-if="personalSkillSyncState.status === 'error'" type="button" @click="prepareSession()">{{ t('session.personalSkillSyncRetry') }}</button>
+      </section>
     </div>
   </main>
 </template>
@@ -358,6 +375,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .session-mode-page__columns > * { min-height: 0; }
 
 .session-mobile-nav { display: none; }
+
+.session-skill-sync { display: grid; align-content: center; justify-items: center; gap: 0.6rem; min-width: 0; padding: 2rem; color: var(--color-text-secondary); text-align: center; }
+.session-skill-sync__icon { display: grid; width: 2.4rem; height: 2.4rem; place-items: center; border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); }
+.session-skill-sync strong { color: var(--color-text-primary); font-size: 0.88rem; }
+.session-skill-sync p { max-width: 22rem; margin: 0; color: var(--color-text-muted); font-size: 0.74rem; line-height: 1.5; }
+.session-skill-sync button { min-height: 2.2rem; padding: 0 0.85rem; border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 800; }
 
 @media (max-width: 72rem) {
   .session-mode-page__columns { grid-template-columns: 4.5rem 14.5rem minmax(0, 1fr); }

@@ -106,4 +106,30 @@ describe('quick session store', () => {
     expect(store.items).toEqual([archived])
     expect(store.pendingActions.archived).toBeUndefined()
   })
+
+  it('deduplicates concurrent personal Skill synchronization and records the fingerprint', async () => {
+    const sync = vi.spyOn(sessionApi, 'syncPersonalSkillsRequest').mockResolvedValue({
+      sessionId: 'session-1',
+      fingerprint: 'fingerprint-1',
+      changed: false,
+    })
+    const store = useSessionStore()
+
+    const first = store.syncPersonalSkills('session-1')
+    const second = store.syncPersonalSkills('session-1')
+
+    await expect(first).resolves.toBe(true)
+    await expect(second).resolves.toBe(true)
+    expect(sync).toHaveBeenCalledOnce()
+    expect(store.personalSkillSyncStateFor('session-1')).toMatchObject({ status: 'success', fingerprint: 'fingerprint-1' })
+  })
+
+  it('keeps chat blocked state retryable after personal Skill synchronization fails', async () => {
+    vi.spyOn(sessionApi, 'syncPersonalSkillsRequest').mockRejectedValue(new Error('同步失败'))
+    const store = useSessionStore()
+
+    await expect(store.syncPersonalSkills('session-2')).resolves.toBe(false)
+
+    expect(store.personalSkillSyncStateFor('session-2')).toMatchObject({ status: 'error', error: '同步失败' })
+  })
 })

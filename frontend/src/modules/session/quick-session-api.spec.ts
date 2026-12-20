@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import {
   archiveQuickSessionRequest,
@@ -7,6 +8,7 @@ import {
   forkQuickSessionRequest,
   listSessionsRequest,
   restoreQuickSessionRequest,
+  syncPersonalSkillsRequest,
 } from './quick-session-api'
 
 describe('quick session API', () => {
@@ -58,5 +60,16 @@ describe('quick session API', () => {
   it('deletes an archived session through the real quick-session endpoint', async () => {
     await expect(deleteQuickSessionRequest('quick-session-2')).resolves.toBeUndefined()
     await expect(restoreQuickSessionRequest('quick-session-2')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+
+  it('normalizes the session id returned by the personal Skill sync endpoint', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ sessionId: 42, fingerprint: 'fp-42', changed: true })
+
+    await expect(syncPersonalSkillsRequest('session/42')).resolves.toEqual({
+      sessionId: '42',
+      fingerprint: 'fp-42',
+      changed: true,
+    })
+    expect(post).toHaveBeenCalledWith('/sessions/session%2F42/personal-skills/sync')
   })
 })

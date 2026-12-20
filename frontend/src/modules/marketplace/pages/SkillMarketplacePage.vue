@@ -6,6 +6,7 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
+import MySkillsPanel from '../components/MySkillsPanel.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import { getSkillVersionContentUrl } from '../api'
 import type { SkillResource, SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
@@ -268,6 +269,29 @@ async function deleteSkill(id: string): Promise<void> {
   }
 }
 
+async function togglePersonalLibrary(id: string): Promise<void> {
+  const target = store.findSkill(id)
+  if (!target) return
+  const inPersonalLibrary = store.isSkillInPersonalLibrary(id)
+  try {
+    await ElMessageBox.confirm(
+      inPersonalLibrary ? t('mk.removeFromPersonalConfirm', { name: target.name }) : t('mk.addToPersonalConfirm', { name: target.name }),
+      inPersonalLibrary ? t('mk.removeFromPersonalTitle') : t('mk.addToPersonalTitle'),
+      { type: 'warning', confirmButtonText: inPersonalLibrary ? t('mk.removeFromPersonal') : t('mk.addToPersonal'), cancelButtonText: t('common.cancel') },
+    )
+    if (inPersonalLibrary) {
+      await store.removeSkillFromPersonalLibrary(id)
+      ElMessage.success(t('mk.removeFromPersonalSuccess'))
+    } else {
+      await store.addSkillToPersonalLibrary(id)
+      ElMessage.success(t('mk.addToPersonalSuccess'))
+    }
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    showError(error, inPersonalLibrary ? t('mk.removeFromPersonalFailed') : t('mk.addToPersonalFailed'))
+  }
+}
+
 async function openVersionHistory(id: string): Promise<void> {
   versionSkillId.value = id
   versionDrawerOpen.value = true
@@ -317,6 +341,8 @@ async function switchCurrentVersion(version: number): Promise<void> {
       <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">{{ t('mk.uploadSkillTitle') }}</ElButton>
     </div>
 
+    <MySkillsPanel />
+
     <section class="skill-toolbar" :aria-label="t('mk.skillToolbarAria')">
       <ElInput v-model="filters.keyword" clearable :placeholder="t('mk.searchSkill')" data-testid="skill-filter-keyword" />
       <ElSelect v-if="activeTab === 'REVIEWED'" v-model="filters.reviewStatus" :aria-label="t('mk.reviewStatusFilterAria')" data-testid="skill-filter-review-status">
@@ -346,7 +372,7 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <ElEmpty v-else-if="filteredReviewedIds.length === 0" :description="t('mk.emptyFilterDesc')">
           <ElButton type="primary" plain data-testid="skill-empty-clear" @click="clearFilters">{{ t('common.clearFilters') }}</ElButton>
         </ElEmpty>
-        <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredReviewedIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @delete="deleteSkill" /></div>
+        <div v-else class="resource-grid"><SkillResourceCard v-for="id in filteredReviewedIds" :key="id" :skill-id="id" :pending-tab="false" @version-history="openVersionHistory" @toggle-enabled="toggleEnabled" @toggle-publication="togglePublication" @toggle-global="toggleGlobal" @toggle-personal="togglePersonalLibrary" @delete="deleteSkill" /></div>
       </ElTabPane>
       <ElTabPane :label="t('mk.pendingTab')" name="PENDING">
         <div class="tab-toolbar">

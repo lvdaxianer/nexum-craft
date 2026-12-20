@@ -2,11 +2,13 @@ import { reactive, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
 import {
+  addSkillToPersonalLibraryRequest,
   createModelRequest,
   cancelGlobalSkillResourceRequest,
   deleteModelRequest,
   deleteSkillResourceRequest,
   listModelsRequest,
+  listPersonalSkillsRequest,
   listSkillResourcesRequest,
   listSkillVersionsRequest,
   probeModelRequest,
@@ -17,8 +19,10 @@ import {
   setModelEnabledRequest,
   setSkillResourceEnabledRequest,
   setSkillResourcePublicationRequest,
+  removeSkillFromPersonalLibraryRequest,
   updateModelRequest,
   uploadSkillResourceRequest,
+  uploadPersonalSkillResourceRequest,
 } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 import type { SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
@@ -189,12 +193,18 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     pending: { items: [], page: 1, pageSize: 20, total: 0, loading: false, error: '' },
   })
   const skillPendingActions = shallowRef<Record<string, boolean>>({})
+  const personalSkills = shallowRef<SkillResource[]>([])
+  const personalSkillsLoading = shallowRef(false)
+  const personalSkillsError = shallowRef('')
+  const personalUploadPending = shallowRef(false)
+  const personalSyncState = shallowRef<'unknown' | 'synced' | 'stale'>('unknown')
   const skillVersions = reactive<Record<string, SkillVersionState>>({})
   const mcpState = shallowRef([...seedMcps])
   const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
   const modelLoading = shallowRef(false)
   const modelError = shallowRef('')
   let modelRevision = 0
+  let personalSkillsRevision = 0
   const skillRevision: Record<'reviewed' | 'pending', number> = { reviewed: 0, pending: 0 }
 
   function tabKey(tab: SkillReviewTab): 'reviewed' | 'pending' {
@@ -203,6 +213,30 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
 
   function findSkill(id: string): SkillResource | undefined {
     return [...skillTabs.reviewed.items, ...skillTabs.pending.items].find((skill) => skill.id === id)
+  }
+
+  function findPersonalSkill(id: string): SkillResource | undefined {
+    return personalSkills.value.find((skill) => skill.id === id)
+  }
+
+  function isSkillInPersonalLibrary(id: string): boolean {
+    return Boolean(findPersonalSkill(id))
+  }
+
+  async function loadPersonalSkills(): Promise<void> {
+    const revision = ++personalSkillsRevision
+    personalSkillsLoading.value = true
+    personalSkillsError.value = ''
+    try {
+      const result = await listPersonalSkillsRequest()
+      if (revision === personalSkillsRevision) personalSkills.value = result
+    } catch (error) {
+      if (revision === personalSkillsRevision) {
+        personalSkillsError.value = error instanceof Error ? error.message : translate('mk.personalSkillsLoadFailed')
+      }
+    } finally {
+      if (revision === personalSkillsRevision) personalSkillsLoading.value = false
+    }
   }
 
   function setSkillRecord(record: SkillResource): void {
@@ -285,6 +319,38 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     const records = await uploadSkillResourceRequest(input)
     mergeSkillRecords(records)
     return records
+  }
+
+  async function uploadPersonalSkill(input: SkillUploadInput): Promise<SkillResource[]> {
+    if (personalUploadPending.value) throw new Error(translate('mk.personalUploadPending'))
+    personalUploadPending.value = true
+    try {
+      const records = await uploadPersonalSkillResourceRequest(input)
+      personalSkills.value = [...records, ...personalSkills.value.filter((item) => !records.some((record) => record.id === item.id))]
+      personalSyncState.value = 'stale'
+      return records
+    } finally {
+      personalUploadPending.value = false
+    }
+  }
+
+  async function addSkillToPersonalLibrary(id: string): Promise<void> {
+    const skill = findSkill(id)
+    if (!skill) throw new Error(translate('mk.skillNotFound'))
+    await withSkillAction(id, () => addSkillToPersonalLibraryRequest(id))
+    personalSkills.value = [{ ...skill, personal: false }, ...personalSkills.value.filter((item) => item.id !== id)]
+    personalSyncState.value = 'stale'
+  }
+
+  async function removeSkillFromPersonalLibrary(id: string): Promise<void> {
+    if (!findPersonalSkill(id)) throw new Error(translate('mk.skillNotFound'))
+    await withSkillAction(id, () => removeSkillFromPersonalLibraryRequest(id))
+    personalSkills.value = personalSkills.value.filter((item) => item.id !== id)
+    personalSyncState.value = 'stale'
+  }
+
+  function markPersonalSkillsSynced(): void {
+    personalSyncState.value = 'synced'
   }
 
   async function reviewSkill(id: string, input: SkillReviewInput): Promise<SkillResource> {
@@ -482,5 +548,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { cancelSkillGlobalReference, createModel, findModel, findSkill, loadModels, loadSkillVersions, loadSkills, mcpState, modelError, modelLoading, modelState, probeModel, referenceSkillGlobally, removeModel, removeSkill, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadSkill }
+  return { addSkillToPersonalLibrary, cancelSkillGlobalReference, createModel, findModel, findPersonalSkill, findSkill, isSkillInPersonalLibrary, loadModels, loadPersonalSkills, loadSkillVersions, loadSkills, markPersonalSkillsSynced, mcpState, modelError, modelLoading, modelState, personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending, probeModel, referenceSkillGlobally, removeModel, removeSkill, removeSkillFromPersonalLibrary, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadPersonalSkill, uploadSkill }
 })

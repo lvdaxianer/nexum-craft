@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { QuickSessionRecord } from '../quick-session-api'
+import * as quickSessionApi from '../quick-session-api'
 import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
 import { useSessionStore } from '../stores/session.store'
@@ -59,8 +60,14 @@ function mountPage(router = createTestRouter()) {
 
 describe('SessionModePage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     resetMockApi()
     mockApiControl.setDelay(0)
+    vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest').mockResolvedValue({
+      sessionId: 'quick-session-1',
+      fingerprint: 'fingerprint-1',
+      changed: false,
+    })
   })
 
   it('renders the three columns and restores URL filters and selected session', async () => {
@@ -128,6 +135,40 @@ describe('SessionModePage', () => {
 
     expect(wrapper.findComponent({ name: 'SessionListPane' }).props('archived')).toBe(true)
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('readOnly')).toBe(true)
+  })
+
+  it('blocks chat until personal Skills are synchronized', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
+      .mockImplementation(() => new Promise(() => undefined))
+
+    const wrapper = mountPage(router)
+    await flushPromises()
+
+    expect(sync).toHaveBeenCalledWith('quick-session-1')
+    expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(false)
+  })
+
+  it('shows a retry action when personal Skill synchronization fails', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
+      .mockRejectedValueOnce(new Error('同步服务暂不可用'))
+      .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true })
+
+    const wrapper = mountPage(router)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('同步服务暂不可用')
+    await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
+    await flushPromises()
+
+    expect(sync).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
   })
 
   it('disables repeated create clicks while the request is still pending', async () => {

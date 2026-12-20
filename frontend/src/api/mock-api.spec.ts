@@ -7,6 +7,8 @@ import type { OrganizationUser } from '@/modules/organization/stores/organizatio
 import type { DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
+import { listPersonalSkillsRequest, uploadPersonalSkillResourceRequest } from '@/modules/marketplace/api'
+import { syncPersonalSkillsRequest } from '@/modules/session/quick-session-api'
 
 describe('mock api', () => {
   beforeEach(() => {
@@ -102,5 +104,17 @@ describe('mock api', () => {
 
     expect(renamed).toMatchObject({ id: 'workspace-main', name: '重命名后的工作区' })
     expect(detail).toMatchObject({ id: 'workspace-main', name: '重命名后的工作区' })
+  })
+
+  it('keeps personal Skill upload and per-session synchronization available in mock mode', async () => {
+    const before = await syncPersonalSkillsRequest('quick-session-1')
+    const uploaded = await uploadPersonalSkillResourceRequest({ file: new File(['SKILL.md'], 'my-skill.zip', { type: 'application/zip' }) })
+    const after = await syncPersonalSkillsRequest('quick-session-1')
+    const listed = await listPersonalSkillsRequest()
+
+    expect(before).toMatchObject({ sessionId: 'quick-session-1', fingerprint: 'empty', changed: true })
+    expect(uploaded[0]).toMatchObject({ originalFilename: 'my-skill.zip', personal: true, enabled: true })
+    expect(after).toMatchObject({ sessionId: 'quick-session-1', changed: true })
+    expect(listed.map((skill) => skill.id)).toContain(uploaded[0].id)
   })
 })
