@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElEmpty, ElMessage, ElMessageBox, ElTag } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
@@ -9,6 +10,7 @@ import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
 
 const { t } = useI18n()
+const router = useRouter()
 const store = useMarketplaceStore()
 const { personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending } = storeToRefs(store)
 const uploadOpen = shallowRef(false)
@@ -19,6 +21,10 @@ const syncLabel = computed(() => personalSyncState.value === 'synced'
   : personalSyncState.value === 'stale' ? t('mk.personalSyncPending') : t('mk.personalNotSynced'))
 
 onMounted(() => { void store.loadPersonalSkills() })
+
+function goToPublicMarketplace(): void {
+  void router.push('/marketplace/skill')
+}
 
 async function uploadPersonalSkill(input: { file: File }): Promise<void> {
   uploadError.value = ''
@@ -55,6 +61,7 @@ async function removePublicSkill(id: string, name: string): Promise<void> {
       </div>
       <div class="personal-panel__actions">
         <ElTag :type="personalSyncState === 'synced' ? 'success' : 'warning'" effect="plain" data-testid="personal-sync-status">{{ syncLabel }}</ElTag>
+        <ElButton data-testid="browse-public-skills" @click="goToPublicMarketplace">{{ t('mk.browsePublicSkills') }}</ElButton>
         <ElButton type="primary" data-testid="personal-skill-upload-button" @click="uploadOpen = true">{{ t('mk.uploadPersonal') }}</ElButton>
       </div>
     </div>
@@ -66,6 +73,7 @@ async function removePublicSkill(id: string, name: string): Promise<void> {
     <ListSkeleton v-else-if="personalSkillsLoading && personalSkills.length === 0" variant="row" :count="3" />
     <ElEmpty v-else-if="personalSkills.length === 0" :description="t('mk.mySkillsEmpty')">
       <ElButton type="primary" plain @click="uploadOpen = true">{{ t('mk.uploadPersonal') }}</ElButton>
+      <ElButton plain data-testid="empty-browse-public-skills" @click="goToPublicMarketplace">{{ t('mk.browsePublicSkills') }}</ElButton>
     </ElEmpty>
     <div v-else class="personal-grid">
       <article v-for="skill in personalSkills" :key="skill.id" class="personal-card" :data-testid="`personal-skill-${skill.id}`">

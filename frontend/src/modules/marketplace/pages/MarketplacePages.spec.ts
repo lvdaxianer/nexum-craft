@@ -5,6 +5,7 @@ import { ElSelect } from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import SkillMarketplacePage from './SkillMarketplacePage.vue'
+import MySkillsPage from './MySkillsPage.vue'
 import McpMarketplacePage from './McpMarketplacePage.vue'
 import ModelMarketplacePage from './ModelMarketplacePage.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
@@ -60,7 +61,7 @@ describe('marketplace pages', () => {
     const personal = buildSkill({ id: 'personal-skill', name: '我的审查助手', personal: true, reviewStatus: 'APPROVED', enabled: true })
     vi.spyOn(marketplaceApi, 'listPersonalSkillsRequest').mockResolvedValue([personal])
     vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
-    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    const wrapper = mount(MySkillsPage, { global: { plugins: [createPinia()] } })
     await flushPromises()
 
     expect(wrapper.get('[data-testid="my-skills-panel"]').text()).toContain('我的 Skill')
@@ -72,7 +73,7 @@ describe('marketplace pages', () => {
     vi.spyOn(marketplaceApi, 'listPersonalSkillsRequest').mockResolvedValue([])
     vi.spyOn(marketplaceApi, 'listSkillResourcesRequest').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 })
     const upload = vi.spyOn(marketplaceApi, 'uploadPersonalSkillResourceRequest').mockRejectedValue(new Error('个人 Skill 校验失败'))
-    const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
+    const wrapper = mount(MySkillsPage, { global: { plugins: [createPinia()] } })
     await flushPromises()
 
     await wrapper.get('[data-testid="personal-skill-upload-button"]').trigger('click')
@@ -268,7 +269,7 @@ describe('marketplace pages', () => {
     const wrapper = mount(SkillMarketplacePage, { global: { plugins: [createPinia()] } })
     await flushPromises()
 
-    await wrapper.findAll('.el-tabs__item')[1].trigger('click')
+    await wrapper.findAll('.skill-tabs .el-tabs__item')[1].trigger('click')
     await flushPromises()
 
     expect(wrapper.findAll('[data-testid^="skill-card-"]')).toHaveLength(1)
@@ -356,7 +357,7 @@ describe('marketplace pages', () => {
     await flushPromises()
 
     expect(dialogOverlayStyle(wrapper, 'skill-upload-dialog')).toContain('display: none')
-    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('待审核')
+    expect(wrapper.get('.skill-tabs .el-tabs__item.is-active').text()).toBe('待审核')
     expect(wrapper.text()).toContain('提交信息助手')
     expect(document.body.textContent).toContain('成功创建 1 个 Skill：提交信息助手')
   })
@@ -380,7 +381,7 @@ describe('marketplace pages', () => {
 
     expect(upload).toHaveBeenCalledOnce()
     expect(dialogOverlayStyle(wrapper, 'skill-upload-dialog')).toContain('display: none')
-    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('待审核')
+    expect(wrapper.get('.skill-tabs .el-tabs__item.is-active').text()).toBe('待审核')
     expect(document.body.textContent).toContain('成功创建 2 个 Skill：代码审查助手、文档审查助手')
   })
 
@@ -396,7 +397,7 @@ describe('marketplace pages', () => {
       global: { plugins: [createPinia()] },
     })
     await flushPromises()
-    await wrapper.findAll('.el-tabs__item')[1].trigger('click')
+    await wrapper.findAll('.skill-tabs .el-tabs__item')[1].trigger('click')
     await flushPromises()
 
     await wrapper.get('[data-testid="skill-approve-button"]').trigger('click')
@@ -406,7 +407,7 @@ describe('marketplace pages', () => {
 
     expect(review).toHaveBeenCalledOnce()
     expect(dialogOverlayStyle(wrapper, 'skill-review-dialog')).toContain('display: none')
-    expect(wrapper.get('.el-tabs__item.is-active').text()).toBe('已审核')
+    expect(wrapper.get('.skill-tabs .el-tabs__item.is-active').text()).toBe('已审核')
   })
 
   it('opens version history and exposes an explicit current-version action', async () => {

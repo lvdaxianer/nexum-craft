@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElDrawer, ElEmpty, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTabPane, ElTabs } from 'element-plus'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import SkillResourceCard from '../components/SkillResourceCard.vue'
 import SkillUploadDialog from '../components/SkillUploadDialog.vue'
-import MySkillsPanel from '../components/MySkillsPanel.vue'
 import { useMarketplaceStore } from '../stores/marketplace.store'
 import { getSkillVersionContentUrl } from '../api'
 import type { SkillResource, SkillReviewDecision, SkillReviewTab, SkillUploadInput } from '../skill.types'
@@ -14,6 +14,7 @@ import { notifyError } from '@/utils/notify'
 import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
+const router = useRouter()
 
 type ReviewStatusFilter = 'all' | 'APPROVED' | 'REJECTED'
 type EnabledFilter = 'all' | 'enabled' | 'disabled'
@@ -81,6 +82,10 @@ const versionTarget = computed(() => versionSkillId.value ? store.findSkill(vers
 const versionState = computed(() => versionSkillId.value ? store.skillVersions[versionSkillId.value] : undefined)
 
 onMounted(() => { void store.loadSkills(activeTab.value) })
+
+function goToMySkills(): void {
+  void router.push('/marketplace/my-skills')
+}
 watch(activeTab, (tab) => {
   filters.reviewStatus = 'all'
   filters.enabled = 'all'
@@ -338,10 +343,11 @@ async function switchCurrentVersion(version: number): Promise<void> {
         <h2>{{ t('mk.skillTitle') }}</h2>
         <p>{{ t('mk.skillDesc') }}</p>
       </div>
-      <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">{{ t('mk.uploadSkillTitle') }}</ElButton>
+      <div class="resource-view__heading-actions">
+        <ElButton data-testid="go-to-my-skills" @click="goToMySkills">{{ t('mk.mySkillsTab') }}</ElButton>
+        <ElButton type="primary" data-testid="skill-upload-button" @click="uploadOpen = true">{{ t('mk.uploadSkillTitle') }}</ElButton>
+      </div>
     </div>
-
-    <MySkillsPanel />
 
     <section class="skill-toolbar" :aria-label="t('mk.skillToolbarAria')">
       <ElInput v-model="filters.keyword" clearable :placeholder="t('mk.searchSkill')" data-testid="skill-filter-keyword" />
@@ -489,12 +495,15 @@ async function switchCurrentVersion(version: number): Promise<void> {
 .resource-kicker { color: var(--color-accent); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .resource-view h2 { margin: 0.45rem 0 0; color: var(--color-text-primary); font-size: 1.35rem; letter-spacing: -0.04em; }
 .resource-view__heading p { margin: 0.45rem 0 0; color: var(--color-text-secondary); font-size: 0.78rem; }
+.resource-view__heading-actions { display: flex; align-items: center; gap: 0.5rem; }
 .resource-view__heading :deep(.el-button) { min-height: 2.35rem; border-radius: var(--radius-sm); font-weight: 800; }
 .skill-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.7rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .skill-toolbar :deep(.el-input) { flex: 1.4 1 13rem; }
 .skill-toolbar :deep(.el-select) { flex: 1 1 9.5rem; }
 .skill-toolbar :deep(.el-input__wrapper), .skill-toolbar :deep(.el-select__wrapper) { background: var(--color-surface-inset); box-shadow: 0 0 0 1px var(--color-border) inset; }
 .skill-toolbar :deep(.el-button) { color: var(--color-accent); font-weight: 700; }
+.scope-tabs :deep(.el-tabs__item) { font-weight: 800; }
+.scope-tabs :deep(.el-tabs__active-bar) { background: var(--color-accent); }
 .skill-tabs :deep(.el-tabs__item) { font-weight: 800; }
 .skill-tabs :deep(.el-tabs__active-bar) { background: var(--color-accent); }
 .tab-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 2.3rem; color: var(--color-text-muted); font-size: 0.72rem; }

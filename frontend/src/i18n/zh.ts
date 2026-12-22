@@ -12,6 +12,9 @@ export const zh: Record<string, string> = {
   'nav.organization.roles': '角色管理',
   'nav.marketplace': '资源广场',
   'nav.marketplace.skill': 'Skill 广场',
+  'nav.resourceGroup.public': '公共资源',
+  'nav.resourceGroup.personal': '个人资源',
+  'nav.marketplace.mySkills': '我的 Skill',
   'nav.marketplace.mcp': 'MCP 广场',
   'nav.marketplace.model': '模型广场',
   'nav.marketplace.prompt': 'Prompt 广场',
@@ -739,6 +742,8 @@ export const zh: Record<string, string> = {
   'pj.detailLoadFailed': '项目详情加载失败，请重试。',
   'pj.notExists': '项目不存在，无法更新。',
 
+  'mk.mySkillsTab': '我的 Skill',
+  'mk.browsePublicSkills': '浏览公共 Skill',
   'mk.mySkillsTitle': '我的 Skill',
   'mk.mySkillsDesc': '上传后立即可用，也可以把广场里的公共 Skill 加入个人库。',
   'mk.uploadPersonal': '上传个人 Skill',

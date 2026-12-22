@@ -18,6 +18,7 @@ import SessionWorkbenchPage from '@/modules/session/pages/SessionWorkbenchPage.v
 import SessionModePage from '@/modules/session/pages/SessionModePage.vue'
 import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
 import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
+import MySkillsPage from '@/modules/marketplace/pages/MySkillsPage.vue'
 import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
 import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePage.vue'
 import PromptMarketplacePage from '@/modules/marketplace/pages/PromptMarketplacePage.vue'
@@ -72,6 +73,7 @@ const router = createRouter({
         { path: 'organization/roles', name: 'organization-roles', component: RoleManagePage, meta: { title: '角色管理', menuPermission: MENU_PERMISSION.ROLES } },
         { path: 'marketplace', redirect: '/marketplace/skill' },
         { path: 'marketplace/skill', name: 'marketplace-skill', component: SkillMarketplacePage, meta: { title: 'Skill 广场', menuPermission: MENU_PERMISSION.SKILLS } },
+        { path: 'marketplace/my-skills', name: 'marketplace-my-skills', component: MySkillsPage, meta: { title: '我的 Skill', menuPermission: MENU_PERMISSION.SKILLS } },
         { path: 'marketplace/mcp', name: 'marketplace-mcp', component: McpMarketplacePage, meta: { title: 'MCP 广场', menuPermission: MENU_PERMISSION.MCP } },
         { path: 'marketplace/model', name: 'marketplace-model', component: ModelMarketplacePage, meta: { title: '模型广场', menuPermission: MENU_PERMISSION.MODELS } },
         { path: 'marketplace/prompt', name: 'marketplace-prompt', component: PromptMarketplacePage, meta: { title: 'Prompt 广场', menuPermission: MENU_PERMISSION.PROMPTS } },

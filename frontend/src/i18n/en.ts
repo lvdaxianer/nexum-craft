@@ -12,6 +12,9 @@ export const en: Record<string, string> = {
   'nav.organization.roles': 'Roles',
   'nav.marketplace': 'Marketplace',
   'nav.marketplace.skill': 'Skills',
+  'nav.resourceGroup.public': 'Public',
+  'nav.resourceGroup.personal': 'Personal',
+  'nav.marketplace.mySkills': 'My Skills',
   'nav.marketplace.mcp': 'MCP Servers',
   'nav.marketplace.model': 'Models',
   'nav.marketplace.prompt': 'Prompts',
@@ -739,6 +742,8 @@ export const en: Record<string, string> = {
   'pj.detailLoadFailed': 'Failed to load project details. Please try again.',
   'pj.notExists': 'Project does not exist and cannot be updated.',
 
+  'mk.mySkillsTab': 'My Skills',
+  'mk.browsePublicSkills': 'Browse public skills',
   'mk.mySkillsTitle': 'My Skills',
   'mk.mySkillsDesc': 'Upload skills for immediate use, or add public skills from the marketplace to your library.',
   'mk.uploadPersonal': 'Upload personal Skill',

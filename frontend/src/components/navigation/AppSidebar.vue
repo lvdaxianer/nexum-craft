@@ -19,6 +19,7 @@ interface NavChild {
   labelKey: string
   path: string
   permissionCode: MenuPermissionCode
+  group?: 'public' | 'personal'
 }
 
 interface NavItem {
@@ -76,11 +77,12 @@ const navSections: NavSection[] = [
         labelKey: 'nav.marketplace',
         icon: Grid,
         children: [
-          { labelKey: 'nav.marketplace.skill', path: '/marketplace/skill', permissionCode: MENU_PERMISSION.SKILLS },
-          { labelKey: 'nav.marketplace.mcp', path: '/marketplace/mcp', permissionCode: MENU_PERMISSION.MCP },
-          { labelKey: 'nav.marketplace.model', path: '/marketplace/model', permissionCode: MENU_PERMISSION.MODELS },
-          { labelKey: 'nav.marketplace.prompt', path: '/marketplace/prompt', permissionCode: MENU_PERMISSION.PROMPTS },
-          { labelKey: 'nav.marketplace.scenarioTemplate', path: '/marketplace/scenario-template', permissionCode: MENU_PERMISSION.SCENARIO_TEMPLATES },
+          { labelKey: 'nav.marketplace.skill', path: '/marketplace/skill', permissionCode: MENU_PERMISSION.SKILLS, group: 'public' },
+          { labelKey: 'nav.marketplace.mcp', path: '/marketplace/mcp', permissionCode: MENU_PERMISSION.MCP, group: 'public' },
+          { labelKey: 'nav.marketplace.model', path: '/marketplace/model', permissionCode: MENU_PERMISSION.MODELS, group: 'public' },
+          { labelKey: 'nav.marketplace.prompt', path: '/marketplace/prompt', permissionCode: MENU_PERMISSION.PROMPTS, group: 'public' },
+          { labelKey: 'nav.marketplace.scenarioTemplate', path: '/marketplace/scenario-template', permissionCode: MENU_PERMISSION.SCENARIO_TEMPLATES, group: 'public' },
+          { labelKey: 'nav.marketplace.mySkills', path: '/marketplace/my-skills', permissionCode: MENU_PERMISSION.SKILLS, group: 'personal' },
         ],
       },
       {
@@ -240,17 +242,20 @@ onBeforeUnmount(clearFlyoutTimers)
                 </template>
                 <div class="nav-flyout" @mouseenter="scheduleFlyout(item.key)" @mouseleave="scheduleCloseFlyout">
                   <div class="nav-flyout__title">{{ t(item.labelKey) }}</div>
-                  <RouterLink
-                    v-for="child in item.children"
-                    :key="child.path"
-                    class="nav-flyout__link"
-                    role="menuitem"
-                    :to="child.path"
-                    @click="closeFlyout"
-                  >
-                    <span class="nav-child__dot" aria-hidden="true"></span>
-                    <span>{{ t(child.labelKey) }}</span>
-                  </RouterLink>
+                  <template v-for="(child, childIndex) in item.children" :key="child.path">
+                    <div v-if="child.group !== item.children[childIndex - 1]?.group" class="nav-flyout__divider" role="separator">
+                      <span>{{ t(child.group === 'personal' ? 'nav.resourceGroup.personal' : 'nav.resourceGroup.public') }}</span>
+                    </div>
+                    <RouterLink
+                      class="nav-flyout__link"
+                      role="menuitem"
+                      :to="child.path"
+                      @click="closeFlyout"
+                    >
+                      <span class="nav-child__dot" aria-hidden="true"></span>
+                      <span>{{ t(child.labelKey) }}</span>
+                    </RouterLink>
+                  </template>
                 </div>
               </ElPopover>
             </div>
@@ -493,6 +498,25 @@ onBeforeUnmount(clearFlyoutTimers)
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+.nav-flyout__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.6rem 0;
+  color: var(--color-text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.nav-flyout__divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+  content: '';
 }
 
 .nav-flyout__link {
