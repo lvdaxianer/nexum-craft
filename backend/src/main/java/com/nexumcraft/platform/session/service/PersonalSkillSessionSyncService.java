@@ -72,11 +72,17 @@ public class PersonalSkillSessionSyncService {
                 .toList();
         List<PersonalSkillWorkspaceProvisioner.ProvisionedPersonalSkill> provisioned =
                 provisioner.provision(workspacePath, refs);
-        gateway.replacePersonalSessionSkills(session.getRuntimeSessionId(), provisioned.stream()
+        List<NexumSkillGateway.SessionSkillSource> sessionSkills = provisioned.stream()
                 .map(skill -> new NexumSkillGateway.SessionSkillSource(skill.name(), skill.directory()))
-                .toList());
+                .toList();
+        gateway.replacePersonalSessionSkills(
+                session.getRuntimeSessionId(), session.getPersonalSkillNames(), sessionSkills);
         provisioner.cleanupStale(workspacePath, provisioned);
         session.recordPersonalSkillFingerprint(fingerprint);
+        session.recordPersonalSkillNames(sessionSkills.stream()
+                .map(NexumSkillGateway.SessionSkillSource::name)
+                .distinct()
+                .toList());
         sessionRepository.saveAndFlush(session);
         return new PersonalSkillSyncResponse(sessionId, fingerprint, true);
     }

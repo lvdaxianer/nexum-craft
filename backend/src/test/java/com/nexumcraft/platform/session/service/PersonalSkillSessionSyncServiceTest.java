@@ -91,12 +91,13 @@ class PersonalSkillSessionSyncServiceTest {
 
         assertFalse(response.changed());
         verify(provisioner, never()).provision(any(), any());
-        verify(gateway, never()).replacePersonalSessionSkills(any(), any());
+        verify(gateway, never()).replacePersonalSessionSkills(any(), any(), any());
     }
 
     @Test
     void provisionsReplacesCleansAndStoresFingerprintInOrder() {
         when(session.getRuntimeSessionId()).thenReturn("runtime-session");
+        when(session.getPersonalSkillNames()).thenReturn(List.of("old-skill"));
         when(skill.getId()).thenReturn(UUID.randomUUID());
         when(skill.getName()).thenReturn("my-skill");
         when(skill.getVersion()).thenReturn(2L);
@@ -114,9 +115,10 @@ class PersonalSkillSessionSyncServiceTest {
 
         assertEquals("new-fingerprint", response.fingerprint());
         assertEquals(true, response.changed());
-        verify(gateway).replacePersonalSessionSkills(eq("runtime-session"), any());
+        verify(gateway).replacePersonalSessionSkills(eq("runtime-session"), eq(List.of("old-skill")), any());
         verify(provisioner).cleanupStale(eq(Path.of(workspace.getPath())), any());
         verify(session).recordPersonalSkillFingerprint("new-fingerprint");
+        verify(session).recordPersonalSkillNames(List.of("my-skill"));
         verify(sessionRepository).saveAndFlush(session);
     }
 
@@ -128,7 +130,7 @@ class PersonalSkillSessionSyncServiceTest {
         when(session.getPersonalSkillFingerprint()).thenReturn("old-fingerprint");
         org.mockito.Mockito.doThrow(new ConversationSessionException(
                 ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
-                .when(gateway).replacePersonalSessionSkills(any(), any());
+                .when(gateway).replacePersonalSessionSkills(any(), any(), any());
 
         org.junit.jupiter.api.Assertions.assertThrows(
                 RuntimeException.class, () -> service.sync(actor, SESSION_ID));

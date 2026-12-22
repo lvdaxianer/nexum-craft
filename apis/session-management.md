@@ -165,7 +165,7 @@ Fork 只允许活动会话。服务端复制临时工作区内容，调用 Runti
 
 将当前用户“我的 Skill”集合同步到指定的活动快速会话。服务端按用户和平台范围锁定会话，计算个人 Skill 集合指纹；若与会话最近一次成功同步的指纹一致，直接短路返回，不重复下载、物化或调用 Runtime。
 
-指纹变化时，服务端先把个人 Skill 包物化到会话工作区的 `.nexum/skills/personal/<resource-id>/v<version>/`，再通过 Runtime 的 `personal` 来源批量替换接口更新会话，最后清理旧个人目录并保存新指纹。项目模板目录（例如 `.nexum/skills/template`）不属于个人来源，永远不会被该接口清理。空集合也会发送 replace 请求以清除 Runtime 中的旧个人来源。
+指纹变化时，服务端先把个人 Skill 包物化到会话工作区的 `.nexum/skills/personal/<resource-id>/v<version>/`，再使用 Runtime 支持的 Session Skill 批量 `POST` 添加当前集合，并按会话保存的个人 Skill 名称快照发送 `DELETE` 停用已删除的个人 Skill，最后清理旧个人目录并保存新指纹和名称快照。项目模板目录（例如 `.nexum/skills/template`）不属于个人来源，永远不会被该接口清理。空集合会停用上一轮登记的个人 Skill。
 
 ```http
 POST /api/v1/sessions/<SESSION_ID>/personal-skills/sync HTTP/1.1

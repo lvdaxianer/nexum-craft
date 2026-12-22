@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,11 +78,30 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
 
     @Override
     public void replacePersonalSessionSkills(
-            String sessionId, List<NexumSkillGateway.SessionSkillSource> skills) {
-        execute("session personal skills replace", sessionId, skills.size(),
+            String sessionId, List<String> previousSkillNames,
+            List<NexumSkillGateway.SessionSkillSource> skills) {
+        execute("session personal skills replace", sessionId,
+                skills == null ? 0 : skills.size(),
                 "Runtime 个人会话 Skill 替换失败",
-                () -> send("PUT", "/api/nexum/session/" + encode(sessionId) + "/skills",
-                        personalSessionBody(skills)));
+                () -> reconcilePersonalSessionSkills(sessionId, previousSkillNames, skills));
+    }
+
+    private JsonNode reconcilePersonalSessionSkills(
+            String sessionId, List<String> previousSkillNames,
+            List<NexumSkillGateway.SessionSkillSource> skills)
+            throws IOException, InterruptedException {
+        Set<String> currentNames = skills == null ? Set.of()
+                : skills.stream().map(NexumSkillGateway.SessionSkillSource::name)
+                        .collect(java.util.stream.Collectors.toSet());
+        for (String previousName : previousSkillNames == null ? List.<String>of() : previousSkillNames) {
+            if (previousName != null && !previousName.isBlank() && !currentNames.contains(previousName)) {
+                send("DELETE", "/api/nexum/session/" + encode(sessionId)
+                        + "/skills/" + encode(previousName), null);
+            }
+        }
+        if (skills == null || skills.isEmpty()) return objectMapper.createObjectNode();
+        return send("POST", "/api/nexum/session/" + encode(sessionId) + "/skills",
+                sessionBody(skills));
     }
 
     private ObjectNode globalBody(String skillName, Path skillDirectory) {
@@ -93,13 +113,6 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
 
     private ArrayNode sessionBody(List<NexumSkillGateway.SessionSkillSource> skills) {
         return sessionSources(skills);
-    }
-
-    private ObjectNode personalSessionBody(List<NexumSkillGateway.SessionSkillSource> skills) {
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("source", "personal");
-        body.set("skills", sessionSources(skills));
-        return body;
     }
 
     private ArrayNode sessionSources(List<NexumSkillGateway.SessionSkillSource> skills) {

@@ -1,10 +1,12 @@
 package com.nexumcraft.platform.session.domain;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -37,6 +39,10 @@ public class ConversationSession extends BasePlatformEntity {
 
     @Column(name = "personal_skill_fingerprint", length = 128)
     private String personalSkillFingerprint;
+
+    @Convert(converter = PersonalSkillNamesConverter.class)
+    @Column(name = "personal_skill_names", nullable = false, columnDefinition = "TEXT")
+    private List<String> personalSkillNames = List.of();
 
     @Column(nullable = false, length = 255)
     private String title;
@@ -199,6 +205,11 @@ public class ConversationSession extends BasePlatformEntity {
         personalSkillFingerprint = fingerprint;
     }
 
+    /** 记录最近一次成功同步的个人 Skill 名称集合。 */
+    public void recordPersonalSkillNames(List<String> names) {
+        personalSkillNames = names == null ? List.of() : List.copyOf(names);
+    }
+
     public UUID getOwnerId() { return ownerId; }
     public UUID getWorkspaceId() { return workspaceId; }
     public String getRuntimeSessionId() { return runtimeSessionId; }
@@ -206,6 +217,9 @@ public class ConversationSession extends BasePlatformEntity {
     public String getIdempotencyScope() { return idempotencyScope; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public String getPersonalSkillFingerprint() { return personalSkillFingerprint; }
+    public List<String> getPersonalSkillNames() {
+        return personalSkillNames == null ? List.of() : personalSkillNames;
+    }
     public String getTitle() { return title; }
     public ConversationSessionTitleSource getTitleSource() { return titleSource; }
     public ConversationSessionStatus getStatus() { return status; }

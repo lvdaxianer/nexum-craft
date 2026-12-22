@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +26,8 @@ class HttpNexumSkillGatewayTest {
     private final AtomicReference<String> unregisterPath = new AtomicReference<>();
     private final AtomicReference<String> sessionBody = new AtomicReference<>();
     private final AtomicReference<String> sessionMethod = new AtomicReference<>();
+    private final AtomicReference<String> sessionPath = new AtomicReference<>();
+    private final List<String> sessionOperations = new ArrayList<>();
     private final AtomicInteger responseStatus = new AtomicInteger(200);
 
     @BeforeEach
@@ -39,6 +43,8 @@ class HttpNexumSkillGatewayTest {
         });
         runtime.createContext("/api/nexum/session/session-1/skills", exchange -> {
             sessionMethod.set(exchange.getRequestMethod());
+            sessionPath.set(exchange.getRequestURI().toString());
+            sessionOperations.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
             sessionBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             respond(exchange, "{\"data\":[]}");
         });
@@ -102,29 +108,33 @@ class HttpNexumSkillGatewayTest {
     }
 
     @Test
-    void replacesOnlyPersonalSkillsWithAtomicSourcePayload() {
+    void reconcilesStalePersonalSkillsWithDeleteAndAddsCurrentSkillsWithPost() {
         HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
-        gateway.replacePersonalSessionSkills("session-1", java.util.List.of(
+        gateway.replacePersonalSessionSkills("session-1", java.util.List.of("old-skill"), java.util.List.of(
                 new NexumSkillGateway.SessionSkillSource(
                         "personal-review", Path.of("/runtime/workspace/.nexum/skills/personal/review"))));
 
-        assertThat(sessionMethod.get()).isEqualTo("PUT");
-        assertThat(sessionBody.get()).contains("\"source\":\"personal\"");
+        assertThat(sessionMethod.get()).isEqualTo("POST");
+        assertThat(sessionPath.get()).isEqualTo("/api/nexum/session/session-1/skills");
+        assertThat(sessionOperations).containsExactly(
+                "DELETE /api/nexum/session/session-1/skills/old-skill",
+                "POST /api/nexum/session/session-1/skills");
+        assertThat(sessionBody.get()).startsWith("[");
         assertThat(sessionBody.get()).contains("\"name\":\"personal-review\"");
         assertThat(sessionBody.get()).contains("/runtime/workspace/.nexum/skills/personal/review");
     }
 
     @Test
-    void sendsEmptyPersonalCollectionToClearRuntimeSource() {
+    void sendsDeleteForPreviousPersonalSkillWhenCurrentCollectionIsEmpty() {
         HttpNexumSkillGateway gateway = new HttpNexumSkillGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
-        gateway.replacePersonalSessionSkills("session-1", java.util.List.of());
+        gateway.replacePersonalSessionSkills("session-1", java.util.List.of("old-skill"), java.util.List.of());
 
-        assertThat(sessionMethod.get()).isEqualTo("PUT");
-        assertThat(sessionBody.get()).isEqualTo("{\"source\":\"personal\",\"skills\":[]}");
+        assertThat(sessionMethod.get()).isEqualTo("DELETE");
+        assertThat(sessionPath.get()).isEqualTo("/api/nexum/session/session-1/skills/old-skill");
     }
 
     private void respond(HttpExchange exchange, String json) throws IOException {
