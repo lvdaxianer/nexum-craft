@@ -108,9 +108,44 @@ class ProjectMaterialServiceTest {
         verify(repository).saveAndFlush(material);
     }
 
+    @Test
+    void rejectsAiReadForDeprecatedMaterial() {
+        ProjectMaterial material = readableMaterial();
+        when(material.getStatus()).thenReturn(
+                com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.DEPRECATED);
+        when(repository.findByPlatformIdAndProjectIdAndId(
+                actor.platformId(), PROJECT_ID, MATERIAL_ID)).thenReturn(Optional.of(material));
+
+        assertThatThrownBy(() -> service.readForAi(actor, PROJECT_ID, MATERIAL_ID))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_INVALID_STATE);
+    }
+
+    @Test
+    void rejectsAiReadWhenMaterialOptedOutOfSearch() {
+        ProjectMaterial material = readableMaterial();
+        when(material.isAiSearchable()).thenReturn(false);
+        when(repository.findByPlatformIdAndProjectIdAndId(
+                actor.platformId(), PROJECT_ID, MATERIAL_ID)).thenReturn(Optional.of(material));
+
+        assertThatThrownBy(() -> service.readForAi(actor, PROJECT_ID, MATERIAL_ID))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_INVALID_STATE);
+    }
+
     private ProjectConfiguration mockArchivedProject() {
         ProjectConfiguration project = mock(ProjectConfiguration.class);
         when(project.isArchived()).thenReturn(true);
         return project;
+    }
+
+    private ProjectMaterial readableMaterial() {
+        ProjectMaterial material = mock(ProjectMaterial.class);
+        when(material.getStatus()).thenReturn(
+                com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.ACTIVE);
+        when(material.isAiSearchable()).thenReturn(true);
+        return material;
     }
 }
