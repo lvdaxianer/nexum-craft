@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import ProjectMaterialLibraryPage from './ProjectMaterialLibraryPage.vue'
 
@@ -22,5 +23,23 @@ describe('ProjectMaterialLibraryPage', () => {
     expect(wrapper.text()).toContain('项目上下文说明')
     expect(wrapper.find('[aria-label="Markdown 正文"]').exists()).toBe(true)
     expect(wrapper.find('.preview-pane').exists()).toBe(true)
+    expect(wrapper.find('.markdown-body h1').exists()).toBe(true)
+  })
+
+  it('keeps the draft and exposes a retry when autosave fails', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/projects/:id/materials', component: ProjectMaterialLibraryPage }] })
+    await router.push('/projects/project-nexum/materials')
+    await router.isReady()
+    const wrapper = mount(ProjectMaterialLibraryPage, { global: { plugins: [createPinia(), router] } })
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Markdown 正文"]').exists()).toBe(true))
+
+    mockApiControl.failNext('/projects/project-nexum/materials/material-overview', new ApiError(409, 'PROJECT_MATERIAL_VERSION_CONFLICT', '资料版本已更新'))
+    const draft = '# 保留本地草稿\n\n这段内容不应因为保存失败而丢失。'
+    await wrapper.get('[aria-label="Markdown 正文"]').setValue(draft)
+    await wrapper.get('.editor-actions .primary-button').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('保存失败，可重试'))
+    expect((wrapper.get('[aria-label="Markdown 正文"]').element as HTMLTextAreaElement).value).toBe(draft)
+    expect(wrapper.text()).toContain('资料已被其他人修改')
   })
 })
