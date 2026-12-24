@@ -26,7 +26,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 接口名称 | Runtime Token 用量事件接收 |
-| 接口用途 | 接收 `nexum-ai@1.0.1` 的 `run.usage` Plugin Hook 事件并保存明细 |
+| 接口用途 | 接收 `nexum-ai@1.1.2` 的 `run.usage` Plugin Hook 事件并保存明细 |
 | 业务场景 | Runtime 创建 Session 后激活 `token-usage` Plugin；每次运行结算后由 Hook 调用本端点 |
 | 权限要求 | 仅 Runtime 内部共享 Bearer 密钥；浏览器用户凭证不适用；事件上下文中的用户、项目、工作区必须属于同一平台 |
 | 幂等性 | 幂等；唯一键为 `platform_id + eventID + runID`，重复事件返回已存在记录且不重复落库 |
