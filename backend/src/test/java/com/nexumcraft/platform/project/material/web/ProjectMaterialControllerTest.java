@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
@@ -15,6 +16,10 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.project.service.ProjectException;
 
 class ProjectMaterialControllerTest {
     private final ProjectMaterialService service = mock(ProjectMaterialService.class);
@@ -60,5 +65,40 @@ class ProjectMaterialControllerTest {
         assertThat(controller.restore(actor, projectId, materialId, 4L).data()).isSameAs(response);
         verify(service).deprecate(actor, projectId, materialId, 4L);
         verify(service).restore(actor, projectId, materialId, 4L);
+    }
+
+    @Test
+    void uploadsMarkdownAndUsesFilenameAsTitle() {
+        ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
+        when(service.create(eq(actor), eq(projectId), any(ProjectMaterialCreateRequest.class)))
+                .thenReturn(response);
+        MultipartFile file = new MockMultipartFile(
+                "file", "退款规则.md", "text/markdown", "# 退款\n正文".getBytes());
+
+        var actual = controller.upload(actor, projectId, file, "产品", "规则,退款,规则");
+
+        assertThat(actual.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(actual.getBody().data()).isSameAs(response);
+        var request = org.mockito.ArgumentCaptor.forClass(ProjectMaterialCreateRequest.class);
+        verify(service).create(eq(actor), eq(projectId), request.capture());
+        assertThat(request.getValue().title()).isEqualTo("退款规则");
+        assertThat(request.getValue().tags()).containsExactly("规则", "退款");
+    }
+
+    @Test
+    void rejectsUnsupportedAndOversizedUploadsBeforeServiceCall() {
+        MultipartFile unsupported = new MockMultipartFile(
+                "file", "规则.pdf", "application/pdf", "pdf".getBytes());
+        assertThatThrownBy(() -> controller.upload(actor, projectId, unsupported, null, null))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+
+        MultipartFile oversized = new MockMultipartFile(
+                "file", "规则.md", "text/markdown", new byte[200_001]);
+        assertThatThrownBy(() -> controller.upload(actor, projectId, oversized, null, null))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
     }
 }
