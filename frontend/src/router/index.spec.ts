@@ -29,6 +29,13 @@ describe('scenario template navigation', () => {
     expect(router.resolve('/sessions/archive').name).toBe('session-archive')
   })
 
+  it('resolves the project material route without losing project context', () => {
+    const route = router.resolve('/projects/project-nexum/materials')
+    expect(route.name).toBe('project-materials')
+    expect(route.params.id).toBe('project-nexum')
+    expect(route.meta.menuPermission).toBe('menu:projects')
+  })
+
   it('resolves the scenario template management route', () => {
     expect(router.resolve('/marketplace/scenario-template').name).toBe('marketplace-scenario-template')
     expect(router.resolve('/marketplace/scenario-template').meta.menuPermission).toBe('menu:marketplace:scenario-template')
