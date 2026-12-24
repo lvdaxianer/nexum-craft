@@ -235,6 +235,19 @@ class SkillResourceUploadServiceTest {
         verify(storage).store(anyString(), any(), anyLong(), eq("application/zip"));
     }
 
+    /** 元数据超限时应指出具体 Skill、字段和限制值。 */
+    @Test
+    void shouldExplainWhichSkillMetadataExceededLimit() {
+        UUID ownerId = TestIds.id(36L);
+        when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
+                new SkillPackage("backend-reliability-guidelines", "x".repeat(501), List.of()))));
+
+        assertThatThrownBy(() -> service.uploadPersonal(
+                "platform-a", ownerId, upload("skills.zip")))
+                .isInstanceOf(SkillDomainException.class)
+                .hasMessage("Skill \"backend-reliability-guidelines\" 的 description 超过 500 字符，请缩短后重试");
+    }
+
     /**
      * 批次中出现重复名称时不得写入任何对象。
      */

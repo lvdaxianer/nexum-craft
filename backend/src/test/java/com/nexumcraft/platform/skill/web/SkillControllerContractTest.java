@@ -344,6 +344,24 @@ class SkillControllerContractTest {
                 .andExpect(jsonPath("$.errorCode").value("SKILL_GLOBAL_REFERENCE_NOT_ALLOWED"));
     }
 
+    /** Skill 元数据校验失败时必须把可操作提示返回给前端。 */
+    @Test
+    void shouldExposeActionableSkillUploadValidationMessage() throws Exception {
+        String message = "Skill \"backend-reliability-guidelines\" 的 description 超过 500 字符，请缩短后重试";
+        when(service.uploadPersonal(anyString(), any(UUID.class), any()))
+                .thenThrow(new SkillDomainException(SkillErrorCode.INVALID_RESOURCE, message));
+
+        mockMvc.perform(multipart("/api/v1/skills/mine")
+                        .file(new MockMultipartFile(
+                                "file", "skills.zip", "application/zip", skillPackage()))
+                        .with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors
+                                .authentication(principal("reader", READ_PERMISSION))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("SKILL_INVALID_RESOURCE"))
+                .andExpect(jsonPath("$.message").value(message));
+    }
+
     /** Runtime 全局操作失败必须返回服务不可用且不能泄漏内部细节。 */
     @Test
     void shouldExposeGlobalRuntimeUnavailable() throws Exception {

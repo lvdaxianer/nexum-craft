@@ -566,9 +566,17 @@ public class SkillResourceService {
     }
 
     private void validateDerivedMetadata(SkillPackage skillPackage) {
-        if (skillPackage.packageName().length() > MAX_SKILL_NAME_LENGTH
-                || skillPackage.description().length() > MAX_SKILL_DESCRIPTION_LENGTH) {
-            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
+        // 名称超限时先返回具体字段，避免用户只能看到通用资源错误。
+        if (skillPackage.packageName().length() > MAX_SKILL_NAME_LENGTH) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE,
+                    "Skill \"" + skillPackage.packageName() + "\" 的 name 超过 "
+                            + MAX_SKILL_NAME_LENGTH + " 字符，请缩短后重试");
+        }
+        // 描述超限时返回允许长度，便于用户直接修复 SKILL.md 后重试。
+        if (skillPackage.description().length() > MAX_SKILL_DESCRIPTION_LENGTH) {
+            throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE,
+                    "Skill \"" + skillPackage.packageName() + "\" 的 description 超过 "
+                            + MAX_SKILL_DESCRIPTION_LENGTH + " 字符，请缩短后重试");
         }
     }
 
