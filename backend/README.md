@@ -31,6 +31,19 @@ mvn package
 
 测试使用独立 H2 内存数据库和 `test` profile，不连接开发或生产数据库。生产 profile 要求通过部署环境注入数据库连接、连接池上限和平台标识。
 
+生产启动还必须注入首个管理员密码：
+
+```bash
+export NEXUM_AUTH_ADMIN_PASSWORD='CHANGE_ME_TO_A_SECRET'
+# 可选：覆盖默认的 admin 用户名
+export NEXUM_AUTH_ADMIN_USERNAME='admin'
+```
+
+生产环境会在启动事务中幂等创建管理员、绑定 `platform-admin` 角色并补齐权限；未提供
+`NEXUM_AUTH_ADMIN_PASSWORD`（或覆盖后的用户名为空）时会直接启动失败，不会静默运行成无法登录的实例。
+修复密钥配置后重启即可，无需手工执行数据库修复脚本。生产环境不提供默认密码，密码必须由部署平台的
+Secret 注入。
+
 ## Skill 文件存储
 
 开发环境默认使用 Dinghai File Storage 的 `local` provider，Skill 包写入
