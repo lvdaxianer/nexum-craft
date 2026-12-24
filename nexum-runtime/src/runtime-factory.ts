@@ -12,7 +12,8 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
-const automaticLoopPluginIDs = ["requirement-orchestration"] as const
+// 平台自带插件无需用户逐次授权，必须在会话创建时自动激活。
+export const DELIVERY_AUTOMATIC_PLUGIN_IDS = ["requirement-orchestration", "token-usage"] as const
 
 /**
  * 创建交付运行时使用的插件注册表。
@@ -90,7 +91,7 @@ export async function createDeliveryRuntime(
         model: modelPort,
         modelConfig: persistence.modelConfig,
         pluginRegistry: createDeliveryPluginRegistry(),
-        automaticLoopPluginIDs,
+        automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
       })
       return { runtime, persistence, modelId: resolved.id }
     }
@@ -98,7 +99,7 @@ export async function createDeliveryRuntime(
       persistence,
       modelConfig: persistence.modelConfig,
       pluginRegistry: createDeliveryPluginRegistry(),
-      automaticLoopPluginIDs,
+      automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
     })
     return { runtime, persistence }
   } catch (error) {
