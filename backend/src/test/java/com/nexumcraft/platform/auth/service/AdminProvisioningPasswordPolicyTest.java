@@ -34,6 +34,33 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  */
 class AdminProvisioningPasswordPolicyTest {
     /**
+     * 生产管理员配置不完整时应在启动预置前失败，避免留下不可登录实例。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-24
+     */
+    @Test
+    void shouldFailWhenRequiredAdminCredentialsAreIncomplete() {
+        AuthProperties properties = new AuthProperties();
+        properties.getAdmin().setRequired(true);
+        AdminProvisioningService service = new AdminProvisioningService(
+                mock(PlatformUserRepository.class),
+                mock(PasswordEncoder.class),
+                new PasswordPolicy(),
+                properties,
+                new PlatformProperties(),
+                mock(RoleRepository.class),
+                mock(UserRoleRepository.class),
+                mock(PermissionRepository.class),
+                mock(RolePermissionRepository.class));
+
+        assertThatThrownBy(service::provisionIfConfigured)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Production admin credentials are required: "
+                        + "NEXUM_AUTH_ADMIN_USERNAME and NEXUM_AUTH_ADMIN_PASSWORD");
+    }
+
+    /**
      * 弱配置密码应在访问数据库前阻止管理员预置。
      *
      * @author lvdaxianer@yeah.net

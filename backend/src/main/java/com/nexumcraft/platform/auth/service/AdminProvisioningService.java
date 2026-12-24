@@ -97,6 +97,7 @@ public class AdminProvisioningService implements ApplicationRunner {
     @Transactional
     public void provisionIfConfigured() {
         AuthProperties.AdminProperties admin = authProperties.getAdmin();
+        validateRequiredAdminConfig(admin);
         if (!hasCompleteAdminConfig(admin)) {
             return;
         }
@@ -139,6 +140,22 @@ public class AdminProvisioningService implements ApplicationRunner {
      */
     private boolean hasCompleteAdminConfig(AuthProperties.AdminProperties admin) {
         return StringUtils.hasText(admin.getUsername()) && StringUtils.hasText(admin.getPassword());
+    }
+
+    /**
+     * 生产环境必须在任何数据库写入前提供完整管理员凭据。
+     *
+     * @param admin 管理员配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-24
+     */
+    private void validateRequiredAdminConfig(AuthProperties.AdminProperties admin) {
+        // 生产环境配置不完整时必须阻止启动，避免实例进入不可登录状态。
+        if (admin.isRequired() && !hasCompleteAdminConfig(admin)) {
+            throw new IllegalStateException(
+                    "Production admin credentials are required: "
+                            + "NEXUM_AUTH_ADMIN_USERNAME and NEXUM_AUTH_ADMIN_PASSWORD");
+        }
     }
 
     /**
