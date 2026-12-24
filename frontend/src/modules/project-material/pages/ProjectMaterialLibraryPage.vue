@@ -17,6 +17,8 @@ const tagsText = ref('')
 const editorMode = ref<'split' | 'edit' | 'preview'>('split')
 const status = ref<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle')
 const showCreate = ref(false)
+const downloading = ref(false)
+const downloadError = ref('')
 let saveTimer: number | undefined
 
 const previewHtml = computed(() => renderMarkdown(content.value))
@@ -35,6 +37,7 @@ function hydrate(material = selected.value) {
   content.value = material?.content ?? ''
   groupName.value = material?.groupName ?? ''
   tagsText.value = material?.tags.join(', ') ?? ''
+  downloadError.value = ''
   status.value = material ? 'saved' : 'idle'
 }
 
@@ -78,6 +81,7 @@ function scheduleSave() {
 }
 
 async function onUpload(event: Event) {
+  if (saving.value) return
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
@@ -97,22 +101,34 @@ async function toggleDeprecated() {
 }
 
 async function downloadMaterial() {
-  if (!activeMaterial.value) return
-  const result = await downloadProjectMaterialRequest(projectId.value, activeMaterial.value.id)
-  const url = URL.createObjectURL(result.blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = result.filename
-  anchor.click()
-  URL.revokeObjectURL(url)
+  if (!activeMaterial.value || downloading.value) return
+  downloading.value = true
+  downloadError.value = ''
+  try {
+    const result = await downloadProjectMaterialRequest(projectId.value, activeMaterial.value.id)
+    const url = URL.createObjectURL(result.blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = result.filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    downloadError.value = '下载失败，请重试。'
+  } finally {
+    downloading.value = false
+  }
 }
 
 async function changeLifecycle() {
-  if (!activeMaterial.value) return
-  if (activeMaterial.value.status === 'ACTIVE') await store.deprecate(activeMaterial.value)
-  else await store.restore(activeMaterial.value)
-  await store.open(activeMaterial.value.id)
-  hydrate()
+  if (!activeMaterial.value || saving.value) return
+  try {
+    if (activeMaterial.value.status === 'ACTIVE') await store.deprecate(activeMaterial.value)
+    else await store.restore(activeMaterial.value)
+    await store.open(activeMaterial.value.id)
+    hydrate()
+  } catch {
+    status.value = 'error'
+  }
 }
 
 watch([title, content, groupName, tagsText], scheduleSave)
@@ -133,7 +149,7 @@ onMounted(() => {
         <p class="subhead">与项目共享的资料，可在线编辑，也可以作为 AI 上下文检索。</p>
       </div>
       <div class="header-actions">
-        <label class="upload-button">上传资料<input type="file" hidden @change="onUpload"></label>
+        <label class="upload-button" :class="{ disabled: saving }">上传资料<input type="file" :disabled="saving" hidden @change="onUpload"></label>
         <button class="primary-button" type="button" @click="newMaterial">新建资料 ＋</button>
       </div>
     </header>
@@ -163,8 +179,8 @@ onMounted(() => {
             <input v-model="title" class="title-input" aria-label="资料标题" placeholder="资料标题" maxlength="160">
             <div class="editor-actions">
               <span class="save-state" :class="`save-state--${status}`">{{ status === 'saving' ? '保存中…' : status === 'dirty' ? '有未保存修改' : status === 'error' ? '保存失败，可重试' : '已保存' }}</span>
-              <button v-if="activeMaterial" class="ghost-button" type="button" @click="changeLifecycle">{{ activeMaterial.status === 'ACTIVE' ? '废弃资料' : '恢复资料' }}</button>
-              <button v-if="activeMaterial?.downloadable" class="ghost-button" type="button" @click="downloadMaterial">下载原文件</button>
+              <button v-if="activeMaterial" class="ghost-button" type="button" :disabled="saving" @click="changeLifecycle">{{ activeMaterial.status === 'ACTIVE' ? '废弃资料' : '恢复资料' }}</button>
+              <button v-if="activeMaterial?.downloadable" class="ghost-button" type="button" :disabled="downloading" @click="downloadMaterial">{{ downloading ? '下载中…' : '下载原文件' }}</button>
               <button class="primary-button" type="button" :disabled="saving || !title.trim()" @click="saveDraft">{{ saving ? '保存中…' : '立即保存' }}</button>
             </div>
           </div>
@@ -174,6 +190,7 @@ onMounted(() => {
             <span class="hint">不绑定 Git 分支 · 状态只有正常 / 已废弃</span>
           </div>
           <p v-if="saveError" class="save-error">{{ saveError }} <button type="button" @click="saveDraft">重试</button></p>
+          <p v-if="downloadError" class="save-error">{{ downloadError }} <button type="button" @click="downloadMaterial">重试</button></p>
           <div v-if="isEditableMaterial" class="editor-modebar" role="tablist" aria-label="编辑预览模式">
             <button v-for="mode in (['split', 'edit', 'preview'] as const)" :key="mode" type="button" :class="{ active: editorMode === mode }" @click="editorMode = mode">{{ mode === 'split' ? '编辑 + 预览' : mode === 'edit' ? '仅编辑' : '仅预览' }}</button>
           </div>
@@ -181,7 +198,7 @@ onMounted(() => {
             <textarea v-if="editorMode !== 'preview'" v-model="content" aria-label="Markdown 正文" placeholder="用 Markdown 编写项目资料…"></textarea>
             <div v-if="editorMode !== 'edit'" class="preview-pane"><div v-if="content.trim()" class="markdown-body" v-html="previewHtml"></div><span v-else class="empty-preview">预览会随着编辑实时更新。</span></div>
           </div>
-          <div v-else class="attachment-pane"><strong>{{ activeMaterial?.originalFilename || activeMaterial?.title }}</strong><span>该资料为附件格式，支持下载；在线编辑仅对 Markdown/TXT 等文本资料开放。</span><button class="primary-button" type="button" @click="downloadMaterial">下载资料</button></div>
+          <div v-else class="attachment-pane"><strong>{{ activeMaterial?.originalFilename || activeMaterial?.title }}</strong><span>该资料为附件格式，支持下载；在线编辑仅对 Markdown/TXT 等文本资料开放。</span><button class="primary-button" type="button" :disabled="downloading" @click="downloadMaterial">{{ downloading ? '下载中…' : '下载资料' }}</button></div>
         </div>
         <div v-else class="editor-empty"><strong>选择一份资料开始编辑</strong><span>资料属于当前项目，不需要绑定某个工作区或 Git 分支。</span><button class="primary-button" type="button" @click="newMaterial">新建第一份资料</button></div>
       </main>
@@ -199,7 +216,7 @@ h1 { margin: .35rem 0 0; color: var(--color-text-primary); font-size: clamp(1.6r
 .subhead { margin: .5rem 0 0; color: var(--color-text-secondary); font-size: .8rem; }
 .header-actions, .editor-actions { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
 .primary-button, .upload-button, .ghost-button { min-height: 2.25rem; padding: .55rem .8rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); font-size: .74rem; font-weight: 800; cursor: pointer; }
-.primary-button:disabled { cursor: not-allowed; opacity: .55; }
+.primary-button:disabled, .ghost-button:disabled, .upload-button.disabled { cursor: not-allowed; opacity: .55; }
 .upload-button { display: inline-flex; align-items: center; }
 .ghost-button { border-color: var(--color-border); background: transparent; color: var(--color-text-secondary); }
 .library-toolbar { display: flex; align-items: center; gap: .8rem; padding: .65rem .8rem; }

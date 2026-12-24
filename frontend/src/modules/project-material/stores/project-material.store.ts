@@ -122,13 +122,31 @@ export const useProjectMaterialStore = defineStore('project-material', () => {
   }
 
   async function deprecate(material: ProjectMaterialSummary) {
-    await deprecateProjectMaterialRequest(projectId.value, material.id, material.version)
-    await load({ page: page.value })
+    saving.value = true
+    saveError.value = ''
+    try {
+      await deprecateProjectMaterialRequest(projectId.value, material.id, material.version)
+      await load({ page: page.value })
+    } catch (requestError) {
+      saveError.value = requestError instanceof Error ? requestError.message : '状态更新失败'
+      throw requestError
+    } finally {
+      saving.value = false
+    }
   }
 
   async function restore(material: ProjectMaterialSummary) {
-    await restoreProjectMaterialRequest(projectId.value, material.id, material.version)
-    await load({ page: page.value })
+    saving.value = true
+    saveError.value = ''
+    try {
+      await restoreProjectMaterialRequest(projectId.value, material.id, material.version)
+      await load({ page: page.value })
+    } catch (requestError) {
+      saveError.value = requestError instanceof Error ? requestError.message : '状态更新失败'
+      throw requestError
+    } finally {
+      saving.value = false
+    }
   }
 
   return { error, hasMore, includeDeprecated, items, keyword, load, loading, open, page, pageSize, projectId, reset, save, saveError, saving, selected, total, totalPages, create, deprecate, restore, upload }

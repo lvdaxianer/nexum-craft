@@ -78,7 +78,9 @@ export function restoreProjectMaterialRequest(projectId: string, materialId: str
 }
 
 export async function downloadProjectMaterialRequest(projectId: string, materialId: string) {
-  const response = await fetch(`/api/v1${materialPath(projectId, `/${encodeURIComponent(materialId)}/download`)}`, {
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
+  const path = materialPath(projectId, `/${encodeURIComponent(materialId)}/download`)
+  const response = await fetch(`${baseUrl}${path}`, {
     headers: apiClient.getAccessToken() ? { Authorization: `Bearer ${apiClient.getAccessToken()}` } : undefined,
     credentials: 'include',
   })
