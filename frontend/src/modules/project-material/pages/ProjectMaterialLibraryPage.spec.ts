@@ -42,4 +42,21 @@ describe('ProjectMaterialLibraryPage', () => {
     expect((wrapper.get('[aria-label="Markdown 正文"]').element as HTMLTextAreaElement).value).toBe(draft)
     expect(wrapper.text()).toContain('资料已被其他人修改')
   })
+
+  it('does not discard a dirty draft when new material is cancelled', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/projects/:id/materials', component: ProjectMaterialLibraryPage }] })
+    await router.push('/projects/project-nexum/materials')
+    await router.isReady()
+    const wrapper = mount(ProjectMaterialLibraryPage, { global: { plugins: [createPinia(), router] } })
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="资料标题"]').exists()).toBe(true))
+
+    await wrapper.get('[aria-label="资料标题"]').setValue('未保存标题')
+    const confirmSpy = vi.fn().mockReturnValue(false)
+    vi.stubGlobal('confirm', confirmSpy)
+    await wrapper.get('.header-actions .primary-button').trigger('click')
+
+    expect(confirmSpy).toHaveBeenCalled()
+    expect((wrapper.get('[aria-label="资料标题"]').element as HTMLInputElement).value).toBe('未保存标题')
+    vi.unstubAllGlobals()
+  })
 })

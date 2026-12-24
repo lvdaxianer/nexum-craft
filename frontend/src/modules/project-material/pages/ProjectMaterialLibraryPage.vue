@@ -51,6 +51,8 @@ function selectMaterial(id: string) {
 }
 
 function newMaterial() {
+  if (saving.value) return
+  if (status.value === 'dirty' && !window.confirm('当前资料还有未保存修改，确定放弃并新建资料吗？')) return
   store.selected = null
   hydrate(null)
   showCreate.value = true
@@ -149,8 +151,8 @@ onMounted(() => {
         <p class="subhead">与项目共享的资料，可在线编辑，也可以作为 AI 上下文检索。</p>
       </div>
       <div class="header-actions">
-        <label class="upload-button" :class="{ disabled: saving }">上传资料<input type="file" :disabled="saving" hidden @change="onUpload"></label>
-        <button class="primary-button" type="button" @click="newMaterial">新建资料 ＋</button>
+        <div class="upload-control"><label class="upload-button" :class="{ disabled: saving }" title="支持任意资料，文本可在线编辑，附件最大 10MB">上传资料<input type="file" :disabled="saving" hidden @change="onUpload"></label><small>文本可在线编辑 · 附件最大 10MB</small></div>
+        <button class="primary-button" type="button" :disabled="saving" @click="newMaterial">新建资料 ＋</button>
       </div>
     </header>
 
@@ -215,6 +217,7 @@ onMounted(() => {
 h1 { margin: .35rem 0 0; color: var(--color-text-primary); font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -.07em; }
 .subhead { margin: .5rem 0 0; color: var(--color-text-secondary); font-size: .8rem; }
 .header-actions, .editor-actions { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.upload-control { display: grid; gap: .2rem; justify-items: start; }.upload-control small { color: var(--color-text-muted); font-size: .62rem; }
 .primary-button, .upload-button, .ghost-button { min-height: 2.25rem; padding: .55rem .8rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); font-size: .74rem; font-weight: 800; cursor: pointer; }
 .primary-button:disabled, .ghost-button:disabled, .upload-button.disabled { cursor: not-allowed; opacity: .55; }
 .upload-button { display: inline-flex; align-items: center; }
