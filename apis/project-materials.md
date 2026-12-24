@@ -18,6 +18,8 @@
 | `ProjectMaterialController` | `GET/PUT /projects/{projectId}/materials/{materialId}` | 5、6 | 已覆盖 |
 | `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/deprecate` | 7 | 已覆盖 |
 | `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/restore` | 8 | 已覆盖 |
+| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-search` | 9 | 已覆盖 |
+| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-read/{materialId}` | 10 | 已覆盖 |
 
 所有路径中的 `projectId` 和 `materialId` 均为 UUID。调用者只能访问自己有权访问的项目，项目已归档时仍可读取资料，写操作返回 `PROJECT_ARCHIVED`。
 
@@ -126,7 +128,25 @@ POST /api/v1/projects/{projectId}/materials/{materialId}/restore?version=1
 
 需要项目写权限和当前 `version`。成功返回 `200`，状态变为 `ACTIVE`，资料重新出现在默认列表和搜索结果中。
 
-## 9. 响应与错误示例
+## 9. AI 受控资料搜索
+
+```http
+GET /api/v1/projects/{projectId}/materials/ai-search?keyword=接口&groupName=技术资料&tags=API&page=1&pageSize=10
+```
+
+只返回 `ACTIVE` 且 `aiSearchable=true` 的资料。调用者仍必须是项目所有者或平台管理员；搜索结果包含标题、分组、标签、状态、版本和有限长度 `snippet`，不直接返回正文。
+
+`pageSize` 限制为 1-20，`tags` 可重复传递。跨项目、不可见项目或不存在项目统一返回 `404 NOT_FOUND`。该接口用于 Runtime/会话工具在项目范围内选择上下文来源。
+
+## 10. AI 受控资料读取
+
+```http
+GET /api/v1/projects/{projectId}/materials/ai-read/{materialId}
+```
+
+只有正常状态且允许 AI 读取的资料可以返回正文。已废弃资料或关闭 `aiSearchable` 的资料返回 `409 PROJECT_MATERIAL_INVALID_STATE`；返回内容包含 `projectId`、标题、分组、标签、版本和正文，便于 Runtime 记录来源。
+
+## 11. 响应与错误示例
 
 成功响应示例：
 

@@ -5,6 +5,8 @@ import com.nexumcraft.platform.common.api.ApiResponse;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.project.material.service.ProjectMaterialService;
+import com.nexumcraft.platform.project.material.service.ProjectMaterialAiAccessService;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialSearchResponse;
 import com.nexumcraft.platform.project.service.ProjectException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -43,10 +45,13 @@ public class ProjectMaterialController {
     private static final long MAX_TEXT_UPLOAD_BYTES = 200_000L;
 
     private final ProjectMaterialService service;
+    private final ProjectMaterialAiAccessService aiAccessService;
 
     /** 创建项目资料库控制器。 */
-    public ProjectMaterialController(ProjectMaterialService service) {
+    public ProjectMaterialController(ProjectMaterialService service,
+                                     ProjectMaterialAiAccessService aiAccessService) {
         this.service = service;
+        this.aiAccessService = aiAccessService;
     }
 
     /** 分页查询项目资料。 */
@@ -68,6 +73,29 @@ public class ProjectMaterialController {
             @PathVariable UUID projectId,
             @PathVariable UUID materialId) {
         return ApiResponse.success(service.get(actor, projectId, materialId));
+    }
+
+    /** 为项目会话提供正常且允许 AI 读取的资料搜索。 */
+    @GetMapping("/ai-search")
+    public ApiResponse<PageResponse<ProjectMaterialSearchResponse>> aiSearch(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String groupName,
+            @RequestParam(required = false) List<String> tags,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(20) int pageSize) {
+        return ApiResponse.success(aiAccessService.search(actor, projectId, keyword, groupName,
+                tags, page, pageSize));
+    }
+
+    /** 为项目会话读取一篇正常且允许 AI 读取的资料正文。 */
+    @GetMapping("/ai-read/{materialId}")
+    public ApiResponse<ProjectMaterialResponse> aiRead(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @PathVariable UUID materialId) {
+        return ApiResponse.success(aiAccessService.read(actor, projectId, materialId));
     }
 
     /** 创建 Markdown 项目资料。 */
