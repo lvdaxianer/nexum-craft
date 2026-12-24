@@ -215,6 +215,30 @@ systemctl restart nexum-craft-nginx.service
 
 Runtime 必须先能连接 PostgreSQL 并监听 `127.0.0.1:4317`，Backend 才能完成 Runtime 模型同步和会话创建。若只重启 Backend 而没有同步修复 Runtime 配置，页面错误不会消失。
 
+> 注意：本次物理机上的 systemd 单元通过 `Requires=` 关联 Runtime、Backend 和 Nginx。重启或停止 Runtime 可能会连带停止后两个服务。修改 Runtime bundle、插件文件或环境变量后，必须按 **Runtime → Backend → Nginx** 的顺序启动，并逐级等待健康检查通过；不要只启动最外层 Nginx。
+
+### 5.1.1 会话创建超时的 Runtime 插件检查
+
+创建会话时，Backend 会调用 Runtime 激活平台自带的 `token-usage` 插件。如果该插件没有被打进 Runtime bundle 的自动激活列表，Runtime 会等待浏览器权限回复；Backend 默认约 30 秒后超时，页面会显示“请求超时”，但会话记录可能已经写入数据库。这类问题不是 Agent 进程未启动。
+
+部署时同时检查以下三项：
+
+1. 运行时自动插件列表包含 `token-usage`（平台自带插件不应等待用户逐次授权）。
+2. 插件文件随发布物存在于 Runtime 旁的 `plugins/token-usage/` 目录，至少包括 `plugin.json` 和 `index.ts`；仅有清单而没有文件会导致激活失败。
+3. `NEXUM_USAGE_SINK_URL` 和 `NEXUM_USAGE_SINK_TOKEN` 出现在 Runtime 实际加载的 `EnvironmentFile` 中。本机服务使用 `/opt/nexum-craft/conf/nexum-craft.env`，只写入 secret 文件但未写入该文件不会生效。
+
+可用以下方式验证，不要回显 Token：
+
+```bash
+grep -E '^NEXUM_USAGE_SINK_URL=' /opt/nexum-craft/conf/nexum-craft.env
+test -n "$(sed -n 's/^NEXUM_USAGE_SINK_TOKEN=//p' /opt/nexum-craft/conf/nexum-craft.env)" \
+  && echo 'Runtime usage sink token configured'
+journalctl -u nexum-craft-runtime.service --since '-5 min' --no-pager \
+  | grep 'POST.*token-usage/activate.*status":200' || true
+```
+
+修复后，`POST /api/nexum/plugins/token-usage/activate` 应快速返回 `200`，创建会话接口应在数百毫秒内返回 `201`。如果仍然接近 30 秒，先检查实际生效的 bundle 和插件目录，再检查 Backend → Runtime Token 是否一致。
+
 ### 5.2 进程和健康检查
 
 ```bash
