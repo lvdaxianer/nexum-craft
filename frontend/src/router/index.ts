@@ -26,6 +26,7 @@ import ScenarioTemplateMarketplacePage from '@/modules/scenario-template/pages/S
 import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
+import ProjectMaterialLibraryPage from '@/modules/project-material/pages/ProjectMaterialLibraryPage.vue'
 import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
 
 declare module 'vue-router' {
@@ -56,6 +57,7 @@ const router = createRouter({
         },
         { path: 'projects', name: 'projects', component: ProjectListPage, meta: { title: '项目', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'projects/new', name: 'project-create', component: ProjectCreatePage, meta: { title: '新建项目', menuPermission: MENU_PERMISSION.PROJECTS } },
+        { path: 'projects/:id/materials', name: 'project-materials', component: ProjectMaterialLibraryPage, meta: { title: '项目资料库', menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'projects/:id', redirect: (to) => ({ path: '/projects', query: { drawer: String(to.params.id) } }), meta: { menuPermission: MENU_PERMISSION.PROJECTS } },
         { path: 'sessions', name: 'sessions', component: SessionModePage, meta: { title: '会话模式', menuPermission: MENU_PERMISSION.SESSIONS } },
         { path: 'sessions/archive', name: 'session-archive', component: SessionModePage, meta: { title: '归档会话', menuPermission: MENU_PERMISSION.SESSIONS } },

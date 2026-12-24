@@ -9,7 +9,7 @@
 
 ## 2. Project material frontend
 
-- [ ] 2.1 **Module-oriented boundary: project-material frontend**. Own `frontend/src/modules/project-material/**`, project routes, project entry links, mock handlers/fixtures and related i18n; out of scope are backend domain files and Runtime bridge code; dependency is the backend API contract from task 1; verify focused Vitest tests and `npm run typecheck`; handoff evidence is the page/component test output and a route smoke check.
+- [x] 2.1 **Module-oriented boundary: project-material frontend**. Own `frontend/src/modules/project-material/**`, project routes, project entry links, mock handlers/fixtures and related i18n; out of scope are backend domain files and Runtime bridge code; dependency is the backend API contract from task 1; verify focused Vitest tests and `npm run typecheck`; handoff evidence is the page/component test output and a route smoke check.
 - [ ] 2.2 Add project material API/store types and a project-card/detail entry that preserves project ID in the route; verify route and store tests keep project context and handle empty, loading, error and permission states.
 - [ ] 2.3 Build the material library list with group/tag filters, active/deprecated filter, paginated search, rename, deprecate/restore, upload and same-name conflict recovery; verify interaction tests cover pending state, repeated clicks, failed retry, delete-free recovery and stale search response handling.
 - [ ] 2.4 Build the Markdown editor with title editing, group/tag metadata, autosave status, manual retry and edit/preview split mode using the existing editor conventions; verify preview tests cover headings, lists, blockquotes, code and links, and save tests preserve drafts on failure.

@@ -35,6 +35,7 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
         <p>{{ project.description }}</p>
       </div>
       <RouterLink class="primary-action" :to="`/workspaces/new?project=${project.id}`">{{ t('ws.newWorkspace') }} <span aria-hidden="true">＋</span></RouterLink>
+      <RouterLink class="secondary-action" :to="`/projects/${project.id}/materials`">项目资料库 ↗</RouterLink>
     </section>
 
     <section class="detail-grid" :aria-label="t('pj.overviewAria')">
@@ -161,6 +162,19 @@ const hasProject = computed(() => projectState.value.some((item) => item.id === 
 }
 
 .primary-action:hover { background: var(--color-accent-soft-strong); }
+
+.secondary-action {
+  flex: 0 0 auto;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.secondary-action:hover { border-color: var(--color-accent-line); color: var(--color-accent); }
 
 .detail-grid {
   display: grid;

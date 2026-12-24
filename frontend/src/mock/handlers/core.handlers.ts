@@ -25,6 +25,9 @@ const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
 const PROJECT_METADATA_PATH = /^\/projects\/([^/]+)\/metadata$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
 const PROJECT_ARCHIVE_PATH = /^\/projects\/([^/]+)\/(archive|restore)$/
+const PROJECT_MATERIALS_PATH = /^\/projects\/([^/]+)\/materials$/
+const PROJECT_MATERIAL_ID_PATH = /^\/projects\/([^/]+)\/materials\/([^/]+)$/
+const PROJECT_MATERIAL_LIFECYCLE_PATH = /^\/projects\/([^/]+)\/materials\/([^/]+)\/(deprecate|restore)$/
 const WORKSPACE_PATH = /^\/workspaces$/
 const WORKSPACE_ID_PATH = /^\/workspaces\/([^/]+)$/
 const RENAME_PATH = /^\/workspaces\/([^/]+)\/name$/
@@ -110,7 +113,23 @@ export interface MockDatabase {
   sessionStatuses: Record<string, 'ACTIVE' | 'ARCHIVED'>
   syncStatuses: Record<string, WorkspaceSyncStatusRecord[]>
   materialsByWorkspace: Record<string, WorkspaceMaterialRecord[]>
+  projectMaterials: Record<string, MockProjectMaterial[]>
   versions: Record<string, WorkspaceVersionSummary[]>
+}
+
+interface MockProjectMaterial {
+  id: string
+  projectId: string
+  title: string
+  content: string
+  groupName: string | null
+  tags: string[]
+  status: 'ACTIVE' | 'DEPRECATED'
+  aiSearchable: boolean
+  currentVersion: number
+  version: number
+  createdAt: string
+  updatedAt: string
 }
 
 export type MockHandler = (request: ApiRequest, database: MockDatabase) => unknown
@@ -308,6 +327,13 @@ export function createMockDatabase(): MockDatabase {
       },
     ],
   }
+  const now = '2026-12-24T09:00:00Z'
+  const projectMaterials: Record<string, MockProjectMaterial[]> = {
+    'project-nexum': [
+      { id: 'material-overview', projectId: 'project-nexum', title: '项目上下文说明', content: '# 项目上下文\n\n这里沉淀项目目标、边界和关键约束。\n\n- 面向项目共享\n- 可作为 AI 上下文', groupName: '项目说明', tags: ['上下文', '需求'], status: 'ACTIVE', aiSearchable: true, currentVersion: 2, version: 2, createdAt: now, updatedAt: now },
+      { id: 'material-api', projectId: 'project-nexum', title: '接口约定', content: '## API 约定\n\n所有写入接口都需要携带版本号，发生冲突时保留本地草稿。', groupName: '技术资料', tags: ['API', '约定'], status: 'ACTIVE', aiSearchable: true, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
+    ],
+  }
   return {
     dashboardProjects: clone(dashboardProjectFixtures),
     dashboardActivities: clone(dashboardActivityFixtures),
@@ -349,6 +375,7 @@ export function createMockDatabase(): MockDatabase {
     sessionStatuses: {},
     syncStatuses,
     materialsByWorkspace: Object.fromEntries(workspaceFixtures.map((workspace) => [workspace.id, []])),
+    projectMaterials,
     versions,
   }
 }
@@ -370,6 +397,84 @@ function ensureProjectWritable(database: MockDatabase, projectId: string): Proje
   if (!project) throw new ApiError(404, 'PROJECT_NOT_FOUND', '项目不存在')
   if (project.archived) throw new ApiError(409, 'PROJECT_ARCHIVED', '项目已归档，请先恢复项目')
   return project
+}
+
+function ensureProject(database: MockDatabase, projectId: string): ProjectRecord {
+  const project = database.projects.find((item) => item.id === projectId)
+  if (!project) throw new ApiError(404, 'NOT_FOUND', '项目不存在')
+  return project
+}
+
+function materialId(request: ApiRequest) {
+  return getPathMatch(request.path, PROJECT_MATERIAL_ID_PATH)?.[2] ?? ''
+}
+
+function materialPage(items: MockProjectMaterial[], request: ApiRequest) {
+  const keyword = String(request.query?.keyword ?? '').trim().toLowerCase()
+  const includeDeprecated = request.query?.includeDeprecated === true || request.query?.includeDeprecated === 'true'
+  const filtered = items.filter((item) => (includeDeprecated || item.status === 'ACTIVE') && (!keyword || `${item.title} ${item.content} ${item.groupName ?? ''} ${item.tags.join(' ')}`.toLowerCase().includes(keyword)))
+  const page = Math.max(1, Number(request.query?.page ?? 1))
+  const pageSize = Math.min(100, Math.max(1, Number(request.query?.pageSize ?? 20)))
+  const start = (page - 1) * pageSize
+  return { items: clone(filtered.slice(start, start + pageSize)), page, pageSize, total: filtered.length, totalPages: filtered.length ? Math.ceil(filtered.length / pageSize) : 0 }
+}
+
+function handleListProjectMaterials(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_MATERIALS_PATH)?.[1] ?? ''
+  ensureProject(database, projectId)
+  return materialPage(database.projectMaterials[projectId] ?? [], request)
+}
+
+function handleGetProjectMaterial(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_MATERIAL_ID_PATH)?.[1] ?? ''
+  ensureProject(database, projectId)
+  const material = (database.projectMaterials[projectId] ?? []).find((item) => item.id === materialId(request))
+  if (!material) throw new ApiError(404, 'NOT_FOUND', '资料不存在')
+  return clone(material)
+}
+
+function materialInput(request: ApiRequest) {
+  if (request.body instanceof FormData) {
+    const file = request.body.get('file') as File | null
+    return { title: file?.name?.replace(/\.(markdown|md|txt)$/i, '') || '未命名资料', content: file ? `# ${file.name}\n\n已上传文本资料。` : '', groupName: String(request.body.get('groupName') ?? '') || null, tags: String(request.body.get('tags') ?? '').split(',').map((tag) => tag.trim()).filter(Boolean), aiSearchable: true }
+  }
+  return readBody<{ title: string; content: string; groupName?: string | null; tags?: string[]; aiSearchable?: boolean }>(request)
+}
+
+function handleCreateProjectMaterial(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_MATERIALS_PATH)?.[1] ?? ''
+  ensureProjectWritable(database, projectId)
+  const input = materialInput(request)
+  const materials = database.projectMaterials[projectId] ?? (database.projectMaterials[projectId] = [])
+  const duplicate = materials.some((item) => item.title.trim().toLowerCase() === input.title.trim().toLowerCase() && (item.groupName ?? '') === (input.groupName?.trim() ?? ''))
+  if (duplicate) throw new ApiError(409, 'PROJECT_MATERIAL_TITLE_CONFLICT', '同一分组中已有同名资料')
+  const now = new Date().toISOString()
+  const material: MockProjectMaterial = { id: createId('material'), projectId, title: input.title.trim(), content: input.content ?? '', groupName: input.groupName?.trim() || null, tags: input.tags ?? [], status: 'ACTIVE', aiSearchable: input.aiSearchable !== false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now }
+  materials.unshift(material)
+  return clone(material)
+}
+
+function handleUpdateProjectMaterial(request: ApiRequest, database: MockDatabase) {
+  const projectId = getPathMatch(request.path, PROJECT_MATERIAL_ID_PATH)?.[1] ?? ''
+  ensureProjectWritable(database, projectId)
+  const material = (database.projectMaterials[projectId] ?? []).find((item) => item.id === materialId(request))
+  if (!material) throw new ApiError(404, 'NOT_FOUND', '资料不存在')
+  const input = materialInput(request) as { title: string; content: string; groupName?: string | null; tags?: string[]; version?: number; aiSearchable?: boolean }
+  if (Number(input.version) !== material.version) throw new ApiError(409, 'PROJECT_MATERIAL_VERSION_CONFLICT', '资料版本已更新')
+  material.title = input.title.trim(); material.content = input.content ?? ''; material.groupName = input.groupName?.trim() || null; material.tags = input.tags ?? []; material.aiSearchable = input.aiSearchable !== false; material.currentVersion += 1; material.version += 1; material.updatedAt = new Date().toISOString()
+  return clone(material)
+}
+
+function handleProjectMaterialLifecycle(request: ApiRequest, database: MockDatabase) {
+  const match = getPathMatch(request.path, PROJECT_MATERIAL_LIFECYCLE_PATH)
+  const projectId = match?.[1] ?? ''
+  ensureProjectWritable(database, projectId)
+  const material = (database.projectMaterials[projectId] ?? []).find((item) => item.id === match?.[2])
+  if (!material) throw new ApiError(404, 'NOT_FOUND', '资料不存在')
+  if (Number(request.query?.version) !== material.version) throw new ApiError(409, 'PROJECT_MATERIAL_VERSION_CONFLICT', '资料版本已更新')
+  material.status = match?.[3] === 'deprecate' ? 'DEPRECATED' : 'ACTIVE'
+  material.updatedAt = new Date().toISOString()
+  return clone(material)
 }
 
 function ensureWorkspaceWritable(database: MockDatabase, workspaceId: string): WorkspaceRecord {
@@ -1550,6 +1655,11 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'POST', pattern: PROJECT_PROVISION_PATH, handler: provisionProject },
     { method: 'POST', pattern: PROJECT_PATH, handler: createProject },
     { method: 'POST', pattern: PROJECT_ARCHIVE_PATH, handler: handleProjectArchive },
+    { method: 'GET', pattern: PROJECT_MATERIALS_PATH, handler: handleListProjectMaterials },
+    { method: 'POST', pattern: PROJECT_MATERIALS_PATH, handler: handleCreateProjectMaterial },
+    { method: 'GET', pattern: PROJECT_MATERIAL_ID_PATH, handler: handleGetProjectMaterial },
+    { method: 'PUT', pattern: PROJECT_MATERIAL_ID_PATH, handler: handleUpdateProjectMaterial },
+    { method: 'POST', pattern: PROJECT_MATERIAL_LIFECYCLE_PATH, handler: handleProjectMaterialLifecycle },
     { method: 'GET', pattern: WORKSPACE_PATH, handler: handleListWorkspaces },
     { method: 'GET', pattern: WORKSPACE_ID_PATH, handler: handleWorkspaceDetail },
     { method: 'PATCH', pattern: RENAME_PATH, handler: handleWorkspaceRename },
