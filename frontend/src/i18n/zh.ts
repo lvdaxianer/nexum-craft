@@ -961,7 +961,7 @@ export const zh: Record<string, string> = {
   'mk.zipLabel': 'Skill ZIP 包',
   'mk.uploadDropPrefix': '拖拽 ZIP 到这里，或',
   'mk.uploadDropClick': '点击选择',
-  'mk.uploadHint': '支持根目录 SKILL.md 或唯一顶层目录，压缩包最大 100 MB',
+  'mk.uploadHint': '支持根目录 SKILL.md 或唯一顶层目录，根目录普通文件会忽略，压缩包最大 100 MB',
   'mk.removeFileAria': '移除已选择的文件',
   'mk.remove': '移除',
   'mk.submitReview': '提交审核',

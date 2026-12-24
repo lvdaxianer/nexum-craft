@@ -107,14 +107,14 @@ Runtime Global Registry 引用是平台级显式操作，与 PUBLIC 发布状态
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `file` | 文件 | 是 | ZIP Skill 包；支持根目录 `SKILL.md`、唯一顶层目录，或多个顶层 Skill 目录 |
+| `file` | 文件 | 是 | ZIP Skill 包；多 Skill 包按顶层 Skill 文件夹处理，每个文件夹必须包含直接子路径 `SKILL.md`；兼容单个根目录 `SKILL.md` |
 
 服务端限制 ZIP 原始大小 100 MB、条目数 2000、解压后总大小 500 MB，并拒绝路径穿越、重复条目及不安全路径。
 扁平包名称取 ZIP 文件名去掉 `.zip`；单目录包名称取唯一顶层目录名。服务端从 `SKILL.md` frontmatter 的
 `description` 字段提取描述，标签固定为空数组。
 
 多 Skill ZIP 形如 `zz.zip/A/SKILL.md`、`zz.zip/B/SKILL.md`、`zz.zip/C/SKILL.md`；每个顶层目录必须包含直接子路径
-`<目录名>/SKILL.md`，不能混入顶层普通文件。服务端为每个目录生成独立资源和独立 ZIP 对象；任一目录非法、同批次名称重复或对象存储失败时整批失败，不返回部分资源。
+`<目录名>/SKILL.md`。根目录普通文件会被忽略，不参与 Skill 解析和上传。服务端为每个目录生成独立资源和独立 ZIP 对象；任一目录非法、同批次名称重复或对象存储失败时整批失败，不返回部分资源。
 
 成功响应统一为批量结构，即使只有一个 Skill 也返回 `data.skills`：
 

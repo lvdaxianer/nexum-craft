@@ -961,7 +961,7 @@ export const en: Record<string, string> = {
   'mk.zipLabel': 'Skill ZIP package',
   'mk.uploadDropPrefix': 'Drag a ZIP here, or',
   'mk.uploadDropClick': 'click to select',
-  'mk.uploadHint': 'Supports SKILL.md at the root or a single top-level directory; max 100 MB',
+  'mk.uploadHint': 'Supports SKILL.md at the root or a single top-level directory; root-level ordinary files are ignored; max 100 MB',
   'mk.removeFileAria': 'Remove selected file',
   'mk.remove': 'Remove',
   'mk.submitReview': 'Submit for review',
