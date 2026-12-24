@@ -93,3 +93,4 @@ nexum:
       password: ${NEXUM_AUTH_ADMIN_PASSWORD:}
       display-name: ${NEXUM_AUTH_ADMIN_DISPLAY_NAME:}
       sync-password: ${NEXUM_AUTH_ADMIN_SYNC_PASSWORD:false}
+      required: ${NEXUM_AUTH_ADMIN_REQUIRED:false}
