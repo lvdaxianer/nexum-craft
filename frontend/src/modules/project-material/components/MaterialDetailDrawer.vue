@@ -5,7 +5,7 @@ import { Close, Download } from '@element-plus/icons-vue'
 import { ApiError } from '@/api'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { useI18n } from '@/i18n'
-import { downloadProjectMaterialRequest, saveBlobAsFile } from '../api'
+import { downloadProjectMaterialRequest, saveBlobAsFile, type ProjectMaterial } from '../api'
 import { formatFileSize, getMaterialKind, isTextEditableMaterial } from '../utils/material-kind'
 import { useProjectMaterialStore } from '../stores/project-material.store'
 import { useMaterialDrawerState } from '../composables/use-material-drawer'
@@ -13,12 +13,14 @@ import MaterialAttachmentPreview from './MaterialAttachmentPreview.vue'
 import MaterialMarkdownEditor from './MaterialMarkdownEditor.vue'
 
 const props = defineProps<{ materialId: string }>()
-const emit = defineEmits<{ requestClose: []; discardClose: [] }>()
+const emit = defineEmits<{ requestClose: []; discardClose: []; created: [materialId: string] }>()
 const { t, locale } = useI18n()
 const store = useProjectMaterialStore()
 const { detailDrawerView, justUploadedId } = useMaterialDrawerState()
+const isNewDraft = computed(() => props.materialId === 'new')
+const draftDetail: ProjectMaterial = { id: 'new', projectId: store.projectId, title: '', originalFilename: null, contentType: 'text/markdown', fileSize: 0, downloadable: false, groupName: null, tags: [], status: 'ACTIVE', aiSearchable: true, currentVersion: 0, version: 0, updatedAt: '', content: '', createdAt: '' }
 
-const detail = computed(() => store.details[props.materialId])
+const detail = computed(() => store.details[props.materialId] || (isNewDraft.value ? draftDetail : undefined))
 const editorRef = ref<InstanceType<typeof MaterialMarkdownEditor>>()
 
 const downloading = ref(false)
@@ -37,7 +39,7 @@ const formatLabel = computed(() => {
   const kind = getMaterialKind(detail.value || {})
   return t({ markdown: 'mat.formatMarkdown', pdf: 'mat.formatPdf', word: 'mat.formatWord', excel: 'mat.formatExcel', image: 'mat.formatImage', other: 'mat.formatOther' }[kind])
 })
-const headerTitle = computed(() => detail.value ? (isTextEditableMaterial(detail.value) ? detail.value.title : (detail.value.originalFilename || detail.value.title)) : t('mat.preview'))
+const headerTitle = computed(() => isNewDraft.value ? t('mat.createTitle') : detail.value ? (isTextEditableMaterial(detail.value) ? detail.value.title : (detail.value.originalFilename || detail.value.title)) : t('mat.preview'))
 const updatedLabel = computed(() => {
   if (!detail.value?.updatedAt) return ''
   return new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(detail.value.updatedAt))
@@ -55,7 +57,7 @@ watch([infoTitle, infoGroup, infoTags, infoAi], () => {
 })
 
 onMounted(() => {
-  if (!store.details[props.materialId]) void store.open(props.materialId)
+  if (!isNewDraft.value && !store.details[props.materialId]) void store.open(props.materialId)
 })
 
 function hydrateInfo() {
@@ -121,9 +123,9 @@ defineExpose({ beforeClose })
   <div class="detail-drawer-shell">
     <header class="detail-header">
       <div class="detail-heading">
-        <p class="eyebrow">{{ detail && isTextEditableMaterial(detail) ? t('mat.mdEyebrow') : t('mat.docEyebrow') }}</p>
+        <p class="eyebrow">{{ detail && (isNewDraft || isTextEditableMaterial(detail)) ? t('mat.mdEyebrow') : t('mat.docEyebrow') }}</p>
         <h2 class="detail-title" :title="headerTitle">{{ headerTitle }}</h2>
-        <div v-if="detail" class="detail-meta">
+        <div v-if="detail && !isNewDraft" class="detail-meta">
           <span v-if="detail.originalFilename" class="mono">{{ detail.originalFilename }}</span><span v-else>{{ formatLabel }}</span>
           <span>·</span><span class="mono">{{ formatFileSize(detail.fileSize) }}</span>
           <span>·</span><span class="mono">v{{ detail.currentVersion }}</span>
@@ -132,12 +134,12 @@ defineExpose({ beforeClose })
         </div>
       </div>
       <div class="detail-header-actions">
-        <ElButton v-if="detail && detailDrawerView === 'content'" size="small" :icon="Download" :loading="downloading" :disabled="downloading" @click="downloadCurrent">{{ t('mat.downloadOriginal') }}</ElButton>
+        <ElButton v-if="detail && !isNewDraft && detailDrawerView === 'content'" size="small" :icon="Download" :loading="downloading" :disabled="downloading" @click="downloadCurrent">{{ t('mat.downloadOriginal') }}</ElButton>
         <ElButton size="small" class="close-icon-btn" :icon="Close" :aria-label="t('mat.close')" data-testid="close-detail-drawer" @click="emit('requestClose')" />
       </div>
     </header>
 
-    <div v-if="detail" class="detail-viewbar">
+    <div v-if="detail && !isNewDraft" class="detail-viewbar">
       <ElRadioGroup :model-value="detailDrawerView" size="small" @update:model-value="(val: string | number | boolean | undefined) => detailDrawerView = val === 'info' ? 'info' : 'content'">
         <ElRadioButton value="content">{{ isTextEditableMaterial(detail) ? t('mat.modeSplit') : t('mat.preview') }}</ElRadioButton>
         <ElRadioButton value="info">{{ t('mat.info') }}</ElRadioButton>
@@ -183,7 +185,7 @@ defineExpose({ beforeClose })
       <div class="info-actions"><ElButton type="primary" data-testid="save-info-button" :loading="infoSaving" :disabled="infoSaving || !infoDirty" @click="saveInfo">{{ t('mat.infoSave') }}</ElButton></div>
     </div>
 
-    <MaterialMarkdownEditor v-else-if="isTextEditableMaterial(detail)" ref="editorRef" :material-id="props.materialId" @discard-close="emit('discardClose')" />
+    <MaterialMarkdownEditor v-else-if="isTextEditableMaterial(detail)" ref="editorRef" :material-id="props.materialId" @created="(id: string) => emit('created', id)" @discard-close="emit('discardClose')" />
     <MaterialAttachmentPreview v-else :material-id="props.materialId" />
   </div>
 </template>

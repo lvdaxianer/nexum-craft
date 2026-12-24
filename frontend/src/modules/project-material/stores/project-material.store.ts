@@ -181,6 +181,7 @@ export const useProjectMaterialStore = defineStore('project-material', () => {
     saveError.value = ''
     try {
       const material = await createProjectMaterialRequest(projectId.value, input)
+      details.value[material.id] = material
       selected.value = material
       await load({ page: 1 })
       return material

@@ -248,54 +248,15 @@ async function submitUploadForm() {
   }
 }
 
-const createOpen = ref(false)
-const creating = ref(false)
-const createTitle = ref('')
-const createGroup = ref('')
-const createTags = ref('')
-const createContent = ref('')
-const createOpenAfter = ref(true)
-const createError = ref('')
-
 function openCreateDrawer() {
-  createTitle.value = ''
-  createGroup.value = ''
-  createTags.value = ''
-  createContent.value = ''
-  createOpenAfter.value = true
-  createError.value = ''
-  createOpen.value = true
+  justUploadedId.value = null
+  detailDrawerView.value = 'content'
+  detailDrawerMaterialId.value = 'new'
+  detailDrawerOpen.value = true
 }
 
-function beforeCreateClose(done: () => void) {
-  if (!creating.value) done()
-}
-
-function closeCreateDrawer() {
-  if (!creating.value) createOpen.value = false
-}
-
-async function submitCreateForm() {
-  if (creating.value) return
-  createError.value = ''
-  if (!createTitle.value.trim()) { createError.value = t('mat.titleRequired'); return }
-  creating.value = true
-  const openAfter = createOpenAfter.value
-  try {
-    const material = await store.create({
-      title: createTitle.value.trim(), content: createContent.value,
-      groupName: createGroup.value.trim() || null,
-      tags: createTags.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 16),
-      aiSearchable: true,
-    })
-    createOpen.value = false
-    if (openAfter) openContentDrawer(material.id, 'content')
-    else notify('success', t('mat.createSuccess', { name: material.title }))
-  } catch (requestError) {
-    createError.value = store.saveError || (requestError instanceof Error ? requestError.message : t('mat.saveFailed'))
-  } finally {
-    creating.value = false
-  }
+function onDraftCreated(materialId: string) {
+  if (detailDrawerMaterialId.value === 'new') detailDrawerMaterialId.value = materialId
 }
 
 const confirmAction = ref<'deprecate' | 'restore' | null>(null)
@@ -521,6 +482,7 @@ onBeforeUnmount(() => {
           :material-id="detailDrawerMaterialId"
           @request-close="requestCloseDetail"
           @discard-close="discardAndCloseDetail"
+          @created="onDraftCreated"
         />
       </div>
     </ElDrawer>
@@ -557,25 +519,6 @@ onBeforeUnmount(() => {
       </div>
       <template #footer>
         <template v-if="uploadOpen"><ElButton :disabled="submittingUpload" @click="closeUploadDrawer">{{ t('mat.cancel') }}</ElButton><ElButton type="primary" :loading="submittingUpload" :disabled="submittingUpload || !selectedUploadFile" data-testid="submit-upload-button" @click="submitUploadForm">{{ submittingUpload ? t('mat.uploading') : t('mat.submitUpload') }}</ElButton></template>
-      </template>
-    </ElDrawer>
-
-    <ElDrawer v-model="createOpen" :title="t('mat.createTitle')" size="min(560px, 90vw)" direction="rtl" destroy-on-close :before-close="beforeCreateClose" class="material-form-drawer">
-      <div v-if="createOpen" class="form-drawer-body">
-        <p class="form-subtitle">{{ t('mat.createSub') }}</p>
-        <ElForm label-position="top" @submit.prevent>
-          <ElFormItem :label="t('mat.fieldTitle')" required><ElInput v-model="createTitle" :disabled="creating" maxlength="160" /></ElFormItem>
-          <div class="form-grid-two">
-            <ElFormItem :label="t('mat.fieldGroup')"><ElInput v-model="createGroup" :disabled="creating" maxlength="128" :placeholder="t('mat.groupPh')" /></ElFormItem>
-            <ElFormItem :label="t('mat.fieldTags')"><ElInput v-model="createTags" :disabled="creating" :placeholder="t('mat.fieldTagsPh')" /></ElFormItem>
-          </div>
-          <ElFormItem :label="t('mat.fieldContent')"><ElInput v-model="createContent" type="textarea" :rows="10" :disabled="creating" placeholder="# Markdown" /></ElFormItem>
-          <ElFormItem><ElCheckbox v-model="createOpenAfter" :disabled="creating">{{ t('mat.openAfterCreate') }}</ElCheckbox></ElFormItem>
-        </ElForm>
-        <ElAlert v-if="createError" type="error" :title="createError" :closable="false" show-icon role="alert" />
-      </div>
-      <template #footer>
-        <template v-if="createOpen"><ElButton :disabled="creating" @click="closeCreateDrawer">{{ t('mat.cancel') }}</ElButton><ElButton type="primary" :loading="creating" :disabled="creating" data-testid="submit-create-button" @click="submitCreateForm">{{ creating ? t('mat.saving') : t('mat.save') }}</ElButton></template>
       </template>
     </ElDrawer>
 
