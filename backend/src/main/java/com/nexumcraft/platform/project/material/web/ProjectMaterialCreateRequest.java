@@ -11,7 +11,7 @@ import java.util.List;
  */
 public record ProjectMaterialCreateRequest(
         @NotBlank @Size(max = 160) String title,
-        @Size(max = 200_000) String content,
+        String content,
         @Size(max = 128) String groupName,
         List<@Size(max = 64) String> tags,
         Boolean aiSearchable) {

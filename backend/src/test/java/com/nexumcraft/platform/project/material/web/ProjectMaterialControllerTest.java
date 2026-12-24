@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
-import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.project.service.ProjectException;
 
 class ProjectMaterialControllerTest {
@@ -89,7 +87,7 @@ class ProjectMaterialControllerTest {
     }
 
     @Test
-    void acceptsBinaryAttachmentButRejectsOversizedUploadBeforeServiceCall() {
+    void acceptsBinaryAttachmentWithoutApplyingAnArtificialSizeLimit() {
         MultipartFile attachment = new MockMultipartFile(
                 "file", "规则.pdf", "application/pdf", "pdf".getBytes());
         ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
@@ -100,12 +98,15 @@ class ProjectMaterialControllerTest {
         verify(service).upload(eq(actor), eq(projectId), eq("规则.pdf"), eq("application/pdf"),
                 any(byte[].class), eq(null), eq(List.of()));
 
-        MultipartFile oversized = new MockMultipartFile(
+        MultipartFile largeAttachment = new MockMultipartFile(
                 "file", "规则.zip", "application/zip", new byte[10_000_001]);
-        assertThatThrownBy(() -> controller.upload(actor, projectId, oversized, null, null))
-                .isInstanceOf(ProjectException.class)
-                .extracting("errorCode")
-                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        when(service.upload(eq(actor), eq(projectId), eq("规则.zip"), eq("application/zip"),
+                any(byte[].class), eq(null), eq(List.of()))).thenReturn(response);
+
+        assertThat(controller.upload(actor, projectId, largeAttachment, null, null).getBody().data())
+                .isSameAs(response);
+        verify(service).upload(eq(actor), eq(projectId), eq("规则.zip"), eq("application/zip"),
+                any(byte[].class), eq(null), eq(List.of()));
     }
 
     @Test

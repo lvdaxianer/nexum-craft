@@ -63,4 +63,14 @@ class ProjectMaterialTest {
 
         assertThat(new String(material.downloadContent())).isEqualTo("新内容");
     }
+
+    @Test
+    void keepsLargeMarkdownContentWithoutAnArtificialApplicationLimit() {
+        String content = "正文".repeat(100_001);
+
+        ProjectMaterial material = ProjectMaterial.create(
+                PLATFORM_ID, PROJECT_ID, "大资料", content);
+
+        assertThat(material.getContent()).hasSize(content.length());
+    }
 }

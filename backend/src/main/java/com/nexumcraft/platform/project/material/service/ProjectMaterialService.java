@@ -35,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ProjectMaterialService {
-    private static final int MAX_UPLOAD_BYTES = 10_000_000;
     private final ProjectMaterialRepository repository;
     private final ProjectMaterialVersionRepository versionRepository;
     private final ProjectRepository projectRepository;
@@ -118,8 +117,7 @@ public class ProjectMaterialService {
     public ProjectMaterialResponse upload(AuthenticatedUser actor, UUID projectId,
                                           String filename, String contentType, byte[] bytes,
                                           String groupName, List<String> tags) {
-        if (filename == null || filename.isBlank() || bytes == null || bytes.length == 0
-                || bytes.length > MAX_UPLOAD_BYTES) {
+        if (filename == null || filename.isBlank() || bytes == null || bytes.length == 0) {
             throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
         }
         ProjectConfiguration project = findWritableProject(actor, projectId);
@@ -128,9 +126,6 @@ public class ProjectMaterialService {
         ensureTitleAvailable(actor.platformId(), project.getId(), normalizedGroup, title, null);
         String normalizedContent = isTextContent(filename, contentType)
                 ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : "";
-        if (normalizedContent.length() > 200_000) {
-            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
-        }
         ProjectMaterial material = ProjectMaterial.create(actor.platformId(), project.getId(),
                 title, normalizedContent);
         material.moveTo(normalizedGroup);
