@@ -18,7 +18,6 @@ import { useProjectMaterialStore } from '../stores/project-material.store'
 import { useMaterialDrawerState } from '../composables/use-material-drawer'
 import MaterialDetailDrawer from '../components/MaterialDetailDrawer.vue'
 
-const MAX_UPLOAD_BYTES = 10_000_000
 const route = useRoute()
 const { t, locale } = useI18n()
 const store = useProjectMaterialStore()
@@ -188,12 +187,6 @@ function resetUploadForm() {
 }
 
 function applySelectedFile(raw: File) {
-  if (raw.size > MAX_UPLOAD_BYTES) {
-    uploadError.value = t('mat.fileTooLarge')
-    selectedUploadFile.value = null
-    uploadFileList.value = []
-    return
-  }
   selectedUploadFile.value = raw
   uploadError.value = ''
 }

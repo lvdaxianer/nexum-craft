@@ -1,6 +1,11 @@
 spring:
   application:
     name: nexum-craft-backend
+  servlet:
+    multipart:
+      max-file-size: -1B
+      max-request-size: -1B
+      file-size-threshold: 1MB
   profiles:
     default: dev
   jpa:

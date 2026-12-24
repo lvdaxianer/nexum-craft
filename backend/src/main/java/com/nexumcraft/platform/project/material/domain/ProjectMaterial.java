@@ -151,7 +151,7 @@ public class ProjectMaterial extends BasePlatformEntity {
     }
 
     private static String normalizeContent(String value) {
-        if (value == null || value.length() > 200_000) {
+        if (value == null) {
             throw new IllegalArgumentException("资料正文无效");
         }
         return value;

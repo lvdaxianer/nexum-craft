@@ -44,8 +44,6 @@ import org.springframework.web.multipart.MultipartFile;
 @Validated
 @RequestMapping("/api/v1/projects/{projectId}/materials")
 public class ProjectMaterialController {
-    private static final long MAX_UPLOAD_BYTES = 10_000_000L;
-
     private final ProjectMaterialService service;
     private final ProjectMaterialAiAccessService aiAccessService;
 
@@ -183,10 +181,10 @@ public class ProjectMaterialController {
         return ApiResponse.success(service.restore(actor, projectId, materialId, version));
     }
 
-    /** 校验上传文件的大小和基本元数据。 */
+    /** 校验上传文件的基本元数据，大小交由 multipart 与存储策略管理。 */
     private boolean isValidUpload(MultipartFile file) {
         return file != null && !file.isEmpty() && file.getOriginalFilename() != null
-                && !file.getOriginalFilename().isBlank() && file.getSize() <= MAX_UPLOAD_BYTES;
+                && !file.getOriginalFilename().isBlank();
     }
 
     /** 解析逗号分隔的资料标签。 */

@@ -206,6 +206,21 @@ describe('ProjectMaterialLibraryPage', () => {
     expect(q('.material-upload-success-banner')?.textContent).toContain('资料已上传')
   })
 
+  it('keeps a large file selected without a client-side size rejection', async () => {
+    wrapper = await mountPage()
+    ;(q<HTMLButtonElement>('[data-testid="open-upload-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('.el-upload input[type="file"]')).not.toBeNull())
+
+    const fileInput = q<HTMLInputElement>('.el-upload input[type="file"]')!
+    const largeFile = new File([new Uint8Array(10_000_001)], '大型资料.zip', { type: 'application/zip' })
+    Object.defineProperty(fileInput, 'files', { value: [largeFile], configurable: true })
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(q('[data-testid="upload-error"]')).toBeNull()
+    expect(q<HTMLButtonElement>('[data-testid="submit-upload-button"]')?.disabled).toBe(false)
+  })
+
   it('requires explicit confirmation before deprecating and keeps dialog open on failure', async () => {
     wrapper = await mountPage()
     const requestSpy = vi.spyOn(mockApiTransport, 'request')
