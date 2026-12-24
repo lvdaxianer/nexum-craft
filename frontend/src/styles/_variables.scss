@@ -57,3 +57,26 @@
   --breakpoint-tablet: 56rem;
   --breakpoint-mobile: 40rem;
 }
+
+:root {
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-md: 14px;
+  --font-size-title: 22px;
+  --font-size-doc-h1: 1.2rem;
+  --font-size-doc-h2: 1rem;
+  --color-pdf-soft: #fcebea;
+  --color-pdf-ink: #b42318;
+  --color-doc-soft: #e9f0fd;
+  --color-doc-ink: #1d4ed8;
+  --color-xls-soft: #e6f5ea;
+  --color-img-soft: #e5f4f1;
+  --color-img-ink: #0f766e;
+  --color-danger-ink: #b42318;
+  --color-warning-ink: #92400e;
+  --color-preview-canvas: #edf2ee;
+  --color-paper: #ffffff;
+  --shadow-drawer-preview: -12px 0 34px rgba(15, 23, 18, 0.16);
+  --shadow-paper-sheet: 0 2px 12px rgba(15, 23, 18, 0.1);
+}

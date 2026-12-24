@@ -1,6 +1,7 @@
 import { ApiError, type ApiRequest, type ApiTransport } from './client'
 import { createApiSuccessResponse, isApiSuccessResponse, unwrapApiSuccessResponse } from './response'
-import { createCoreHandlers, createMockDatabase, type MockDatabase } from '@/mock/handlers/core.handlers'
+import { createCoreHandlers, createMockDatabase, getMockMaterialFile, type MockDatabase } from '@/mock/handlers/core.handlers'
+import { buildMockMaterialDownload } from '@/mock/material-binaries'
 
 const DEFAULT_DELAY_MS = 220
 let database: MockDatabase = createMockDatabase()
@@ -80,4 +81,10 @@ export function resetMockApi() {
   database = createMockDatabase()
   delayMs = DEFAULT_DELAY_MS
   failures.clear()
+}
+
+export async function downloadMockProjectMaterialBlob(projectId: string, materialId: string): Promise<{ blob: Blob; filename: string }> {
+  const material = (database.projectMaterials[projectId] ?? []).find((item) => item.id === materialId)
+  if (!material) throw new ApiError(404, 'NOT_FOUND', '资料不存在')
+  return buildMockMaterialDownload(material, getMockMaterialFile(materialId))
 }

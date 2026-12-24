@@ -69,6 +69,14 @@ export function applyMarkdownAction(
   return { text, selectionStart: selectionOffset, selectionEnd: selectionOffset + content.length }
 }
 
+function isTableSeparator(line?: string): boolean {
+  return Boolean(line && line.includes('-') && /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(line))
+}
+
+function splitTableRow(line: string): string[] {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+}
+
 export function renderMarkdown(source: string): string {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const html: string[] = []
@@ -89,7 +97,8 @@ export function renderMarkdown(source: string): string {
     }
   }
 
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex]
     const trimmed = line.trim()
     if (trimmed.startsWith('```')) {
       flushParagraph()
@@ -105,6 +114,20 @@ export function renderMarkdown(source: string): string {
     }
     if (inCodeBlock) {
       html.push(escapeHtml(line))
+      continue
+    }
+    if (trimmed.startsWith('|') && isTableSeparator(lines[lineIndex + 1])) {
+      flushParagraph()
+      closeList()
+      const headers = splitTableRow(trimmed)
+      const bodyRows: string[][] = []
+      lineIndex += 2
+      while (lineIndex < lines.length && lines[lineIndex].trim().startsWith('|') && lines[lineIndex].trim()) {
+        bodyRows.push(splitTableRow(lines[lineIndex]))
+        lineIndex++
+      }
+      lineIndex--
+      html.push(`<table><thead><tr>${headers.map((cell) => `<th>${renderInline(escapeHtml(cell))}</th>`).join('')}</tr></thead><tbody>${bodyRows.map((row) => `<tr>${headers.map((_, colIndex) => `<td>${renderInline(escapeHtml(row[colIndex] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>`)
       continue
     }
     if (!trimmed) {

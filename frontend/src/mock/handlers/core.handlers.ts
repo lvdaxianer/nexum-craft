@@ -1,4 +1,5 @@
 import { ApiError, type ApiRequest } from '@/api/client'
+import { matchesMaterialKind } from '@/modules/project-material/utils/material-kind'
 import type { CodingFile } from '@/modules/coding/api'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
 import type { WorkspaceRecord, WorkspaceSnapshot, WorkspaceTask } from '@/modules/workspace/stores/workspace.store'
@@ -115,6 +116,16 @@ export interface MockDatabase {
   materialsByWorkspace: Record<string, WorkspaceMaterialRecord[]>
   projectMaterials: Record<string, MockProjectMaterial[]>
   versions: Record<string, WorkspaceVersionSummary[]>
+}
+
+const mockMaterialFiles = new Map<string, Blob>()
+
+export function getMockMaterialFile(id: string): Blob | undefined {
+  return mockMaterialFiles.get(id)
+}
+
+function clearMockMaterialFiles(): void {
+  mockMaterialFiles.clear()
 }
 
 interface MockProjectMaterial {
@@ -331,11 +342,17 @@ export function createMockDatabase(): MockDatabase {
       },
     ],
   }
+  clearMockMaterialFiles()
   const now = '2026-12-24T09:00:00Z'
+  const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   const projectMaterials: Record<string, MockProjectMaterial[]> = {
     'project-nexum': [
-      { id: 'material-overview', projectId: 'project-nexum', title: '项目上下文说明', content: '# 项目上下文\n\n这里沉淀项目目标、边界和关键约束。\n\n- 面向项目共享\n- 可作为 AI 上下文', groupName: '项目说明', tags: ['上下文', '需求'], status: 'ACTIVE', aiSearchable: true, currentVersion: 2, version: 2, createdAt: now, updatedAt: now },
-      { id: 'material-api', projectId: 'project-nexum', title: '接口约定', content: '## API 约定\n\n所有写入接口都需要携带版本号，发生冲突时保留本地草稿。', groupName: '技术资料', tags: ['API', '约定'], status: 'ACTIVE', aiSearchable: true, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
+      { id: 'material-overview', projectId: 'project-nexum', title: '项目上下文说明', content: '# 项目上下文\n\n这里沉淀项目目标、边界和关键约束。\n\n- 面向项目共享\n- 可作为 AI 上下文\n\n## 协作约定\n\n| 模块 | 负责人 |\n| --- | --- |\n| 资料库 | 陈默 |\n| 运行时 | 周远 |', originalFilename: null, contentType: 'text/markdown', fileSize: 186, downloadable: true, groupName: '项目说明', tags: ['上下文', '需求'], status: 'ACTIVE', aiSearchable: true, currentVersion: 2, version: 2, createdAt: now, updatedAt: now },
+      { id: 'material-api', projectId: 'project-nexum', title: '接口约定', content: '## API 约定\n\n所有写入接口都需要携带版本号，发生冲突时保留本地草稿。', originalFilename: null, contentType: 'text/markdown', fileSize: 128, downloadable: true, groupName: '技术资料', tags: ['API', '约定'], status: 'ACTIVE', aiSearchable: true, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
+      { id: 'material-expense-pdf', projectId: 'project-nexum', title: '12月份费用报销', originalFilename: '12月份费用报销.pdf', contentType: 'application/pdf', fileSize: 8420, downloadable: true, content: '', groupName: '报销', tags: ['报销', '财务'], status: 'ACTIVE', aiSearchable: false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
+      { id: 'material-prd-docx', projectId: 'project-nexum', title: '产品需求说明书', originalFilename: '产品需求说明书.docx', contentType: docxMime, fileSize: 18432, downloadable: true, content: '', groupName: '需求文档', tags: ['需求', '评审'], status: 'ACTIVE', aiSearchable: false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
+      { id: 'material-budget-xlsx', projectId: 'project-nexum', title: '年度预算测算', originalFilename: '年度预算测算.xlsx', contentType: xlsxMime, fileSize: 12480, downloadable: true, content: '', groupName: '经营数据', tags: ['预算', '测算'], status: 'ACTIVE', aiSearchable: false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now },
     ],
   }
   return {
@@ -416,7 +433,12 @@ function materialId(request: ApiRequest) {
 function materialPage(items: MockProjectMaterial[], request: ApiRequest) {
   const keyword = String(request.query?.keyword ?? '').trim().toLowerCase()
   const includeDeprecated = request.query?.includeDeprecated === true || request.query?.includeDeprecated === 'true'
-  const filtered = items.filter((item) => (includeDeprecated || item.status === 'ACTIVE') && (!keyword || `${item.title} ${item.content} ${item.groupName ?? ''} ${item.tags.join(' ')}`.toLowerCase().includes(keyword)))
+  const groupName = String(request.query?.groupName ?? '').trim()
+  const kind = String(request.query?.kind ?? '').trim()
+  const filtered = items.filter((item) => (includeDeprecated || item.status === 'ACTIVE')
+    && (!groupName || item.groupName === groupName)
+    && matchesMaterialKind(item, kind)
+    && (!keyword || `${item.title} ${item.content} ${item.groupName ?? ''} ${item.tags.join(' ')}`.toLowerCase().includes(keyword)))
   const page = Math.max(1, Number(request.query?.page ?? 1))
   const pageSize = Math.min(100, Math.max(1, Number(request.query?.pageSize ?? 20)))
   const start = (page - 1) * pageSize
@@ -440,7 +462,8 @@ function handleGetProjectMaterial(request: ApiRequest, database: MockDatabase) {
 function materialInput(request: ApiRequest) {
   if (request.body instanceof FormData) {
     const file = request.body.get('file') as File | null
-    return { title: file?.name?.replace(/\.(markdown|md|txt)$/i, '') || '未命名资料', content: file ? `# ${file.name}\n\n已上传文本资料。` : '', groupName: String(request.body.get('groupName') ?? '') || null, tags: String(request.body.get('tags') ?? '').split(',').map((tag) => tag.trim()).filter(Boolean), aiSearchable: true }
+    const isText = Boolean(file && (/\.(md|markdown|txt)$/i.test(file.name) || file.type.startsWith('text/')))
+    return { title: file?.name?.replace(/\.[^.]+$/, '') || '未命名资料', content: file ? (isText ? `# ${file.name}\n\n已上传文本资料。` : '') : '', groupName: String(request.body.get('groupName') ?? '') || null, tags: String(request.body.get('tags') ?? '').split(',').map((tag) => tag.trim()).filter(Boolean), aiSearchable: true }
   }
   return readBody<{ title: string; content: string; groupName?: string | null; tags?: string[]; aiSearchable?: boolean }>(request)
 }
@@ -454,7 +477,8 @@ function handleCreateProjectMaterial(request: ApiRequest, database: MockDatabase
   if (duplicate) throw new ApiError(409, 'PROJECT_MATERIAL_TITLE_CONFLICT', '同一分组中已有同名资料')
   const now = new Date().toISOString()
   const file = request.body instanceof FormData ? request.body.get('file') as File | null : null
-  const material: MockProjectMaterial = { id: createId('material'), projectId, title: input.title.trim(), content: input.content ?? '', originalFilename: file?.name ?? null, contentType: file?.type ?? null, fileSize: file?.size ?? null, downloadable: Boolean(file) || Boolean(input.content), groupName: input.groupName?.trim() || null, tags: input.tags ?? [], status: 'ACTIVE', aiSearchable: input.aiSearchable !== false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now }
+  const material: MockProjectMaterial = { id: createId('material'), projectId, title: input.title.trim(), content: input.content ?? '', originalFilename: file?.name ?? null, contentType: file?.type || (file ? 'application/octet-stream' : 'text/markdown'), fileSize: file ? file.size : new TextEncoder().encode(input.content ?? '').length, downloadable: true, groupName: input.groupName?.trim() || null, tags: input.tags ?? [], status: 'ACTIVE', aiSearchable: input.aiSearchable !== false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now }
+  if (file) mockMaterialFiles.set(material.id, file)
   materials.unshift(material)
   return clone(material)
 }

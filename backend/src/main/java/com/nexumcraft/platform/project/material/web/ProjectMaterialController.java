@@ -63,9 +63,11 @@ public class ProjectMaterialController {
             @PathVariable UUID projectId,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "false") boolean includeDeprecated,
+            @RequestParam(required = false) String groupName,
+            @RequestParam(required = false) String kind,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
-        return ApiResponse.success(service.list(actor, projectId, keyword, includeDeprecated, page, pageSize));
+        return ApiResponse.success(service.list(actor, projectId, keyword, includeDeprecated, groupName, kind, page, pageSize));
     }
 
     /** 读取项目资料详情。 */

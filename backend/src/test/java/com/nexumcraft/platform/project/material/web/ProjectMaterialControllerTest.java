@@ -35,12 +35,12 @@ class ProjectMaterialControllerTest {
     @Test
     void forwardsListFiltersAndPaginationToService() {
         PageResponse<ProjectMaterialSummaryResponse> response = PageResponse.of(List.of(), 2, 10, 0);
-        when(service.list(actor, projectId, "退款", false, 2, 10)).thenReturn(response);
+        when(service.list(actor, projectId, "退款", false, "财务", "pdf", 2, 10)).thenReturn(response);
 
-        var actual = controller.list(actor, projectId, "退款", false, 2, 10);
+        var actual = controller.list(actor, projectId, "退款", false, "财务", "pdf", 2, 10);
 
         assertThat(actual.data()).isEqualTo(response);
-        verify(service).list(actor, projectId, "退款", false, 2, 10);
+        verify(service).list(actor, projectId, "退款", false, "财务", "pdf", 2, 10);
     }
 
     @Test

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElInput, ElPopover } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
@@ -20,6 +20,7 @@ const logoutReference = shallowRef<HTMLElement | null>(null)
 const ROUTE_TITLE_KEYS: Record<string, string> = {
   dashboard: 'nav.dashboard',
   projects: 'nav.projects',
+  'project-materials': 'mat.title',
   'project-create': 'route.projectCreate',
   sessions: 'route.sessionMode',
   'session-archive': 'route.sessionArchive',
@@ -63,6 +64,27 @@ function openLogoutDialog(event: MouseEvent) {
   isLogoutDialogOpen.value = true
   logoutReference.value = event.currentTarget as HTMLElement
 }
+
+function onUserMenuDocumentClick(event: MouseEvent) {
+  if (!isUserMenuOpen.value) return
+  const target = event.target as Element | null
+  if (target?.closest('.header-user') || target?.closest('.header-user-popover')) return
+  isUserMenuOpen.value = false
+}
+
+function onUserMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') isUserMenuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('click', onUserMenuDocumentClick)
+  document.addEventListener('keydown', onUserMenuKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onUserMenuDocumentClick)
+  document.removeEventListener('keydown', onUserMenuKeydown)
+})
 
 function closeLogoutDialog() {
   if (authStore.isLoggingOut) return
@@ -121,12 +143,13 @@ function submitSearch() {
       <span class="env-badge">{{ t('header.envBadge') }}</span>
       <ElPopover
         :visible="isUserMenuOpen"
+        :trigger="[]"
+        :trigger-keys="[]"
         placement="bottom-end"
         :width="264"
         :offset="8"
         :teleported="false"
         popper-class="header-user-popover"
-        @update:visible="(value: boolean) => { isUserMenuOpen = value }"
       >
         <template #reference>
           <button

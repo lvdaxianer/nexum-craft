@@ -60,6 +60,33 @@ class ProjectMaterialServiceTest {
     }
 
     @Test
+    void forwardsNormalizedGroupAndKindFiltersToRepository() {
+        when(repository.searchFiltered(org.mockito.ArgumentMatchers.eq(actor.platformId()),
+                org.mockito.ArgumentMatchers.eq(PROJECT_ID),
+                org.mockito.ArgumentMatchers.eq(com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.ACTIVE),
+                org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.eq("财务"),
+                org.mockito.ArgumentMatchers.eq("pdf"), org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of()));
+
+        var result = service.list(actor, PROJECT_ID, null, false, " 财务 ", "PDF", 1, 20);
+
+        org.assertj.core.api.Assertions.assertThat(result.total()).isZero();
+        verify(repository).searchFiltered(org.mockito.ArgumentMatchers.eq(actor.platformId()),
+                org.mockito.ArgumentMatchers.eq(PROJECT_ID),
+                org.mockito.ArgumentMatchers.eq(com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.ACTIVE),
+                org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.eq("财务"),
+                org.mockito.ArgumentMatchers.eq("pdf"), org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
+    void rejectsUnknownMaterialKindFilter() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.list(actor, PROJECT_ID, null, false, null, "exe", 1, 20))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode").isEqualTo(ApiErrorCode.VALIDATION_ERROR);
+    }
+
+    @Test
     void hidesCrossProjectMaterialWhenProjectIsNotVisible() {
         UUID otherProjectId = UUID.randomUUID();
         when(projectRepository.findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(

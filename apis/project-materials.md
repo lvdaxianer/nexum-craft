@@ -36,7 +36,7 @@
 | 幂等性 | 只读幂等 |
 
 ```http
-GET /api/v1/projects/{projectId}/materials?keyword=退款&includeDeprecated=false&page=1&pageSize=20
+GET /api/v1/projects/{projectId}/materials?keyword=退款&includeDeprecated=false&groupName=财务&kind=pdf&page=1&pageSize=20
 ```
 
 | 参数 | 位置 | 类型 | 必填 | 约束 | 说明 |
@@ -44,6 +44,8 @@ GET /api/v1/projects/{projectId}/materials?keyword=退款&includeDeprecated=fals
 | `projectId` | path | UUID | 是 | 项目 ID | 项目边界 |
 | `keyword` | query | string | 否 | 任意文本 | 匹配标题、正文、分组和标签 |
 | `includeDeprecated` | query | boolean | 否 | 默认 `false` | 是否包含已废弃资料 |
+| `groupName` | query | string | 否 | 最长 128 字符 | 按分组名称精确筛选，空值不筛选 |
+| `kind` | query | string | 否 | `markdown` / `pdf` / `word` / `excel` / `image` / `all` | 按资料类型筛选，服务端分页前过滤；非法值返回 `400 VALIDATION_ERROR` |
 | `page` | query | integer | 否 | 最小 1，默认 1 | 页码 |
 | `pageSize` | query | integer | 否 | 1-100，默认 20 | 页面大小 |
 
@@ -80,7 +82,7 @@ POST /api/v1/projects/{projectId}/materials
 Content-Type: multipart/form-data
 ```
 
-表单字段 `file` 必填，最大 10000000 字节。Markdown/TXT 和 `text/*` 文件会读取为 UTF-8 正文并支持在线编辑；PDF、图片、压缩包等非文本资料会作为附件保存，只提供下载。`groupName` 和逗号分隔的 `tags` 可选。文件名去掉扩展名后作为标题。请求 Cookie 和幂等键不适用。
+表单字段 `file` 必填，最大 10000000 字节。Markdown/TXT 和 `text/*` 文件会读取为 UTF-8 正文并支持在线编辑；PDF、图片、Office 文档与压缩包等非文本资料会作为附件保存，原文件不直接修改正文。前端支持在右侧抽屉本地解析预览 PDF（`pdfjs-dist`）、`.docx`（`mammoth` 转 HTML 并清洗标签/链接/图片）、`.xlsx`/`.xls`/`.csv`（`xlsx` 工作表与公式只读预览）和常见图片；旧版 `.doc` 及其他二进制格式提供明确不支持提示与原文件下载入口。`groupName` 和逗号分隔的 `tags` 可选。文件名去掉扩展名后作为标题。请求 Cookie 和幂等键不适用。
 
 ```bash
 curl -X POST 'https://api.example.com/api/v1/projects/<PROJECT_ID>/materials' \
@@ -119,7 +121,7 @@ Content-Type: application/json
 GET /api/v1/projects/{projectId}/materials/{materialId}/download
 ```
 
-返回原始上传字节并设置 `Content-Disposition: attachment`。在线创建的 Markdown 资料按 `{title}.md` 下载；跨项目或不存在的资料统一返回 `404 NOT_FOUND`。
+返回原始上传字节并设置 `Content-Disposition: attachment`。在线创建的 Markdown 资料按 `{title}.md` 下载；跨项目或不存在的资料统一返回 `404 NOT_FOUND`。前端在线预览通过带 Bearer 凭证的 `fetch` 获取 `Blob` 后在浏览器本地解析，不会因响应头的 `attachment` 触发页面跳转或强制下载。
 
 ## 8. 废弃资料
 

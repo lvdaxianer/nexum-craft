@@ -1,4 +1,5 @@
-import { apiClient } from '@/api'
+import { apiClient, isHttpApiMode } from '@/api'
+import { downloadMockProjectMaterialBlob } from '@/api/mock-api'
 
 export type MaterialStatus = 'ACTIVE' | 'DEPRECATED'
 
@@ -45,7 +46,7 @@ function materialPath(projectId: string, suffix = '') {
   return `/projects/${encodeURIComponent(projectId)}/materials${suffix}`
 }
 
-export function listProjectMaterialsRequest(projectId: string, query: { keyword?: string; includeDeprecated?: boolean; page?: number; pageSize?: number } = {}) {
+export function listProjectMaterialsRequest(projectId: string, query: { keyword?: string; includeDeprecated?: boolean; groupName?: string; kind?: string; page?: number; pageSize?: number } = {}) {
   return apiClient.get<MaterialPage>(materialPath(projectId), { query })
 }
 
@@ -77,7 +78,29 @@ export function restoreProjectMaterialRequest(projectId: string, materialId: str
   return apiClient.post<ProjectMaterial>(materialPath(projectId, `/${encodeURIComponent(materialId)}/restore`), undefined, { query: { version } })
 }
 
+export function parseDownloadFilename(header: string | null, fallback = 'project-material'): string {
+  if (!header) return fallback
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  if (encoded) {
+    try { return decodeURIComponent(encoded.trim()) } catch { return encoded.trim() }
+  }
+  const plain = header.match(/filename\s*=\s*"([^"]+)"/i)?.[1] ?? header.match(/filename\s*=\s*([^;]+)/i)?.[1]
+  return plain?.trim() || fallback
+}
+
+export function saveBlobAsFile(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function downloadProjectMaterialRequest(projectId: string, materialId: string) {
+  if (!isHttpApiMode) return downloadMockProjectMaterialBlob(projectId, materialId)
   const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
   const path = materialPath(projectId, `/${encodeURIComponent(materialId)}/download`)
   const response = await fetch(`${baseUrl}${path}`, {
@@ -87,8 +110,6 @@ export async function downloadProjectMaterialRequest(projectId: string, material
   if (!response.ok) throw new Error('资料下载失败')
   return {
     blob: await response.blob(),
-    filename: response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
-      ? decodeURIComponent(response.headers.get('Content-Disposition')!.match(/filename\*=UTF-8''([^;]+)/i)![1])
-      : 'project-material',
+    filename: parseDownloadFilename(response.headers.get('Content-Disposition')),
   }
 }

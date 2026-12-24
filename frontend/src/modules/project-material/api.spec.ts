@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
-import { downloadProjectMaterialRequest, listProjectMaterialsRequest, uploadProjectMaterialRequest } from './api'
+import { downloadProjectMaterialRequest, listProjectMaterialsRequest, parseDownloadFilename, uploadProjectMaterialRequest } from './api'
 
 describe('project material API', () => {
   beforeEach(() => {
@@ -27,16 +27,24 @@ describe('project material API', () => {
     expect(requestSpy.mock.calls[0][0].body).toBeInstanceOf(FormData)
   })
 
-  it('uses the configured API base when downloading a material', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['内容']), {
-      status: 200,
-      headers: { 'Content-Disposition': "attachment; filename*=UTF-8''%E8%A7%84%E5%88%99.md" },
-    }))
+  it('returns mock material blobs in mock mode without calling network fetch', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const result = await downloadProjectMaterialRequest('project-nexum', 'material-expense-pdf')
 
-    const result = await downloadProjectMaterialRequest('project-nexum', 'material-overview')
-
-    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/projects/project-nexum/materials/material-overview/download', expect.objectContaining({ credentials: 'include' }))
-    expect(result.filename).toBe('规则.md')
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(result.filename).toBe('12月份费用报销.pdf')
+    expect((await result.blob.text()).slice(0, 8)).toBe('%PDF-1.4')
     fetchSpy.mockRestore()
+  })
+
+  it('parses both RFC5987 and plain quoted download filenames', () => {
+    expect(parseDownloadFilename("attachment; filename*=UTF-8''%E8%A7%84%E5%88%99.md")).toBe('规则.md')
+    expect(parseDownloadFilename('attachment; filename="report.pdf"')).toBe('report.pdf')
+    expect(parseDownloadFilename(null, 'fallback.bin')).toBe('fallback.bin')
+  })
+
+  it('passes server-side groupName and kind query parameters', async () => {
+    const result = await listProjectMaterialsRequest('project-nexum', { kind: 'pdf', groupName: '报销', page: 1, pageSize: 10 })
+    expect(result.items.every((item) => item.contentType === 'application/pdf' && item.groupName === '报销')).toBe(true)
   })
 })

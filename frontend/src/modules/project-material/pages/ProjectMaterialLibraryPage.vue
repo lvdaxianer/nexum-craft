@@ -1,243 +1,651 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
+import {
+  ElAlert, ElButton, ElCheckbox, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu,
+  ElEmpty, ElForm, ElFormItem, ElInput, ElNotification, ElOption, ElPagination,
+  ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload,
+  type UploadFile,
+} from 'element-plus'
+import { Lock, MoreFilled, Plus, RefreshRight, Search, Upload, UploadFilled } from '@element-plus/icons-vue'
+import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
+import { useI18n } from '@/i18n'
+import { downloadProjectMaterialRequest, saveBlobAsFile } from '../api'
+import type { ProjectMaterialSummary } from '../api'
+import { formatFileSize, getMaterialKind, isTextEditableMaterial, materialBadgeText, type MaterialKindFilter } from '../utils/material-kind'
 import { useProjectMaterialStore } from '../stores/project-material.store'
-import { renderMarkdown } from '@/components/editor/markdown'
-import { downloadProjectMaterialRequest } from '../api'
+import { useMaterialDrawerState } from '../composables/use-material-drawer'
+import MaterialDetailDrawer from '../components/MaterialDetailDrawer.vue'
 
+const MAX_UPLOAD_BYTES = 10_000_000
 const route = useRoute()
+const { t, locale } = useI18n()
 const store = useProjectMaterialStore()
-const { items, selected, loading, saving, error, saveError, keyword, includeDeprecated, page, total, totalPages } = storeToRefs(store)
-const projectId = computed(() => String(route.params.id))
-const title = ref('')
-const content = ref('')
-const groupName = ref('')
-const tagsText = ref('')
-const editorMode = ref<'split' | 'edit' | 'preview'>('split')
-const status = ref<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle')
-const showCreate = ref(false)
-const downloading = ref(false)
-const downloadError = ref('')
-let saveTimer: number | undefined
+const { items, loading, error, permissionDenied, page, pageSize, total, totalPages } = storeToRefs(store)
+const { detailDrawerOpen, detailDrawerMaterialId, detailDrawerView, justUploadedId } = useMaterialDrawerState()
 
-const previewHtml = computed(() => renderMarkdown(content.value))
-const tags = computed(() => tagsText.value.split(',').map((tag) => tag.trim()).filter(Boolean).filter((tag, index, all) => all.indexOf(tag) === index))
-const activeMaterial = computed(() => selected.value)
-const isEditableMaterial = computed(() => {
-  const material = activeMaterial.value
-  if (!material) return true
-  const filename = material.originalFilename?.toLowerCase() ?? ''
-  return !material.contentType || material.contentType.startsWith('text/') || material.contentType.includes('markdown')
-    || filename.endsWith('.md') || filename.endsWith('.markdown') || filename.endsWith('.txt')
+const projectId = computed(() => String(route.params.id))
+const detailDrawerRef = ref<InstanceType<typeof MaterialDetailDrawer>>()
+const selectedKind = ref<MaterialKindFilter>('all')
+const keywordInput = ref('')
+const groupInput = ref('')
+let searchTimer: number | undefined
+
+const kindTabs = computed(() => [
+  { value: 'all' as const, label: t('mat.tabAll') },
+  { value: 'markdown' as const, label: t('mat.tabMarkdown') },
+  { value: 'pdf' as const, label: t('mat.tabPdf') },
+  { value: 'word' as const, label: t('mat.tabWord') },
+  { value: 'excel' as const, label: t('mat.tabExcel') },
+  { value: 'image' as const, label: t('mat.tabImage') },
+])
+const groupOptions = computed(() => {
+  const groups = new Set<string>()
+  if (groupInput.value.trim()) groups.add(groupInput.value.trim())
+  items.value.forEach((item) => { if (item.groupName) groups.add(item.groupName) })
+  return [...groups].sort()
+})
+const hasActiveFilters = computed(() => Boolean(keywordInput.value.trim() || groupInput.value.trim() || selectedKind.value !== 'all' || store.includeDeprecated))
+const downloadingIds = ref<string[]>([])
+
+function isEditableRow(row: ProjectMaterialSummary): boolean { return isTextEditableMaterial(row) }
+function kindClass(row: ProjectMaterialSummary): string { return `badge--${getMaterialKind(row)}` }
+
+function formatTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+}
+
+async function loadMaterials(nextPage = page.value, options: { keyword?: string; groupName?: string; kind?: MaterialKindFilter; includeDeprecated?: boolean } = {}) {
+  await store.load({ page: nextPage, ...options })
+}
+
+function onKindChange(value: string | number | boolean | undefined) {
+  const next = (typeof value === 'string' ? value : 'all') as MaterialKindFilter
+  selectedKind.value = next
+  void loadMaterials(1, { kind: next })
+}
+
+function onGroupChange(value: string) {
+  groupInput.value = value || ''
+  void loadMaterials(1, { groupName: groupInput.value })
+}
+
+function onDeprecatedChange(value: string | number | boolean) {
+  void loadMaterials(1, { includeDeprecated: Boolean(value) })
+}
+
+function onPageChange(nextPage: number) { void loadMaterials(nextPage) }
+function onPageSizeChange(nextSize: number) { store.pageSize = nextSize; void loadMaterials(1) }
+
+function clearFilters() {
+  clearTimeout(searchTimer)
+  keywordInput.value = ''
+  groupInput.value = ''
+  selectedKind.value = 'all'
+  store.includeDeprecated = false
+  void loadMaterials(1, { keyword: '', groupName: '', kind: 'all', includeDeprecated: false })
+}
+
+watch(keywordInput, (value) => {
+  clearTimeout(searchTimer)
+  searchTimer = window.setTimeout(() => { void loadMaterials(1, { keyword: value }) }, 250)
 })
 
-function hydrate(material = selected.value) {
-  title.value = material?.title ?? ''
-  content.value = material?.content ?? ''
-  groupName.value = material?.groupName ?? ''
-  tagsText.value = material?.tags.join(', ') ?? ''
-  downloadError.value = ''
-  status.value = material ? 'saved' : 'idle'
+function openContentDrawer(materialId: string, view: 'content' | 'info' = 'content') {
+  justUploadedId.value = null
+  detailDrawerView.value = view
+  detailDrawerMaterialId.value = materialId
+  detailDrawerOpen.value = true
 }
 
-async function loadMaterials(nextPage = 1) {
-  await store.load({ page: nextPage })
-  if (!selected.value && items.value[0]) await store.open(items.value[0].id)
+function openRowPrimary(row: ProjectMaterialSummary) {
+  openContentDrawer(row.id, 'content')
 }
 
-function selectMaterial(id: string) {
-  void store.open(id).then(() => hydrate())
+function handleRowClick(row: ProjectMaterialSummary) { openRowPrimary(row) }
+
+function handleRowCommand(command: string | number | object, id: string) {
+  const action = String(command)
+  if (action === 'preview') { const row = items.value.find((item) => item.id === id); if (row) openRowPrimary(row) }
+  else if (action === 'info') openContentDrawer(id, 'info')
+  else if (action === 'download') void downloadRowById(id)
+  else if (action === 'deprecate' || action === 'restore') openLifecycleConfirm(id, action)
 }
 
-function newMaterial() {
-  if (saving.value) return
-  if (status.value === 'dirty' && !window.confirm('当前资料还有未保存修改，确定放弃并新建资料吗？')) return
-  store.selected = null
-  hydrate(null)
-  showCreate.value = true
-}
-
-async function saveDraft() {
-  if (!title.value.trim()) return
-  status.value = 'saving'
+async function downloadRowById(id: string) {
+  if (downloadingIds.value.includes(id)) return
+  downloadingIds.value = [...downloadingIds.value, id]
   try {
-    const input = { title: title.value.trim(), content: content.value, groupName: groupName.value.trim() || null, tags: tags.value, aiSearchable: true }
-    if (activeMaterial.value) {
-      await store.save(activeMaterial.value.id, { ...input, version: activeMaterial.value.version })
-    } else {
-      await store.create(input)
-      showCreate.value = false
-    }
-    status.value = 'saved'
-  } catch {
-    status.value = 'error'
+    const result = await downloadProjectMaterialRequest(projectId.value, id)
+    saveBlobAsFile(result.blob, result.filename)
+  } catch (requestError) {
+    notify('error', requestError instanceof Error ? requestError.message : t('mat.previewFailed'))
+  } finally {
+    downloadingIds.value = downloadingIds.value.filter((item) => item !== id)
   }
 }
 
-function scheduleSave() {
-  if (!activeMaterial.value && !showCreate.value) return
-  status.value = 'dirty'
-  if (saveTimer) window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => { void saveDraft() }, 850)
+function notify(type: 'success' | 'error', message: string) {
+  ElNotification({
+    type,
+    title: type === 'success' ? t('mat.notifySuccess') : t('mat.notifyError'),
+    message,
+    duration: type === 'success' ? 3000 : 5000,
+    position: 'top-right',
+    showClose: true,
+    customClass: detailDrawerOpen.value
+      ? 'materials-toast materials-toast--detail-offset'
+      : 'materials-toast',
+  })
 }
 
-async function onUpload(event: Event) {
-  if (saving.value) return
+async function performDetailClose(close: () => void) {
+  if (closingDetailBusy.value) return
+  closingDetailBusy.value = true
+  try {
+    const ok = detailDrawerRef.value ? await detailDrawerRef.value.beforeClose() : true
+    if (ok) close()
+  } finally {
+    closingDetailBusy.value = false
+  }
+}
+const closingDetailBusy = ref(false)
+
+function handleDetailBeforeClose(done: () => void) { void performDetailClose(done) }
+function requestCloseDetail() { void performDetailClose(() => { detailDrawerOpen.value = false }) }
+function handleDetailModelUpdate(open: boolean) {
+  if (!open) { detailDrawerOpen.value = false; justUploadedId.value = null }
+}
+function discardAndCloseDetail() {
+  detailDrawerOpen.value = false
+  justUploadedId.value = null
+}
+
+const uploadOpen = ref(false)
+const uploadFileList = ref<UploadFile[]>([])
+const selectedUploadFile = ref<File | null>(null)
+const uploadGroup = ref('')
+const uploadTags = ref('')
+const uploadAutoPreview = ref(true)
+const submittingUpload = ref(false)
+const uploadError = ref('')
+
+function openUploadDrawer() {
+  resetUploadForm()
+  uploadOpen.value = true
+}
+
+function resetUploadForm() {
+  uploadFileList.value = []
+  selectedUploadFile.value = null
+  uploadGroup.value = ''
+  uploadTags.value = ''
+  uploadAutoPreview.value = true
+  uploadError.value = ''
+}
+
+function applySelectedFile(raw: File) {
+  if (raw.size > MAX_UPLOAD_BYTES) {
+    uploadError.value = t('mat.fileTooLarge')
+    selectedUploadFile.value = null
+    uploadFileList.value = []
+    return
+  }
+  selectedUploadFile.value = raw
+  uploadError.value = ''
+}
+
+function onNativeFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const file = input?.files?.[0]
+  if (file) applySelectedFile(file)
+}
+
+function onUploadFileChange(uploadFile: UploadFile) {
+  const raw = uploadFile.raw
+  if (!raw) return
+  applySelectedFile(raw)
+  if (!uploadError.value && uploadFileList.value.length !== 1) uploadFileList.value = [uploadFile]
+}
+
+function onUploadFileRemove() {
+  selectedUploadFile.value = null
+}
+
+function beforeUploadClose(done: () => void) {
+  if (!submittingUpload.value) done()
+}
+
+function closeUploadDrawer() {
+  if (!submittingUpload.value) uploadOpen.value = false
+}
+
+async function submitUploadForm() {
+  const file = selectedUploadFile.value
+  if (!file || submittingUpload.value) return
+  submittingUpload.value = true
+  uploadError.value = ''
+  const autoPreview = uploadAutoPreview.value
   try {
-    await store.upload(file, groupName.value, tags.value)
-    await store.open(store.selected?.id ?? '')
-    hydrate()
-  } catch {
-    status.value = 'error'
+    const material = await store.upload(file, uploadGroup.value, uploadTags.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean))
+    uploadOpen.value = false
+    resetUploadForm()
+    if (autoPreview) {
+      justUploadedId.value = material.id
+      detailDrawerView.value = 'content'
+      detailDrawerMaterialId.value = material.id
+      detailDrawerOpen.value = true
+    } else {
+      notify('success', t('mat.uploadToastSuccess', { name: material.title }))
+    }
+  } catch (requestError) {
+    uploadError.value = `${t('mat.uploadFailed')} ${requestError instanceof Error && requestError.message ? `（${requestError.message}）` : ''}`
   } finally {
-    input.value = ''
+    submittingUpload.value = false
   }
 }
 
-async function toggleDeprecated() {
-  await store.load({ page: 1, includeDeprecated: includeDeprecated.value })
+const createOpen = ref(false)
+const creating = ref(false)
+const createTitle = ref('')
+const createGroup = ref('')
+const createTags = ref('')
+const createContent = ref('')
+const createOpenAfter = ref(true)
+const createError = ref('')
+
+function openCreateDrawer() {
+  createTitle.value = ''
+  createGroup.value = ''
+  createTags.value = ''
+  createContent.value = ''
+  createOpenAfter.value = true
+  createError.value = ''
+  createOpen.value = true
 }
 
-async function downloadMaterial() {
-  if (!activeMaterial.value || downloading.value) return
-  downloading.value = true
-  downloadError.value = ''
+function beforeCreateClose(done: () => void) {
+  if (!creating.value) done()
+}
+
+function closeCreateDrawer() {
+  if (!creating.value) createOpen.value = false
+}
+
+async function submitCreateForm() {
+  if (creating.value) return
+  createError.value = ''
+  if (!createTitle.value.trim()) { createError.value = t('mat.titleRequired'); return }
+  creating.value = true
+  const openAfter = createOpenAfter.value
   try {
-    const result = await downloadProjectMaterialRequest(projectId.value, activeMaterial.value.id)
-    const url = URL.createObjectURL(result.blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = result.filename
-    anchor.click()
-    URL.revokeObjectURL(url)
-  } catch {
-    downloadError.value = '下载失败，请重试。'
+    const material = await store.create({
+      title: createTitle.value.trim(), content: createContent.value,
+      groupName: createGroup.value.trim() || null,
+      tags: createTags.value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 16),
+      aiSearchable: true,
+    })
+    createOpen.value = false
+    if (openAfter) openContentDrawer(material.id, 'content')
+    else notify('success', t('mat.createSuccess', { name: material.title }))
+  } catch (requestError) {
+    createError.value = store.saveError || (requestError instanceof Error ? requestError.message : t('mat.saveFailed'))
   } finally {
-    downloading.value = false
+    creating.value = false
   }
 }
 
-async function changeLifecycle() {
-  if (!activeMaterial.value || saving.value) return
+const confirmAction = ref<'deprecate' | 'restore' | null>(null)
+const confirmTargetId = ref<string | null>(null)
+const confirmTargetName = ref('')
+const confirmOpen = computed(() => Boolean(confirmAction.value && confirmTargetId.value))
+const confirmPending = computed(() => Boolean(store.lifecyclePendingId))
+
+function openLifecycleConfirm(id: string, action: 'deprecate' | 'restore') {
+  const row = store.items.find((item) => item.id === id)
+  confirmTargetId.value = id
+  confirmTargetName.value = row?.title || id
+  confirmAction.value = action
+  store.lifecycleError = ''
+}
+
+function closeLifecycleConfirm() {
+  if (store.lifecyclePendingId) return
+  confirmAction.value = null
+  confirmTargetId.value = null
+  store.lifecycleError = ''
+}
+
+function beforeLifecycleClose(done: () => void) {
+  if (!store.lifecyclePendingId) done()
+}
+
+async function executeLifecycle() {
+  const id = confirmTargetId.value
+  const action = confirmAction.value
+  if (!id || !action || store.lifecyclePendingId) return
+  const row = store.items.find((item) => item.id === id)
+  const version = row?.version ?? (store.selected?.id === id ? store.selected?.version : undefined)
+  if (version === undefined) return
   try {
-    if (activeMaterial.value.status === 'ACTIVE') await store.deprecate(activeMaterial.value)
-    else await store.restore(activeMaterial.value)
-    await store.open(activeMaterial.value.id)
-    hydrate()
+    if (action === 'deprecate') await store.deprecate(id, version)
+    else await store.restore(id, version)
+    notify('success', t(action === 'deprecate' ? 'mat.depSuccess' : 'mat.restoreSuccess', { name: confirmTargetName.value }))
+    closeLifecycleConfirm()
   } catch {
-    status.value = 'error'
+    // Persistent error stays inside the open confirmation drawer via store.lifecycleError.
   }
 }
 
-watch([title, content, groupName, tagsText], scheduleSave)
-watch(selected, () => hydrate())
 onMounted(() => {
   store.reset(projectId.value)
-  void loadMaterials()
+  selectedKind.value = 'all'
+  void loadMaterials(1)
+})
+
+watch(projectId, (id) => {
+  store.reset(id)
+  selectedKind.value = 'all'
+  keywordInput.value = ''
+  groupInput.value = ''
+  void loadMaterials(1)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  detailDrawerOpen.value = false
 })
 </script>
 
 <template>
-  <div class="material-library">
-    <header class="library-header">
-      <div>
-        <RouterLink class="back-link" :to="`/projects/${projectId}`">← 返回项目</RouterLink>
-        <p class="eyebrow">PROJECT / KNOWLEDGE BASE</p>
-        <h1>项目资料库</h1>
-        <p class="subhead">与项目共享的资料，可在线编辑，也可以作为 AI 上下文检索。</p>
+  <div class="materials-page">
+    <header class="materials-header">
+      <div class="materials-heading">
+        <p class="eyebrow">{{ t('mat.eyebrow') }}</p>
+        <h1>{{ t('mat.title') }}</h1>
+        <p class="page-desc">{{ t('mat.desc') }}</p>
       </div>
       <div class="header-actions">
-        <div class="upload-control"><label class="upload-button" :class="{ disabled: saving }" title="支持任意资料，文本可在线编辑，附件最大 10MB">上传资料<input type="file" :disabled="saving" hidden @change="onUpload"></label><small>文本可在线编辑 · 附件最大 10MB</small></div>
-        <button class="primary-button" type="button" :disabled="saving" @click="newMaterial">新建资料 ＋</button>
+        <div class="header-buttons">
+          <ElButton class="upload-button" :icon="Upload" data-testid="open-upload-drawer" @click="openUploadDrawer">{{ t('mat.uploadBtn') }}</ElButton>
+          <ElButton type="primary" :icon="Plus" data-testid="open-create-drawer" @click="openCreateDrawer">{{ t('mat.createBtn') }}</ElButton>
+        </div>
+        <small>{{ t('mat.uploadHint') }}</small>
       </div>
     </header>
 
-    <div class="library-toolbar">
-      <input v-model="keyword" aria-label="搜索资料" placeholder="搜索标题、正文、标签…" @input="loadMaterials(1)">
-      <label class="filter-check"><input v-model="includeDeprecated" type="checkbox" @change="toggleDeprecated"> 显示已废弃</label>
-      <span class="count-label">共 {{ total }} 份资料</span>
-    </div>
+    <section class="materials-card" :aria-label="t('mat.title')">
+      <div class="materials-toolbar">
+        <ElRadioGroup :model-value="selectedKind" class="kind-tabs" size="small" role="tablist" @change="onKindChange">
+          <ElRadioButton v-for="tab in kindTabs" :key="tab.value" :value="tab.value" :data-type-tab="tab.value" role="tab" :aria-selected="selectedKind === tab.value">{{ tab.label }}</ElRadioButton>
+        </ElRadioGroup>
 
-    <div class="library-layout">
-      <aside class="material-list" aria-label="项目资料列表">
-        <div v-if="loading && !items.length" class="list-state">正在加载资料…</div>
-        <div v-else-if="error" class="list-state list-state--error">{{ error }}<button type="button" @click="loadMaterials(page)">重试</button></div>
-        <div v-else-if="!items.length" class="list-state">还没有资料，先新建一篇项目说明吧。</div>
-        <button v-for="material in items" :key="material.id" class="material-row" :class="{ 'material-row--active': selected?.id === material.id }" type="button" @click="selectMaterial(material.id)">
-          <span class="material-row__title">{{ material.title }}</span>
-          <span class="material-row__meta">{{ material.groupName || '未分组' }} · v{{ material.currentVersion }}</span>
-          <span class="tag-line"><em v-for="tag in material.tags" :key="tag">#{{ tag }}</em><small v-if="material.status === 'DEPRECATED'">已废弃</small></span>
-        </button>
-        <div v-if="totalPages > 1" class="pager"><button type="button" :disabled="page <= 1" @click="loadMaterials(page - 1)">上一页</button><span>{{ page }} / {{ totalPages }}</span><button type="button" :disabled="page >= totalPages" @click="loadMaterials(page + 1)">下一页</button></div>
-      </aside>
-
-      <main class="material-editor" aria-label="资料编辑器">
-        <div v-if="activeMaterial || showCreate" class="editor-shell">
-          <div class="editor-header">
-            <input v-model="title" class="title-input" aria-label="资料标题" placeholder="资料标题" maxlength="160">
-            <div class="editor-actions">
-              <span class="save-state" :class="`save-state--${status}`">{{ status === 'saving' ? '保存中…' : status === 'dirty' ? '有未保存修改' : status === 'error' ? '保存失败，可重试' : '已保存' }}</span>
-              <button v-if="activeMaterial" class="ghost-button" type="button" :disabled="saving" @click="changeLifecycle">{{ activeMaterial.status === 'ACTIVE' ? '废弃资料' : '恢复资料' }}</button>
-              <button v-if="activeMaterial?.downloadable" class="ghost-button" type="button" :disabled="downloading" @click="downloadMaterial">{{ downloading ? '下载中…' : '下载原文件' }}</button>
-              <button class="primary-button" type="button" :disabled="saving || !title.trim()" @click="saveDraft">{{ saving ? '保存中…' : '立即保存' }}</button>
-            </div>
-          </div>
-          <div class="metadata-row">
-            <input v-model="groupName" aria-label="资料分组" placeholder="分组（可选）" maxlength="128">
-            <input v-model="tagsText" aria-label="资料标签" placeholder="标签，用逗号分隔">
-            <span class="hint">不绑定 Git 分支 · 状态只有正常 / 已废弃</span>
-          </div>
-          <p v-if="saveError" class="save-error">{{ saveError }} <button type="button" @click="saveDraft">重试</button></p>
-          <p v-if="downloadError" class="save-error">{{ downloadError }} <button type="button" @click="downloadMaterial">重试</button></p>
-          <div v-if="isEditableMaterial" class="editor-modebar" role="tablist" aria-label="编辑预览模式">
-            <button v-for="mode in (['split', 'edit', 'preview'] as const)" :key="mode" type="button" :class="{ active: editorMode === mode }" @click="editorMode = mode">{{ mode === 'split' ? '编辑 + 预览' : mode === 'edit' ? '仅编辑' : '仅预览' }}</button>
-          </div>
-          <div v-if="isEditableMaterial" class="editor-panes" :class="`editor-panes--${editorMode}`">
-            <textarea v-if="editorMode !== 'preview'" v-model="content" aria-label="Markdown 正文" placeholder="用 Markdown 编写项目资料…"></textarea>
-            <div v-if="editorMode !== 'edit'" class="preview-pane"><div v-if="content.trim()" class="markdown-body" v-html="previewHtml"></div><span v-else class="empty-preview">预览会随着编辑实时更新。</span></div>
-          </div>
-          <div v-else class="attachment-pane"><strong>{{ activeMaterial?.originalFilename || activeMaterial?.title }}</strong><span>该资料为附件格式，支持下载；在线编辑仅对 Markdown/TXT 等文本资料开放。</span><button class="primary-button" type="button" :disabled="downloading" @click="downloadMaterial">{{ downloading ? '下载中…' : '下载资料' }}</button></div>
+        <div class="toolbar-filters">
+          <ElInput v-model="keywordInput" class="keyword-input" clearable :prefix-icon="Search" :placeholder="t('mat.searchPh')" :aria-label="t('mat.searchPh')" />
+          <ElSelect :model-value="groupInput" class="group-select" clearable filterable allow-create default-first-option :placeholder="t('mat.groupFilterPh')" :aria-label="t('mat.groupFilterPh')" @change="onGroupChange">
+            <ElOption v-for="group in groupOptions" :key="group" :label="group" :value="group" />
+          </ElSelect>
+          <ElCheckbox :model-value="store.includeDeprecated" @change="onDeprecatedChange">{{ t('mat.showDeprecated') }}</ElCheckbox>
+          <ElButton :icon="RefreshRight" data-testid="refresh-materials-button" :loading="loading && items.length > 0" @click="loadMaterials(page)">{{ t('mat.refresh') }}</ElButton>
+          <span class="total-text">{{ t('mat.total', { count: total }) }}</span>
         </div>
-        <div v-else class="editor-empty"><strong>选择一份资料开始编辑</strong><span>资料属于当前项目，不需要绑定某个工作区或 Git 分支。</span><button class="primary-button" type="button" @click="newMaterial">新建第一份资料</button></div>
-      </main>
-    </div>
+      </div>
+
+      <div v-if="!items.length" class="list-empty-region">
+        <ListSkeleton v-if="loading" variant="row" :count="6" />
+        <div v-else-if="permissionDenied" class="state-panel" data-testid="permission-denied-state">
+          <Lock class="state-icon" aria-hidden="true" />
+          <strong>{{ t('mat.permissionTitle') }}</strong>
+          <p>{{ t('mat.permissionDesc') }}</p>
+          <RouterLink class="back-project-link" :to="`/projects/${projectId}`">← {{ t('common.backHome') }}</RouterLink>
+        </div>
+        <div v-else-if="error" class="state-panel" role="alert">
+          <strong>{{ t('mat.loadFailed') }}</strong>
+          <p>{{ error }}</p>
+          <ElButton type="primary" plain data-testid="retry-list-button" @click="loadMaterials(page)">{{ t('mat.retry') }}</ElButton>
+        </div>
+        <ElEmpty v-else :description="hasActiveFilters ? t('mat.emptyFiltered') : t('mat.emptyTitle')" :image-size="72">
+          <p class="empty-desc">{{ t('mat.emptyDesc') }}</p>
+          <ElButton v-if="hasActiveFilters" data-testid="clear-material-filters" @click="clearFilters">{{ t('mat.clearFilters') }}</ElButton>
+          <ElButton v-else type="primary" data-testid="empty-upload-button" @click="openUploadDrawer">{{ t('mat.uploadBtn') }}</ElButton>
+        </ElEmpty>
+      </div>
+
+      <div v-else class="materials-table" data-testid="materials-table" :class="{ 'is-refreshing': loading && items.length > 0 }">
+        <ElAlert v-if="error" class="refresh-error-alert" type="error" :title="error" :closable="false" show-icon role="alert">
+          <template #default><ElButton link type="primary" @click="loadMaterials(page)">{{ t('mat.retry') }}</ElButton></template>
+        </ElAlert>
+
+        <ElTable
+          :data="items"
+          row-key="id"
+          class="materials-el-table"
+          :aria-label="t('mat.title')"
+          :aria-busy="loading"
+          @row-click="handleRowClick"
+        >
+          <ElTableColumn :label="t('mat.colName')" min-width="236">
+            <template #default="{ row }">
+              <div class="name-cell">
+                <span class="file-badge" :class="kindClass(row as ProjectMaterialSummary)">{{ materialBadgeText(row as ProjectMaterialSummary) }}</span>
+                <span class="name-text">
+                  <strong :title="row.title">{{ row.title }}</strong>
+                  <small :title="row.originalFilename || row.title">{{ row.originalFilename || t('mat.formatMarkdown') }}</small>
+                </span>
+              </div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colGroup')" min-width="96" show-overflow-tooltip>
+            <template #default="{ row }"><span class="secondary-text">{{ row.groupName || t('mat.ungrouped') }}</span></template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colTags')" min-width="124">
+            <template #default="{ row }">
+              <div class="tags-cell">
+                <ElTag v-for="tag in (row.tags as string[]).slice(0, 2)" :key="tag" size="small" effect="plain">{{ tag }}</ElTag>
+                <span v-if="(row.tags as string[]).length > 2" class="tag-more">+{{ (row.tags as string[]).length - 2 }}</span>
+              </div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colSize')" min-width="84" align="right">
+            <template #default="{ row }"><span class="num-text">{{ formatFileSize(row.fileSize) }}</span></template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colVersion')" width="64" align="center">
+            <template #default="{ row }"><span class="num-text">v{{ row.currentVersion }}</span></template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colUpdated')" min-width="126">
+            <template #default="{ row }"><span class="time-text">{{ formatTime(row.updatedAt) }}</span></template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colStatus')" width="88" align="center">
+            <template #default="{ row }">
+              <span class="status-cell" :class="{ deprecated: row.status === 'DEPRECATED' }"><i aria-hidden="true"></i>{{ row.status === 'ACTIVE' ? t('mat.statusActive') : t('mat.statusDeprecated') }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('mat.colActions')" width="196" align="right">
+            <template #default="{ row }">
+              <div class="row-actions" @click.stop>
+                <ElButton link type="primary" :data-testid="`preview-${row.id}`" @click="openContentDrawer(row.id, 'content')">{{ t('mat.preview') }}</ElButton>
+                <ElButton v-if="isEditableRow(row as ProjectMaterialSummary)" link type="primary" :data-testid="`edit-${row.id}`" @click="openContentDrawer(row.id, 'content')">{{ t('mat.edit') }}</ElButton>
+                <ElButton v-else link :loading="downloadingIds.includes(row.id)" :disabled="downloadingIds.includes(row.id)" :data-testid="`download-${row.id}`" @click="downloadRowById(row.id)">{{ t('mat.download') }}</ElButton>
+                <ElDropdown trigger="click" @command="handleRowCommand($event, row.id)">
+                  <ElButton link class="more-button" :data-testid="`row-more-${row.id}`" :aria-label="t('mat.moreActions', { name: row.title })"><MoreFilled /></ElButton>
+                  <template #dropdown>
+                    <ElDropdownMenu class="materials-row-menu">
+                      <ElDropdownItem command="info">{{ t('mat.info') }}</ElDropdownItem>
+                      <ElDropdownItem v-if="isEditableRow(row as ProjectMaterialSummary)" command="download">{{ t('mat.downloadOriginal') }}</ElDropdownItem>
+                      <ElDropdownItem v-if="row.status === 'ACTIVE'" command="deprecate" divided class="is-danger-item" :data-testid="`deprecate-${row.id}`">{{ t('mat.deprecate') }}</ElDropdownItem>
+                      <ElDropdownItem v-else command="restore" divided :data-testid="`restore-${row.id}`">{{ t('mat.restore') }}</ElDropdownItem>
+                    </ElDropdownMenu>
+                  </template>
+                </ElDropdown>
+              </div>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+
+        <div class="list-footer">
+          <span class="footer-hint">{{ t('mat.listHint') }}</span>
+          <ElPagination
+            background
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="total"
+            :total-pages="totalPages"
+            :current-page="page"
+            :page-size="pageSize"
+            :page-sizes="[10, 20, 50]"
+            :disabled="loading"
+            @current-change="onPageChange"
+            @size-change="onPageSizeChange"
+          />
+        </div>
+      </div>
+    </section>
+
+    <ElDrawer
+      :model-value="detailDrawerOpen"
+      size="min(1120px, 86vw)"
+      direction="rtl"
+      :with-header="false"
+      destroy-on-close
+      class="material-detail-drawer"
+      :aria-label="t('mat.preview')"
+      :before-close="handleDetailBeforeClose"
+      @update:model-value="handleDetailModelUpdate"
+      @closed="detailDrawerMaterialId = null"
+    >
+      <div v-if="detailDrawerMaterialId && detailDrawerOpen" data-testid="material-detail-drawer" class="detail-drawer-mount">
+        <MaterialDetailDrawer
+          ref="detailDrawerRef"
+          :material-id="detailDrawerMaterialId"
+          @request-close="requestCloseDetail"
+          @discard-close="discardAndCloseDetail"
+        />
+      </div>
+    </ElDrawer>
+
+    <ElDrawer v-model="uploadOpen" :title="t('mat.uploadTitle')" size="min(560px, 90vw)" direction="rtl" destroy-on-close :before-close="beforeUploadClose" class="material-form-drawer">
+      <div v-if="uploadOpen" class="form-drawer-body">
+        <p class="form-subtitle">{{ t('mat.uploadSub') }}</p>
+        <ElForm label-position="top" @submit.prevent>
+          <ElFormItem>
+            <div class="uploader-host" @change.capture="onNativeFileChange"><ElUpload
+              v-model:file-list="uploadFileList"
+              drag
+              action="#"
+              :auto-upload="false"
+              :limit="1"
+              class="material-uploader"
+              :disabled="submittingUpload"
+              @change="onUploadFileChange"
+              @remove="onUploadFileRemove"
+            >
+              <UploadFilled class="upload-illustration" aria-hidden="true" />
+              <div class="el-upload__text">{{ t('mat.dropText') }}</div>
+              <template #tip><div class="upload-tip">{{ t('mat.dropHint') }}</div></template>
+            </ElUpload></div>
+          </ElFormItem>
+          <ElFormItem :label="t('mat.fieldGroup')"><ElInput v-model="uploadGroup" :disabled="submittingUpload" maxlength="128" :placeholder="t('mat.groupPh')" /></ElFormItem>
+          <ElFormItem :label="t('mat.fieldTags')"><ElInput v-model="uploadTags" :disabled="submittingUpload" :placeholder="t('mat.fieldTagsPh')" /></ElFormItem>
+          <ElFormItem>
+            <ElCheckbox v-model="uploadAutoPreview" :disabled="submittingUpload">{{ t('mat.autoPreview') }}</ElCheckbox>
+            <p class="field-hint">{{ t('mat.autoPreviewHint') }}</p>
+          </ElFormItem>
+        </ElForm>
+        <ElAlert v-if="uploadError" type="error" :title="uploadError" :closable="false" show-icon data-testid="upload-error" role="alert" />
+      </div>
+      <template #footer>
+        <template v-if="uploadOpen"><ElButton :disabled="submittingUpload" @click="closeUploadDrawer">{{ t('mat.cancel') }}</ElButton><ElButton type="primary" :loading="submittingUpload" :disabled="submittingUpload || !selectedUploadFile" data-testid="submit-upload-button" @click="submitUploadForm">{{ submittingUpload ? t('mat.uploading') : t('mat.submitUpload') }}</ElButton></template>
+      </template>
+    </ElDrawer>
+
+    <ElDrawer v-model="createOpen" :title="t('mat.createTitle')" size="min(560px, 90vw)" direction="rtl" destroy-on-close :before-close="beforeCreateClose" class="material-form-drawer">
+      <div v-if="createOpen" class="form-drawer-body">
+        <p class="form-subtitle">{{ t('mat.createSub') }}</p>
+        <ElForm label-position="top" @submit.prevent>
+          <ElFormItem :label="t('mat.fieldTitle')" required><ElInput v-model="createTitle" :disabled="creating" maxlength="160" /></ElFormItem>
+          <div class="form-grid-two">
+            <ElFormItem :label="t('mat.fieldGroup')"><ElInput v-model="createGroup" :disabled="creating" maxlength="128" :placeholder="t('mat.groupPh')" /></ElFormItem>
+            <ElFormItem :label="t('mat.fieldTags')"><ElInput v-model="createTags" :disabled="creating" :placeholder="t('mat.fieldTagsPh')" /></ElFormItem>
+          </div>
+          <ElFormItem :label="t('mat.fieldContent')"><ElInput v-model="createContent" type="textarea" :rows="10" :disabled="creating" placeholder="# Markdown" /></ElFormItem>
+          <ElFormItem><ElCheckbox v-model="createOpenAfter" :disabled="creating">{{ t('mat.openAfterCreate') }}</ElCheckbox></ElFormItem>
+        </ElForm>
+        <ElAlert v-if="createError" type="error" :title="createError" :closable="false" show-icon role="alert" />
+      </div>
+      <template #footer>
+        <template v-if="createOpen"><ElButton :disabled="creating" @click="closeCreateDrawer">{{ t('mat.cancel') }}</ElButton><ElButton type="primary" :loading="creating" :disabled="creating" data-testid="submit-create-button" @click="submitCreateForm">{{ creating ? t('mat.saving') : t('mat.save') }}</ElButton></template>
+      </template>
+    </ElDrawer>
+
+    <ElDrawer :model-value="confirmOpen" size="min(560px, 90vw)" direction="rtl" destroy-on-close :before-close="beforeLifecycleClose" class="material-form-drawer" @update:model-value="(open: boolean) => { if (!open) closeLifecycleConfirm() }">
+      <template #header>
+        <div class="confirm-header-copy">
+          <span class="eyebrow">{{ confirmAction === 'deprecate' ? t('mat.confirmDepEyebrow') : t('mat.confirmRestoreEyebrow') }}</span>
+          <strong>{{ confirmAction === 'deprecate' ? t('mat.confirmDepTitle') : t('mat.confirmRestoreTitle') }}</strong>
+        </div>
+      </template>
+      <div v-if="confirmOpen" class="form-drawer-body">
+        <div class="confirm-target"><span class="file-badge badge--other">FILE</span><div><strong>{{ confirmTargetName }}</strong><small>{{ t('mat.colVersion') }} · v{{ store.items.find(i => i.id === confirmTargetId)?.version ?? '' }}</small></div></div>
+        <p class="confirm-desc">{{ confirmAction === 'deprecate' ? t('mat.confirmDepDesc', { name: confirmTargetName }) : t('mat.confirmRestoreDesc', { name: confirmTargetName }) }}</p>
+        <ElAlert v-if="store.lifecycleError" type="error" :title="store.lifecycleError || t('mat.lifecycleFailed')" :closable="false" show-icon data-testid="lifecycle-error" role="alert" />
+      </div>
+      <template #footer>
+        <template v-if="confirmOpen"><ElButton :disabled="confirmPending" @click="closeLifecycleConfirm">{{ t('mat.cancel') }}</ElButton><ElButton :type="confirmAction === 'deprecate' ? 'danger' : 'primary'" :loading="confirmPending" :disabled="confirmPending" data-testid="confirm-lifecycle-button" @click="executeLifecycle">{{ confirmPending ? t('mat.working') : (confirmAction === 'deprecate' ? t('mat.deprecate') : t('mat.restore')) }}</ElButton></template>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 
-<style scoped>
-.material-library { display: grid; gap: 1rem; }
-.library-header, .library-toolbar, .material-list, .material-editor { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.library-header { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.6rem; background: linear-gradient(135deg, var(--color-accent-soft), var(--color-surface) 55%); }
-.back-link { color: var(--color-text-muted); font-size: .75rem; text-decoration: none; }
-.eyebrow { margin: .7rem 0 0; color: var(--color-accent); font-size: .64rem; font-weight: 800; letter-spacing: .14em; }
-h1 { margin: .35rem 0 0; color: var(--color-text-primary); font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -.07em; }
-.subhead { margin: .5rem 0 0; color: var(--color-text-secondary); font-size: .8rem; }
-.header-actions, .editor-actions { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
-.upload-control { display: grid; gap: .2rem; justify-items: start; }.upload-control small { color: var(--color-text-muted); font-size: .62rem; }
-.primary-button, .upload-button, .ghost-button { min-height: 2.25rem; padding: .55rem .8rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); font-size: .74rem; font-weight: 800; cursor: pointer; }
-.primary-button:disabled, .ghost-button:disabled, .upload-button.disabled { cursor: not-allowed; opacity: .55; }
-.upload-button { display: inline-flex; align-items: center; }
-.ghost-button { border-color: var(--color-border); background: transparent; color: var(--color-text-secondary); }
-.library-toolbar { display: flex; align-items: center; gap: .8rem; padding: .65rem .8rem; }
-.library-toolbar input[type='text'], .library-toolbar input:not([type]), .metadata-row input { min-width: 0; flex: 1; padding: .6rem .7rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-inset); color: var(--color-text-primary); font-size: .78rem; }
-.filter-check, .count-label, .hint { color: var(--color-text-muted); font-size: .72rem; white-space: nowrap; }
-.library-layout { display: grid; grid-template-columns: minmax(15rem, 25%) minmax(0, 1fr); gap: 1rem; min-height: 32rem; }
-.material-list { display: flex; flex-direction: column; overflow: hidden; }
-.material-row { display: grid; gap: .22rem; padding: .85rem .95rem; border: 0; border-bottom: 1px solid var(--color-border); background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.material-row:hover, .material-row--active { background: var(--color-accent-soft); }
-.material-row__title { overflow: hidden; color: var(--color-text-primary); font-size: .8rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
-.material-row__meta, .tag-line { color: var(--color-text-muted); font-size: .66rem; }
-.tag-line { display: flex; gap: .35rem; flex-wrap: wrap; }.tag-line em { color: var(--color-accent); font-style: normal; }.tag-line small { color: #b45309; }
-.list-state, .editor-empty { display: grid; place-items: center; gap: .7rem; min-height: 15rem; padding: 1.5rem; color: var(--color-text-muted); font-size: .78rem; text-align: center; }.list-state--error, .save-error { color: #b42318; }
-.list-state button, .save-error button { border: 0; background: transparent; color: var(--color-accent); cursor: pointer; text-decoration: underline; }
-.pager { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: auto; padding: .65rem .8rem; color: var(--color-text-muted); font-size: .68rem; }.pager button { border: 0; background: transparent; color: var(--color-accent); cursor: pointer; }.pager button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
-.material-editor { min-width: 0; overflow: hidden; }.editor-shell { display: grid; gap: .65rem; padding: 1rem; }.editor-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }.title-input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--color-text-primary); font-size: 1.2rem; font-weight: 800; }.save-state { color: var(--color-text-muted); font-size: .68rem; }.save-state--dirty { color: #b45309; }.save-state--error { color: #b42318; }.save-state--saved { color: var(--color-accent); }
-.metadata-row { display: flex; align-items: center; gap: .5rem; }.metadata-row input { flex: 0 1 14rem; }.hint { margin-left: auto; }.save-error { margin: 0; font-size: .72rem; }.editor-modebar { display: flex; gap: .25rem; border-bottom: 1px solid var(--color-border); }.editor-modebar button { padding: .5rem .7rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-muted); font-size: .72rem; cursor: pointer; }.editor-modebar button.active { border-bottom-color: var(--color-accent); color: var(--color-accent); font-weight: 800; }
-.editor-panes { display: grid; grid-template-columns: 1fr 1fr; min-height: 27rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }.editor-panes--edit, .editor-panes--preview { grid-template-columns: 1fr; }.editor-panes textarea { width: 100%; min-height: 27rem; padding: 1rem; border: 0; border-right: 1px solid var(--color-border); outline: 0; resize: vertical; background: var(--color-surface-inset); color: var(--color-text-primary); font: .78rem/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }.preview-pane { min-width: 0; padding: 1rem 1.15rem; overflow: auto; color: var(--color-text-secondary); font-size: .8rem; line-height: 1.7; }.empty-preview { color: var(--color-text-muted); }.markdown-body :deep(h1), .markdown-body :deep(h2), .markdown-body :deep(h3) { color: var(--color-text-primary); }.markdown-body :deep(blockquote) { padding-left: .7rem; border-left: 3px solid var(--color-accent-line); }.markdown-body :deep(code) { padding: .1rem .25rem; background: var(--color-fill); }.markdown-body :deep(pre) { padding: .7rem; background: var(--color-code-bg); }
-.attachment-pane { display: grid; justify-items: start; gap: .75rem; min-height: 18rem; padding: 2rem; border: 1px dashed var(--color-border); border-radius: var(--radius-md); color: var(--color-text-secondary); font-size: .78rem; }
-@media (max-width: 800px) { .library-header, .editor-header, .metadata-row { align-items: stretch; flex-direction: column; }.library-layout { grid-template-columns: 1fr; }.material-list { max-height: 22rem; }.hint { margin-left: 0; }.editor-panes { grid-template-columns: 1fr; }.editor-panes textarea { border-right: 0; border-bottom: 1px solid var(--color-border); } }
+<style lang="scss" scoped>
+.materials-page { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.materials-header, .materials-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.materials-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.85rem 1.25rem; padding: 0.85rem 1.2rem; }
+.materials-heading { min-width: 0; }.eyebrow { margin: 0; color: var(--color-accent); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.16em; }
+h1 { margin: 0.2rem 0 0.15rem; color: var(--color-text-primary); font-size: var(--font-size-title); line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; }
+.page-desc { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.header-actions { display: grid; justify-items: end; gap: 0.3rem; }.header-actions small { color: var(--color-text-muted); font-size: var(--font-size-xs); }.header-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.upload-button { border-color: var(--color-accent-line); color: var(--color-accent-strong); }
+.materials-card { overflow: hidden; }
+.materials-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem 1rem; padding: 0.65rem 1rem; border-bottom: 1px solid var(--color-border); }
+.kind-tabs { gap: 0.25rem; padding: 0.18rem 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface-inset); }
+.kind-tabs :deep(.el-radio-button__inner) { height: 1.8rem; padding: 0 0.75rem; border: 0 !important; border-radius: var(--radius-pill); background: transparent; box-shadow: none !important; color: var(--color-text-secondary); font-size: var(--font-size-sm); line-height: 1.8rem; }
+.kind-tabs :deep(.el-radio-button.is-active .el-radio-button__inner) { background: var(--color-surface); color: var(--color-accent-strong); font-weight: 600; }
+.toolbar-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }.keyword-input { width: 15.5rem; }.group-select { width: 10.5rem; }.total-text { color: var(--color-text-muted); font-size: var(--font-size-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.list-empty-region { padding: 1rem; }.list-empty-region :deep(.el-empty) { padding: 2rem 0; }.empty-desc { margin: 0 0 0.75rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.state-panel { min-height: 16rem; display: grid; place-content: center; justify-items: center; gap: 0.55rem; text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-sm); }.state-panel p { margin: 0; max-width: 30rem; }.state-panel strong { color: var(--color-text-primary); font-size: var(--font-size-md); }.state-icon { width: 2.2rem; height: 2.2rem; color: var(--color-accent); }.back-project-link { color: var(--color-accent-strong); text-decoration: none; }
+.materials-table { width: 100%; }.materials-table :deep(.el-table) { transition: none; }
+.refresh-error-alert { border-radius: 0; }
+.materials-el-table { width: 100%; --el-table-border-color: var(--color-border); --el-table-header-bg-color: var(--color-surface-inset); --el-table-row-hover-bg-color: var(--color-accent-soft); --el-table-text-color: var(--color-text-primary); }
+.materials-el-table :deep(.el-table__header th) { padding: 0.45rem 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: 600; }
+.materials-el-table :deep(.el-table__body td.el-table__cell) { padding: 0.2rem 0; font-size: var(--font-size-base); }
+.materials-el-table :deep(.el-table__cell .cell) { line-height: 1.25; }
+.materials-el-table :deep(.el-table__row) { cursor: pointer; }
+.name-cell { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.file-badge { width: 1.9rem; height: 1.9rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius-sm); font-size: var(--font-size-xs); font-weight: 700; }
+.badge--pdf { background: var(--color-pdf-soft); color: var(--color-pdf-ink); }.badge--word { background: var(--color-doc-soft); color: var(--color-doc-ink); }.badge--excel { background: var(--color-xls-soft); color: var(--color-xls-ink); }.badge--image { background: var(--color-img-soft); color: var(--color-img-ink); }.badge--markdown { background: var(--color-surface-raised); color: var(--color-text-primary); border: 1px solid var(--color-border); }.badge--other { background: var(--color-surface-raised); color: var(--color-text-secondary); }
+.name-text { min-width: 0; display: grid; gap: 0.1rem; line-height: 1.25; }.name-text strong { overflow: hidden; color: var(--color-text-primary); font-size: var(--font-size-base); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }.name-text small { overflow: hidden; color: var(--color-text-muted); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.secondary-text { color: var(--color-text-secondary); font-size: var(--font-size-sm); }.tags-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; overflow: hidden; }.tags-cell :deep(.el-tag) { max-width: 5.5rem; font-size: var(--font-size-xs); }.tag-more { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.num-text { color: var(--color-text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }.time-text { color: var(--color-text-secondary); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.status-cell { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--color-text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }.status-cell i { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--color-accent); }.status-cell.deprecated i { background: var(--color-border-strong); }
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; white-space: nowrap; }.row-actions :deep(.el-button) { margin-left: 0; padding: 0 0.25rem; font-size: var(--font-size-base); }.row-actions .more-button { flex-shrink: 0; }.row-actions :deep(.el-dropdown) { margin-left: 0.1rem; vertical-align: middle; flex-shrink: 0; }.more-button { padding: 0 0.25rem; color: var(--color-text-muted); }.more-button :deep(svg) { width: 0.95rem; height: 0.95rem; }
+.list-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.55rem 1rem; border-top: 1px solid var(--color-border); }.footer-hint { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.detail-drawer-mount { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.form-drawer-body { display: grid; gap: 0.85rem; }.form-subtitle { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }.field-hint { width: 100%; margin: 0.25rem 0 0; color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.5; }.form-grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }.form-grid-two .el-form-item { min-width: 0; }
+.material-uploader, .uploader-host { width: 100%; }.material-uploader :deep(.el-upload), .material-uploader :deep(.el-upload-dragger) { width: 100%; }.material-uploader :deep(.el-upload-dragger) { padding: 1.35rem 1rem; }.upload-illustration { width: 1.75rem; height: 1.75rem; margin: 0 auto 0.5rem; color: var(--color-accent); }.upload-tip { color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.5; }
+.confirm-header-copy { display: grid; gap: 0.25rem; }.confirm-header-copy strong { color: var(--color-text-primary); font-size: var(--font-size-title); line-height: 1.3; }.confirm-target { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }.confirm-target div { display: grid; gap: 0.15rem; }.confirm-target small { color: var(--color-text-muted); font-size: var(--font-size-xs); }.confirm-desc { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-base); line-height: 1.7; }
+@media (max-width: 1280px) { .keyword-input { width: 13.5rem; }.group-select { width: 9.5rem; } }
+@media (max-width: 900px) { .header-actions { justify-items: start; }.materials-toolbar { align-items: stretch; flex-direction: column; }.keyword-input, .group-select { flex: 1; min-width: 8rem; width: auto; } }
+</style>
+
+<style lang="scss">
+.detail-drawer-mount .el-drawer__body, .material-detail-drawer .el-drawer__body { height: 100%; padding: 0; overflow: hidden; }
+.material-form-drawer .el-drawer__header { margin-bottom: 0; padding: 1rem 1.25rem; border-bottom: 1px solid var(--color-border); color: var(--color-text-primary); font-size: var(--font-size-title); font-weight: 700; }
+.material-form-drawer .el-drawer__footer { border-top: 1px solid var(--color-border); padding: 0.75rem 1.25rem; }
+.materials-row-menu .el-dropdown-menu__item.is-danger-item { color: var(--color-danger-ink) !important; }
+.materials-row-menu .el-dropdown-menu__item.is-danger-item:hover { background: var(--color-danger-soft); }
+.materials-toast.el-notification { right: 1.25rem !important; }
+.materials-toast--detail-offset.el-notification { right: calc(min(1120px, 86vw) + 1rem) !important; }
+@media (max-width: 1200px) { .materials-toast--detail-offset.el-notification { right: 1rem !important; } }
 </style>

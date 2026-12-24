@@ -57,16 +57,34 @@ public class ProjectMaterialService {
     public PageResponse<ProjectMaterialSummaryResponse> list(AuthenticatedUser actor, UUID projectId,
                                                               String keyword, boolean includeDeprecated,
                                                               int page, int pageSize) {
+        return list(actor, projectId, keyword, includeDeprecated, null, null, page, pageSize);
+    }
+
+    /** 按关键字、废弃状态、分组和资料类型分页查询项目资料。 */
+    @Transactional(readOnly = true)
+    public PageResponse<ProjectMaterialSummaryResponse> list(AuthenticatedUser actor, UUID projectId,
+                                                              String keyword, boolean includeDeprecated,
+                                                              String groupName, String kind,
+                                                              int page, int pageSize) {
         findVisibleProject(actor, projectId);
+        String normalizedKind = normalizeKind(kind);
+        String normalizedGroup = normalizeGroup(groupName);
         Pageable pageable = pageable(page, pageSize);
         ProjectMaterialStatus status = includeDeprecated ? null : ProjectMaterialStatus.ACTIVE;
-        Page<ProjectMaterial> materials = repository.search(actor.platformId(), projectId, status,
-                normalizeKeyword(keyword), pageable);
+        Page<ProjectMaterial> materials = repository.searchFiltered(actor.platformId(), projectId, status,
+                normalizeKeyword(keyword), normalizedGroup, normalizedKind, pageable);
         List<ProjectMaterialSummaryResponse> items = materials.getContent().stream()
                 .map(material -> ProjectMaterialSummaryResponse.from(material, parseTags(material.getTagsJson())))
                 .toList();
         return PageResponse.of(items, pageable.getPageNumber() + 1, pageable.getPageSize(),
                 materials.getTotalElements());
+    }
+
+    private String normalizeKind(String kind) {
+        String value = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty() || value.equals("all")) return "";
+        if (java.util.Set.of("markdown", "pdf", "word", "excel", "image").contains(value)) return value;
+        throw new ProjectException(ApiErrorCode.VALIDATION_ERROR);
     }
 
     /** 读取项目资料详情。 */

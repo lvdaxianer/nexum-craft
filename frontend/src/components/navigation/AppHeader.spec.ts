@@ -38,6 +38,39 @@ describe('AppHeader', () => {
     setLocale('zh')
   })
 
+  it('opens the user menu only on explicit click, not hover', async () => {
+    const { wrapper } = await mountHeader()
+    await flushPromises()
+    const trigger = wrapper.get('[data-testid="user-menu-trigger"]')
+    const menuShown = () => (wrapper.get('.header-user-popover').element as HTMLElement).style.display !== 'none'
+    expect(menuShown()).toBe(false)
+
+    await trigger.trigger('mouseenter')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await flushPromises()
+    expect(menuShown()).toBe(false)
+
+    const pressTrigger = async () => {
+      const el = trigger.element as HTMLButtonElement
+      el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await flushPromises()
+    }
+
+    await pressTrigger()
+    expect(menuShown()).toBe(true)
+    await pressTrigger()
+    expect(menuShown()).toBe(false)
+
+    await pressTrigger()
+    expect(menuShown()).toBe(true)
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(menuShown()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('switches the interface language from the user menu', async () => {
     const { wrapper } = await mountHeader()
 
