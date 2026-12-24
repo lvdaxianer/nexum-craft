@@ -17,6 +17,10 @@ nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
   auth:
     refresh-cookie-secure: ${NEXUM_AUTH_REFRESH_COOKIE_SECURE:true}
+    admin:
+      username: ${NEXUM_AUTH_ADMIN_USERNAME:admin}
+      password: ${NEXUM_AUTH_ADMIN_PASSWORD:}
+      required: ${NEXUM_AUTH_ADMIN_REQUIRED:true}
 
 dinghai:
   file-storage:

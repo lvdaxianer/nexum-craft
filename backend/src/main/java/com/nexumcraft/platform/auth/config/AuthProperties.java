@@ -421,6 +421,7 @@ public class AuthProperties {
         private String password = "";
         private String displayName = "";
         private boolean syncPassword;
+        private boolean required;
 
         /**
          * 返回管理员用户名。
@@ -508,6 +509,28 @@ public class AuthProperties {
          */
         public void setSyncPassword(boolean syncPassword) {
             this.syncPassword = syncPassword;
+        }
+
+        /**
+         * 返回是否要求启动时完成管理员预置。
+         *
+         * @return 是否要求管理员配置完整
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-24
+         */
+        public boolean isRequired() {
+            return required;
+        }
+
+        /**
+         * 设置是否要求启动时完成管理员预置。
+         *
+         * @param required 是否要求管理员配置完整
+         * @author lvdaxianer@yeah.net
+         * @date 2026-12-24
+         */
+        public void setRequired(boolean required) {
+            this.required = required;
         }
     }
 
