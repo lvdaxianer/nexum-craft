@@ -82,6 +82,18 @@ public enum ApiErrorCode {
     /** 仅已归档项目允许删除。 */
     PROJECT_ARCHIVE_REQUIRED(HttpStatus.CONFLICT,
             "PROJECT_ARCHIVE_REQUIRED", "请先归档项目后再删除"),
+    /** 项目资料名称在分组中重复。 */
+    PROJECT_MATERIAL_TITLE_CONFLICT(HttpStatus.CONFLICT,
+            "PROJECT_MATERIAL_TITLE_CONFLICT", "同一分组中已存在同名资料"),
+    /** 项目资料版本已经过期。 */
+    PROJECT_MATERIAL_VERSION_CONFLICT(HttpStatus.CONFLICT,
+            "PROJECT_MATERIAL_VERSION_CONFLICT", "资料已被更新，请重新载入后再保存"),
+    /** 项目资料状态不允许当前操作。 */
+    PROJECT_MATERIAL_INVALID_STATE(HttpStatus.CONFLICT,
+            "PROJECT_MATERIAL_INVALID_STATE", "资料当前状态不允许此操作"),
+    /** 项目资料上传类型或大小不受支持。 */
+    PROJECT_MATERIAL_UPLOAD_INVALID(HttpStatus.BAD_REQUEST,
+            "PROJECT_MATERIAL_UPLOAD_INVALID", "资料文件类型或大小不受支持"),
     /** 工作区已归档，不允许进入或执行写操作。 */
     WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
     /** 只有 Git 工作区支持远程分支。 */

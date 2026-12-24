@@ -1,0 +1,276 @@
+package com.nexumcraft.platform.project.material.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.material.domain.ProjectMaterial;
+import com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus;
+import com.nexumcraft.platform.project.material.domain.ProjectMaterialVersion;
+import com.nexumcraft.platform.project.material.repository.ProjectMaterialRepository;
+import com.nexumcraft.platform.project.material.repository.ProjectMaterialVersionRepository;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialCreateRequest;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialRequest;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialResponse;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialSearchResponse;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialSummaryResponse;
+import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.service.ProjectException;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 项目资料事务服务。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-24
+ */
+@Service
+public class ProjectMaterialService {
+    private final ProjectMaterialRepository repository;
+    private final ProjectMaterialVersionRepository versionRepository;
+    private final ProjectRepository projectRepository;
+    private final ObjectMapper objectMapper;
+
+    /** 创建项目资料服务。 */
+    public ProjectMaterialService(ProjectMaterialRepository repository,
+                                  ProjectMaterialVersionRepository versionRepository,
+                                  ProjectRepository projectRepository,
+                                  ObjectMapper objectMapper) {
+        this.repository = repository;
+        this.versionRepository = versionRepository;
+        this.projectRepository = projectRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    /** 分页查询项目资料。 */
+    @Transactional(readOnly = true)
+    public PageResponse<ProjectMaterialSummaryResponse> list(AuthenticatedUser actor, UUID projectId,
+                                                              String keyword, boolean includeDeprecated,
+                                                              int page, int pageSize) {
+        findVisibleProject(actor, projectId);
+        Pageable pageable = pageable(page, pageSize);
+        ProjectMaterialStatus status = includeDeprecated ? null : ProjectMaterialStatus.ACTIVE;
+        Page<ProjectMaterial> materials = repository.search(actor.platformId(), projectId, status,
+                normalizeKeyword(keyword), pageable);
+        List<ProjectMaterialSummaryResponse> items = materials.getContent().stream()
+                .map(material -> ProjectMaterialSummaryResponse.from(material, parseTags(material.getTagsJson())))
+                .toList();
+        return PageResponse.of(items, pageable.getPageNumber() + 1, pageable.getPageSize(),
+                materials.getTotalElements());
+    }
+
+    /** 读取项目资料详情。 */
+    @Transactional(readOnly = true)
+    public ProjectMaterialResponse get(AuthenticatedUser actor, UUID projectId, UUID materialId) {
+        findVisibleProject(actor, projectId);
+        return toResponse(findMaterial(actor.platformId(), projectId, materialId));
+    }
+
+    /** 创建 Markdown 项目资料。 */
+    @Transactional
+    public ProjectMaterialResponse create(AuthenticatedUser actor, UUID projectId,
+                                          ProjectMaterialCreateRequest request) {
+        ProjectConfiguration project = findWritableProject(actor, projectId);
+        String title = request.title().trim();
+        String groupName = normalizeGroup(request.groupName());
+        ensureTitleAvailable(actor.platformId(), project.getId(), groupName, title, null);
+        ProjectMaterial material = ProjectMaterial.create(actor.platformId(), project.getId(),
+                title, request.content());
+        material.moveTo(groupName);
+        material.setTagsJson(serializeTags(request.tags()));
+        material.setAiSearchable(request.aiSearchable());
+        ProjectMaterial saved = repository.saveAndFlush(material);
+        versionRepository.saveAndFlush(ProjectMaterialVersion.create(actor.platformId(), saved.getId(),
+                saved.getCurrentVersion(), saved.getTitle(), saved.getContent()));
+        return toResponse(saved);
+    }
+
+    /** 更新 Markdown 项目资料并检查乐观版本。 */
+    @Transactional
+    public ProjectMaterialResponse update(AuthenticatedUser actor, UUID projectId, UUID materialId,
+                                          ProjectMaterialRequest request) {
+        findWritableProject(actor, projectId);
+        ProjectMaterial material = findMaterial(actor.platformId(), projectId, materialId);
+        ensureVersion(material, request.version());
+        String title = request.title().trim();
+        String groupName = normalizeGroup(request.groupName());
+        ensureTitleAvailable(actor.platformId(), projectId, groupName, title, materialId);
+        material.update(title, request.content());
+        material.moveTo(groupName);
+        material.setTagsJson(serializeTags(request.tags()));
+        material.setAiSearchable(request.aiSearchable());
+        ProjectMaterial saved = repository.saveAndFlush(material);
+        versionRepository.saveAndFlush(ProjectMaterialVersion.create(actor.platformId(), saved.getId(),
+                saved.getCurrentVersion(), saved.getTitle(), saved.getContent()));
+        return toResponse(saved);
+    }
+
+    /** 废弃资料。 */
+    @Transactional
+    public ProjectMaterialResponse deprecate(AuthenticatedUser actor, UUID projectId, UUID materialId,
+                                             long version) {
+        findWritableProject(actor, projectId);
+        ProjectMaterial material = findMaterial(actor.platformId(), projectId, materialId);
+        ensureVersion(material, version);
+        material.deprecate();
+        return toResponse(repository.saveAndFlush(material));
+    }
+
+    /** 恢复资料。 */
+    @Transactional
+    public ProjectMaterialResponse restore(AuthenticatedUser actor, UUID projectId, UUID materialId,
+                                           long version) {
+        findWritableProject(actor, projectId);
+        ProjectMaterial material = findMaterial(actor.platformId(), projectId, materialId);
+        ensureVersion(material, version);
+        material.restore();
+        return toResponse(repository.saveAndFlush(material));
+    }
+
+    /** 搜索 AI 可读取的项目资料。 */
+    @Transactional(readOnly = true)
+    public PageResponse<ProjectMaterialSearchResponse> searchForAi(AuthenticatedUser actor,
+                                                                    UUID projectId, String keyword,
+                                                                    String groupName, List<String> tags,
+                                                                    int page, int pageSize) {
+        findVisibleProject(actor, projectId);
+        Pageable pageable = pageable(page, pageSize);
+        Page<ProjectMaterial> materials = repository.search(actor.platformId(), projectId,
+                ProjectMaterialStatus.ACTIVE, normalizeKeyword(keyword), Pageable.unpaged());
+        List<ProjectMaterialSearchResponse> matches = materials.getContent().stream()
+                .filter(ProjectMaterial::isAiSearchable)
+                .filter(material -> groupName == null || groupName.isBlank()
+                        || groupName.equals(material.getGroupName()))
+                .filter(material -> containsTag(material, tags))
+                .map(material -> ProjectMaterialSearchResponse.from(material,
+                        parseTags(material.getTagsJson()), snippet(material, keyword)))
+                .toList();
+        int fromIndex = (int) Math.min(pageable.getOffset(), matches.size());
+        int toIndex = Math.min(fromIndex + pageable.getPageSize(), matches.size());
+        return PageResponse.of(matches.subList(fromIndex, toIndex), pageable.getPageNumber() + 1,
+                pageable.getPageSize(), matches.size());
+    }
+
+    /** 读取 AI 搜索结果对应的正常资料正文。 */
+    @Transactional(readOnly = true)
+    public ProjectMaterialResponse readForAi(AuthenticatedUser actor, UUID projectId, UUID materialId) {
+        findVisibleProject(actor, projectId);
+        ProjectMaterial material = findMaterial(actor.platformId(), projectId, materialId);
+        if (material.getStatus() != ProjectMaterialStatus.ACTIVE || !material.isAiSearchable()) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_INVALID_STATE);
+        }
+        return toResponse(material);
+    }
+
+    /** 读取指定项目范围内的资料。 */
+    private ProjectMaterial findMaterial(String platformId, UUID projectId, UUID materialId) {
+        return repository.findByPlatformIdAndProjectIdAndId(platformId, projectId, materialId)
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+    }
+
+    /** 解析当前操作者可见的项目。 */
+    private ProjectConfiguration findVisibleProject(AuthenticatedUser actor, UUID projectId) {
+        return (actor.isPlatformAdmin()
+                ? projectRepository.findByPlatformIdAndIdAndDeletedFalse(actor.platformId(), projectId)
+                : projectRepository.findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(
+                        actor.platformId(), actor.id(), projectId))
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+    }
+
+    /** 解析可写项目并拒绝归档项目写操作。 */
+    private ProjectConfiguration findWritableProject(AuthenticatedUser actor, UUID projectId) {
+        ProjectConfiguration project = findVisibleProject(actor, projectId);
+        if (project.isArchived()) throw new ProjectException(ApiErrorCode.PROJECT_ARCHIVED);
+        return project;
+    }
+
+    /** 校验同一项目分组内的资料标题唯一性。 */
+    private void ensureTitleAvailable(String platformId, UUID projectId, String groupName,
+                                      String title, UUID excludedId) {
+        if (repository.existsTitleConflict(platformId, projectId, groupName, title.trim(), excludedId)) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_TITLE_CONFLICT,
+                    java.util.Map.of("field", "title"));
+        }
+    }
+
+    /** 校验资料的乐观锁版本。 */
+    private void ensureVersion(ProjectMaterial material, long expected) {
+        if (material.getLockVersion() == null || material.getLockVersion() != expected) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_VERSION_CONFLICT,
+                    java.util.Map.of("currentVersion", material.getLockVersion()));
+        }
+    }
+
+    /** 构造有上限的稳定分页参数。 */
+    private Pageable pageable(int page, int pageSize) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, pageSize), 100);
+        return PageRequest.of(safePage - 1, safeSize,
+                Sort.by(Sort.Direction.DESC, "updatedAt").and(Sort.by(Sort.Direction.DESC, "id")));
+    }
+
+    /** 规范化搜索关键词。 */
+    private String normalizeKeyword(String keyword) {
+        return keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** 规范化资料分组名称。 */
+    private String normalizeGroup(String groupName) {
+        if (groupName == null || groupName.isBlank()) return null;
+        if (groupName.trim().length() > 128) {
+            throw new ProjectException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        return groupName.trim();
+    }
+
+    /** 将标签列表序列化为存储格式。 */
+    private String serializeTags(List<String> tags) {
+        try {
+            return objectMapper.writeValueAsString(tags == null ? List.of() : tags);
+        } catch (JsonProcessingException exception) {
+            throw new ProjectException(ApiErrorCode.VALIDATION_ERROR);
+        }
+    }
+
+    /** 解析资料标签，损坏数据按空标签降级。 */
+    private List<String> parseTags(String tagsJson) {
+        try {
+            return objectMapper.readValue(tagsJson, objectMapper.getTypeFactory()
+                    .constructCollectionType(List.class, String.class));
+        } catch (JsonProcessingException exception) {
+            return List.of();
+        }
+    }
+
+    /** 判断资料是否包含所有筛选标签。 */
+    private boolean containsTag(ProjectMaterial material, List<String> tags) {
+        if (tags == null || tags.isEmpty()) return true;
+        List<String> current = parseTags(material.getTagsJson());
+        return tags.stream().allMatch(current::contains);
+    }
+
+    /** 根据关键词生成有限长度的正文摘要。 */
+    private String snippet(ProjectMaterial material, String keyword) {
+        String content = material.getContent().replaceAll("\\s+", " ").trim();
+        if (keyword == null || keyword.isBlank()) return content.substring(0, Math.min(content.length(), 160));
+        int index = content.toLowerCase(Locale.ROOT).indexOf(keyword.trim().toLowerCase(Locale.ROOT));
+        if (index < 0) return content.substring(0, Math.min(content.length(), 160));
+        int start = Math.max(0, index - 60);
+        int end = Math.min(content.length(), index + keyword.trim().length() + 100);
+        return (start > 0 ? "…" : "") + content.substring(start, end) + (end < content.length() ? "…" : "");
+    }
+
+    /** 将资料实体转换为详情响应。 */
+    private ProjectMaterialResponse toResponse(ProjectMaterial material) {
+        return ProjectMaterialResponse.from(material, parseTags(material.getTagsJson()));
+    }
+}
