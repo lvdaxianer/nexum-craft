@@ -596,6 +596,7 @@ export const zh: Record<string, string> = {
   'pj.enterWs': '进入工作区',
   'pj.newWs': '新建工作区',
   'pj.wsManage': '工作区管理',
+  'pj.materials': '项目资料库',
   'pj.nameRequired': '项目名称不能为空。',
   'pj.metaSaveFailed': '项目资料保存失败，请重试。',
   'pj.deleteConfirm': '删除“{name}”？删除后项目将从列表与归档管理中移除且不可恢复，工作区、Token 统计和审计记录会保留。',

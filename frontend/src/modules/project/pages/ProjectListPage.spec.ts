@@ -39,6 +39,7 @@ describe('ProjectListPage', () => {
     expect(wrapper.findAll('.project-card')).toHaveLength(1)
     expect(wrapper.text()).toContain('Nexum Craft 平台')
     expect(wrapper.text()).not.toContain('支付流程探索')
+    expect(wrapper.get('[data-testid="project-materials-project-nexum"]').attributes('to')).toBe('/projects/project-nexum/materials')
   })
 
   it('updates the URL, matches names only, and clears the keyword filter', async () => {

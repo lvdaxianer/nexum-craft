@@ -596,6 +596,7 @@ export const en: Record<string, string> = {
   'pj.enterWs': 'Enter workspace',
   'pj.newWs': 'New workspace',
   'pj.wsManage': 'Workspaces',
+  'pj.materials': 'Project materials',
   'pj.nameRequired': 'Project name cannot be empty.',
   'pj.metaSaveFailed': 'Failed to save project info. Please try again.',
   'pj.deleteConfirm': 'Delete "{name}"? The project is removed from the list and archive management and cannot be recovered; workspaces, token stats, and audit records are kept.',
