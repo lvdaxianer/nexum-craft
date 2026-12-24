@@ -121,6 +121,10 @@ interface MockProjectMaterial {
   id: string
   projectId: string
   title: string
+  originalFilename?: string | null
+  contentType?: string | null
+  fileSize?: number | null
+  downloadable?: boolean
   content: string
   groupName: string | null
   tags: string[]
@@ -449,7 +453,8 @@ function handleCreateProjectMaterial(request: ApiRequest, database: MockDatabase
   const duplicate = materials.some((item) => item.title.trim().toLowerCase() === input.title.trim().toLowerCase() && (item.groupName ?? '') === (input.groupName?.trim() ?? ''))
   if (duplicate) throw new ApiError(409, 'PROJECT_MATERIAL_TITLE_CONFLICT', '同一分组中已有同名资料')
   const now = new Date().toISOString()
-  const material: MockProjectMaterial = { id: createId('material'), projectId, title: input.title.trim(), content: input.content ?? '', groupName: input.groupName?.trim() || null, tags: input.tags ?? [], status: 'ACTIVE', aiSearchable: input.aiSearchable !== false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now }
+  const file = request.body instanceof FormData ? request.body.get('file') as File | null : null
+  const material: MockProjectMaterial = { id: createId('material'), projectId, title: input.title.trim(), content: input.content ?? '', originalFilename: file?.name ?? null, contentType: file?.type ?? null, fileSize: file?.size ?? null, downloadable: Boolean(file) || Boolean(input.content), groupName: input.groupName?.trim() || null, tags: input.tags ?? [], status: 'ACTIVE', aiSearchable: input.aiSearchable !== false, currentVersion: 1, version: 1, createdAt: now, updatedAt: now }
   materials.unshift(material)
   return clone(material)
 }

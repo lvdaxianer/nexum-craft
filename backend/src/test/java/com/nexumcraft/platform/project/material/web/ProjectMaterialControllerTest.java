@@ -12,6 +12,7 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.project.material.service.ProjectMaterialService;
 import com.nexumcraft.platform.project.material.service.ProjectMaterialAiAccessService;
+import com.nexumcraft.platform.project.material.service.ProjectMaterialDownload;
 import com.nexumcraft.platform.project.material.web.ProjectMaterialSearchResponse;
 import java.util.List;
 import java.util.Set;
@@ -73,7 +74,8 @@ class ProjectMaterialControllerTest {
     @Test
     void uploadsMarkdownAndUsesFilenameAsTitle() {
         ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
-        when(service.create(eq(actor), eq(projectId), any(ProjectMaterialCreateRequest.class)))
+        when(service.upload(eq(actor), eq(projectId), eq("退款规则.md"), eq("text/markdown"),
+                any(byte[].class), eq("产品"), eq(List.of("规则", "退款"))))
                 .thenReturn(response);
         MultipartFile file = new MockMultipartFile(
                 "file", "退款规则.md", "text/markdown", "# 退款\n正文".getBytes());
@@ -82,27 +84,42 @@ class ProjectMaterialControllerTest {
 
         assertThat(actual.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(actual.getBody().data()).isSameAs(response);
-        var request = org.mockito.ArgumentCaptor.forClass(ProjectMaterialCreateRequest.class);
-        verify(service).create(eq(actor), eq(projectId), request.capture());
-        assertThat(request.getValue().title()).isEqualTo("退款规则");
-        assertThat(request.getValue().tags()).containsExactly("规则", "退款");
+        verify(service).upload(eq(actor), eq(projectId), eq("退款规则.md"), eq("text/markdown"),
+                any(byte[].class), eq("产品"), eq(List.of("规则", "退款")));
     }
 
     @Test
-    void rejectsUnsupportedAndOversizedUploadsBeforeServiceCall() {
-        MultipartFile unsupported = new MockMultipartFile(
+    void acceptsBinaryAttachmentButRejectsOversizedUploadBeforeServiceCall() {
+        MultipartFile attachment = new MockMultipartFile(
                 "file", "规则.pdf", "application/pdf", "pdf".getBytes());
-        assertThatThrownBy(() -> controller.upload(actor, projectId, unsupported, null, null))
-                .isInstanceOf(ProjectException.class)
-                .extracting("errorCode")
-                .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
+        when(service.upload(eq(actor), eq(projectId), eq("规则.pdf"), eq("application/pdf"),
+                any(byte[].class), eq(null), eq(List.of()))).thenReturn(response);
+        assertThat(controller.upload(actor, projectId, attachment, null, null).getBody().data())
+                .isSameAs(response);
+        verify(service).upload(eq(actor), eq(projectId), eq("规则.pdf"), eq("application/pdf"),
+                any(byte[].class), eq(null), eq(List.of()));
 
         MultipartFile oversized = new MockMultipartFile(
-                "file", "规则.md", "text/markdown", new byte[200_001]);
+                "file", "规则.zip", "application/zip", new byte[10_000_001]);
         assertThatThrownBy(() -> controller.upload(actor, projectId, oversized, null, null))
                 .isInstanceOf(ProjectException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+    }
+
+    @Test
+    void downloadsAttachmentWithSafeContentDisposition() {
+        UUID materialId = UUID.randomUUID();
+        when(service.download(actor, projectId, materialId))
+                .thenReturn(new ProjectMaterialDownload("规则.pdf", "application/pdf", new byte[]{1, 2}));
+
+        var actual = controller.download(actor, projectId, materialId);
+
+        assertThat(actual.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(actual.getHeaders().getFirst("Content-Disposition"))
+                .contains("filename*=UTF-8''%E8%A7%84%E5%88%99.pdf");
+        assertThat(actual.getBody()).containsExactly(1, 2);
     }
 
     @Test

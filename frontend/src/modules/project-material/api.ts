@@ -6,6 +6,10 @@ export interface ProjectMaterialSummary {
   id: string
   projectId: string
   title: string
+  originalFilename?: string | null
+  contentType?: string | null
+  fileSize?: number | null
+  downloadable?: boolean
   groupName: string | null
   tags: string[]
   status: MaterialStatus
@@ -71,4 +75,18 @@ export function deprecateProjectMaterialRequest(projectId: string, materialId: s
 
 export function restoreProjectMaterialRequest(projectId: string, materialId: string, version: number) {
   return apiClient.post<ProjectMaterial>(materialPath(projectId, `/${encodeURIComponent(materialId)}/restore`), undefined, { query: { version } })
+}
+
+export async function downloadProjectMaterialRequest(projectId: string, materialId: string) {
+  const response = await fetch(`/api/v1${materialPath(projectId, `/${encodeURIComponent(materialId)}/download`)}`, {
+    headers: apiClient.getAccessToken() ? { Authorization: `Bearer ${apiClient.getAccessToken()}` } : undefined,
+    credentials: 'include',
+  })
+  if (!response.ok) throw new Error('资料下载失败')
+  return {
+    blob: await response.blob(),
+    filename: response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+      ? decodeURIComponent(response.headers.get('Content-Disposition')!.match(/filename\*=UTF-8''([^;]+)/i)![1])
+      : 'project-material',
+  }
 }

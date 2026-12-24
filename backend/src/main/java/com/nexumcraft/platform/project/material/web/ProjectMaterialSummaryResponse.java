@@ -15,6 +15,10 @@ public record ProjectMaterialSummaryResponse(
         UUID id,
         UUID projectId,
         String title,
+        String originalFilename,
+        String contentType,
+        Long fileSize,
+        boolean downloadable,
         String groupName,
         List<String> tags,
         ProjectMaterialStatus status,
@@ -25,7 +29,8 @@ public record ProjectMaterialSummaryResponse(
     /** 从资料实体创建列表摘要。 */
     public static ProjectMaterialSummaryResponse from(ProjectMaterial material, List<String> tags) {
         return new ProjectMaterialSummaryResponse(material.getId(), material.getProjectId(),
-                material.getTitle(), material.getGroupName(), tags, material.getStatus(),
+                material.getTitle(), material.getOriginalFilename(), material.getContentType(),
+                material.getFileSize(), material.isDownloadable(), material.getGroupName(), tags, material.getStatus(),
                 material.isAiSearchable(), material.getCurrentVersion(), material.getLockVersion(),
                 material.getUpdatedAt());
     }

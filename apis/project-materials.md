@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 项目资料库（`project-materials`） |
 | 文档路径 | `apis/project-materials.md` |
-| 模块职责 | 管理项目内 Markdown 资料的创建、编辑、搜索、上传和生命周期 |
+| 模块职责 | 管理项目内可在线编辑的文本资料与可下载附件，支持搜索和生命周期 |
 | 基础 URL / 版本 | `/api/v1` |
 | 通用认证与约定 | 使用已认证用户主体，响应使用 `ApiResponse` 包裹；时间为 ISO-8601；列表分页参数从 1 开始，`pageSize` 最大 100；响应 Cookie 不适用 |
 
@@ -16,10 +16,11 @@
 | --- | --- | --- | --- |
 | `ProjectMaterialController` | `GET/POST /projects/{projectId}/materials` | 2、3、4 | 已覆盖 |
 | `ProjectMaterialController` | `GET/PUT /projects/{projectId}/materials/{materialId}` | 5、6 | 已覆盖 |
-| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/deprecate` | 7 | 已覆盖 |
-| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/restore` | 8 | 已覆盖 |
-| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-search` | 9 | 已覆盖 |
-| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-read/{materialId}` | 10 | 已覆盖 |
+| `ProjectMaterialController` | `GET /projects/{projectId}/materials/{materialId}/download` | 7 | 已覆盖 |
+| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/deprecate` | 8 | 已覆盖 |
+| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/restore` | 9 | 已覆盖 |
+| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-search` | 10 | 已覆盖 |
+| `ProjectMaterialController` | `GET /projects/{projectId}/materials/ai-read/{materialId}` | 11 | 已覆盖 |
 
 所有路径中的 `projectId` 和 `materialId` 均为 UUID。调用者只能访问自己有权访问的项目，项目已归档时仍可读取资料，写操作返回 `PROJECT_ARCHIVED`。
 
@@ -72,14 +73,14 @@ Content-Type: application/json
 
 创建成功返回 `201`，响应 `data` 为资料详情，包含正文和 `version`。同一项目同一分组内标题重复返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。请求体中的版本字段不适用。
 
-## 4. 上传 UTF-8 Markdown/TXT 资料
+## 4. 上传资料文件
 
 ```http
 POST /api/v1/projects/{projectId}/materials
 Content-Type: multipart/form-data
 ```
 
-表单字段 `file` 必填，支持 `.md`、`.markdown`、`.txt` 或 `text/*`，最大 200000 字节。`groupName` 和逗号分隔的 `tags` 可选。文件名去掉扩展名后作为标题。请求 Cookie 和幂等键不适用。
+表单字段 `file` 必填，最大 10000000 字节。Markdown/TXT 和 `text/*` 文件会读取为 UTF-8 正文并支持在线编辑；PDF、图片、压缩包等非文本资料会作为附件保存，只提供下载。`groupName` 和逗号分隔的 `tags` 可选。文件名去掉扩展名后作为标题。请求 Cookie 和幂等键不适用。
 
 ```bash
 curl -X POST 'https://api.example.com/api/v1/projects/<PROJECT_ID>/materials' \
@@ -87,7 +88,7 @@ curl -X POST 'https://api.example.com/api/v1/projects/<PROJECT_ID>/materials' \
   -F 'file=@refund.md' -F 'groupName=订单' -F 'tags=需求,退款'
 ```
 
-成功返回 `201`。类型、大小、读取失败返回 `400 PROJECT_MATERIAL_UPLOAD_INVALID`，同名返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。
+成功返回 `201`。空文件、大小超限或读取失败返回 `400 PROJECT_MATERIAL_UPLOAD_INVALID`，同名返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。
 
 ## 5. 读取资料详情
 
@@ -112,7 +113,15 @@ Content-Type: application/json
 
 成功返回 `200`。旧版本返回 `409 PROJECT_MATERIAL_VERSION_CONFLICT`，同名返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。失败时服务端不改变资料，客户端应保留当前草稿并重新载入或重试。
 
-## 7. 废弃资料
+## 7. 下载资料原文件
+
+```http
+GET /api/v1/projects/{projectId}/materials/{materialId}/download
+```
+
+返回原始上传字节并设置 `Content-Disposition: attachment`。在线创建的 Markdown 资料按 `{title}.md` 下载；跨项目或不存在的资料统一返回 `404 NOT_FOUND`。
+
+## 8. 废弃资料
 
 ```http
 POST /api/v1/projects/{projectId}/materials/{materialId}/deprecate?version=0
@@ -120,7 +129,7 @@ POST /api/v1/projects/{projectId}/materials/{materialId}/deprecate?version=0
 
 需要项目写权限和当前 `version`。成功返回 `200`，状态变为 `DEPRECATED`。版本过期返回 `409 PROJECT_MATERIAL_VERSION_CONFLICT`，项目归档返回 `409 PROJECT_ARCHIVED`。
 
-## 8. 恢复资料
+## 9. 恢复资料
 
 ```http
 POST /api/v1/projects/{projectId}/materials/{materialId}/restore?version=1
@@ -128,7 +137,7 @@ POST /api/v1/projects/{projectId}/materials/{materialId}/restore?version=1
 
 需要项目写权限和当前 `version`。成功返回 `200`，状态变为 `ACTIVE`，资料重新出现在默认列表和搜索结果中。
 
-## 9. AI 受控资料搜索
+## 10. AI 受控资料搜索
 
 ```http
 GET /api/v1/projects/{projectId}/materials/ai-search?keyword=接口&groupName=技术资料&tags=API&page=1&pageSize=10
@@ -138,7 +147,7 @@ GET /api/v1/projects/{projectId}/materials/ai-search?keyword=接口&groupName=�
 
 `pageSize` 限制为 1-20，`tags` 可重复传递。跨项目、不可见项目或不存在项目统一返回 `404 NOT_FOUND`。该接口用于 Runtime/会话工具在项目范围内选择上下文来源。
 
-## 10. AI 受控资料读取
+## 11. AI 受控资料读取
 
 ```http
 GET /api/v1/projects/{projectId}/materials/ai-read/{materialId}
@@ -146,7 +155,7 @@ GET /api/v1/projects/{projectId}/materials/ai-read/{materialId}
 
 只有正常状态且允许 AI 读取的资料可以返回正文。已废弃资料或关闭 `aiSearchable` 的资料返回 `409 PROJECT_MATERIAL_INVALID_STATE`；返回内容包含 `projectId`、标题、分组、标签、版本和正文，便于 Runtime 记录来源。
 
-## 11. 响应与错误示例
+## 12. 响应与错误示例
 
 成功响应示例：
 
