@@ -21,7 +21,7 @@
 
 ## 4. Integration verification
 
-- [ ] 4.1 Run backend focused and broader test suites, frontend unit/typecheck/build suites, OpenSpec validation, API documentation coverage and a project material route smoke test; verify all acceptance scenarios have evidence and no unrelated files are changed.
+- [x] 4.1 Run backend focused and broader test suites, frontend unit/typecheck/build suites, OpenSpec validation, API documentation coverage and a project material route smoke test; verify all acceptance scenarios have evidence and no unrelated files are changed.
 
 ## Workflow follow-up
 
