@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.project.material.service.ProjectMaterialService;
+import com.nexumcraft.platform.project.material.service.ProjectMaterialAiAccessService;
+import com.nexumcraft.platform.project.material.web.ProjectMaterialSearchResponse;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,7 +25,8 @@ import com.nexumcraft.platform.project.service.ProjectException;
 
 class ProjectMaterialControllerTest {
     private final ProjectMaterialService service = mock(ProjectMaterialService.class);
-    private final ProjectMaterialController controller = new ProjectMaterialController(service);
+    private final ProjectMaterialAiAccessService aiAccessService = mock(ProjectMaterialAiAccessService.class);
+    private final ProjectMaterialController controller = new ProjectMaterialController(service, aiAccessService);
     private final AuthenticatedUser actor = new AuthenticatedUser(
             UUID.randomUUID(), "test-platform", "alice", Set.of(), Set.of());
     private final UUID projectId = UUID.randomUUID();
@@ -100,5 +103,21 @@ class ProjectMaterialControllerTest {
                 .isInstanceOf(ProjectException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+    }
+
+    @Test
+    void exposesScopedAiSearchAndReadOperations() {
+        UUID materialId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        PageResponse<ProjectMaterialSearchResponse> search = PageResponse.of(List.of(), 1, 10, 0);
+        ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
+        when(aiAccessService.search(actor, projectId, "接口", "技术资料", List.of("API"), 1, 10))
+                .thenReturn(search);
+        when(aiAccessService.read(actor, projectId, materialId)).thenReturn(response);
+
+        assertThat(controller.aiSearch(actor, projectId, "接口", "技术资料", List.of("API"), 1, 10).data())
+                .isSameAs(search);
+        assertThat(controller.aiRead(actor, projectId, materialId).data()).isSameAs(response);
+        verify(aiAccessService).search(actor, projectId, "接口", "技术资料", List.of("API"), 1, 10);
+        verify(aiAccessService).read(actor, projectId, materialId);
     }
 }

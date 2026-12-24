@@ -17,7 +17,7 @@
 ## 3. AI project material access
 
 - [x] 3.1 **Module-oriented boundary: project-material AI access**. Own the project material search/read application service and the Runtime bridge/tool adapter plus focused tests; out of scope are editor UI and file storage internals; dependency is task 1's project-scoped service; verify tool tests reject cross-project, deprecated and AI-disabled reads and return source metadata for valid reads.
-- [ ] 3.2 Expose controlled project material search and read operations for workspace sessions, including query, group/tag filters, bounded results, snippet/source metadata and normal-status authorization; verify integration tests cover valid search/read and forbidden access.
+- [x] 3.2 Expose controlled project material search and read operations for workspace sessions, including query, group/tag filters, bounded results, snippet/source metadata and normal-status authorization; verify integration tests cover valid search/read and forbidden access.
 
 ## 4. Integration verification
 
