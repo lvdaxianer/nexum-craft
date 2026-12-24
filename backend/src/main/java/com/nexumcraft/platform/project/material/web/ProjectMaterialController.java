@@ -1,0 +1,157 @@
+package com.nexumcraft.platform.project.material.web;
+
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.ApiResponse;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.project.material.service.ProjectMaterialService;
+import com.nexumcraft.platform.project.service.ProjectException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/** 项目资料库 REST 接口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-24
+ */
+@RestController
+@Validated
+@RequestMapping("/api/v1/projects/{projectId}/materials")
+public class ProjectMaterialController {
+    private static final long MAX_TEXT_UPLOAD_BYTES = 200_000L;
+
+    private final ProjectMaterialService service;
+
+    /** 创建项目资料库控制器。 */
+    public ProjectMaterialController(ProjectMaterialService service) {
+        this.service = service;
+    }
+
+    /** 分页查询项目资料。 */
+    @GetMapping
+    public ApiResponse<PageResponse<ProjectMaterialSummaryResponse>> list(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "false") boolean includeDeprecated,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize) {
+        return ApiResponse.success(service.list(actor, projectId, keyword, includeDeprecated, page, pageSize));
+    }
+
+    /** 读取项目资料详情。 */
+    @GetMapping("/{materialId}")
+    public ApiResponse<ProjectMaterialResponse> get(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @PathVariable UUID materialId) {
+        return ApiResponse.success(service.get(actor, projectId, materialId));
+    }
+
+    /** 创建 Markdown 项目资料。 */
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<ProjectMaterialResponse>> create(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @Valid @RequestBody ProjectMaterialCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(service.create(actor, projectId, request)));
+    }
+
+    /** 上传 UTF-8 文本或 Markdown 项目资料。 */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ProjectMaterialResponse>> upload(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String groupName,
+            @RequestParam(required = false) String tags) {
+        if (!isSupportedUpload(file)) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        }
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(service.create(actor, projectId,
+                            uploadRequest(file, groupName, tags))));
+        } catch (IOException exception) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        }
+    }
+
+    /** 更新项目资料。 */
+    @PutMapping("/{materialId}")
+    public ApiResponse<ProjectMaterialResponse> update(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @PathVariable UUID materialId,
+            @Valid @RequestBody ProjectMaterialRequest request) {
+        return ApiResponse.success(service.update(actor, projectId, materialId, request));
+    }
+
+    /** 废弃项目资料。 */
+    @PostMapping("/{materialId}/deprecate")
+    public ApiResponse<ProjectMaterialResponse> deprecate(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @PathVariable UUID materialId,
+            @RequestParam @Min(0) long version) {
+        return ApiResponse.success(service.deprecate(actor, projectId, materialId, version));
+    }
+
+    /** 恢复项目资料。 */
+    @PostMapping("/{materialId}/restore")
+    public ApiResponse<ProjectMaterialResponse> restore(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId,
+            @PathVariable UUID materialId,
+            @RequestParam @Min(0) long version) {
+        return ApiResponse.success(service.restore(actor, projectId, materialId, version));
+    }
+
+    /** 校验上传文件的大小和文本类型。 */
+    private boolean isSupportedUpload(MultipartFile file) {
+        if (file == null || file.isEmpty() || file.getSize() > MAX_TEXT_UPLOAD_BYTES) return false;
+        String filename = file.getOriginalFilename();
+        String name = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        return name.endsWith(".md") || name.endsWith(".markdown") || name.endsWith(".txt")
+                || (file.getContentType() != null && file.getContentType().startsWith("text/"));
+    }
+
+    /** 从上传文件构造资料创建请求。 */
+    private ProjectMaterialCreateRequest uploadRequest(MultipartFile file, String groupName,
+                                                       String tags) throws IOException {
+        List<String> tagList = tags == null ? List.of() : Arrays.stream(tags.split(","))
+                .map(String::trim).filter(value -> !value.isBlank()).distinct().limit(16).toList();
+        return new ProjectMaterialCreateRequest(stripExtension(file.getOriginalFilename()),
+                new String(file.getBytes(), StandardCharsets.UTF_8), groupName, tagList, true);
+    }
+
+    /** 从文件名去掉扩展名作为默认资料标题。 */
+    private String stripExtension(String filename) {
+        String value = filename == null || filename.isBlank() ? "未命名资料" : filename.trim();
+        int dot = value.lastIndexOf('.');
+        return dot > 0 ? value.substring(0, dot) : value;
+    }
+}

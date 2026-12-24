@@ -1,0 +1,137 @@
+# 项目资料库 REST API
+
+## 1. 模块概览与覆盖范围
+
+| 项目 | 内容 |
+| --- | --- |
+| 业务模块 | 项目资料库（`project-materials`） |
+| 文档路径 | `apis/project-materials.md` |
+| 模块职责 | 管理项目内 Markdown 资料的创建、编辑、搜索、上传和生命周期 |
+| 基础 URL / 版本 | `/api/v1` |
+| 通用认证与约定 | 使用已认证用户主体，响应使用 `ApiResponse` 包裹；时间为 ISO-8601；列表分页参数从 1 开始，`pageSize` 最大 100；响应 Cookie 不适用 |
+
+### 1.1 Controller/route 覆盖表
+
+| Controller / 路由归属 | 对外端点 | 文档章节 | 覆盖状态 |
+| --- | --- | --- | --- |
+| `ProjectMaterialController` | `GET/POST /projects/{projectId}/materials` | 2、3、4 | 已覆盖 |
+| `ProjectMaterialController` | `GET/PUT /projects/{projectId}/materials/{materialId}` | 5、6 | 已覆盖 |
+| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/deprecate` | 7 | 已覆盖 |
+| `ProjectMaterialController` | `POST /projects/{projectId}/materials/{materialId}/restore` | 8 | 已覆盖 |
+
+所有路径中的 `projectId` 和 `materialId` 均为 UUID。调用者只能访问自己有权访问的项目，项目已归档时仍可读取资料，写操作返回 `PROJECT_ARCHIVED`。
+
+## 2. 分页查询项目资料
+
+### 2.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 查询项目资料列表 |
+| 接口用途 | 打开资料库、按关键字筛选资料 |
+| 权限要求 | Bearer 认证；项目所有者或平台管理员 |
+| 幂等性 | 只读幂等 |
+
+```http
+GET /api/v1/projects/{projectId}/materials?keyword=退款&includeDeprecated=false&page=1&pageSize=20
+```
+
+| 参数 | 位置 | 类型 | 必填 | 约束 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `projectId` | path | UUID | 是 | 项目 ID | 项目边界 |
+| `keyword` | query | string | 否 | 任意文本 | 匹配标题、正文、分组和标签 |
+| `includeDeprecated` | query | boolean | 否 | 默认 `false` | 是否包含已废弃资料 |
+| `page` | query | integer | 否 | 最小 1，默认 1 | 页码 |
+| `pageSize` | query | integer | 否 | 1-100，默认 20 | 页面大小 |
+
+请求体、请求 Cookie 和幂等键：不适用。请求头需要 `Authorization: Bearer <ACCESS_TOKEN>` 和 `Accept: application/json`。
+
+成功返回 `200`，`data` 为 `{ items, page, pageSize, total, totalPages }`。列表项包含 `id`、`projectId`、`title`、`groupName`、`tags`、`status`、`aiSearchable`、`currentVersion`、`version` 和 `updatedAt`。
+
+典型错误为 `401 UNAUTHORIZED`、`404 NOT_FOUND`、`400 VALIDATION_ERROR` 和 `500 INTERNAL_ERROR`。
+
+```bash
+curl 'https://api.example.com/api/v1/projects/<PROJECT_ID>/materials?page=1&pageSize=20' \
+  -H 'Authorization: Bearer <ACCESS_TOKEN>' -H 'Accept: application/json'
+```
+
+## 3. 创建 Markdown 资料
+
+```http
+POST /api/v1/projects/{projectId}/materials
+Content-Type: application/json
+```
+
+请求体：`title` 必填且最长 160 字符，`content` 最长 200000 字符，`groupName` 最长 128 字符，`tags` 最多 16 个且每个最长 64 字符，`aiSearchable` 默认 `true`。
+
+```json
+{"title":"退款规则","content":"# 退款规则\n\n订单已支付后允许退款。","groupName":"订单","tags":["需求","退款"],"aiSearchable":true}
+```
+
+创建成功返回 `201`，响应 `data` 为资料详情，包含正文和 `version`。同一项目同一分组内标题重复返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。请求体中的版本字段不适用。
+
+## 4. 上传 UTF-8 Markdown/TXT 资料
+
+```http
+POST /api/v1/projects/{projectId}/materials
+Content-Type: multipart/form-data
+```
+
+表单字段 `file` 必填，支持 `.md`、`.markdown`、`.txt` 或 `text/*`，最大 200000 字节。`groupName` 和逗号分隔的 `tags` 可选。文件名去掉扩展名后作为标题。请求 Cookie 和幂等键不适用。
+
+```bash
+curl -X POST 'https://api.example.com/api/v1/projects/<PROJECT_ID>/materials' \
+  -H 'Authorization: Bearer <ACCESS_TOKEN>' \
+  -F 'file=@refund.md' -F 'groupName=订单' -F 'tags=需求,退款'
+```
+
+成功返回 `201`。类型、大小、读取失败返回 `400 PROJECT_MATERIAL_UPLOAD_INVALID`，同名返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。
+
+## 5. 读取资料详情
+
+```http
+GET /api/v1/projects/{projectId}/materials/{materialId}
+```
+
+路径参数均必填 UUID，响应 `200` 返回资料详情和正文。该请求只读幂等。跨项目或不存在的资料统一返回 `404 NOT_FOUND`，不泄露标题、正文或存储路径。
+
+## 6. 更新资料
+
+```http
+PUT /api/v1/projects/{projectId}/materials/{materialId}
+Content-Type: application/json
+```
+
+请求体字段与创建相同，另需 `version`，它必须等于最近一次响应中的乐观锁版本。更新标题、正文、分组或标签会生成新的 `currentVersion` 和历史快照。
+
+```json
+{"title":"退款规则 V2","content":"## 退款条件\n\n未结算订单可以退款。","groupName":"订单","tags":["技术方案"],"version":0,"aiSearchable":true}
+```
+
+成功返回 `200`。旧版本返回 `409 PROJECT_MATERIAL_VERSION_CONFLICT`，同名返回 `409 PROJECT_MATERIAL_TITLE_CONFLICT`。失败时服务端不改变资料，客户端应保留当前草稿并重新载入或重试。
+
+## 7. 废弃资料
+
+```http
+POST /api/v1/projects/{projectId}/materials/{materialId}/deprecate?version=0
+```
+
+需要项目写权限和当前 `version`。成功返回 `200`，状态变为 `DEPRECATED`。版本过期返回 `409 PROJECT_MATERIAL_VERSION_CONFLICT`，项目归档返回 `409 PROJECT_ARCHIVED`。
+
+## 8. 恢复资料
+
+```http
+POST /api/v1/projects/{projectId}/materials/{materialId}/restore?version=1
+```
+
+需要项目写权限和当前 `version`。成功返回 `200`，状态变为 `ACTIVE`，资料重新出现在默认列表和搜索结果中。
+
+## 9. 响应与错误示例
+
+成功响应示例：
+
+```json
+{"data":{"id":"<MATERIAL_ID>","projectId":"<PROJECT_ID>","title":"退款规则","content":"# 退款规则","groupName":"订单","tags":["需求"],"status":"ACTIVE","aiSearchable":true,"currentVersion":1,"version":0,"updatedAt":"2026-12-24T10:00:00Z"}}
+```
+
+项目资料错误响应由平台统一异常处理器返回 `code`、`message`、`details` 和 `traceId`。资料模块使用 `NOT_FOUND`、`PROJECT_ARCHIVED`、`PROJECT_MATERIAL_TITLE_CONFLICT`、`PROJECT_MATERIAL_VERSION_CONFLICT`、`PROJECT_MATERIAL_INVALID_STATE`、`PROJECT_MATERIAL_UPLOAD_INVALID` 和通用校验/认证错误码。响应 Cookie：不适用。
