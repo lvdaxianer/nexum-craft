@@ -3,7 +3,7 @@
 ## 1. Project material backend
 
 - [x] 1.1 **Module-oriented boundary: project-material backend**. Own `backend/src/main/java/com/nexumcraft/platform/project/material/**`, project material migrations, focused service/controller/repository tests, and `apis/project-materials.md`; out of scope are frontend files and Runtime tool wiring; dependency is the existing project visibility service; verify with focused Maven tests for create, update, conflict, lifecycle, pagination, search and cross-project access; handoff evidence is the passing test output plus API document.
-- [ ] 1.2 Add project material, version, group and tag persistence with safe migrations and stable lifecycle/version fields; verify Flyway migration and repository tests run against the existing H2 test profile.
+- [x] 1.2 Add project material, version, group and tag persistence with safe migrations and stable lifecycle/version fields; verify Flyway migration and repository tests run against the existing H2 test profile.
 - [ ] 1.3 Implement authenticated project-scoped CRUD, group/tag updates, deprecate/restore, pagination and text search with stable error responses and optimistic version checks; verify controller/service tests cover success, validation, duplicate title, stale version and unauthorized project access.
 - [ ] 1.4 Add Markdown/text upload parsing for supported small text files and document every affected public route in `apis/project-materials.md`; verify upload success, unsupported type, size limit and retry-safe duplicate request behavior.
 
