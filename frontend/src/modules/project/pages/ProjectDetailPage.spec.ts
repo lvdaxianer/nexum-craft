@@ -20,15 +20,13 @@ describe('ProjectDetailPage', () => {
     await router.isReady()
 
     const wrapper = mount(ProjectDetailPage, {
-      global: {
-        plugins: [createPinia(), router],
-        stubs: { RouterLink: true },
-      },
+      global: { plugins: [createPinia(), router] },
     })
 
     expect(wrapper.get('h1').text()).toBe('Nexum Craft 平台')
     expect(wrapper.text()).toContain('Git 仓库')
     expect(wrapper.text()).toContain('工作区')
+    expect(wrapper.findAll('a').some((link) => link.attributes('href') === '/projects/project-nexum/materials')).toBe(true)
   })
 
   it('loads only the current project workspaces', async () => {
