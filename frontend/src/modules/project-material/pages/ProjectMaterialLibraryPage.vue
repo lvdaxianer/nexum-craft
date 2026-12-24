@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useProjectMaterialStore } from '../stores/project-material.store'
 import { renderMarkdown } from '@/components/editor/markdown'
+import { downloadProjectMaterialRequest } from '../api'
 
 const route = useRoute()
 const store = useProjectMaterialStore()
@@ -21,6 +22,13 @@ let saveTimer: number | undefined
 const previewHtml = computed(() => renderMarkdown(content.value))
 const tags = computed(() => tagsText.value.split(',').map((tag) => tag.trim()).filter(Boolean).filter((tag, index, all) => all.indexOf(tag) === index))
 const activeMaterial = computed(() => selected.value)
+const isEditableMaterial = computed(() => {
+  const material = activeMaterial.value
+  if (!material) return true
+  const filename = material.originalFilename?.toLowerCase() ?? ''
+  return !material.contentType || material.contentType.startsWith('text/') || material.contentType.includes('markdown')
+    || filename.endsWith('.md') || filename.endsWith('.markdown') || filename.endsWith('.txt')
+})
 
 function hydrate(material = selected.value) {
   title.value = material?.title ?? ''
@@ -88,6 +96,17 @@ async function toggleDeprecated() {
   await store.load({ page: 1, includeDeprecated: includeDeprecated.value })
 }
 
+async function downloadMaterial() {
+  if (!activeMaterial.value) return
+  const result = await downloadProjectMaterialRequest(projectId.value, activeMaterial.value.id)
+  const url = URL.createObjectURL(result.blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = result.filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 async function changeLifecycle() {
   if (!activeMaterial.value) return
   if (activeMaterial.value.status === 'ACTIVE') await store.deprecate(activeMaterial.value)
@@ -114,7 +133,7 @@ onMounted(() => {
         <p class="subhead">与项目共享的资料，可在线编辑，也可以作为 AI 上下文检索。</p>
       </div>
       <div class="header-actions">
-        <label class="upload-button">上传 Markdown / 文本<input type="file" accept=".md,.markdown,.txt,text/*" hidden @change="onUpload"></label>
+        <label class="upload-button">上传资料<input type="file" hidden @change="onUpload"></label>
         <button class="primary-button" type="button" @click="newMaterial">新建资料 ＋</button>
       </div>
     </header>
@@ -145,6 +164,7 @@ onMounted(() => {
             <div class="editor-actions">
               <span class="save-state" :class="`save-state--${status}`">{{ status === 'saving' ? '保存中…' : status === 'dirty' ? '有未保存修改' : status === 'error' ? '保存失败，可重试' : '已保存' }}</span>
               <button v-if="activeMaterial" class="ghost-button" type="button" @click="changeLifecycle">{{ activeMaterial.status === 'ACTIVE' ? '废弃资料' : '恢复资料' }}</button>
+              <button v-if="activeMaterial?.downloadable" class="ghost-button" type="button" @click="downloadMaterial">下载原文件</button>
               <button class="primary-button" type="button" :disabled="saving || !title.trim()" @click="saveDraft">{{ saving ? '保存中…' : '立即保存' }}</button>
             </div>
           </div>
@@ -154,13 +174,14 @@ onMounted(() => {
             <span class="hint">不绑定 Git 分支 · 状态只有正常 / 已废弃</span>
           </div>
           <p v-if="saveError" class="save-error">{{ saveError }} <button type="button" @click="saveDraft">重试</button></p>
-          <div class="editor-modebar" role="tablist" aria-label="编辑预览模式">
+          <div v-if="isEditableMaterial" class="editor-modebar" role="tablist" aria-label="编辑预览模式">
             <button v-for="mode in (['split', 'edit', 'preview'] as const)" :key="mode" type="button" :class="{ active: editorMode === mode }" @click="editorMode = mode">{{ mode === 'split' ? '编辑 + 预览' : mode === 'edit' ? '仅编辑' : '仅预览' }}</button>
           </div>
-          <div class="editor-panes" :class="`editor-panes--${editorMode}`">
+          <div v-if="isEditableMaterial" class="editor-panes" :class="`editor-panes--${editorMode}`">
             <textarea v-if="editorMode !== 'preview'" v-model="content" aria-label="Markdown 正文" placeholder="用 Markdown 编写项目资料…"></textarea>
             <div v-if="editorMode !== 'edit'" class="preview-pane"><div v-if="content.trim()" class="markdown-body" v-html="previewHtml"></div><span v-else class="empty-preview">预览会随着编辑实时更新。</span></div>
           </div>
+          <div v-else class="attachment-pane"><strong>{{ activeMaterial?.originalFilename || activeMaterial?.title }}</strong><span>该资料为附件格式，支持下载；在线编辑仅对 Markdown/TXT 等文本资料开放。</span><button class="primary-button" type="button" @click="downloadMaterial">下载资料</button></div>
         </div>
         <div v-else class="editor-empty"><strong>选择一份资料开始编辑</strong><span>资料属于当前项目，不需要绑定某个工作区或 Git 分支。</span><button class="primary-button" type="button" @click="newMaterial">新建第一份资料</button></div>
       </main>
@@ -197,5 +218,6 @@ h1 { margin: .35rem 0 0; color: var(--color-text-primary); font-size: clamp(1.6r
 .material-editor { min-width: 0; overflow: hidden; }.editor-shell { display: grid; gap: .65rem; padding: 1rem; }.editor-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }.title-input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--color-text-primary); font-size: 1.2rem; font-weight: 800; }.save-state { color: var(--color-text-muted); font-size: .68rem; }.save-state--dirty { color: #b45309; }.save-state--error { color: #b42318; }.save-state--saved { color: var(--color-accent); }
 .metadata-row { display: flex; align-items: center; gap: .5rem; }.metadata-row input { flex: 0 1 14rem; }.hint { margin-left: auto; }.save-error { margin: 0; font-size: .72rem; }.editor-modebar { display: flex; gap: .25rem; border-bottom: 1px solid var(--color-border); }.editor-modebar button { padding: .5rem .7rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-muted); font-size: .72rem; cursor: pointer; }.editor-modebar button.active { border-bottom-color: var(--color-accent); color: var(--color-accent); font-weight: 800; }
 .editor-panes { display: grid; grid-template-columns: 1fr 1fr; min-height: 27rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }.editor-panes--edit, .editor-panes--preview { grid-template-columns: 1fr; }.editor-panes textarea { width: 100%; min-height: 27rem; padding: 1rem; border: 0; border-right: 1px solid var(--color-border); outline: 0; resize: vertical; background: var(--color-surface-inset); color: var(--color-text-primary); font: .78rem/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }.preview-pane { min-width: 0; padding: 1rem 1.15rem; overflow: auto; color: var(--color-text-secondary); font-size: .8rem; line-height: 1.7; }.empty-preview { color: var(--color-text-muted); }.markdown-body :deep(h1), .markdown-body :deep(h2), .markdown-body :deep(h3) { color: var(--color-text-primary); }.markdown-body :deep(blockquote) { padding-left: .7rem; border-left: 3px solid var(--color-accent-line); }.markdown-body :deep(code) { padding: .1rem .25rem; background: var(--color-fill); }.markdown-body :deep(pre) { padding: .7rem; background: var(--color-code-bg); }
+.attachment-pane { display: grid; justify-items: start; gap: .75rem; min-height: 18rem; padding: 2rem; border: 1px dashed var(--color-border); border-radius: var(--radius-md); color: var(--color-text-secondary); font-size: .78rem; }
 @media (max-width: 800px) { .library-header, .editor-header, .metadata-row { align-items: stretch; flex-direction: column; }.library-layout { grid-template-columns: 1fr; }.material-list { max-height: 22rem; }.hint { margin-left: 0; }.editor-panes { grid-template-columns: 1fr; }.editor-panes textarea { border-right: 0; border-bottom: 1px solid var(--color-border); } }
 </style>

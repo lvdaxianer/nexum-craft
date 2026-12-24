@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ProjectMaterialService {
+    private static final int MAX_UPLOAD_BYTES = 10_000_000;
     private final ProjectMaterialRepository repository;
     private final ProjectMaterialVersionRepository versionRepository;
     private final ProjectRepository projectRepository;
@@ -92,6 +93,48 @@ public class ProjectMaterialService {
         versionRepository.saveAndFlush(ProjectMaterialVersion.create(actor.platformId(), saved.getId(),
                 saved.getCurrentVersion(), saved.getTitle(), saved.getContent()));
         return toResponse(saved);
+    }
+
+    /** 保存上传的资料文件；文本文件保留正文以支持在线编辑，二进制文件仅作为附件下载。 */
+    @Transactional
+    public ProjectMaterialResponse upload(AuthenticatedUser actor, UUID projectId,
+                                          String filename, String contentType, byte[] bytes,
+                                          String groupName, List<String> tags) {
+        if (filename == null || filename.isBlank() || bytes == null || bytes.length == 0
+                || bytes.length > MAX_UPLOAD_BYTES) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        }
+        ProjectConfiguration project = findWritableProject(actor, projectId);
+        String title = stripExtension(filename);
+        String normalizedGroup = normalizeGroup(groupName);
+        ensureTitleAvailable(actor.platformId(), project.getId(), normalizedGroup, title, null);
+        String normalizedContent = isTextContent(filename, contentType)
+                ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8) : "";
+        if (normalizedContent.length() > 200_000) {
+            throw new ProjectException(ApiErrorCode.PROJECT_MATERIAL_UPLOAD_INVALID);
+        }
+        ProjectMaterial material = ProjectMaterial.create(actor.platformId(), project.getId(),
+                title, normalizedContent);
+        material.moveTo(normalizedGroup);
+        material.setTagsJson(serializeTags(tags));
+        material.setAiSearchable(true);
+        material.attachFile(filename, contentType, bytes);
+        ProjectMaterial saved = repository.saveAndFlush(material);
+        versionRepository.saveAndFlush(ProjectMaterialVersion.create(actor.platformId(), saved.getId(),
+                saved.getCurrentVersion(), saved.getTitle(), saved.getContent()));
+        return toResponse(saved);
+    }
+
+    /** 返回资料下载内容和响应头元数据。 */
+    @Transactional(readOnly = true)
+    public ProjectMaterialDownload download(AuthenticatedUser actor, UUID projectId, UUID materialId) {
+        findVisibleProject(actor, projectId);
+        ProjectMaterial material = findMaterial(actor.platformId(), projectId, materialId);
+        String filename = material.getOriginalFilename() == null || material.getOriginalFilename().isBlank()
+                ? material.getTitle() + ".md" : material.getOriginalFilename();
+        String contentType = material.getContentType() == null || material.getContentType().isBlank()
+                ? "text/markdown;charset=UTF-8" : material.getContentType();
+        return new ProjectMaterialDownload(filename, contentType, material.downloadContent());
     }
 
     /** 更新 Markdown 项目资料并检查乐观版本。 */
@@ -230,6 +273,18 @@ public class ProjectMaterialService {
             throw new ProjectException(ApiErrorCode.VALIDATION_ERROR);
         }
         return groupName.trim();
+    }
+
+    private String stripExtension(String filename) {
+        String value = filename.trim();
+        int dot = value.lastIndexOf('.');
+        return dot > 0 ? value.substring(0, dot) : value;
+    }
+
+    private boolean isTextContent(String filename, String contentType) {
+        String lowerName = filename.toLowerCase(Locale.ROOT);
+        return lowerName.endsWith(".md") || lowerName.endsWith(".markdown") || lowerName.endsWith(".txt")
+                || (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("text/"));
     }
 
     /** 将标签列表序列化为存储格式。 */

@@ -8,6 +8,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** 项目范围内可编辑的 Markdown 资料。
  *
@@ -25,6 +27,19 @@ public class ProjectMaterial extends BasePlatformEntity {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    @Column(name = "original_filename", length = 255)
+    private String originalFilename;
+
+    @Column(name = "content_type", length = 128)
+    private String contentType;
+
+    @Column(name = "file_size")
+    private Long fileSize;
+
+    @JdbcTypeCode(SqlTypes.VARBINARY)
+    @Column(name = "binary_content")
+    private byte[] binaryContent;
 
     @Column(name = "group_name", length = 128)
     private String groupName;
@@ -102,6 +117,32 @@ public class ProjectMaterial extends BasePlatformEntity {
         this.aiSearchable = aiSearchable;
     }
 
+    /** 保存上传文件的原始元数据和内容。 */
+    public void attachFile(String originalFilename, String contentType, byte[] binaryContent) {
+        if (originalFilename == null || originalFilename.isBlank() || binaryContent == null) {
+            throw new IllegalArgumentException("上传文件参数无效");
+        }
+        this.originalFilename = originalFilename.trim();
+        this.contentType = contentType == null || contentType.isBlank()
+                ? "application/octet-stream" : contentType.trim();
+        this.fileSize = (long) binaryContent.length;
+        this.binaryContent = binaryContent.clone();
+    }
+
+    /** 返回用于下载的资料字节，在线创建的 Markdown 按正文生成文件。 */
+    public byte[] downloadContent() {
+        return binaryContent == null || isTextAttachment()
+                ? content.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                : binaryContent.clone();
+    }
+
+    private boolean isTextAttachment() {
+        return contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/")
+                || originalFilename != null && (originalFilename.toLowerCase(java.util.Locale.ROOT).endsWith(".md")
+                || originalFilename.toLowerCase(java.util.Locale.ROOT).endsWith(".markdown")
+                || originalFilename.toLowerCase(java.util.Locale.ROOT).endsWith(".txt"));
+    }
+
     private static String normalizeTitle(String value) {
         if (value == null || value.isBlank() || value.trim().length() > 160) {
             throw new IllegalArgumentException("资料标题无效");
@@ -125,6 +166,10 @@ public class ProjectMaterial extends BasePlatformEntity {
     public UUID getProjectId() { return projectId; }
     public String getTitle() { return title; }
     public String getContent() { return content; }
+    public String getOriginalFilename() { return originalFilename; }
+    public String getContentType() { return contentType; }
+    public Long getFileSize() { return fileSize; }
+    public boolean isDownloadable() { return binaryContent != null || !content.isBlank(); }
     public String getGroupName() { return groupName; }
     public String getTagsJson() { return tagsJson; }
     public ProjectMaterialStatus getStatus() { return status; }

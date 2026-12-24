@@ -34,4 +34,33 @@ class ProjectMaterialTest {
         material.restore();
         assertThat(material.getStatus()).isEqualTo(ProjectMaterialStatus.ACTIVE);
     }
+
+    @Test
+    void storesAttachmentMetadataAndReturnsDefensiveDownloadBytes() {
+        ProjectMaterial material = ProjectMaterial.create(
+                PLATFORM_ID, PROJECT_ID, "接口附件", "");
+        byte[] source = new byte[]{1, 2, 3};
+
+        material.attachFile("接口说明.pdf", "application/pdf", source);
+        source[0] = 9;
+        byte[] downloaded = material.downloadContent();
+        downloaded[1] = 8;
+
+        assertThat(material.getOriginalFilename()).isEqualTo("接口说明.pdf");
+        assertThat(material.getContentType()).isEqualTo("application/pdf");
+        assertThat(material.getFileSize()).isEqualTo(3L);
+        assertThat(material.isDownloadable()).isTrue();
+        assertThat(material.downloadContent()).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void downloadsLatestEditedTextInsteadOfStaleUploadedBytes() {
+        ProjectMaterial material = ProjectMaterial.create(
+                PLATFORM_ID, PROJECT_ID, "规则", "旧内容");
+        material.attachFile("规则.md", "text/markdown", "旧内容".getBytes());
+
+        material.update("规则", "新内容");
+
+        assertThat(new String(material.downloadContent())).isEqualTo("新内容");
+    }
 }
