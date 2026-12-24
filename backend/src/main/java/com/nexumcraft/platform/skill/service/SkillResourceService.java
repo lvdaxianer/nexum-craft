@@ -164,6 +164,10 @@ public class SkillResourceService {
             }
             Optional<SkillResource> existing = repository
                     .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
+            // 个人上传遇到公共同名 Skill 时忽略该项，避免公共资源阻断整个批次。
+            if (ownerId != null && existing.filter(resource -> !resource.isPersonal()).isPresent()) {
+                continue;
+            }
             validateOwnership(existing, ownerId);
             long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
             String token = existing.filter(resource -> resource.getId() != null)
