@@ -172,7 +172,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SkillDomainException.class)
     public ResponseEntity<ApiErrorResponse> handleSkillException(SkillDomainException exception) {
         LOG.warn("[Skill拒绝] skill request rejected errorCode={}", exception.getCode());
-        return response(skillApiError(exception.getCode()), Map.of());
+        ApiErrorCode errorCode = skillApiError(exception.getCode());
+        String message = exception.getUserMessage().isBlank()
+                ? errorCode.message() : exception.getUserMessage();
+        return response(errorCode, message, Map.of());
     }
 
     /** 处理 Prompt 资源领域异常。 */
@@ -440,9 +443,22 @@ public class GlobalExceptionHandler {
      */
     private ResponseEntity<ApiErrorResponse> response(
             ApiErrorCode errorCode, Map<String, Object> details) {
+        return response(errorCode, errorCode.message(), details);
+    }
+
+    /**
+     * 构建带自定义用户提示的错误响应。
+     *
+     * @param errorCode 错误码
+     * @param message 用户安全提示
+     * @param details 安全详情
+     * @return 错误响应实体
+     */
+    private ResponseEntity<ApiErrorResponse> response(
+            ApiErrorCode errorCode, String message, Map<String, Object> details) {
         String traceId = TraceContext.current().orElseGet(() -> TraceContext.resolve(null));
         return ResponseEntity.status(errorCode.status())
-                .body(ApiErrorResponse.of(errorCode, traceId, details));
+                .body(new ApiErrorResponse(errorCode.code(), message, traceId, details));
     }
 
 }

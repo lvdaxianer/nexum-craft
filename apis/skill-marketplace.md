@@ -254,7 +254,7 @@ enabled=true --停用--> enabled=false + OFFLINE
 
 | HTTP | `errorCode` | 场景 |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` / `SKILL_INVALID_RESOURCE` | 参数、multipart 或 Skill ZIP 不合法 |
+| 400 | `VALIDATION_ERROR` / `SKILL_INVALID_RESOURCE` | 参数、multipart 或 Skill ZIP 不合法；若名称或 `description` 超限，`message` 会指出具体 Skill、字段和允许长度 |
 | 401 | `UNAUTHORIZED` | 未认证或会话无效 |
 | 403 | `FORBIDDEN` | 缺少 Skill 读/写权限 |
 | 404 | `SKILL_NOT_FOUND` | 资源或版本不存在，或不属于当前平台 |
