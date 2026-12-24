@@ -7,12 +7,16 @@ import { applyMarkdownAction, renderMarkdown, type MarkdownAction } from '@/comp
 import { useProjectMaterialStore } from '../stores/project-material.store'
 
 const props = defineProps<{ materialId: string }>()
-const emit = defineEmits<{ discardClose: [] }>()
+const emit = defineEmits<{ discardClose: []; created: [materialId: string] }>()
 const { t } = useI18n()
 const store = useProjectMaterialStore()
+const isDraftSession = props.materialId === 'new'
+const createdId = ref<string | null>(null)
 
 const title = ref('')
 const content = ref('')
+const autoTitle = ref('')
+const titleEditedManually = ref(false)
 const groupName = ref('')
 const tagsText = ref('')
 const aiSearchable = ref(true)
@@ -47,6 +51,8 @@ watch([title, content, groupName, tagsText, aiSearchable], () => {
 function hydrateInitial(detail: { title: string; content: string; groupName: string | null; tags: string[]; aiSearchable: boolean; version: number }) {
   isHydrating.value = true
   title.value = detail.title
+  autoTitle.value = ''
+  titleEditedManually.value = Boolean(detail.title.trim())
   content.value = detail.content
   groupName.value = detail.groupName ?? ''
   tagsText.value = detail.tags.join(', ')
@@ -59,23 +65,57 @@ function hydrateInitial(detail: { title: string; content: string; groupName: str
   void nextTick(() => { isHydrating.value = false })
 }
 
+if (isDraftSession) {
+  detailReady.value = true
+  void nextTick(() => { isHydrating.value = false })
+}
+
 watch(() => store.details[props.materialId], (detail) => {
   if (detail && !detailReady.value) hydrateInitial(detail)
 }, { immediate: true })
 
 function onContentInput(event: Event) {
-  content.value = (event.target as HTMLTextAreaElement).value
+  const nextContent = (event.target as HTMLTextAreaElement).value
+  content.value = nextContent
+  syncTitleFromContent(nextContent)
+}
+
+function deriveTitleFromMarkdown(markdown: string): string {
+  let inFence = false
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const match = line.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/)
+    if (match) return match[1].trim().slice(0, 160)
+  }
+  return ''
+}
+
+function syncTitleFromContent(markdown: string) {
+  if (titleEditedManually.value) return
+  const derived = deriveTitleFromMarkdown(markdown)
+  if (!derived || (title.value.trim() && title.value !== autoTitle.value)) return
+  autoTitle.value = derived
+  title.value = derived
+}
+
+function onTitleInput() {
+  if (title.value.trim() !== autoTitle.value) titleEditedManually.value = true
 }
 
 onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload)
   window.addEventListener('keydown', onWindowKeydown)
-  if (!store.details[props.materialId]) void store.open(props.materialId)
+  if (!isDraftSession && !store.details[props.materialId]) void store.open(props.materialId)
 })
 
 function scheduleSave() {
   clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => { void flushSave() }, 900)
+  saveTimer = window.setTimeout(() => { void flushSave('auto') }, 900)
 }
 
 function saveErrorMessage(error: unknown): string {
@@ -84,31 +124,47 @@ function saveErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? `${t('mat.saveErrorBanner')} ${error.message}` : t('mat.saveErrorBanner')
 }
 
-function flushSave(): Promise<boolean> {
+function flushSave(mode: 'auto' | 'manual' | 'close' = 'auto'): Promise<boolean> {
   if (!detailReady.value || !props.materialId) return Promise.resolve(true)
   if (saveState.value === 'saved' && changeRevision === savedRevision && !inFlightSave) return Promise.resolve(true)
   if (inFlightSave) {
     return inFlightSave.then(() => {
       if (saveState.value === 'error') return false
-      return changeRevision !== savedRevision ? flushSave() : true
+      return changeRevision !== savedRevision ? flushSave(mode) : true
     })
   }
-  if (!title.value.trim()) {
+  const currentTitle = title.value.trim()
+  const derivedTitle = !titleEditedManually.value ? deriveTitleFromMarkdown(content.value) : ''
+  const resolvedTitle = currentTitle || derivedTitle
+  if (!currentTitle && resolvedTitle) {
+    autoTitle.value = resolvedTitle
+    title.value = resolvedTitle
+  }
+  if (!resolvedTitle) {
+    if (mode === 'auto') { saveState.value = 'dirty'; return Promise.resolve(false) }
     saveState.value = 'error'
-    saveErrorMsg.value = t('mat.titleRequired')
+    saveErrorMsg.value = mode === 'close' ? t('mat.closeNeedsTitle') : t('mat.titleRequired')
     return Promise.resolve(false)
   }
 
   clearTimeout(saveTimer)
   const revisionAtStart = changeRevision
-  const payload = { title: title.value.trim(), content: content.value, groupName: groupName.value.trim() || null, tags: parsedTags.value, aiSearchable: aiSearchable.value, version: baseVersion.value }
+  const basePayload = { title: resolvedTitle, content: content.value, groupName: groupName.value.trim() || null, tags: parsedTags.value, aiSearchable: aiSearchable.value }
+  const targetId = createdId.value || (isDraftSession ? null : props.materialId)
   saveState.value = 'saving'
   saveErrorMsg.value = ''
 
   const task = (async () => {
     try {
-      const saved = await store.save(props.materialId, payload)
-      baseVersion.value = saved.version
+      if (!targetId) {
+        const saved = await store.create(basePayload)
+        createdId.value = saved.id
+        baseVersion.value = saved.version
+        emit('created', saved.id)
+      } else {
+        const saved = await store.save(targetId, { ...basePayload, version: baseVersion.value })
+        baseVersion.value = saved.version
+      }
       savedRevision = revisionAtStart
       if (changeRevision !== revisionAtStart) {
         saveState.value = 'dirty'
@@ -157,7 +213,7 @@ function onWindowKeydown(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
   if (key === 's') {
     event.preventDefault()
-    void flushSave()
+    void flushSave('manual')
   } else if (key === 'b') {
     event.preventDefault()
     runFormat('bold')
@@ -180,10 +236,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown)
 })
 
+function handleManualSave() { void flushSave('manual') }
+
 async function flushForClose(): Promise<boolean> {
   clearTimeout(saveTimer)
+  if (isDraftSession && !createdId.value && changeRevision !== savedRevision && !title.value.trim() && !deriveTitleFromMarkdown(content.value)) {
+    saveState.value = 'error'
+    saveErrorMsg.value = t('mat.closeNeedsTitle')
+    return false
+  }
   if (saveState.value === 'error' && changeRevision === savedRevision) return false
-  return flushSave()
+  return flushSave('close')
 }
 
 defineExpose({ flushForClose })
@@ -194,7 +257,7 @@ defineExpose({ flushForClose })
     <div v-if="!detailReady" class="md-editor-loading" role="status">{{ store.loadingDetail ? t('mat.previewLoading') : (store.detailError || t('mat.previewLoading')) }}</div>
     <template v-else>
       <div class="md-meta-bar">
-        <label class="meta-field meta-field--title"><span>{{ t('mat.fieldTitle') }}</span><ElInput v-model="title" :aria-label="t('mat.fieldTitle')" maxlength="160" /></label>
+        <label class="meta-field meta-field--title"><span>{{ t('mat.fieldTitle') }}</span><ElInput v-model="title" :placeholder="t('mat.draftTitlePh')" :aria-label="t('mat.fieldTitle')" maxlength="160" @input="onTitleInput" /></label>
         <label class="meta-field meta-field--group"><span>{{ t('mat.colGroup') }}</span><ElInput v-model="groupName" :placeholder="t('mat.groupPh')" :aria-label="t('mat.colGroup')" maxlength="128" /></label>
         <label class="meta-field meta-field--tags"><span>{{ t('mat.colTags') }}</span><ElInput v-model="tagsText" :placeholder="t('mat.fieldTagsPh')" :aria-label="t('mat.colTags')" /></label>
         <ElCheckbox v-model="aiSearchable">{{ t('mat.aiSearchable') }}</ElCheckbox>
@@ -217,9 +280,9 @@ defineExpose({ flushForClose })
           <ElButton size="small" text :disabled="mode === 'preview'" :title="t('mat.mdLink')" @mousedown.prevent @click="runFormat('link')">{{ t('mat.mdLink') }}</ElButton>
         </div>
         <div class="save-actions">
-          <span class="save-hint">{{ t('mat.autosaveHint') }}</span>
+          <span class="save-hint">{{ isDraftSession && !createdId ? t('mat.draftAutosaveHint') : t('mat.autosaveHint') }}</span>
           <span class="save-status" :class="`is-${saveState}`" role="status" aria-live="polite"><i class="status-dot" aria-hidden="true"></i>{{ statusText }}</span>
-          <ElButton type="primary" size="small" data-testid="save-material-button" :loading="saveState === 'saving'" :disabled="saveState === 'saving' || saveState === 'saved'" @click="flushSave">{{ saveState === 'saving' ? t('mat.statusSaving') : t('mat.saveNow') }}</ElButton>
+          <ElButton type="primary" size="small" data-testid="save-material-button" :loading="saveState === 'saving'" :disabled="saveState === 'saving' || saveState === 'saved'" @click="handleManualSave">{{ saveState === 'saving' ? t('mat.statusSaving') : t('mat.saveNow') }}</ElButton>
         </div>
       </div>
 
@@ -227,7 +290,7 @@ defineExpose({ flushForClose })
         <span>{{ saveErrorMsg }}</span>
         <div class="error-actions">
           <ElButton size="small" text type="danger" data-testid="discard-draft-button" @click="emit('discardClose')">{{ t('mat.discardClose') }}</ElButton>
-          <ElButton size="small" data-testid="retry-save-button" @click="flushSave">{{ t('mat.retrySave') }}</ElButton>
+          <ElButton size="small" data-testid="retry-save-button" @click="handleManualSave">{{ t('mat.retrySave') }}</ElButton>
         </div>
       </div>
 

@@ -82,6 +82,99 @@ describe('ProjectMaterialLibraryPage', () => {
     expect(q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!.value).toBe(draft)
   })
 
+  it('opens the full online editor directly for new material and autosaves into create then update', async () => {
+    wrapper = await mountPage()
+    ;(q<HTMLButtonElement>('[data-testid="open-create-drawer"]')!).click()
+
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).not.toBeNull(), { timeout: 2000 })
+    expect(q('[data-testid="submit-create-button"]')).toBeNull()
+    expect(wrapper.findComponent(MaterialMarkdownEditor).exists()).toBe(true)
+
+    const editorNode = q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!
+    const titleInput = q<HTMLInputElement>('input[aria-label="资料标题"]')!
+    titleInput.value = '直接新建的在线文档'
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }))
+    editorNode.value = '# 直接编辑正文\n\n不需要先填表单。'
+    editorNode.dispatchEvent(new Event('input', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(q('.preview-pane')?.textContent).toContain('直接编辑正文')
+    await vi.waitFor(() => expect(document.body.querySelector('.save-status')?.textContent).toContain('已保存'), { timeout: 5000 })
+    expect(q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')).toBe(editorNode)
+    expect(editorNode.value).toContain('不需要先填表单。')
+    expect(wrapper.find('[data-testid^="preview-"]').exists()).toBe(true)
+    expect(Array.from(document.querySelectorAll('.materials-table .el-table__body tr')).some(row => row.textContent?.includes('直接新建的在线文档'))).toBe(true)
+  })
+
+  it('derives a new material title from the first Markdown heading', async () => {
+    wrapper = await mountPage()
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    ;(q<HTMLButtonElement>('[data-testid="open-create-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).not.toBeNull(), { timeout: 2000 })
+
+    const editorNode = q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!
+    editorNode.value = '# 是的冯绍峰是\n\n正文内容'
+    editorNode.dispatchEvent(new Event('input', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    await vi.waitFor(() => expect(q<HTMLInputElement>('input[aria-label="资料标题"]')?.value).toBe('是的冯绍峰是'), { timeout: 1000 })
+    await vi.waitFor(() => expect(q('.save-status')?.textContent).toContain('已保存'), { timeout: 5000 })
+    const createCall = requestSpy.mock.calls.find(([request]) => request.method === 'POST' && !(request.body instanceof FormData))
+    expect(createCall?.[0].body).toMatchObject({ title: '是的冯绍峰是' })
+    expect(q('#md-save-error-banner')).toBeNull()
+  })
+
+  it('keeps a manually entered title when the Markdown heading changes', async () => {
+    wrapper = await mountPage()
+    ;(q<HTMLButtonElement>('[data-testid="open-create-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).not.toBeNull(), { timeout: 2000 })
+
+    const editorNode = q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!
+    editorNode.value = '# 自动标题'
+    editorNode.dispatchEvent(new Event('input', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    const titleInput = q<HTMLInputElement>('input[aria-label="资料标题"]')!
+    expect(titleInput.value).toBe('自动标题')
+
+    titleInput.value = '手动标题'
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }))
+    editorNode.value = '# 新的 Markdown 标题'
+    editorNode.dispatchEvent(new Event('input', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(titleInput.value).toBe('手动标题')
+  })
+
+  it('closes an untouched new editor without creating an empty record', async () => {
+    wrapper = await mountPage()
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    ;(q<HTMLButtonElement>('[data-testid="open-create-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).not.toBeNull())
+    ;(q<HTMLButtonElement>('[data-testid="close-detail-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).toBeNull(), { timeout: 3000 })
+
+    expect(requestSpy.mock.calls.filter(([req]) => req.method === 'POST' && !(req.body instanceof FormData))).toHaveLength(0)
+    expect(document.querySelectorAll('.materials-table .el-table__body tr')).toHaveLength(5)
+  })
+
+  it('keeps a titleless new draft open on close and allows explicit discard', async () => {
+    wrapper = await mountPage()
+    ;(q<HTMLButtonElement>('[data-testid="open-create-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).not.toBeNull())
+    const md = q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!
+    md.value = '还没写标题的正文草稿'
+    md.dispatchEvent(new Event('input', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    ;(q<HTMLButtonElement>('[data-testid="close-detail-drawer"]')!).click()
+    await vi.waitFor(() => expect(q('#md-save-error-banner')).not.toBeNull(), { timeout: 2000 })
+    expect(q<HTMLTextAreaElement>('[aria-label="Markdown 正文"]')!.value).toContain('还没写标题的正文草稿')
+
+    ;(q<HTMLButtonElement>('[data-testid="discard-draft-button"]')!).click()
+    await vi.waitFor(() => expect(q('[aria-label="Markdown 正文"]')).toBeNull(), { timeout: 3000 })
+    expect(document.querySelectorAll('.materials-table .el-table__body tr')).toHaveLength(5)
+  })
+
   it('opens PDF preview component via id-only contract', async () => {
     wrapper = await mountPage()
     await wrapper.get('[data-testid="preview-material-expense-pdf"]').trigger('click')

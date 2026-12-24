@@ -1716,4 +1716,7 @@ export const zh: Record<string, string> = {
   'mat.notifyError': '操作未完成',
   'mat.mdEyebrow': 'MARKDOWN / ONLINE EDITOR',
   'mat.docEyebrow': 'DOCUMENT / MATERIAL PREVIEW',
+  'mat.draftTitlePh': '输入资料标题（填写后自动保存）',
+  'mat.draftAutosaveHint': '填写标题后自动保存 · 也可手动保存',
+  'mat.closeNeedsTitle': '草稿尚未保存：请先填写资料标题，或选择放弃修改关闭。',
 }

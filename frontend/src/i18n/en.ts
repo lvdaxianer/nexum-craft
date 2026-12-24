@@ -1716,4 +1716,7 @@ export const en: Record<string, string> = {
   'mat.notifyError': 'Action failed',
   'mat.mdEyebrow': 'MARKDOWN / ONLINE EDITOR',
   'mat.docEyebrow': 'DOCUMENT / MATERIAL PREVIEW',
+  'mat.draftTitlePh': 'Enter title (auto-saves once set)',
+  'mat.draftAutosaveHint': 'Auto-saves after entering a title · manual save available',
+  'mat.closeNeedsTitle': 'Draft is not saved: enter a title first, or choose to discard and close.',
 }
