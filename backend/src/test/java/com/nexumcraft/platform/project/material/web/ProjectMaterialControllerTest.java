@@ -46,4 +46,19 @@ class ProjectMaterialControllerTest {
         assertThat(actual.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(actual.getBody().data()).isSameAs(response);
     }
+
+    @Test
+    void forwardsDeprecateAndRestoreVersionChecks() {
+        ProjectMaterialResponse response = mock(ProjectMaterialResponse.class);
+        when(service.deprecate(actor, projectId, UUID.fromString("00000000-0000-0000-0000-000000000001"), 4L))
+                .thenReturn(response);
+        when(service.restore(actor, projectId, UUID.fromString("00000000-0000-0000-0000-000000000001"), 4L))
+                .thenReturn(response);
+
+        var materialId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        assertThat(controller.deprecate(actor, projectId, materialId, 4L).data()).isSameAs(response);
+        assertThat(controller.restore(actor, projectId, materialId, 4L).data()).isSameAs(response);
+        verify(service).deprecate(actor, projectId, materialId, 4L);
+        verify(service).restore(actor, projectId, materialId, 4L);
+    }
 }

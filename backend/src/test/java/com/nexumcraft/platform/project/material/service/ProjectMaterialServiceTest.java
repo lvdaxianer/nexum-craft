@@ -3,6 +3,7 @@ package com.nexumcraft.platform.project.material.service;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -68,5 +69,48 @@ class ProjectMaterialServiceTest {
                 .isInstanceOf(ProjectException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void rejectsWriteWhenProjectIsArchived() {
+        ProjectConfiguration archivedProject = mockArchivedProject();
+        when(projectRepository.findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(
+                actor.platformId(), actor.id(), PROJECT_ID)).thenReturn(Optional.of(archivedProject));
+
+        assertThatThrownBy(() -> service.create(actor, PROJECT_ID,
+                new com.nexumcraft.platform.project.material.web.ProjectMaterialCreateRequest(
+                        "退款规则", "内容", null, java.util.List.of(), true)))
+                .isInstanceOf(ProjectException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.PROJECT_ARCHIVED);
+    }
+
+    @Test
+    void forwardsCurrentVersionToLifecycleMutation() {
+        ProjectMaterial material = mock(ProjectMaterial.class);
+        when(material.getLockVersion()).thenReturn(3L);
+        when(material.getTagsJson()).thenReturn("[]");
+        when(material.getId()).thenReturn(MATERIAL_ID);
+        when(material.getProjectId()).thenReturn(PROJECT_ID);
+        when(material.getTitle()).thenReturn("退款规则");
+        when(material.getContent()).thenReturn("内容");
+        when(material.getStatus()).thenReturn(
+                com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.DEPRECATED);
+        when(material.isAiSearchable()).thenReturn(true);
+        when(material.getCurrentVersion()).thenReturn(1);
+        when(repository.findByPlatformIdAndProjectIdAndId(
+                actor.platformId(), PROJECT_ID, MATERIAL_ID)).thenReturn(Optional.of(material));
+        when(repository.saveAndFlush(material)).thenReturn(material);
+
+        service.deprecate(actor, PROJECT_ID, MATERIAL_ID, 3L);
+
+        verify(material).deprecate();
+        verify(repository).saveAndFlush(material);
+    }
+
+    private ProjectConfiguration mockArchivedProject() {
+        ProjectConfiguration project = mock(ProjectConfiguration.class);
+        when(project.isArchived()).thenReturn(true);
+        return project;
     }
 }
