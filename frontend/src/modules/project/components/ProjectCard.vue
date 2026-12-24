@@ -99,6 +99,7 @@ function openProject(): void {
         {{ projectWorkspaces.length ? t('pj.enterWs') : t('pj.newWs') }} <span aria-hidden="true">↗</span>
       </button>
       <button class="project-card__drawer" type="button" @click="emit('openDrawer', project.id, 'workspaces')">{{ t('pj.wsManage') }}</button>
+      <RouterLink class="project-card__materials" :to="`/projects/${project.id}/materials`" :data-testid="`project-materials-${project.id}`">{{ t('pj.materials') }}</RouterLink>
     </div>
   </article>
 </template>
@@ -211,6 +212,7 @@ function openProject(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.6rem;
   margin-top: 1.25rem;
   padding-top: 0.85rem;
@@ -235,4 +237,6 @@ function openProject(): void {
 .project-card__link { color: var(--color-accent); }
 .project-card__drawer { color: var(--color-text-muted); }
 .project-card__drawer:hover { color: var(--color-accent); }
+.project-card__materials { color: var(--color-accent); font-size: 0.76rem; font-weight: 800; text-decoration: none; }
+.project-card__materials:hover { text-decoration: underline; }
 </style>
