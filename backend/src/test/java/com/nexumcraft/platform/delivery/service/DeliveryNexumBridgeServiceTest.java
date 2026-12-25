@@ -132,6 +132,25 @@ class DeliveryNexumBridgeServiceTest {
                 .isInstanceOf(DeliveryException.class);
     }
 
+    @Test
+    void forwardsModelCatalogMetadataForChatSurface() throws Exception {
+        runtimeServer.createContext("/api/nexum/providers", exchange -> respond(
+                exchange, 200, "application/json", "{\"modelPools\":{\"llm\":[],\"multimodal\":[]}}"));
+        DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
+        round.bindNexumSession("session-1");
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
+        DeliveryNexumBridgeService bridge = bridge(workflow);
+
+        MockHttpServletRequest request = request("GET", "api/nexum/providers", null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        bridge.proxy(actor, TestIds.id(42L), "api/nexum/providers", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("modelPools");
+    }
+
     private DeliveryNexumBridgeService bridge(DeliveryWorkflowService workflow) {
         return new DeliveryNexumBridgeService(
                 new ObjectMapper(),

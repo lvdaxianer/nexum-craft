@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.nexum.NexumRuntimePathPolicy;
 import com.nexumcraft.platform.delivery.domain.DeliveryRound;
 import com.nexumcraft.platform.delivery.web.DeliverySnapshot;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
@@ -348,8 +349,7 @@ public class DeliveryNexumBridgeService {
             }
             return;
         }
-        if ((path.equals("/api/nexum/capabilities") || path.equals("/api/nexum/model")
-                || path.equals("/api/nexum/skills")) && method.equals("GET")) {
+        if (NexumRuntimePathPolicy.isReadOnlyMetadataPath(path, method)) {
             return;
         }
         if (path.startsWith("/api/nexum/permission/policy")) {
