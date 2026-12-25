@@ -5,6 +5,8 @@ import java.util.UUID;
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
 /** 项目内一个独立 Git 仓库的来源、分支和工作区目录配置。 */
@@ -28,6 +30,19 @@ public class ProjectRepositoryConfiguration extends BasePlatformEntity {
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private ProjectRepositoryPreparationStatus status;
+
+    @Column(name = "error_code", length = 64)
+    private String errorCode;
+
+    @Column(name = "error_message", length = 500)
+    private String errorMessage;
+
+    @Column(nullable = false)
+    private boolean retryable;
 
     protected ProjectRepositoryConfiguration() {
     }
@@ -55,6 +70,29 @@ public class ProjectRepositoryConfiguration extends BasePlatformEntity {
         this.branch = branch;
         this.directoryName = directoryName;
         this.sortOrder = sortOrder;
+        this.status = ProjectRepositoryPreparationStatus.PENDING;
+        this.retryable = true;
+    }
+
+    public void markProcessing() {
+        status = ProjectRepositoryPreparationStatus.PROCESSING;
+        errorCode = null;
+        errorMessage = null;
+        retryable = true;
+    }
+
+    public void markReady() {
+        status = ProjectRepositoryPreparationStatus.READY;
+        errorCode = null;
+        errorMessage = null;
+        retryable = false;
+    }
+
+    public void markFailed(String errorCode, String errorMessage, boolean retryable) {
+        status = ProjectRepositoryPreparationStatus.FAILED;
+        this.errorCode = errorCode;
+        this.errorMessage = errorMessage;
+        this.retryable = retryable;
     }
 
     public UUID getProjectId() { return projectId; }
@@ -63,4 +101,8 @@ public class ProjectRepositoryConfiguration extends BasePlatformEntity {
     public String getBranch() { return branch; }
     public String getDirectoryName() { return directoryName; }
     public int getSortOrder() { return sortOrder; }
+    public ProjectRepositoryPreparationStatus getStatus() { return status; }
+    public String getErrorCode() { return errorCode; }
+    public String getErrorMessage() { return errorMessage; }
+    public boolean isRetryable() { return retryable; }
 }

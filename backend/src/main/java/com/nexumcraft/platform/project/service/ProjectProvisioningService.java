@@ -56,6 +56,7 @@ public class ProjectProvisioningService {
     private final ProjectTemplateSnapshotService snapshotService;
     private final ProjectTemplateSessionProvisioner templateSessionProvisioner;
     private final ProjectRepositoryConfigurationService repositoryConfigurationService;
+    private final GitSourcePreparationService sourcePreparationService;
 
     public ProjectProvisioningService(
             PlatformProperties platformProperties,
@@ -68,7 +69,8 @@ public class ProjectProvisioningService {
             ProjectAuditService projectAuditService,
             ProjectTemplateSnapshotService snapshotService,
             ProjectTemplateSessionProvisioner templateSessionProvisioner,
-            ProjectRepositoryConfigurationService repositoryConfigurationService) {
+            ProjectRepositoryConfigurationService repositoryConfigurationService,
+            GitSourcePreparationService sourcePreparationService) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.provisioningRepository = provisioningRepository;
@@ -80,6 +82,7 @@ public class ProjectProvisioningService {
         this.snapshotService = snapshotService;
         this.templateSessionProvisioner = templateSessionProvisioner;
         this.repositoryConfigurationService = repositoryConfigurationService;
+        this.sourcePreparationService = sourcePreparationService;
     }
 
     @Transactional
@@ -153,6 +156,15 @@ public class ProjectProvisioningService {
                 platformId, workspace.getId(), INITIALIZE_TASK_KEY, "初始化工作区"));
         provisioning.checkpoint(ProjectProvisioningStatus.REFERENCES_READY,
                 project.getId(), workspace.getId());
+        if (request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            GitSourcePreparationResult sourceResult = sourcePreparationService.prepare(
+                    actor, project, workspaceDirectory);
+            if (!sourceResult.allReady()) {
+                provisioning.fail("SOURCE_PREPARATION_FAILED", "部分 Git 来源准备失败", true);
+                provisioningRepository.saveAndFlush(provisioning);
+                return response(provisioning, workspaceDirectory.toString());
+            }
+        }
         provisioning.checkpoint(ProjectProvisioningStatus.SOURCE_READY,
                 project.getId(), workspace.getId());
         provisioningRepository.saveAndFlush(provisioning);
@@ -183,12 +195,23 @@ public class ProjectProvisioningService {
         ProjectConfiguration project = findProject(actor, provisioning.getProjectId());
         List<ProjectRepositoryConfigurationService.RepositorySpec> repositories = repositoryConfigurationService
                 .resolve(request.type(), request.source(), request.repositories());
-        repositoryConfigurationService.replace(project, repositories);
+        if (!repositoryConfigurationService.hasStoredConfigurations(project)) {
+            repositoryConfigurationService.replace(project, repositories);
+        }
         WorkspaceConfiguration workspace = workspaceRepository.findByPlatformIdAndId(
                         actor.platformId(), provisioning.getWorkspaceId())
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
         Path workspaceDirectory = boundary.workspaceDirectory(
                 project.getId().toString(), workspace.getId().toString());
+        if (request.type() == com.nexumcraft.platform.project.domain.ProjectType.GIT) {
+            GitSourcePreparationResult sourceResult = sourcePreparationService.prepare(
+                    actor, project, workspaceDirectory);
+            if (!sourceResult.allReady()) {
+                provisioning.fail("SOURCE_PREPARATION_FAILED", "部分 Git 来源准备失败", true);
+                provisioningRepository.saveAndFlush(provisioning);
+                return response(provisioning, workspaceDirectory.toString());
+            }
+        }
         try {
             return bindSession(actor, request, provisioning, project, workspace, models, workspaceDirectory);
         } catch (ProjectException exception) {

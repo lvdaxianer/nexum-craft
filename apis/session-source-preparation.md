@@ -42,7 +42,7 @@
 | `errorMessage` | string/null | 面向调用方的安全错误信息 |
 | `retryable` | boolean | 失败是否可以只重试该仓库 |
 
-项目详情和项目初始化响应会始终保留 `repositories` 数组；没有仓库时返回 `[]`，不返回 `null`。当前后端保存的项目配置映射为 `PENDING` 初始状态，进入会话后的运行时负责推进来源准备状态并回传失败信息。
+项目详情和项目初始化响应会始终保留 `repositories` 数组；没有仓库时返回 `[]`，不返回 `null`。平台在项目初始化阶段负责服务端 Clone，运行时只接收非敏感的来源准备结果，不接收任何 Git 私钥、Passphrase 或 Token。
 
 ## 3. 兼容单仓库客户端
 
@@ -71,7 +71,7 @@ PENDING → PROCESSING → READY
                      └→ FAILED
 ```
 
-- `READY`：该仓库已准备完成，后续进入同一会话不得重复克隆。
+- `READY`：该仓库已由平台准备完成，后续进入同一会话不得重复克隆。
 - `FAILED` 且 `retryable=true`：只允许对当前失败仓库重试；已成功仓库的目录和上下文必须保留。
 - `FAILED` 且 `retryable=false`：展示错误并要求用户修正来源、凭据或分支后重新提交。
 - 已有 `PROCESSING` 任务时重复进入会话不得创建第二次准备任务。

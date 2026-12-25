@@ -84,6 +84,14 @@ public enum ApiErrorCode {
             "GIT_CREDENTIAL_KEY_UNAVAILABLE", "Git 凭据服务暂不可用"),
     /** Git 凭据资源不存在或不属于当前用户。 */
     GIT_CREDENTIAL_NOT_FOUND(HttpStatus.NOT_FOUND, "GIT_CREDENTIAL_NOT_FOUND", "Git 凭据不存在"),
+    /** 私有 Git 来源缺少当前用户的匹配凭据。 */
+    GIT_CREDENTIAL_REQUIRED(HttpStatus.BAD_REQUEST, "GIT_CREDENTIAL_REQUIRED", "请先配置匹配的 Git 凭据"),
+    /** Git 来源认证失败。 */
+    GIT_AUTH_FAILED(HttpStatus.BAD_REQUEST, "GIT_AUTH_FAILED", "Git 来源认证失败"),
+    /** SSH 主机未通过严格主机校验。 */
+    GIT_HOST_UNTRUSTED(HttpStatus.BAD_REQUEST, "GIT_HOST_UNTRUSTED", "Git SSH 主机未通过校验"),
+    /** Git 来源克隆失败。 */
+    GIT_CLONE_FAILED(HttpStatus.BAD_REQUEST, "GIT_CLONE_FAILED", "Git 来源准备失败"),
     /** CUSTOM 项目必须绑定一个已发布 Prompt。 */
     PROJECT_PROMPT_REQUIRED(HttpStatus.BAD_REQUEST, "PROJECT_PROMPT_REQUIRED", "CUSTOM 项目必须选择已发布 Prompt"),
     /** 项目已归档，不允许执行写操作。 */
