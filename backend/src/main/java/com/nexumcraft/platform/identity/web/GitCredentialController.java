@@ -6,6 +6,7 @@ import com.nexumcraft.platform.identity.service.GitCredentialService;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -35,6 +36,23 @@ public class GitCredentialController {
     public ApiResponse<List<GitCredentialResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return ApiResponse.success(service.list(actor));
+    }
+
+    /**
+     * 复制当前用户自己的 Git 主密钥。
+     *
+     * @param actor 当前登录用户
+     * @param id Git 凭据标识
+     * @return 不缓存的主密钥响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-25
+     */
+    @PostMapping("/{id}/secret/copy")
+    public ResponseEntity<ApiResponse<String>> copySecret(
+            @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(service.copySecret(actor, id)));
     }
 
     /** 创建当前用户的 Git 凭据。 */

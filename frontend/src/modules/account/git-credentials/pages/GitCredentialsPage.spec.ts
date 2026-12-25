@@ -57,4 +57,68 @@ describe('GitCredentialsPage', () => {
     expect(wrapper.find('[data-testid="git-credential-empty"]').exists()).toBe(true)
     wrapper.unmount()
   })
+
+  it('copies a configured secret once and disables the action while pending', async () => {
+    const store = useGitCredentialsStore()
+    store.items = [
+      { id: 'c1', matchPrefix: 'https://git.example.com/', type: 'HTTPS', username: 'alice', enabled: true, secretConfigured: true, passphraseConfigured: false, updatedAt: '2026-12-25T00:00:00Z' },
+    ]
+    let resolveCopy!: (value: string) => void
+    const copySecret = vi.spyOn(store, 'copySecret').mockReturnValue(new Promise((resolve) => { resolveCopy = resolve }))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    const copyButton = wrapper.get('[data-testid="git-credential-copy"]')
+
+    await copyButton.trigger('click')
+    expect(copySecret).toHaveBeenCalledTimes(1)
+    expect((copyButton.element as HTMLButtonElement).disabled).toBe(true)
+
+    await copyButton.trigger('click')
+    expect(copySecret).toHaveBeenCalledTimes(1)
+
+    resolveCopy('token-value')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('token-value')
+    expect((copyButton.element as HTMLButtonElement).disabled).toBe(false)
+
+    await wrapper.findAll('.credential-buttons .el-button')[1].trigger('click')
+    expect(wrapper.find('[data-testid="git-credential-form-copy"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not offer copy for a credential without a configured secret', async () => {
+    const store = useGitCredentialsStore()
+    store.items = [
+      { id: 'c1', matchPrefix: 'https://git.example.com/', type: 'HTTPS', username: 'alice', enabled: true, secretConfigured: false, passphraseConfigured: false, updatedAt: '2026-12-25T00:00:00Z' },
+    ]
+
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="git-credential-copy"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the copy action retryable when the clipboard rejects the write', async () => {
+    const store = useGitCredentialsStore()
+    store.items = [
+      { id: 'c1', matchPrefix: 'https://git.example.com/', type: 'HTTPS', username: 'alice', enabled: true, secretConfigured: true, passphraseConfigured: false, updatedAt: '2026-12-25T00:00:00Z' },
+    ]
+    vi.spyOn(store, 'copySecret').mockResolvedValue('token-value')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('clipboard denied')) } })
+
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    const copyButton = wrapper.get('[data-testid="git-credential-copy"]')
+
+    await copyButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('clipboard denied')
+    expect((copyButton.element as HTMLButtonElement).disabled).toBe(false)
+    wrapper.unmount()
+  })
 })

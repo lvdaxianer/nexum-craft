@@ -31,6 +31,8 @@ const formError = shallowRef('')
 const pageError = shallowRef('')
 const loadFailed = shallowRef(false)
 const pendingId = shallowRef<string | null>(null)
+const copyPendingId = shallowRef<string | null>(null)
+const copyError = shallowRef('')
 const deleteId = shallowRef<string | null>(null)
 const deleteReference = shallowRef<HTMLElement | null>(null)
 const deleteError = shallowRef('')
@@ -42,6 +44,7 @@ function openCreate() {
   formMode.value = 'create'
   editingId.value = null
   formError.value = ''
+  copyError.value = ''
   formOpen.value = true
 }
 
@@ -49,6 +52,7 @@ function openEdit(id: string) {
   formMode.value = 'edit'
   editingId.value = id
   formError.value = ''
+  copyError.value = ''
   formOpen.value = true
 }
 
@@ -88,6 +92,33 @@ async function toggleCredential(id: string, enabled: boolean) {
     notifyError(pageError.value)
   } finally {
     pendingId.value = null
+  }
+}
+
+/**
+ * 获取主密钥并直接写入系统剪贴板，不展示或持久化明文。
+ *
+ * @param id Git 凭据标识
+ * @returns 复制操作完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-25
+ */
+async function copyCredential(id: string) {
+  if (copyPendingId.value || pendingId.value) return
+  copyPendingId.value = id
+  copyError.value = ''
+  let secret = ''
+  try {
+    secret = await store.copySecret(id)
+    if (!navigator.clipboard?.writeText) throw new Error(t('git.copyFailed'))
+    await navigator.clipboard.writeText(secret)
+    ElMessage.success(t('git.copySuccess'))
+  } catch (error) {
+    copyError.value = error instanceof Error ? error.message : t('git.copyFailed')
+    notifyError(copyError.value)
+  } finally {
+    secret = ''
+    copyPendingId.value = null
   }
 }
 
@@ -181,6 +212,13 @@ onMounted(() => {
       <span>{{ pageError }}</span>
       <ElButton link type="danger" :disabled="Boolean(pendingId)" @click="retryLoad">
         {{ t('common.retry') }}
+      </ElButton>
+    </div>
+
+    <div v-if="copyError" class="notice notice--error" role="alert">
+      <span>{{ copyError }}</span>
+      <ElButton link type="danger" :disabled="Boolean(copyPendingId)" @click="copyError = ''">
+        {{ t('common.close') }}
       </ElButton>
     </div>
 
@@ -278,10 +316,21 @@ onMounted(() => {
           </label>
           <div class="credential-buttons">
             <ElButton
+              v-if="credential.secretConfigured"
+              text
+              size="small"
+              :loading="copyPendingId === credential.id"
+              :disabled="Boolean(pendingId) || Boolean(copyPendingId)"
+              data-testid="git-credential-copy"
+              @click="copyCredential(credential.id)"
+            >
+              {{ t('git.copySecret') }}
+            </ElButton>
+            <ElButton
               text
               size="small"
               :icon="EditPen"
-              :disabled="Boolean(pendingId)"
+              :disabled="Boolean(pendingId) || Boolean(copyPendingId)"
               @click="openEdit(credential.id)"
             >
               {{ t('common.edit') }}
@@ -291,7 +340,7 @@ onMounted(() => {
               size="small"
               type="danger"
               :icon="Delete"
-              :disabled="Boolean(pendingId)"
+              :disabled="Boolean(pendingId) || Boolean(copyPendingId)"
               data-testid="git-credential-delete"
               @click="requestDelete(credential.id, $event)"
             >
@@ -308,7 +357,9 @@ onMounted(() => {
       :credential-id="editingId"
       :submitting="formSubmitting"
       :submit-error="formError"
+      :copying="copyPendingId === editingId"
       @close="closeForm"
+      @copy="editingId && copyCredential(editingId)"
       @submit="saveCredential"
     />
     <ActionConfirmPopover

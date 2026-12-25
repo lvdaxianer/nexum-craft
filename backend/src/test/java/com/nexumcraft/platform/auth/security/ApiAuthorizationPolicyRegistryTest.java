@@ -61,8 +61,13 @@ class ApiAuthorizationPolicyRegistryTest {
     void shouldResolveGitCredentialPolicyAsAuthenticatedOnlyPolicy() {
         MockHttpServletRequest request = new MockHttpServletRequest(
                 "GET", "/api/v1/account/git-credentials");
+        MockHttpServletRequest copyRequest = new MockHttpServletRequest(
+                "POST", "/api/v1/account/git-credentials/018f2a6e-6a26-7b6e-8c50-5b1b3e65c9f0/secret/copy");
 
         assertThat(registry.find(request)).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of());
+        assertThat(registry.find(copyRequest)).get()
                 .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
                 .isEqualTo(java.util.Set.of());
     }

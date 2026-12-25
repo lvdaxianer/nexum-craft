@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -97,13 +98,73 @@ class GitCredentialServiceTest {
         verify(cipher, never()).decrypt(anyString());
     }
 
+    @Test
+    void copiesTheCurrentUsersPrimarySecretWithoutReadingThePassphrase() {
+        GitCredential credential = credential("https://git.example.com/", GitCredentialType.SSH,
+                "ciphertext", "passphrase-ciphertext");
+        when(repository.findByPlatformIdAndUserIdAndId(PLATFORM_ID, USER_ID, credential.getId()))
+                .thenReturn(Optional.of(credential));
+        when(cipher.decrypt("ciphertext")).thenReturn("token-value");
+
+        String secret = service().copySecret(ACTOR, credential.getId());
+
+        assertThat(secret).isEqualTo("token-value");
+        verify(cipher).decrypt("ciphertext");
+        verify(cipher, never()).decrypt("passphrase-ciphertext");
+    }
+
+    @Test
+    void mapsAnUnavailableEncryptionKeyWhenCopyingASecret() {
+        GitCredential credential = credential("https://git.example.com/", "ciphertext");
+        when(repository.findByPlatformIdAndUserIdAndId(PLATFORM_ID, USER_ID, credential.getId()))
+                .thenReturn(Optional.of(credential));
+        when(cipher.decrypt("ciphertext"))
+                .thenThrow(new IllegalStateException("模型凭据主密钥未配置"));
+
+        assertThatThrownBy(() -> service().copySecret(ACTOR, credential.getId()))
+                .isInstanceOf(GitCredentialException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.GIT_CREDENTIAL_KEY_UNAVAILABLE);
+    }
+
+    @Test
+    void rejectsCopyingAConfiguredCredentialWithoutASecret() {
+        GitCredential credential = credential("https://git.example.com/", null);
+        when(repository.findByPlatformIdAndUserIdAndId(PLATFORM_ID, USER_ID, credential.getId()))
+                .thenReturn(Optional.of(credential));
+
+        assertThatThrownBy(() -> service().copySecret(ACTOR, credential.getId()))
+                .isInstanceOf(GitCredentialException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.GIT_CREDENTIAL_SECRET_NOT_CONFIGURED);
+        verifyNoInteractions(cipher);
+    }
+
+    @Test
+    void rejectsCopyingAnotherUsersCredentialAsNotFound() {
+        UUID credentialId = UUID.fromString("018f2a6e-6a26-7b6e-8c50-5b1b3e65c9f0");
+        when(repository.findByPlatformIdAndUserIdAndId(PLATFORM_ID, USER_ID, credentialId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().copySecret(ACTOR, credentialId))
+                .isInstanceOf(GitCredentialException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.GIT_CREDENTIAL_NOT_FOUND);
+        verifyNoInteractions(cipher);
+    }
+
     private GitCredentialService service() {
         return new GitCredentialService(repository, cipher);
     }
 
     private GitCredential credential(String prefix, String secretCiphertext) {
+        return credential(prefix, GitCredentialType.HTTPS, secretCiphertext, null);
+    }
+
+    private GitCredential credential(
+            String prefix, GitCredentialType type, String secretCiphertext, String passphraseCiphertext) {
         return new GitCredential(
-                PLATFORM_ID, USER_ID, prefix, GitCredentialType.HTTPS,
-                "alice", secretCiphertext, null, true);
+                PLATFORM_ID, USER_ID, prefix, type,
+                "alice", secretCiphertext, passphraseCiphertext, true);
     }
 }

@@ -82,6 +82,9 @@ public enum ApiErrorCode {
     /** Git 凭据加密主密钥未配置或不可用。 */
     GIT_CREDENTIAL_KEY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
             "GIT_CREDENTIAL_KEY_UNAVAILABLE", "Git 凭据服务暂不可用"),
+    /** Git 凭据未配置可复制的主密钥。 */
+    GIT_CREDENTIAL_SECRET_NOT_CONFIGURED(HttpStatus.BAD_REQUEST,
+            "GIT_CREDENTIAL_SECRET_NOT_CONFIGURED", "Git 凭据未配置主密钥"),
     /** Git 凭据资源不存在或不属于当前用户。 */
     GIT_CREDENTIAL_NOT_FOUND(HttpStatus.NOT_FOUND, "GIT_CREDENTIAL_NOT_FOUND", "Git 凭据不存在"),
     /** 私有 Git 来源缺少当前用户的匹配凭据。 */

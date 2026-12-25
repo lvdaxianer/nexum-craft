@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -60,5 +61,17 @@ class GitCredentialControllerTest {
 
         verify(service).create(ACTOR, request);
         verify(service).delete(ACTOR, CREDENTIAL_ID);
+    }
+
+    @Test
+    void returnsTheCopiedSecretWithNoStoreCaching() {
+        when(service.copySecret(ACTOR, CREDENTIAL_ID)).thenReturn("token-value");
+
+        var result = controller.copySecret(ACTOR, CREDENTIAL_ID);
+
+        assertThat(result.getBody().data()).isEqualTo("token-value");
+        assertThat(result.getHeaders().getCacheControl())
+                .isEqualTo(CacheControl.noStore().getHeaderValue());
+        verify(service).copySecret(ACTOR, CREDENTIAL_ID);
     }
 }
