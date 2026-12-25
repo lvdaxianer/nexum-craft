@@ -290,4 +290,64 @@ describe('ProjectCreatePage', () => {
     expect(picker.find('[data-testid="project-prompt-select"]').exists()).toBe(false)
     expect(picker.get('[data-testid="project-template-bound-summary"]').text()).toContain('Git 助手')
   })
+
+  it('allows a custom Git project to submit without selecting a Prompt', async () => {
+    const provision = vi.spyOn(projectApi, 'provisionProjectRequest').mockResolvedValue({
+      provisioningId: 'provision-no-prompt', projectId: 'project-no-prompt', workspaceId: 'workspace-no-prompt', sessionId: 'session-no-prompt', status: 'READY',
+      checkpoint: 'SESSION_BOUND', sessionRoute: '/projects/project-no-prompt/workspaces/workspace-no-prompt/session', workspacePath: '/workspace/project-no-prompt', retryable: false,
+    })
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+    vi.spyOn(templateApi, 'listScenarioTemplateOptionsRequest').mockResolvedValue([])
+    vi.spyOn(templateApi, 'listPromptOptionsRequest').mockResolvedValue([])
+    vi.spyOn(templateApi, 'listSkillOptionsRequest').mockResolvedValue([])
+
+    const wrapper = mount(ProjectCreatePage, { global: { plugins: [createPinia()], stubs: { RouterLink: true } } })
+    await wrapper.get('button[data-scenario="custom"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="project-capability-picker"]').exists()).toBe(true))
+    await wrapper.get('[data-testid="capability-mode-custom"]').trigger('click')
+    await wrapper.get('[data-testid="project-name-input"]').setValue('无 Prompt Git 项目')
+    await wrapper.get('[data-testid="project-source-input"]').setValue('https://git.example.com/team/app.git')
+
+    const selects = wrapper.findAllComponents(ElSelect)
+    const textSelect = selects.find((select) => select.attributes('data-testid') === 'text-model-select')
+    const multimodalSelect = selects.find((select) => select.attributes('data-testid') === 'multimodal-model-select')
+    if (!textSelect || !multimodalSelect) throw new Error('模型选择器未渲染')
+    textSelect.vm.$emit('update:modelValue', 'model-nexum')
+    multimodalSelect.vm.$emit('update:modelValue', 'model-local')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="project-submit"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('form.create-layout').trigger('submit')
+    await flushPromises()
+
+    expect(provision).toHaveBeenCalledWith(expect.objectContaining({
+      scenario: 'custom',
+      type: 'git',
+      promptId: undefined,
+      repositories: [expect.objectContaining({ source: 'https://git.example.com/team/app.git' })],
+    }))
+  })
+
+  it('keeps a scenario template required while template mode is selected', async () => {
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+    vi.spyOn(templateApi, 'listScenarioTemplateOptionsRequest').mockResolvedValue([])
+    vi.spyOn(templateApi, 'listPromptOptionsRequest').mockResolvedValue([])
+    vi.spyOn(templateApi, 'listSkillOptionsRequest').mockResolvedValue([])
+
+    const wrapper = mount(ProjectCreatePage, { global: { plugins: [createPinia()], stubs: { RouterLink: true } } })
+    await wrapper.get('button[data-scenario="custom"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="project-capability-picker"]').exists()).toBe(true))
+    await wrapper.get('[data-testid="project-name-input"]').setValue('缺少模板的项目')
+    await wrapper.get('[data-testid="project-source-input"]').setValue('https://git.example.com/team/app.git')
+
+    const selects = wrapper.findAllComponents(ElSelect)
+    const textSelect = selects.find((select) => select.attributes('data-testid') === 'text-model-select')
+    const multimodalSelect = selects.find((select) => select.attributes('data-testid') === 'multimodal-model-select')
+    if (!textSelect || !multimodalSelect) throw new Error('模型选择器未渲染')
+    textSelect.vm.$emit('update:modelValue', 'model-nexum')
+    multimodalSelect.vm.$emit('update:modelValue', 'model-local')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="project-submit"]').attributes('disabled')).toBeDefined()
+  })
 })

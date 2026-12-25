@@ -14,14 +14,15 @@ const props = defineProps<{
   promptId: string
   skillIds: string[]
 }>()
+type CapabilityMode = 'template' | 'custom'
+
 const emit = defineEmits<{
+  'update:mode': [value: CapabilityMode]
   'update:templateId': [value: string]
   'update:templateVersion': [value: number | null]
   'update:promptId': [value: string]
   'update:skillIds': [value: string[]]
 }>()
-
-type CapabilityMode = 'template' | 'custom'
 
 const mode = shallowRef<CapabilityMode>('template')
 const templates = shallowRef<ScenarioTemplateOption[]>([])
@@ -73,6 +74,7 @@ async function loadOptions(): Promise<void> {
 function switchMode(nextMode: CapabilityMode): void {
   if (mode.value === nextMode) return
   mode.value = nextMode
+  emit('update:mode', nextMode)
   if (nextMode === 'template') {
     emit('update:promptId', '')
     emit('update:skillIds', [])
@@ -158,10 +160,11 @@ onMounted(() => { void loadOptions() })
         </template>
 
         <template v-else>
-          <ElFormItem :label="t('pj.promptLabel')" class="field--full">
+          <ElFormItem :label="t('pj.customPromptLabel')" class="field--full">
             <ElSelect :model-value="promptId" data-testid="project-prompt-select" filterable :placeholder="t('pj.promptPlaceholder')" @update:model-value="emit('update:promptId', $event)">
               <ElOption v-for="prompt in prompts" :key="prompt.id" :value="prompt.id" :label="`${prompt.name}（v${prompt.version}）`" />
             </ElSelect>
+            <p class="field-hint">{{ t('pj.customPromptHint') }}</p>
           </ElFormItem>
           <ElFormItem :label="t('pj.skillLabel')" class="field--full">
             <ElSelect :model-value="skillIds" data-testid="project-skill-select" multiple collapse-tags :max-collapse-tags="4" filterable :placeholder="t('pj.skillPlaceholder')" @update:model-value="emit('update:skillIds', $event)">

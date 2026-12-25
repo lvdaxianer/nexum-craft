@@ -429,18 +429,18 @@ class ProjectControllerTest {
     }
 
     @Test
-    void shouldRejectCustomProjectWhenPromptIsMissing() throws Exception {
+    void shouldCreateCustomProjectWhenPromptIsMissing() throws Exception {
         String token = login("admin");
-        ModelConfiguration textModel = saveModel("text-custom-required-" + System.nanoTime(),
+        ModelConfiguration textModel = saveModel("text-custom-optional-" + System.nanoTime(),
                 ModelType.TEXT_GENERATION, true, PLATFORM_ID);
-        ModelConfiguration multimodalModel = saveModel("vision-custom-required-" + System.nanoTime(),
+        ModelConfiguration multimodalModel = saveModel("vision-custom-optional-" + System.nanoTime(),
                 ModelType.MULTIMODAL, true, PLATFORM_ID);
         String body = objectMapper.writeValueAsString(Map.of(
-                "name", "缺少场景 Prompt",
-                "description", "CUSTOM 需要 Prompt",
+                "name", "无场景 Prompt 的 Git 项目",
+                "description", "CUSTOM Prompt 可选",
                 "scenario", "custom",
-                "type", "blank",
-                "source", "空白目录",
+                "type", "git",
+                "source", "https://git.example.com/team/app.git",
                 "textModelId", textModel.getId(),
                 "multimodalModelId", multimodalModel.getId()));
 
@@ -448,8 +448,9 @@ class ProjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
                         .header("Authorization", bearer(token)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("PROJECT_PROMPT_REQUIRED"));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.scenario").value("custom"))
+                .andExpect(jsonPath("$.data.type").value("git"));
     }
 
     @Test
