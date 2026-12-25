@@ -54,3 +54,8 @@
 
 - **WHEN** Clone、Checkout、网络或凭据操作失败
 - **THEN** 会话展示安全的失败原因和下一步重试路径，目标工作区保留可恢复状态，不标记为成功
+
+#### Scenario: Runtime does not receive user Git secrets
+
+- **WHEN** 平台向 AI 发送来源准备任务
+- **THEN** 消息只包含来源、分支、用途和相对目标目录，Runtime 不接收 Token、Passphrase、SSH 私钥或服务器绝对路径

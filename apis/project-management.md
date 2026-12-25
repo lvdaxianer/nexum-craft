@@ -128,7 +128,7 @@
 }
 ```
 
-`branch` 仅对 `type=git` 的兼容单仓库请求生效；多仓库请求应在每个 `repositories[]` 元素中填写分支。项目创建完成后，模型按数组顺序分别处理仓库：第一个仓库位于 `git/orders-web/`，第二个仓库位于 `git/orders-api/`，不会把多个仓库合并到同一个目录。每个仓库的准备状态独立记录；失败仓库可单独重试，已成功的仓库不会重复克隆。`folder` 和 `blank` 项目不使用 Git 仓库数组，并将工作区分支固定为 `无 Git 分支`。
+`branch` 仅对 `type=git` 的兼容单仓库请求生效；多仓库请求应在每个 `repositories[]` 元素中填写分支。项目创建完成后，AI 在会话中按数组顺序分别处理仓库：第一个仓库位于 `git/orders-web/`，第二个仓库位于 `git/orders-api/`，不会把多个仓库合并到同一个目录。每个仓库的准备状态独立记录；失败仓库可单独重试，已成功的仓库不会重复克隆。`folder` 和 `blank` 项目不使用 Git 仓库数组，并将工作区分支固定为 `无 Git 分支`。
 
 服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将存在的 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合可以不生成项目能力快照；如果只选择 Skill，则只保存 Skill 快照。无项目 Prompt 的会话只使用平台内置工作区规则，不追加空 Prompt。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
 
@@ -287,6 +287,10 @@ curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadat
   --header 'Accept: application/json' \
   --data '{"name":"订单服务重构","description":"支付订单服务改造"}'
 ```
+
+#### 3.4.1 仓库维护后的 AI 同步语义
+
+`PUT /api/v1/projects/{id}` 只更新项目配置和仓库上下文，不在请求事务内执行 Git Clone。项目创建或仓库配置变更成功后，项目详情中的仓库通常为 `PENDING`，由进入工作区会话后的 AI 在受控终端内执行 Clone/Checkout，并将每个仓库推进到 `PROCESSING`、`READY` 或 `FAILED`。已有工作区不会自动改动；客户端应在目标工作区显式发起一次性“让 AI 同步”任务。该任务只能使用相对目录 `git/<directoryName>/`，不得读取或输出 Git 凭据、绝对路径或其它工作区内容。
 
 ### 3.6 删除项目
 
