@@ -22,6 +22,12 @@
 
 来源准备必须严格限制在对应的 `git/<repo-name>/` 目录内。每个仓库独立报告 PENDING、PROCESSING、READY 或 FAILED 状态；一个仓库失败不得撤销其它成功仓库。
 
+## Git 提交人身份
+
+{{gitCommitIdentity}}
+
+平台可控的 Git commit 会强制使用上面的提交人身份，并通过一次性命令参数注入；不要修改服务器全局 Git 配置。若身份未配置完整，先提示用户补充 Git name/email，禁止使用共享服务器上的默认身份提交。
+
 ## 文件写入要求
 
 1. 需求、资料、设计和接口输入写入 references/ 对应子目录。

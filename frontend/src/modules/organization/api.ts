@@ -18,6 +18,7 @@ interface BackendOrganizationUser {
   id: string
   name: string
   username: string
+  email?: string | null
   departmentId: string | null
   departmentName: string
   roleName: string
@@ -55,12 +56,14 @@ export interface UserInput {
   username: string
   password: string
   displayName: string
+  email: string
   departmentId?: string | null
   roleIds?: string[]
 }
 
 export interface UpdateUserInput {
   displayName: string
+  email: string
   departmentId?: string | null
   roleIds?: string[]
   password?: string
@@ -130,6 +133,7 @@ export function normalizeOrganizationUserPage(response: PageResult<BackendOrgani
     id: String(user.id),
     name: user.name,
     username: user.username,
+  email: user.email ?? '',
     departmentId: user.departmentId ? String(user.departmentId) : '',
     departmentName: user.departmentName,
     roleName: user.roleName,

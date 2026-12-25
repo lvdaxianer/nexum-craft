@@ -7,6 +7,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
+import com.nexumcraft.platform.identity.service.GitCommitIdentityResolver;
+import com.nexumcraft.platform.identity.service.GitCommitIdentityException;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
@@ -46,6 +50,8 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
     private final ModelConfigurationRepository modelRepository;
     private final ModelCredentialCipher credentialCipher;
     private final WorkspaceSessionPromptRenderer promptRenderer;
+    private final PlatformUserRepository userRepository;
+    private final GitCommitIdentityResolver identityResolver;
     private final Duration requestTimeout;
 
     @Autowired
@@ -54,17 +60,19 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             ModelConfigurationRepository modelRepository,
             ModelCredentialCipher credentialCipher,
             WorkspaceSessionPromptRenderer promptRenderer,
+            PlatformUserRepository userRepository,
+            GitCommitIdentityResolver identityResolver,
             @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
             @Value("${nexum.bridge.token:}") String runtimeToken) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 runtimeUrl, runtimeToken, modelRepository, credentialCipher, promptRenderer,
-                DEFAULT_REQUEST_TIMEOUT);
+                DEFAULT_REQUEST_TIMEOUT, userRepository, identityResolver);
     }
 
     HttpNexumSessionGateway(ObjectMapper objectMapper, String runtimeUrl, String runtimeToken) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 runtimeUrl, runtimeToken, null, null, new WorkspaceSessionPromptRenderer(),
-                DEFAULT_REQUEST_TIMEOUT);
+                DEFAULT_REQUEST_TIMEOUT, null, null);
     }
 
     HttpNexumSessionGateway(
@@ -72,20 +80,22 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             ModelCredentialCipher credentialCipher, String runtimeUrl, String runtimeToken) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 runtimeUrl, runtimeToken, modelRepository, credentialCipher,
-                new WorkspaceSessionPromptRenderer(), DEFAULT_REQUEST_TIMEOUT);
+                new WorkspaceSessionPromptRenderer(), DEFAULT_REQUEST_TIMEOUT, null, null);
     }
 
     HttpNexumSessionGateway(
             ObjectMapper objectMapper, String runtimeUrl, String runtimeToken, Duration requestTimeout) {
         this(objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                runtimeUrl, runtimeToken, null, null, new WorkspaceSessionPromptRenderer(), requestTimeout);
+                runtimeUrl, runtimeToken, null, null, new WorkspaceSessionPromptRenderer(), requestTimeout,
+                null, null);
     }
 
     private HttpNexumSessionGateway(
             ObjectMapper objectMapper, HttpClient httpClient, String runtimeUrl,
             String runtimeToken, ModelConfigurationRepository modelRepository,
             ModelCredentialCipher credentialCipher, WorkspaceSessionPromptRenderer promptRenderer,
-            Duration requestTimeout) {
+            Duration requestTimeout, PlatformUserRepository userRepository,
+            GitCommitIdentityResolver identityResolver) {
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
         this.runtimeUrl = trimTrailingSlash(runtimeUrl);
@@ -94,6 +104,8 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         this.credentialCipher = credentialCipher;
         this.promptRenderer = promptRenderer;
         this.requestTimeout = requestTimeout;
+        this.userRepository = userRepository;
+        this.identityResolver = identityResolver;
     }
 
     @Override
@@ -281,7 +293,27 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                 request.workspaceName(), request.workspaceId().toString(),
                 request.workspaceDirectory().toString(),
                 request.projectType() == null ? ProjectType.FOLDER.value() : request.projectType().value(),
-                scenarioValue(request), request.repositories());
+                scenarioValue(request), request.repositories(), commitIdentity(request));
+    }
+
+    private String commitIdentity(NexumSessionRequest request) {
+        if (userRepository == null || identityResolver == null) {
+            return "当前会话由平台终端强制注入提交人身份；未配置完整身份时提交会被拒绝。";
+        }
+        PlatformUser user = userRepository.findByPlatformIdAndId(request.platformId(), request.userId())
+                .orElse(null);
+        if (user == null) {
+            return "当前用户资料不可用；提交前必须先配置 Git name/email。";
+        }
+        try {
+            GitCommitIdentityResolver.Identity identity = identityResolver.resolve(
+                    new GitCommitIdentityResolver.Sources(
+                            user.getGitName(), user.getGitEmail(), user.getDisplayName(), user.getEmail()));
+            return "当前强制提交人：" + identity.name() + " <" + identity.email() + ">。"
+                    + "提交时不得改用其它身份。";
+        } catch (GitCommitIdentityException exception) {
+            return "当前用户尚未配置完整 Git 提交人身份；提交前必须先补充 Git name/email。";
+        }
     }
 
     private String scenarioValue(NexumSessionRequest request) {

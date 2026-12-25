@@ -1,4 +1,5 @@
 export type SourcePreparationStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED'
+import type { ChatProtocolAdapter, NexumEvent } from 'nexum-ai/chat-surface'
 import { translate } from '@/i18n'
 
 export interface SourcePreparationRepository {
@@ -123,9 +124,19 @@ export async function sendStoredSourcePreparation(
   workspaceId: string,
   sessionId: string,
   sendMessage: (input: { sessionID: string; text: string }) => Promise<unknown>,
+  targetDirectoryNames?: string[],
 ): Promise<boolean> {
   const pending = readSourcePreparation(workspaceId)
-  const message = pending ? buildSourcePreparationMessage(pending) : ''
+  const scopedRepositories = Array.isArray(pending?.repositories)
+    ? targetDirectoryNames
+      ? pending.repositories.filter((repository) => targetDirectoryNames.includes(repository.directoryName))
+      : pending.repositories
+    : null
+  const message = pending
+    ? scopedRepositories
+      ? buildSourcePreparationMessage({ repositories: actionableRepositories(scopedRepositories) })
+      : buildSourcePreparationMessage(pending)
+    : ''
   if (!message) {
     if (pending && (!Array.isArray(pending.repositories)
       || pending.repositories.every((repository) => repository.status === 'READY'))) {
@@ -134,11 +145,11 @@ export async function sendStoredSourcePreparation(
     return false
   }
   await sendMessage({ sessionID: sessionId, text: message })
-  if (Array.isArray(pending?.repositories)) {
-    const actionable = new Set(actionableRepositories(pending.repositories).map((repository) => repository.directoryName))
+  if (Array.isArray(pending?.repositories) && scopedRepositories) {
+    const actionable = new Set(actionableRepositories(scopedRepositories).map((repository) => repository.directoryName))
     saveSourcePreparation(workspaceId, {
       repositories: pending.repositories.map((repository) => actionable.has(repository.directoryName)
-        ? { ...repository, status: 'PROCESSING' }
+        ? { ...repository, status: 'PROCESSING', errorCode: undefined, errorMessage: undefined }
         : repository),
     })
   } else {
@@ -186,8 +197,127 @@ export function retryFailedSourcePreparation(
   workspaceId: string,
   sessionId: string,
   sendMessage: (input: { sessionID: string; text: string }) => Promise<unknown>,
+  targetDirectoryNames?: string[],
 ): Promise<boolean> {
-  return sendStoredSourcePreparation(workspaceId, sessionId, sendMessage)
+  const pending = readSourcePreparation(workspaceId)
+  const directories = targetDirectoryNames
+    ?? pending?.repositories
+      ?.filter((repository) => repository.status === 'FAILED' && repository.retryable !== false)
+      .map((repository) => repository.directoryName)
+  if (Array.isArray(pending?.repositories) && directories && !directories.length) return Promise.resolve(false)
+  return sendStoredSourcePreparation(workspaceId, sessionId, sendMessage, directories)
+}
+
+export function markSourcePreparationSendFailure(workspaceId: string): void {
+  const pending = readSourcePreparation(workspaceId)
+  if (!pending?.repositories?.length) return
+  const repositories = pending.repositories.map((repository) => repository.status === 'PENDING'
+    ? {
+        ...repository,
+        status: 'FAILED' as const,
+        retryable: true,
+        errorCode: undefined,
+        errorMessage: translate('sn.sourcePreparationSendFailed'),
+      }
+    : repository)
+  saveSourcePreparation(workspaceId, { repositories })
+}
+
+/**
+ * 按工作区真实文件树校准来源准备状态：已落到 git/<dir> 的标记为 READY，
+ * 运行结束后仍未落地的 PROCESSING 项标记为可重试 FAILED，全部 READY 后自动清理。
+ */
+export function reconcileSourcePreparationFromFiles(
+  workspaceId: string,
+  files: ReadonlyArray<{ path: string; kind: string }>,
+  options: { failMissingProcessing?: boolean } = {},
+): SourcePreparationInput | null {
+  const pending = readSourcePreparation(workspaceId)
+  if (!pending?.repositories?.length) return pending
+  for (const repository of pending.repositories) {
+    if (repository.status === 'READY') continue
+    const directoryPath = `git/${repository.directoryName}`
+    const exists = files.some((file) =>
+      (file.kind === 'folder' && file.path === directoryPath) || file.path.startsWith(`${directoryPath}/`))
+    if (exists) {
+      updateSourcePreparationStatus(workspaceId, repository.directoryName, {
+        status: 'READY',
+        errorCode: undefined,
+        errorMessage: undefined,
+      })
+    } else if (options.failMissingProcessing && repository.status === 'PROCESSING') {
+      updateSourcePreparationStatus(workspaceId, repository.directoryName, {
+        status: 'FAILED',
+        retryable: true,
+        errorCode: undefined,
+        errorMessage: translate('sn.sourcePreparationFailed'),
+      })
+    }
+  }
+  return readSourcePreparation(workspaceId)
+}
+
+type RunResult = 'completed' | 'failed' | 'cancelled' | 'timeout'
+
+const ACTIVE_RUN_EVENTS = new Set<NexumEvent['type']>([
+  'run.started',
+  'model.attempt',
+  'model.retry',
+  'assistant.text',
+  'tool.request',
+])
+
+function runResultFromEvent(event: NexumEvent): RunResult | null {
+  const data = event.data as { result?: unknown } | undefined
+  switch (event.type) {
+    case 'run.settled':
+      return data?.result === 'completed' || data?.result === 'failed' || data?.result === 'cancelled' || data?.result === 'timeout'
+        ? data.result
+        : null
+    case 'run.completed':
+    case 'session.completed':
+      return 'completed'
+    case 'run.failed':
+    case 'session.failed':
+      return 'failed'
+    case 'run.timeout':
+      return 'timeout'
+    case 'run.cancelled':
+    case 'session.cancelled':
+      return 'cancelled'
+    default:
+      return null
+  }
+}
+
+/** 复用会话单一事件流，在一轮 AI 运行结束时触发来源准备状态校准。 */
+export function withSourcePreparationEvents(
+  adapter: ChatProtocolAdapter,
+  onRunSettled: (result: RunResult) => void,
+): ChatProtocolAdapter {
+  return {
+    ...adapter,
+    subscribeEvents(input) {
+      const activeRunIds = new Set<string>()
+      const settledKeys = new Set<string>()
+      return (async function* () {
+        for await (const event of adapter.subscribeEvents(input)) {
+          if (ACTIVE_RUN_EVENTS.has(event.type) && event.runID) activeRunIds.add(event.runID)
+          const result = runResultFromEvent(event)
+          if (result) {
+            const hadActiveRun = event.runID ? activeRunIds.delete(event.runID) : true
+            const key = event.runID || `${event.sessionID}:${event.occurredAt}:${result}`
+            if (hadActiveRun && !settledKeys.has(key)) {
+              settledKeys.add(key)
+              if (settledKeys.size > 500) settledKeys.delete(settledKeys.values().next().value!)
+              onRunSettled(result)
+            }
+          }
+          yield event
+        }
+      })()
+    },
+  }
 }
 
 function actionableRepositories(values: SourcePreparationRepository[]): SourcePreparationRepository[] {

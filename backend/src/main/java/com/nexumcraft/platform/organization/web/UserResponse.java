@@ -10,6 +10,7 @@ import java.util.List;
  * @param id 用户主键
  * @param name 展示名称
  * @param username 登录名
+ * @param email 用户管理邮箱
  * @param departmentId 所属部门主键
  * @param departmentName 所属部门名称
  * @param roleName 首个角色名称
@@ -24,6 +25,7 @@ public record UserResponse(
         UUID id,
         String name,
         String username,
+        String email,
         UUID departmentId,
         String departmentName,
         String roleName,

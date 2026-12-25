@@ -304,10 +304,12 @@ public class OrganizationCommandService {
         }
         Department department = findDepartment(platformId, request.departmentId());
         List<Role> roles = findRoles(platformId, request.roleIds());
-        PlatformUser user = userRepository.saveAndFlush(new PlatformUser(
+        PlatformUser user = new PlatformUser(
                 platformId, request.username(), passwordEncoder.encode(password),
                 request.displayName(), department == null ? null : department.getId(),
-                UserStatus.ENABLED));
+                UserStatus.ENABLED);
+        user.changeEmail(normalizeOptional(request.email()));
+        user = userRepository.saveAndFlush(user);
         saveUserRoles(platformId, user, roles);
         audit(actor, "USER_CREATED", "USER", user.getId(), "SUCCESS",
                 "{\"username\":\"" + request.username() + "\"}");
@@ -589,6 +591,7 @@ public class OrganizationCommandService {
             updateUserPassword(user, request.password());
         }
         user.changeDisplayName(request.displayName());
+        user.changeEmail(normalizeOptional(request.email()));
         user.changeDepartment(department == null ? null : department.getId());
         userRepository.saveAndFlush(user);
     }
@@ -650,10 +653,14 @@ public class OrganizationCommandService {
         List<String> roleNames = roles.stream().map(Role::getName).toList();
         List<UUID> roleIds = roles.stream().map(Role::getId).toList();
         return new UserResponse(
-                user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
+                user.getId(), user.getDisplayName(), user.getUsername(), user.getEmail(), user.getDepartmentId(),
                 department == null ? "" : department.getName(),
                 roleNames.stream().findFirst().orElse(""), roleNames, roleIds,
                 user.getStatus() == UserStatus.ENABLED ? "active" : "disabled", "");
+    }
+
+    private String normalizeOptional(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void audit(

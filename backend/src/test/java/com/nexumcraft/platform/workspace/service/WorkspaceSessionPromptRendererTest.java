@@ -79,6 +79,16 @@ class WorkspaceSessionPromptRendererTest {
         assertThat(prompt.builtInPrompt()).contains("只重试失败仓库");
     }
 
+    /** 会话提示词必须声明当前会话实际强制使用的 Git 提交人。 */
+    @Test
+    void shouldRenderForcedGitCommitIdentity() {
+        WorkspaceSessionPrompt prompt = renderer.render(new WorkspaceSessionPromptRenderer.Context(
+                "代码工作区", "workspace-1", "/srv/workspaces/workspace-1", "git", "delivery",
+                List.of(), "当前强制提交人：Alice <alice@example.com>。"));
+
+        assertThat(prompt.builtInPrompt()).contains("当前强制提交人：Alice <alice@example.com>。");
+    }
+
     /** 模板出现未知占位符时必须以稳定配置异常失败。 */
     @Test
     void shouldRejectUnknownPlaceholder() {

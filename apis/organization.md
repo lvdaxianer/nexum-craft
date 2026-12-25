@@ -131,7 +131,7 @@ GET https://<platform-host>/api/v1/organization/users?departmentId=1&page=1&page
 
 ### 3.3 响应定义
 
-成功返回 `200 OK`，`items` 项包含 `id`、`name`、`username`、`departmentId`、`departmentName`、`roleName`、`roleNames`、`roleIds`、`status` 和 `lastActive`。`status` 为 `active` 或 `disabled`；当前阶段 `lastActive` 未计算时为空字符串。被逻辑删除的用户不会出现在目录中。
+成功返回 `200 OK`，`items` 项包含 `id`、`name`、`username`、`email`、`departmentId`、`departmentName`、`roleName`、`roleNames`、`roleIds`、`status` 和 `lastActive`。历史迁移用户的 `email` 可能为空；新建或编辑用户时邮箱必填。`status` 为 `active` 或 `disabled`；当前阶段 `lastActive` 未计算时为空字符串。被逻辑删除的用户不会出现在目录中。
 
 跨平台或不存在的 `departmentId` 返回 `404 NOT_FOUND`，不泄露目标资源是否存在。分页参数非法返回 `400 VALIDATION_ERROR`。
 
@@ -244,12 +244,13 @@ Content-Type: application/json
     "ciphertext": "<BASE64_AES_GCM_CIPHERTEXT>"
   },
   "displayName": "Alice",
+  "email": "alice@example.com",
   "departmentId": 2,
   "roleIds": [3]
 }
 ```
 
-成功返回 `201 Created` 和用户摘要；用户名重复返回 `409 CONFLICT`，部门或角色不属于当前平台返回 `404 NOT_FOUND`。密码必须使用认证文档定义的应用层加密对象，明文字符串返回 `400 PASSWORD_ENCRYPTION_REQUIRED`。
+成功返回 `201 Created` 和用户摘要；`email` 必填且必须是有效邮箱；用户名重复返回 `409 CONFLICT`，部门或角色不属于当前平台返回 `404 NOT_FOUND`。密码必须使用认证文档定义的应用层加密对象，明文字符串返回 `400 PASSWORD_ENCRYPTION_REQUIRED`。
 
 ### 6.2 变更用户状态
 
@@ -362,6 +363,7 @@ Content-Type: application/json
 ```json
 {
   "displayName": "Alice Chen",
+  "email": "alice@example.com",
   "departmentId": "<DEPARTMENT_ID>",
   "roleIds": ["<ROLE_ID>"],
   "password": {
@@ -373,7 +375,7 @@ Content-Type: application/json
 }
 ```
 
-`displayName` 必填且最长 128 个字符；`departmentId`、`roleIds` 必须属于当前平台；`password` 可省略，省略表示保留原密码，填写时必须是加密对象并满足平台密码策略。用户名不在请求体中，不能通过该接口修改。成功返回 `200 OK` 和用户摘要；跨平台资源返回 `404 NOT_FOUND`，明文密码返回 `400 PASSWORD_ENCRYPTION_REQUIRED`，密码不合规返回 `400 PASSWORD_POLICY_VIOLATION`，移除内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`。
+`displayName` 和 `email` 必填，邮箱必须有效且最长 320 个字符；`departmentId`、`roleIds` 必须属于当前平台；`password` 可省略，省略表示保留原密码，填写时必须是加密对象并满足平台密码策略。用户名不在请求体中，不能通过该接口修改。成功返回 `200 OK` 和用户摘要；跨平台资源返回 `404 NOT_FOUND`，明文密码返回 `400 PASSWORD_ENCRYPTION_REQUIRED`，密码不合规返回 `400 PASSWORD_POLICY_VIOLATION`，移除内置角色返回 `409 ORGANIZATION_BUILT_IN_PROTECTED`。
 
 请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>` 和 `Content-Type: application/json`；请求 Cookie、幂等键和表单参数不适用。
 

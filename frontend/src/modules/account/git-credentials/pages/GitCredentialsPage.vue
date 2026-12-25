@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElIcon, ElMessage, ElSwitch } from 'element-plus'
+import { ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
 import {
+  CopyDocument,
   Delete,
   EditPen,
   Key,
@@ -18,11 +19,11 @@ import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import GitCredentialForm from '../components/GitCredentialForm.vue'
 import { useGitCredentialsStore } from '../stores/git-credentials.store'
-import type { GitCredentialInput } from '../api'
+import type { GitCommitIdentityInput, GitCredentialInput } from '../api'
 
 const { t } = useI18n()
 const store = useGitCredentialsStore()
-const { items, isLoading } = storeToRefs(store)
+const { identity, identityLoading, items, isLoading } = storeToRefs(store)
 const formOpen = shallowRef(false)
 const formMode = shallowRef<'create' | 'edit'>('create')
 const editingId = shallowRef<string | null>(null)
@@ -36,9 +37,17 @@ const copyError = shallowRef('')
 const deleteId = shallowRef<string | null>(null)
 const deleteReference = shallowRef<HTMLElement | null>(null)
 const deleteError = shallowRef('')
+const identityFormRef = shallowRef<FormInstance>()
+const identityForm = shallowRef<GitCommitIdentityInput>({ gitName: '', gitEmail: '' })
+const identitySubmitting = shallowRef(false)
+const identityError = shallowRef('')
 const deleteTarget = computed(() => store.findById(deleteId.value))
 const showLoadError = computed(() => loadFailed.value && !items.value.length)
 const showInitialSkeleton = computed(() => isLoading.value && !store.loaded && !items.value.length)
+const identityRules: FormRules<GitCommitIdentityInput> = {
+  gitName: [{ max: 128, message: t('git.identityNameTooLong'), trigger: 'blur' }],
+  gitEmail: [{ type: 'email', message: t('git.identityEmailInvalid'), trigger: 'blur' }, { max: 320, message: t('git.identityEmailTooLong'), trigger: 'blur' }],
+}
 
 function openCreate() {
   formMode.value = 'create'
@@ -57,9 +66,10 @@ function openEdit(id: string) {
 }
 
 function closeForm() {
-  if (!formSubmitting.value) {
+  if (!formSubmitting.value && !copyPendingId.value) {
     formOpen.value = false
     formError.value = ''
+    copyError.value = ''
   }
 }
 
@@ -70,11 +80,11 @@ async function saveCredential(input: GitCredentialInput) {
   try {
     if (formMode.value === 'create') await store.create(input)
     else if (editingId.value) await store.update(editingId.value, input)
-    closeForm()
+    formOpen.value = false
+    formError.value = ''
     ElMessage.success(t('git.saveSuccess'))
   } catch (error) {
     formError.value = error instanceof Error ? error.message : t('git.saveFailed')
-    notifyError(formError.value)
   } finally {
     formSubmitting.value = false
   }
@@ -89,7 +99,6 @@ async function toggleCredential(id: string, enabled: boolean) {
     ElMessage.success(enabled ? t('git.enabledSuccess') : t('git.disabledSuccess'))
   } catch (error) {
     pageError.value = error instanceof Error ? error.message : t('git.statusFailed')
-    notifyError(pageError.value)
   } finally {
     pendingId.value = null
   }
@@ -115,7 +124,6 @@ async function copyCredential(id: string) {
     ElMessage.success(t('git.copySuccess'))
   } catch (error) {
     copyError.value = error instanceof Error ? error.message : t('git.copyFailed')
-    notifyError(copyError.value)
   } finally {
     secret = ''
     copyPendingId.value = null
@@ -147,11 +155,12 @@ async function confirmDelete() {
   deleteError.value = ''
   try {
     await store.remove(id)
-    closeDelete()
+    deleteId.value = null
+    deleteReference.value = null
+    deleteError.value = ''
     ElMessage.success(t('git.deleteSuccess'))
   } catch (error) {
     deleteError.value = error instanceof Error ? error.message : t('git.deleteFailed')
-    notifyError(deleteError.value)
   } finally {
     pendingId.value = null
   }
@@ -169,6 +178,26 @@ async function retryLoad() {
   }
 }
 
+function syncIdentityForm() {
+  identityForm.value = { gitName: identity.value?.gitName ?? '', gitEmail: identity.value?.gitEmail ?? '' }
+}
+
+async function saveIdentity() {
+  if (identitySubmitting.value) return
+  const valid = await identityFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  identitySubmitting.value = true
+  identityError.value = ''
+  try {
+    await store.updateIdentity({ ...identityForm.value })
+    ElMessage.success(t('git.identitySaveSuccess'))
+  } catch (error) {
+    identityError.value = error instanceof Error ? error.message : t('git.identitySaveFailed')
+  } finally {
+    identitySubmitting.value = false
+  }
+}
+
 function formatUpdatedAt(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
@@ -178,6 +207,9 @@ function formatUpdatedAt(value: string) {
 
 onMounted(() => {
   void retryLoad()
+  void store.loadIdentity().then(syncIdentityForm).catch((error) => {
+    identityError.value = error instanceof Error ? error.message : t('git.identityLoadFailed')
+  })
 })
 </script>
 
@@ -208,6 +240,33 @@ onMounted(() => {
       <p>{{ t('git.privacyNote') }}</p>
     </div>
 
+    <section class="identity-card" aria-labelledby="git-identity-title">
+      <div class="identity-card__heading">
+        <div>
+          <p class="identity-card__eyebrow">COMMIT IDENTITY</p>
+          <h2 id="git-identity-title">{{ t('git.identityTitle') }}</h2>
+          <p>{{ t('git.identityDesc') }}</p>
+        </div>
+        <span v-if="identityLoading" class="identity-card__status">{{ t('common.loading') }}</span>
+      </div>
+      <p class="identity-card__hint">{{ t('git.identityFallback', { name: identity?.userDisplayName || '—', email: identity?.userEmail || '—' }) }}</p>
+      <ElForm ref="identityFormRef" :model="identityForm" :rules="identityRules" label-position="top" @submit.prevent="saveIdentity">
+        <div class="identity-card__fields">
+          <ElFormItem :label="t('git.identityNameLabel')" prop="gitName">
+            <ElInput v-model="identityForm.gitName" :disabled="identitySubmitting" :placeholder="t('git.identityNamePlaceholder')" />
+          </ElFormItem>
+          <ElFormItem :label="t('git.identityEmailLabel')" prop="gitEmail">
+            <ElInput v-model="identityForm.gitEmail" :disabled="identitySubmitting" :placeholder="t('git.identityEmailPlaceholder')" />
+          </ElFormItem>
+        </div>
+        <p v-if="identityError" class="notice notice--error" role="alert">{{ identityError }}</p>
+        <div class="identity-card__actions">
+          <span>{{ t('git.identityOptional') }}</span>
+          <ElButton type="primary" :loading="identitySubmitting" :disabled="identityLoading" @click="saveIdentity">{{ t('git.identitySave') }}</ElButton>
+        </div>
+      </ElForm>
+    </section>
+
     <div v-if="pageError && !showLoadError" class="notice notice--error" role="alert">
       <span>{{ pageError }}</span>
       <ElButton link type="danger" :disabled="Boolean(pendingId)" @click="retryLoad">
@@ -215,7 +274,7 @@ onMounted(() => {
       </ElButton>
     </div>
 
-    <div v-if="copyError" class="notice notice--error" role="alert">
+    <div v-if="copyError && !formOpen" class="notice notice--error" role="alert">
       <span>{{ copyError }}</span>
       <ElButton link type="danger" :disabled="Boolean(copyPendingId)" @click="copyError = ''">
         {{ t('common.close') }}
@@ -304,7 +363,7 @@ onMounted(() => {
         </dl>
 
         <div class="credential-actions">
-          <label class="credential-toggle">
+          <div class="credential-toggle">
             <span>{{ t('git.autoMatch') }}</span>
             <ElSwitch
               :model-value="credential.enabled"
@@ -313,12 +372,13 @@ onMounted(() => {
               :aria-label="t('git.autoMatch')"
               @update:model-value="handleToggle(credential.id, $event)"
             />
-          </label>
+          </div>
           <div class="credential-buttons">
             <ElButton
               v-if="credential.secretConfigured"
               text
               size="small"
+              :icon="CopyDocument"
               :loading="copyPendingId === credential.id"
               :disabled="Boolean(pendingId) || Boolean(copyPendingId)"
               data-testid="git-credential-copy"
@@ -356,8 +416,8 @@ onMounted(() => {
       :mode="formMode"
       :credential-id="editingId"
       :submitting="formSubmitting"
-      :submit-error="formError"
-      :copying="copyPendingId === editingId"
+      :submit-error="formError || copyError"
+      :copying="editingId !== null && copyPendingId === editingId"
       @close="closeForm"
       @copy="editingId && copyCredential(editingId)"
       @submit="saveCredential"
@@ -473,6 +533,68 @@ onMounted(() => {
   color: var(--color-text-secondary);
   font-size: 0.76rem;
   line-height: 1.6;
+}
+
+.identity-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+.identity-card__heading,
+.identity-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.identity-card__eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--color-accent);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.identity-card h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.95rem;
+}
+
+.identity-card__heading p:last-child,
+.identity-card__hint,
+.identity-card__actions span {
+  margin: 0.35rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.identity-card__hint {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+}
+
+.identity-card__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.identity-card__fields :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.identity-card__status {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
 }
 
 .notice {
@@ -622,7 +744,7 @@ onMounted(() => {
 .credential-list {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 26rem));
   gap: 1rem;
 }
 
@@ -765,12 +887,13 @@ onMounted(() => {
 
 .credential-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.55rem;
   color: var(--color-text-secondary);
-  cursor: pointer;
   font-size: 0.76rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .credential-buttons {
@@ -795,6 +918,16 @@ onMounted(() => {
 
   .git-page__add {
     width: 100%;
+  }
+
+  .identity-card__heading,
+  .identity-card__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .identity-card__fields {
+    grid-template-columns: 1fr;
   }
 
   .git-state-card {

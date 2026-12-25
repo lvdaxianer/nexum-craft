@@ -34,6 +34,7 @@ import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepositoryConfigurationRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
@@ -90,6 +91,9 @@ class ModelControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectRepositoryConfigurationRepository projectRepositoryConfigurationRepository;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -136,6 +140,7 @@ class ModelControllerTest {
         workspaceSnapshotRepository.deleteAll();
         workspaceTaskRepository.deleteAll();
         workspaceRepository.deleteAll();
+        projectRepositoryConfigurationRepository.deleteAll();
         projectRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();

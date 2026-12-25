@@ -34,6 +34,7 @@ import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
+import com.nexumcraft.platform.project.repository.ProjectRepositoryConfigurationRepository;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.domain.WorkspaceTask;
 import com.nexumcraft.platform.workspace.domain.WorkspaceTaskStatus;
@@ -85,6 +86,9 @@ class DashboardControllerTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectRepositoryConfigurationRepository projectRepositoryConfigurationRepository;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -119,6 +123,7 @@ class DashboardControllerTest {
         snapshotRepository.deleteAll();
         taskRepository.deleteAll();
         workspaceRepository.deleteAll();
+        projectRepositoryConfigurationRepository.deleteAll();
         projectRepository.deleteAll();
         modelRepository.deleteAll();
         rolePermissionRepository.deleteAll();

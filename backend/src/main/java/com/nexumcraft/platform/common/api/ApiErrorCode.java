@@ -95,6 +95,9 @@ public enum ApiErrorCode {
     GIT_HOST_UNTRUSTED(HttpStatus.BAD_REQUEST, "GIT_HOST_UNTRUSTED", "Git SSH 主机未通过校验"),
     /** Git 来源克隆失败。 */
     GIT_CLONE_FAILED(HttpStatus.BAD_REQUEST, "GIT_CLONE_FAILED", "Git 来源准备失败"),
+    /** Git 提交人身份缺少可用的 name 或 email。 */
+    GIT_COMMIT_IDENTITY_REQUIRED(HttpStatus.BAD_REQUEST,
+            "GIT_COMMIT_IDENTITY_REQUIRED", "请先完善 Git 提交人姓名和邮箱"),
     /** CUSTOM 项目必须绑定一个已发布 Prompt。 */
     PROJECT_PROMPT_REQUIRED(HttpStatus.BAD_REQUEST, "PROJECT_PROMPT_REQUIRED", "CUSTOM 项目必须选择已发布 Prompt"),
     /** 项目已归档，不允许执行写操作。 */

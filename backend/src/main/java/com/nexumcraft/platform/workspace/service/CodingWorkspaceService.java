@@ -3,10 +3,13 @@ package com.nexumcraft.platform.workspace.service;
 import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.auth.domain.PlatformUser;
+import com.nexumcraft.platform.auth.repository.PlatformUserRepository;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.identity.service.GitCommitIdentityResolver;
 import com.nexumcraft.platform.workspace.web.CodingDiffLineResponse;
 import com.nexumcraft.platform.workspace.web.CodingFileRequest;
 import com.nexumcraft.platform.workspace.web.CodingFileDeleteResponse;
@@ -48,6 +51,8 @@ public class CodingWorkspaceService {
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
     private final WorkspaceSyncService syncService;
+    private final PlatformUserRepository userRepository;
+    private final GitCommitIdentityResolver identityResolver;
 
     /** 保留无 outbox 依赖的测试构造方式。 */
     public CodingWorkspaceService(
@@ -55,7 +60,7 @@ public class CodingWorkspaceService {
             WorkspaceRepository workspaceRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy) {
-        this(platformProperties, workspaceRepository, auditService, accessPolicy, null);
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, null, null, null);
     }
 
     /**
@@ -67,18 +72,32 @@ public class CodingWorkspaceService {
      * @param accessPolicy 工作区访问策略
      * @param syncService 同步 outbox 服务
      */
-    @Autowired
     public CodingWorkspaceService(
             PlatformProperties platformProperties,
             WorkspaceRepository workspaceRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy,
             WorkspaceSyncService syncService) {
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, syncService, null, null);
+    }
+
+    /** 创建带提交人身份解析能力的 Coding 工作区服务。 */
+    @Autowired
+    public CodingWorkspaceService(
+            PlatformProperties platformProperties,
+            WorkspaceRepository workspaceRepository,
+            WorkspaceAuditService auditService,
+            WorkspaceAccessPolicy accessPolicy,
+            WorkspaceSyncService syncService,
+            PlatformUserRepository userRepository,
+            GitCommitIdentityResolver identityResolver) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
         this.syncService = syncService;
+        this.userRepository = userRepository;
+        this.identityResolver = identityResolver;
     }
 
     @Transactional(readOnly = true)
@@ -166,6 +185,7 @@ public class CodingWorkspaceService {
                 || tokens.stream().anyMatch(this::isUnsafeToken)) {
             throw new WorkspaceException(ApiErrorCode.FORBIDDEN, java.util.Map.of("reason", "终端命令不在允许列表中"));
         }
+        tokens = decorateCommitCommand(actor, tokens);
         try {
             Process process = new ProcessBuilder(tokens)
                     .directory(root.toFile())
@@ -187,6 +207,25 @@ public class CodingWorkspaceService {
             Thread.currentThread().interrupt();
             throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("reason", "终端命令被中断"));
         }
+    }
+
+    private List<String> decorateCommitCommand(AuthenticatedUser actor, List<String> tokens) {
+        if (tokens.size() < 2 || !"git".equals(tokens.getFirst())
+                || !tokens.subList(1, tokens.size()).contains("commit")) {
+            return tokens;
+        }
+        if (userRepository == null || identityResolver == null) {
+            throw new com.nexumcraft.platform.identity.service.GitCommitIdentityException(
+                    ApiErrorCode.GIT_COMMIT_IDENTITY_REQUIRED);
+        }
+        PlatformUser user = userRepository.findByPlatformIdAndId(
+                        platformProperties.getPlatformId(), actor.id())
+                .orElseThrow(() -> new com.nexumcraft.platform.identity.service.GitCommitIdentityException(
+                        ApiErrorCode.GIT_COMMIT_IDENTITY_REQUIRED));
+        GitCommitIdentityResolver.Identity identity = identityResolver.resolve(
+                new GitCommitIdentityResolver.Sources(
+                        user.getGitName(), user.getGitEmail(), user.getDisplayName(), user.getEmail()));
+        return GitCommitCommandDecorator.decorate(tokens, identity);
     }
 
     private List<CodingFileResponse> listFiles(Path root) {

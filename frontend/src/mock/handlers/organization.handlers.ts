@@ -142,9 +142,9 @@ function handleUserCommand(request: ApiRequest, database: MockDatabase) {
   const userId = request.path.match(ADMIN_USER_ID_PATH)?.[1] ?? match?.[1] ?? match?.[2]
   const roleId = match?.[3]
   if (request.method === 'POST') {
-    const body = request.body as { username: string; displayName: string; departmentId?: string; roleIds?: string[] }
+    const body = request.body as { username: string; displayName: string; email?: string; departmentId?: string; roleIds?: string[] }
     const roleIds = [...new Set(body.roleIds ?? [])]
-    const user = { id: nextId('user', database.organizationUsers), name: body.displayName, username: body.username, departmentId: body.departmentId ?? '', departmentName: '', roleName: '', roleIds, status: 'active' as const, lastActive: '刚刚' }
+    const user = { id: nextId('user', database.organizationUsers), name: body.displayName, username: body.username, email: body.email ?? '', departmentId: body.departmentId ?? '', departmentName: '', roleName: '', roleIds, status: 'active' as const, lastActive: '刚刚' }
     refreshUserRelations(user, database)
     database.organizationUsers.push(user)
     return user
@@ -157,8 +157,9 @@ function handleUserCommand(request: ApiRequest, database: MockDatabase) {
     return null
   }
   if (request.method === 'PUT' && !roleId) {
-    const body = request.body as { displayName: string; departmentId?: string | null; roleIds?: string[] }
+    const body = request.body as { displayName: string; email?: string; departmentId?: string | null; roleIds?: string[] }
     user.name = body.displayName
+    user.email = body.email ?? ''
     user.departmentId = body.departmentId ?? ''
     user.roleIds = [...new Set(body.roleIds ?? [])]
     refreshUserRelations(user, database)

@@ -29,7 +29,7 @@ public class WorkspaceSessionPromptRenderer {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-zA-Z0-9_.-]+)\\}\\}");
     private static final Set<String> ALLOWED_PLACEHOLDERS = Set.of(
             "workspaceName", "workspaceId", "workspacePath", "projectType", "scenario",
-            "directoryRules", "ignoreRules", "repositoryRules");
+            "directoryRules", "ignoreRules", "repositoryRules", "gitCommitIdentity");
 
     private final WorkspaceDirectoryCatalog catalog;
     private final String template;
@@ -131,6 +131,7 @@ public class WorkspaceSessionPromptRenderer {
         values.put("directoryRules", directoryRules());
         values.put("ignoreRules", ignoreRules());
         values.put("repositoryRules", repositoryRules(context.repositories()));
+        values.put("gitCommitIdentity", context.gitCommitIdentity());
         return values;
     }
 
@@ -249,15 +250,23 @@ public class WorkspaceSessionPromptRenderer {
             String workspacePath,
             String projectType,
             String scenario,
-            List<RepositoryContext> repositories) {
+            List<RepositoryContext> repositories,
+            String gitCommitIdentity) {
+        public Context(
+                String workspaceName, String workspaceId, String workspacePath,
+                String projectType, String scenario, List<RepositoryContext> repositories) {
+            this(workspaceName, workspaceId, workspacePath, projectType, scenario, repositories, "");
+        }
+
         public Context(
                 String workspaceName, String workspaceId, String workspacePath,
                 String projectType, String scenario) {
-            this(workspaceName, workspaceId, workspacePath, projectType, scenario, List.of());
+            this(workspaceName, workspaceId, workspacePath, projectType, scenario, List.of(), "");
         }
 
         public Context {
             repositories = repositories == null ? List.of() : List.copyOf(repositories);
+            gitCommitIdentity = gitCommitIdentity == null ? "" : gitCommitIdentity;
         }
     }
 

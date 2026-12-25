@@ -70,6 +70,7 @@ public class ApiAuthorizationPolicyRegistry {
                     "platform:user:manage"),
             authenticatedOnly(HttpMethod.GET, "/api/v1/platform/root-status"),
             authenticatedOnly(null, "/api/v1/account/git-credentials/**"),
+            authenticatedOnly(null, "/api/v1/account/git-identity/**"),
             policy(null, "/api/v1/deliveries/**", MenuPermissionCatalog.PROJECTS));
 
     /**
