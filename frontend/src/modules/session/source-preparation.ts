@@ -81,6 +81,25 @@ export function readSourcePreparation(workspaceId: string): SourcePreparationInp
 }
 
 /**
+ * 用服务端 SessionBinding 的仓库上下文初始化一次性 AI 准备任务。
+ * 已有任务可能来自项目设置或工作区克隆，不会被覆盖。
+ *
+ * @param workspaceId 工作区标识
+ * @param repositories 会话绑定中的仓库上下文
+ * @returns 是否创建了新的本地任务
+ */
+export function ensureSourcePreparation(
+  workspaceId: string,
+  repositories: SourcePreparationRepository[],
+): boolean {
+  if (readSourcePreparation(workspaceId) || !repositories.length) return false
+  const valid = repositories.filter((repository) => normalizeRepository(repository) !== null)
+  if (!valid.length) return false
+  saveSourcePreparation(workspaceId, { repositories: valid })
+  return true
+}
+
+/**
  * 清除一次性来源准备上下文。
  * @param workspaceId 工作区标识
  * @returns void
