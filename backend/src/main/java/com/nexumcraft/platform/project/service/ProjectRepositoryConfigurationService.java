@@ -86,6 +86,13 @@ public class ProjectRepositoryConfigurationService {
         repository.saveAllAndFlush(configurations);
     }
 
+    /** 判断项目是否已经持久化了多仓库配置，供幂等重试保留逐仓库状态。 */
+    @Transactional(readOnly = true)
+    public boolean hasStoredConfigurations(ProjectConfiguration project) {
+        return !repository.findByPlatformIdAndProjectIdOrderBySortOrderAscIdAsc(
+                project.getPlatformId(), project.getId()).isEmpty();
+    }
+
     /** 返回项目的仓库配置；历史项目没有子表记录时从 source 字段映射一条。 */
     @Transactional(readOnly = true)
     public List<ProjectRepositoryResponse> responses(ProjectConfiguration project) {

@@ -42,6 +42,8 @@ import com.nexumcraft.platform.project.domain.ProjectProvisioning;
 import com.nexumcraft.platform.project.domain.ProjectProvisioningStatus;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.service.ProjectException;
+import com.nexumcraft.platform.project.service.GitCloneExecutor;
+import com.nexumcraft.platform.project.service.GitCloneResult;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplate;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplateDraft;
 import com.nexumcraft.platform.scenario.domain.ScenarioTemplateSkill;
@@ -185,9 +187,16 @@ class ProjectControllerTest {
     @MockBean
     private NexumSessionGateway nexumSessionGateway;
 
+    @MockBean
+    private GitCloneExecutor gitCloneExecutor;
+
     @BeforeEach
     void prepareUsersAndModels() {
         org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
+        org.mockito.Mockito.when(gitCloneExecutor.clone(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.nullable(com.nexumcraft.platform.identity.service.GitCredentialMaterial.class)))
+                .thenReturn(GitCloneResult.succeeded());
         sessionRepository.deleteAll();
         workspaceSnapshotRepository.deleteAll();
         workspaceTaskRepository.deleteAll();

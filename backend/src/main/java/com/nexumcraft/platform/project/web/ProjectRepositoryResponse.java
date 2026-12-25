@@ -20,6 +20,8 @@ public record ProjectRepositoryResponse(
     public static ProjectRepositoryResponse from(ProjectRepositoryConfiguration configuration) {
         return new ProjectRepositoryResponse(
                 configuration.getSource(), configuration.getPurpose(), configuration.getBranch(),
-                configuration.getDirectoryName(), "PENDING", null, null, true);
+                configuration.getDirectoryName(), configuration.getStatus().name(),
+                configuration.getErrorCode(), configuration.getErrorMessage(),
+                configuration.isRetryable());
     }
 }
