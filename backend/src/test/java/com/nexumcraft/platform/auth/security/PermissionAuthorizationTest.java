@@ -173,6 +173,23 @@ class PermissionAuthorizationTest {
     }
 
     /**
+     * 验证没有菜单权限的普通用户可以管理自己的 Git 凭据入口。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-25
+     */
+    @Test
+    void shouldAllowAuthenticatedUserToReadOwnGitCredentials() throws Exception {
+        String token = login("member");
+
+        mockMvc.perform(get("/api/v1/account/git-credentials")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
+    /**
      * 验证普通用户不能读取平台设置内容。
      *
      * @throws Exception MockMvc 执行失败

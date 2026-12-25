@@ -51,6 +51,22 @@ class ApiAuthorizationPolicyRegistryTest {
                 .isEqualTo(java.util.Set.of());
     }
 
+    /**
+     * Git 凭据个人接口应使用仅认证策略，不依赖平台菜单权限。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-25
+     */
+    @Test
+    void shouldResolveGitCredentialPolicyAsAuthenticatedOnlyPolicy() {
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "GET", "/api/v1/account/git-credentials");
+
+        assertThat(registry.find(request)).get()
+                .extracting(ApiAuthorizationPolicy::menuPermissionCodes)
+                .isEqualTo(java.util.Set.of());
+    }
+
     /** 项目创建所需的资源选项读取使用项目菜单，不要求进入资源广场。 */
     @Test
     void shouldResolveProjectScopedResourceOptionPolicies() {
