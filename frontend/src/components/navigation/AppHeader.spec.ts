@@ -14,6 +14,7 @@ async function mountHeader() {
     routes: [
       { name: 'dashboard', path: '/', component: { template: '<div />' } },
       { name: 'login', path: '/login', component: { template: '<div />' } },
+      { name: 'account-git-credentials', path: '/account/git-credentials', component: { template: '<div />' } },
     ],
   })
   await router.push('/')
@@ -82,6 +83,14 @@ describe('AppHeader', () => {
 
     await wrapper.get('[data-testid="lang-zh"]').trigger('click')
     expect(wrapper.text()).toContain('工作台')
+  })
+
+  it('exposes account capabilities from the user menu', async () => {
+    const { wrapper, router } = await mountHeader()
+    await wrapper.get('[data-testid="user-menu-trigger"]').trigger('click')
+    await wrapper.get('[data-testid="git-credentials-link"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/account/git-credentials')
   })
 
   it('requires confirmation and keeps the session when logout is cancelled', async () => {
