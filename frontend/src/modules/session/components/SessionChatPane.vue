@@ -6,6 +6,7 @@ import { createQuickSessionNexumAdapter } from '../api'
 import { getQuickSessionRequest, type QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import { useI18n } from '@/i18n'
+import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 
 const { t } = useI18n()
 
@@ -71,7 +72,10 @@ async function loadSession(): Promise<void> {
     if (serial !== requestSerial) return
     session.value = current
     if (!props.readOnly && current.status !== 'ARCHIVED') {
-      adapter.value = withAutoTitle(sessionId, current, createQuickSessionNexumAdapter(sessionId))
+      const notifyingAdapter = withChatCompletionNotification(createQuickSessionNexumAdapter(sessionId), {
+        title: () => title.value,
+      })
+      adapter.value = withAutoTitle(sessionId, current, notifyingAdapter)
     }
   } catch (error) {
     if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : t('session.loadFailed')

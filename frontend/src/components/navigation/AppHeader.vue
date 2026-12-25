@@ -6,6 +6,7 @@ import { Search } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n, type Locale } from '@/i18n'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
+import SystemNotifyToggle from '@/components/feedback/SystemNotifyToggle.vue'
 
 const emit = defineEmits<{ toggleSidebar: [] }>()
 const route = useRoute()
@@ -143,6 +144,7 @@ function submitSearch() {
         @keyup.enter="submitSearch"
       />
       <span class="env-badge">{{ t('header.envBadge') }}</span>
+      <SystemNotifyToggle />
       <ElPopover
         :visible="isUserMenuOpen"
         :trigger="[]"

@@ -14,6 +14,7 @@ import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
 import { sendStoredSourcePreparation } from '../source-preparation'
 import { useI18n } from '@/i18n'
+import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 
 const { t } = useI18n()
 
@@ -113,6 +114,12 @@ function resetTerminalWidth(): void {
   window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(terminalWidth.value))
 }
 
+function createNotifyingSessionAdapter(id: string): ChatProtocolAdapter {
+  return withChatCompletionNotification(createSessionNexumAdapter(id), {
+    title: () => currentWorkspace.value?.name || t('route.cloudSession'),
+  })
+}
+
 async function loadSession(): Promise<void> {
   const targetWorkspaceId = workspaceId.value
   if (!targetWorkspaceId) return
@@ -123,7 +130,7 @@ async function loadSession(): Promise<void> {
     const binding = await getSessionBindingRequest(targetWorkspaceId)
     if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
     sessionBinding.value = binding
-    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(targetWorkspaceId) : null
+    sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
     await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
   } catch (error) {
     if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
@@ -156,7 +163,7 @@ async function restoreSession(): Promise<void> {
   sessionError.value = ''
   try {
     sessionBinding.value = await restoreSessionRequest(workspaceId.value)
-    sessionAdapter.value = useApiSession ? createSessionNexumAdapter(workspaceId.value) : null
+    sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(workspaceId.value) : null
   } catch (error) {
     sessionError.value = error instanceof Error ? error.message : t('sn.restoreFailed')
   } finally {

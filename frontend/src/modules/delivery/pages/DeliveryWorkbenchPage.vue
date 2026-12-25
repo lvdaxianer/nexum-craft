@@ -11,6 +11,7 @@ import { createAndBindDeliverySession, createDeliveryNexumAdapter } from '../api
 import { createMockChatAdapter, type MockChatAdapter } from '../mocks/mock-chat-adapter'
 import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } from '../stores/delivery.store'
 import { notifyError } from '@/utils/notify'
+import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
@@ -25,7 +26,9 @@ function adapterFor(roundId: string): ChatProtocolAdapter | MockChatAdapter {
   const existing = adapters.get(roundId)
   if (existing) return existing
   if (useApiDelivery) {
-    const adapter = createDeliveryNexumAdapter(roundId)
+    const adapter = withChatCompletionNotification(createDeliveryNexumAdapter(roundId), {
+      title: () => store.rounds.find((round) => round.id === roundId)?.title ?? t('route.deliveryWorkbench'),
+    })
     adapters.set(roundId, adapter)
     return adapter
   }
