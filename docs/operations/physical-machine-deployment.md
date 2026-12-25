@@ -144,6 +144,8 @@ test -n "${NEXUM_AUTH_TOKEN:-}" \
 
 Nginx 对外提供 80/443，反向代理到 Backend `18080`。HTTPS 使用正式证书时应配置正确的证书链、域名和自动续期；临时自签名证书只适合内网验收。浏览器看到“不安全”不代表 Backend 或 Runtime 没启动，但正式环境必须更换可信证书。
 
+当前内网实例 `10.100.30.251` 使用项目本地根 CA 签发的证书（证书与私钥位于 `/opt/nexum-craft/conf/tls/`）。客户端导入根证书公钥的步骤、指纹校验与 PWA 安装说明见 [内网 HTTPS 根证书与 PWA 安装说明](./internal-https-ca.md)。
+
 ## 4. 数据库和初始化数据
 
 ### 4.1 PostgreSQL
