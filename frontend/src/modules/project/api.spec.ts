@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
-import { getProjectRequest } from './api'
+import { getProjectRequest, updateProjectRepositoriesRequest } from './api'
 import { listWorkspacesRequest } from '@/modules/workspace/api'
 
 describe('scoped overlay API requests', () => {
@@ -17,6 +17,25 @@ describe('scoped overlay API requests', () => {
 
     expect(project.id).toBe('project-nexum')
     expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET', path: '/projects/project-nexum' }))
+  })
+
+  it('sends the complete repository list through the project update contract', async () => {
+    await updateProjectRepositoriesRequest('project-nexum', {
+      name: 'Nexum Craft 平台',
+      description: '企业私有化 AI Coding 平台原型',
+      scenario: 'delivery',
+      type: 'git',
+      source: 'https://git.example.com/team/web.git',
+      textModelId: 'model-nexum',
+      multimodalModelId: 'model-local',
+      repositories: [{ source: 'https://git.example.com/team/web.git', branch: 'main' }],
+    })
+
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'PUT',
+      path: '/projects/project-nexum',
+      body: expect.objectContaining({ repositories: [{ source: 'https://git.example.com/team/web.git', branch: 'main' }] }),
+    }))
   })
 
   it('loads only the selected project workspaces', async () => {

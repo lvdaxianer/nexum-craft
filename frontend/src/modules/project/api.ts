@@ -12,6 +12,17 @@ export interface ProjectInput {
   repositories?: ProjectRepositoryInput[]
 }
 
+export interface ProjectRepositoryRecord {
+  source: string
+  purpose?: string | null
+  branch: string
+  directoryName: string
+  status?: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | string
+  errorCode?: string | null
+  errorMessage?: string | null
+  retryable?: boolean
+}
+
 export interface ProjectRepositoryInput {
   source: string
   purpose?: string
@@ -21,6 +32,17 @@ export interface ProjectRepositoryInput {
 export interface ProjectMetadataInput {
   name: string
   description: string
+}
+
+export interface ProjectRepositoryUpdateInput {
+  name: string
+  description: string
+  scenario: ProjectScenario
+  type: ProjectType
+  source: string
+  textModelId: string
+  multimodalModelId: string
+  repositories: ProjectRepositoryInput[]
 }
 
 export interface ProjectProvisionInput {
@@ -136,6 +158,23 @@ export function createProjectRequest(input: ProjectInput): Promise<ProjectRecord
  */
 export function updateProjectMetadataRequest(projectId: string, input: ProjectMetadataInput): Promise<ProjectRecord> {
   return apiClient.patch<BackendProjectRecord, ProjectMetadataInput>(`/projects/${projectId}/metadata`, input).then(normalizeProject)
+}
+
+/**
+ * 更新项目完整 Git 仓库配置，并让服务端执行原子校验。
+ *
+ * @param projectId 项目标识
+ * @param input 项目资料与完整仓库列表
+ * @return 服务端返回的最新项目
+ */
+export function updateProjectRepositoriesRequest(
+  projectId: string,
+  input: ProjectRepositoryUpdateInput,
+): Promise<ProjectRecord> {
+  return apiClient.put<BackendProjectRecord, ProjectRepositoryUpdateInput>(
+    `/projects/${projectId}`,
+    input,
+  ).then(normalizeProject)
 }
 
 /**
