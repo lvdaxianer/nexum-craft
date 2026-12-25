@@ -19,6 +19,7 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,6 +93,30 @@ class SessionNexumBridgeServiceTest {
                 "api/nexum/session/foreign/state", request("GET", "api/nexum/session/foreign/state"),
                 new MockHttpServletResponse()))
                 .isInstanceOf(com.nexumcraft.platform.project.service.ProjectException.class);
+    }
+
+    @Test
+    void forwardsModelCatalogMetadataForChatSurface() throws Exception {
+        AtomicReference<String> forwardedPath = new AtomicReference<>();
+        runtime.createContext("/api/nexum/providers", exchange -> {
+            forwardedPath.set(exchange.getRequestURI().getPath());
+            respond(exchange, 200, "application/json", "{\"modelPools\":{\"llm\":[],\"multimodal\":[]}}");
+        });
+        runtime.createContext("/api/experimental/nexum/models", exchange -> {
+            forwardedPath.set(exchange.getRequestURI().getPath());
+            respond(exchange, 200, "application/json", "{\"models\":[]}");
+        });
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        for (String path : new String[]{"api/nexum/providers", "api/experimental/nexum/models"}) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            bridge.proxy(actor, TestIds.id(9L), path, request("GET", path), response);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(forwardedPath.get()).isEqualTo("/" + path);
+        }
     }
 
     private SessionBinding binding() {

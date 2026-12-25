@@ -157,6 +157,19 @@ class ConversationSessionNexumBridgeServiceTest {
                         .isEqualTo(ApiErrorCode.DELIVERY_INVALID_STATE));
     }
 
+    @Test
+    void forwardsModelCatalogMetadataForChatSurface() throws Exception {
+        runtime.createContext("/api/nexum/providers", exchange ->
+                respond(exchange, "{\"modelPools\":{\"llm\":[],\"multimodal\":[]}}", "application/json"));
+        MockHttpServletRequest request = request("GET", "/api/nexum/providers");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/providers", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("modelPools");
+    }
+
     private MockHttpServletRequest request(String method, String path) {
         return new MockHttpServletRequest(null, method, path);
     }

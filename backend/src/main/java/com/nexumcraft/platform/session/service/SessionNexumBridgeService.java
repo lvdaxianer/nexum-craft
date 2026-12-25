@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.nexum.NexumRuntimePathPolicy;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.domain.SessionBindingStatus;
@@ -152,8 +153,7 @@ public class SessionNexumBridgeService {
 
     private void validatePath(SessionBinding binding, String path, HttpServletRequest request) {
         String method = request.getMethod().toUpperCase();
-        if ((path.equals("/api/nexum/capabilities") || path.equals("/api/nexum/model")
-                || path.equals("/api/nexum/skills")) && method.equals("GET")) return;
+        if (NexumRuntimePathPolicy.isReadOnlyMetadataPath(path, method)) return;
         if (path.startsWith("/api/nexum/permission/policy")) {
             String requested = request.getParameter("sessionID");
             if (requested != null && !requested.equals(binding.getSessionId())) rejectPath();

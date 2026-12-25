@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.nexum.NexumRuntimePathPolicy;
 import com.nexumcraft.platform.session.domain.ConversationSession;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -140,9 +141,7 @@ public class ConversationSessionNexumBridgeService {
      * @date 2026-12-15
      */
     private boolean isRuntimeMetadataPath(String path, String method) {
-        if ((path.equals("/api/nexum/capabilities") || path.equals("/api/nexum/model")
-                || path.equals("/api/nexum/skills")) && method.equals("GET")) return true;
-        return false;
+        return NexumRuntimePathPolicy.isReadOnlyMetadataPath(path, method);
     }
 
     /**
