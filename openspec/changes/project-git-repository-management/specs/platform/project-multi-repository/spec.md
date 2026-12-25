@@ -49,6 +49,16 @@
 - **WHEN** 目标目录已经存在且不是当前仓库的有效工作树
 - **THEN** 系统将该仓库标记为冲突失败，不覆盖目录并提供可理解的修复提示
 
+#### Scenario: Match the current user's private repository credential
+
+- **WHEN** AI 准备私有仓库且当前用户已配置匹配来源前缀的 Git 凭据
+- **THEN** 平台受控工具使用该凭据完成 Clone，凭据本身不进入项目、会话或 AI 消息
+
+#### Scenario: Missing credential remains recoverable
+
+- **WHEN** AI 准备私有仓库但没有匹配的 Git 凭据
+- **THEN** 该仓库进入可重试的失败状态，系统提示用户补充凭据后只重试该仓库
+
 ### Requirement: Legacy single-source projects remain readable
 
 系统 SHALL 将历史项目中的单一 Git 来源兼容解释为一条仓库配置；历史项目打开会话和工作区时 SHALL 不要求用户重新填写来源。

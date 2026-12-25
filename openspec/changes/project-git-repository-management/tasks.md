@@ -20,5 +20,6 @@
 
 ## 3. Contract and completion audit
 
-- [ ] 3.1 Update `apis/project-management.md`, `apis/workspace-management.md`, and the session-source spec to describe repository maintenance, AI-triggered Clone/Checkout, pending/failed states and recovery. Run OpenSpec strict validation, backend tests, frontend tests, typecheck, production build and secret/artifact checks.
+- [x] 3.1 Update `apis/project-management.md`, `apis/workspace-management.md`, and the session-source spec to describe repository maintenance, AI-triggered Clone/Checkout, pending/failed states and recovery. Run OpenSpec strict validation, backend tests, frontend tests, typecheck, production build and secret/artifact checks.
   - Task boundary: module agent `integration-audit`; owns API/spec documentation and verification evidence; out of scope: new behavior after task 2; dependencies: tasks 1 and 2; focused verification: `openspec validate project-git-repository-management --strict`; broader verification: backend Maven tests, frontend test/typecheck/build and `git ls-files`; handoff evidence: strict validation output and final audit mapping.
+  - Per-task audit: PASS. API docs describe post-creation repository maintenance and AI-triggered Clone/Checkout, session docs define pending/failed recovery and Runtime boundaries, OpenSpec strict validation passes, backend full suite passes, frontend full suite passes with 526 tests, typecheck/build pass, and secret/artifact checks show only `.env.example`.

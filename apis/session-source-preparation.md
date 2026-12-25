@@ -42,7 +42,7 @@
 | `errorMessage` | string/null | 面向调用方的安全错误信息 |
 | `retryable` | boolean | 失败是否可以只重试该仓库 |
 
-项目详情和项目初始化响应会始终保留 `repositories` 数组；没有仓库时返回 `[]`，不返回 `null`。平台在项目初始化阶段负责服务端 Clone，运行时只接收非敏感的来源准备结果，不接收任何 Git 私钥、Passphrase 或 Token。
+项目详情和项目初始化响应会始终保留 `repositories` 数组；没有仓库时返回 `[]`，不返回 `null`。项目初始化阶段只创建隔离目录和会话绑定，进入会话后由 AI 负责 Clone/Checkout；运行时只接收非敏感的来源准备结果，不接收任何 Git 私钥、Passphrase 或 Token。
 
 ## 3. 兼容单仓库客户端
 
@@ -71,7 +71,7 @@ PENDING → PROCESSING → READY
                      └→ FAILED
 ```
 
-- `READY`：该仓库已由平台准备完成，后续进入同一会话不得重复克隆。
+- `READY`：该仓库已由 AI 在当前工作区准备完成，后续进入同一会话不得重复克隆。
 - `FAILED` 且 `retryable=true`：只允许对当前失败仓库重试；已成功仓库的目录和上下文必须保留。
 - `FAILED` 且 `retryable=false`：展示错误并要求用户修正来源、凭据或分支后重新提交。
 - 已有 `PROCESSING` 任务时重复进入会话不得创建第二次准备任务。
@@ -94,6 +94,10 @@ PENDING → PROCESSING → READY
 
 调用方不得把仓库 URL、凭据、命令输出或服务器绝对路径写入用户可见错误；只展示 `errorMessage`，并使用 `retryable` 决定是否显示重试入口。
 
-## 5. 权限和归档边界
+## 5. AI 执行边界
+
+会话建立后，客户端只向 AI 发送仓库来源、分支、用途和安全的相对目标目录。AI 使用当前工作区提供的受控 shell/read/write 工具执行 Clone 或 Checkout，并在会话消息中反馈每个仓库的成功、失败和可重试原因。服务端 provisioning 不直接执行 Git Clone，因此网络、凭据和命令输出失败不会阻断项目与会话创建；失败仓库进入 `FAILED` 后只允许重试该仓库。
+
+## 6. 权限和归档边界
 
 上述数据只在当前用户有权访问的项目或工作区范围内返回，并遵循 `/api/v1` 的 Bearer Access Token 和平台隔离要求。项目或工作区归档后仍可查询已保存的来源元数据，但不能进入活动会话或执行新的写操作；恢复项目和工作区后，客户端可按状态继续恢复会话准备。

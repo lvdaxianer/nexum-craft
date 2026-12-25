@@ -210,9 +210,9 @@ curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/sess
 {"name":"支付流程副本","branch":"origin/develop"}
 ```
 
-`name` 必填；`branch` 仅对 Git 工作区生效，缺省时使用 `main`。服务端会在已知远程分支列表中校验所选分支；分支不可用返回 `400 WORKSPACE_BRANCH_INVALID`。非 Git 工作区忽略 `branch` 并始终保存 `无 Git 分支`。
+`name` 必填；`branch` 仅对 Git 工作区生效，缺省时使用 `main`。如果源工作区的 Git 目录已经准备好，服务端会在已知分支中校验所选分支；如果目录尚未准备好，服务端仍创建独立工作区并将分支校验交给进入会话后的 AI。分支不可用时由会话反馈可重试的失败原因。非 Git 工作区忽略 `branch` 并始终保存 `无 Git 分支`。
 
-Git Fork 只由程序复制 `references/`、`artifacts/` 和 `other/` 等平台资源，目标 `git/` 代码目录由进入会话后的模型通过受控工具执行 Clone 和分支切换；普通文件夹 Fork 继续由程序复制目录内容。两种 Fork 都创建独立工作区和初始化任务。
+Git Fork 只由程序复制 `references/`、`artifacts/` 和 `other/` 等平台资源，目标 `git/` 代码目录由进入会话后的 AI 通过受控工具执行 Clone 和分支切换；普通文件夹 Fork 继续由程序复制目录内容。两种 Fork 都创建独立工作区和初始化任务。源 Git 目录尚未准备好时，服务端仍允许创建 Fork，并把分支校验和 Clone 交给会话 AI。
 
 成功返回 `201`，创建工作区目录并持久化一个 `queued` 初始化任务：
 
