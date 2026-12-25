@@ -16,6 +16,7 @@ const DEFAULT_CONTEXT: WorkspaceCloneContext = {
   dialogProjectType: 'folder',
   source: '',
   branch: undefined,
+  repositories: [],
 }
 
 /**
@@ -94,7 +95,10 @@ export function useWorkspaceClone() {
     const selectedBranch = cloneContext.mode === 'git' ? payload.branch?.trim() : undefined
     const clone = await workspaceStore.cloneWorkspace(workspace.id, payload.name, selectedBranch)
     if (cloneContext.mode === 'git' && selectedBranch) {
-      saveSourcePreparation(clone.id, { source: cloneContext.source, branch: selectedBranch })
+      const repositories = cloneContext.repositories.map((repository, index) => index === 0
+        ? { ...repository, branch: selectedBranch, status: 'PENDING' as const }
+        : { ...repository, status: 'PENDING' as const })
+      saveSourcePreparation(clone.id, { repositories })
     }
     sourceId.value = null
     return clone

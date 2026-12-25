@@ -12,7 +12,7 @@ import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.
 import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVersionDrawer.vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
-import { sendStoredSourcePreparation } from '../source-preparation'
+import { ensureSourcePreparation, readSourcePreparation, retryFailedSourcePreparation, sendStoredSourcePreparation, type SourcePreparationInput } from '../source-preparation'
 import { useI18n } from '@/i18n'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 
@@ -30,8 +30,12 @@ const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
 const sourcePreparationSending = shallowRef<string | null>(null)
+const sourcePreparationRetrying = shallowRef(false)
+const sourcePreparation = shallowRef<SourcePreparationInput | null>(null)
 let sessionRequestSerial = 0
 const useApiSession = isHttpApiMode
+const sourcePreparationRepositories = computed(() => sourcePreparation.value?.repositories ?? [])
+const sourcePreparationCanRetry = computed(() => sourcePreparationRepositories.value.some((repository) => repository.status === 'FAILED' || repository.status === 'PENDING'))
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
@@ -151,9 +155,25 @@ async function sendInitialSourcePreparation(
   if (!adapter || requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
   sourcePreparationSending.value = targetWorkspaceId
   try {
+    ensureSourcePreparation(targetWorkspaceId, binding.repositories)
     await sendStoredSourcePreparation(targetWorkspaceId, binding.sessionId, (input) => adapter.sendMessage(input))
+    sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
   } finally {
     if (sourcePreparationSending.value === targetWorkspaceId) sourcePreparationSending.value = null
+  }
+}
+
+async function retrySourcePreparation(): Promise<void> {
+  const adapter = sessionAdapter.value
+  if (!sessionBinding.value || !adapter || sourcePreparationRetrying.value) return
+  sourcePreparationRetrying.value = true
+  try {
+    await retryFailedSourcePreparation(workspaceId.value, sessionBinding.value.sessionId, (input) => adapter.sendMessage(input))
+    sourcePreparation.value = readSourcePreparation(workspaceId.value)
+  } catch (error) {
+    sessionError.value = error instanceof Error ? error.message : t('sn.sourcePreparationFailed')
+  } finally {
+    sourcePreparationRetrying.value = false
   }
 }
 
@@ -177,6 +197,7 @@ watch(workspaceId, (id, previousId) => {
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
+    sourcePreparation.value = null
   }
   void loadSession()
 }, { immediate: true })
@@ -250,6 +271,21 @@ async function archiveSession(): Promise<void> {
     <p v-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">{{ t('sn.retryRestore') }}</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">{{ t('sn.archivedReadonly') }}</p>
+    <section v-if="sourcePreparationRepositories.length" class="source-preparation" data-testid="source-preparation-status" aria-live="polite">
+      <div class="source-preparation__heading">
+        <div>
+          <strong>{{ t('sn.sourcePreparationTitle') }}</strong>
+          <p>{{ t('sn.sourcePreparationHint') }}</p>
+        </div>
+        <ElButton v-if="sourcePreparationCanRetry" size="small" type="primary" :loading="sourcePreparationRetrying" :disabled="sourcePreparationRetrying" data-testid="retry-source-preparation" @click="retrySourcePreparation">{{ sourcePreparationRetrying ? t('sn.sourcePreparationRetrying') : t('sn.sourcePreparationRetry') }}</ElButton>
+      </div>
+      <ul>
+        <li v-for="repository in sourcePreparationRepositories" :key="repository.directoryName">
+          <span>{{ repository.directoryName }}</span>
+          <small>{{ repository.status === 'FAILED' ? (repository.errorMessage || t('sn.sourcePreparationFailed')) : repository.status === 'READY' ? t('sn.sourcePreparationReady') : repository.status === 'PROCESSING' ? t('sn.sourcePreparationProcessing') : t('sn.sourcePreparationPending') }}</small>
+        </li>
+      </ul>
+    </section>
 
     <WorkspaceTabStrip :workspace-id="workspaceId" />
 
@@ -451,6 +487,28 @@ async function archiveSession(): Promise<void> {
   font-weight: 800;
   text-decoration: underline;
 }
+
+.source-preparation {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.source-preparation__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.source-preparation__heading strong { color: var(--color-text-primary); font-size: 0.74rem; }
+.source-preparation__heading p { margin: 0.2rem 0 0; color: var(--color-text-muted); font-size: 0.65rem; }
+.source-preparation ul { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.source-preparation li { display: flex; justify-content: space-between; gap: 0.7rem; color: var(--color-text-secondary); font-size: 0.68rem; }
+.source-preparation li small { color: var(--color-text-muted); }
 
 .session-layout {
   display: flex;

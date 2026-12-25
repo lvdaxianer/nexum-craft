@@ -1,4 +1,7 @@
 import type { ProjectType } from '@/modules/project/stores/project.store'
+import type { ProjectRepositoryRecord } from '@/modules/project/api'
+import { deriveRepositoryDirectory } from '@/modules/project/repository-config'
+import type { SourcePreparationRepository } from '@/modules/session/source-preparation'
 
 type CloneWorkspaceType = 'git' | 'folder' | 'blank'
 
@@ -10,6 +13,7 @@ interface CloneWorkspaceInput {
 interface CloneProjectInput {
   type: ProjectType
   source: string
+  repositories?: ProjectRepositoryRecord[]
 }
 
 export interface WorkspaceCloneContext {
@@ -17,6 +21,7 @@ export interface WorkspaceCloneContext {
   dialogProjectType: 'git' | 'folder' | 'blank'
   source: string
   branch: string | undefined
+  repositories: SourcePreparationRepository[]
 }
 
 /**
@@ -34,7 +39,19 @@ export function resolveWorkspaceCloneContext(
   const source = project.source.trim()
   const hasGitSource = workspace.type === 'git' && project.type === 'git' && Boolean(source)
   if (hasGitSource) {
-    return { mode: 'git', dialogProjectType: 'git', source, branch: workspace.branch }
+    const repositories = project.repositories?.length
+      ? project.repositories.map((repository) => ({
+        source: repository.source,
+        branch: repository.branch || workspace.branch,
+        directoryName: repository.directoryName || deriveRepositoryDirectory(repository.source),
+        purpose: repository.purpose ?? undefined,
+        status: repository.status as SourcePreparationRepository['status'],
+        errorCode: repository.errorCode ?? undefined,
+        errorMessage: repository.errorMessage ?? undefined,
+        retryable: repository.retryable,
+      }))
+      : [{ source, branch: workspace.branch, directoryName: deriveRepositoryDirectory(source) }]
+    return { mode: 'git', dialogProjectType: 'git', source, branch: workspace.branch, repositories }
   }
-  return { mode: 'workspace', dialogProjectType: 'folder', source: '', branch: undefined }
+  return { mode: 'workspace', dialogProjectType: 'folder', source: '', branch: undefined, repositories: [] }
 }

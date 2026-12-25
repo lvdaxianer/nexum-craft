@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildSourcePreparationMessage,
+  ensureSourcePreparation,
   readSourcePreparation,
   retryFailedSourcePreparation,
   saveSourcePreparation,
@@ -10,6 +11,19 @@ import {
 } from './source-preparation'
 
 describe('source preparation message', () => {
+  it('seeds a new workspace from SessionBinding repositories without overwriting a queued task', () => {
+    expect(ensureSourcePreparation('workspace-binding', [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PENDING' },
+    ])).toBe(true)
+    expect(readSourcePreparation('workspace-binding')).toEqual({ repositories: [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PENDING' },
+    ] })
+
+    expect(ensureSourcePreparation('workspace-binding', [
+      { source: 'https://git.example.com/team/other.git', branch: 'main', directoryName: 'other', status: 'PENDING' },
+    ])).toBe(false)
+    expect(readSourcePreparation('workspace-binding')?.repositories?.[0]?.directoryName).toBe('app')
+  })
   it('builds a branch-aware Git instruction for a new session', () => {
     expect(buildSourcePreparationMessage({ source: 'https://git.example.com/team/app.git', branch: 'origin/develop' })).toBe(
       '请将 Git 仓库 https://git.example.com/team/app.git 克隆到当前工作区，并切换到 origin/develop 分支。完成后报告执行结果。',
