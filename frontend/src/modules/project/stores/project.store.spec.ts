@@ -82,6 +82,40 @@ describe('project store api lifecycle', () => {
     }))
   })
 
+  it('updates the complete Git repository configuration and merges the server response', async () => {
+    const store = useProjectStore()
+    await store.loadProjectDetail('project-nexum')
+
+    const updated = await store.updateProjectRepositories('project-nexum', [
+      { source: 'https://git.example.com/team/web.git', branch: 'main', purpose: '前端' },
+      { source: 'https://git.example.com/team/api.git', branch: 'develop', purpose: '后端' },
+    ])
+
+    expect(updated.repositories).toEqual([
+      expect.objectContaining({ source: 'https://git.example.com/team/web.git', branch: 'main' }),
+      expect.objectContaining({ source: 'https://git.example.com/team/api.git', branch: 'develop' }),
+    ])
+    expect(store.getProjectById('project-nexum')?.repositories).toHaveLength(2)
+
+    const removed = await store.updateProjectRepositories('project-nexum', [
+      { source: 'https://git.example.com/team/api.git', branch: 'develop', purpose: '后端' },
+    ])
+    expect(removed.repositories).toHaveLength(1)
+    expect(removed.repositories?.[0].source).toBe('https://git.example.com/team/api.git')
+  })
+
+  it('preserves the current project when repository update fails', async () => {
+    const store = useProjectStore()
+    await store.loadProjectDetail('project-nexum')
+    const current = store.getProjectById('project-nexum')
+    mockApiControl.failNext('/projects/project-nexum', new ApiError(409, 'PROJECT_REPOSITORY_CONFLICT', '仓库目录重复'))
+
+    await expect(store.updateProjectRepositories('project-nexum', [
+      { source: 'https://git.example.com/team/web.git', branch: 'main' },
+    ])).rejects.toThrow('仓库目录重复')
+    expect(store.getProjectById('project-nexum')).toEqual(current)
+  })
+
   it('loads project detail by id and exposes retryable scoped state', async () => {
     const store = useProjectStore()
     const project = await store.loadProjectDetail('project-nexum')

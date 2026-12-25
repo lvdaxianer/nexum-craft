@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, updateProjectRepositoriesRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput, type ProjectRepositoryInput, type ProjectRepositoryRecord } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 import { translate } from '@/i18n'
 
@@ -15,6 +15,7 @@ export interface ProjectRecord {
   scenario: ProjectScenario
   type: ProjectType
   source: string
+  repositories?: ProjectRepositoryRecord[]
   textModelId: string
   multimodalModelId: string
   templateId?: string
@@ -185,11 +186,36 @@ export const useProjectStore = defineStore('project', () => {
     return updated
   }
 
+  /**
+   * 更新项目的完整 Git 仓库列表，并以服务端响应替换详情缓存。
+   *
+   * @param id 项目标识
+   * @param repositories 有序 Git 仓库配置
+   * @return 服务端返回的最新项目
+   */
+  async function updateProjectRepositories(id: string, repositories: ProjectRepositoryInput[]) {
+    const current = getProjectById(id)
+    if (!current) throw new Error(translate('pj.notExists'))
+    const updated = await updateProjectRepositoriesRequest(id, {
+      name: current.name,
+      description: current.description,
+      scenario: current.scenario,
+      type: current.type,
+      source: repositories[0]?.source.trim() || current.source,
+      textModelId: current.textModelId,
+      multimodalModelId: current.multimodalModelId,
+      repositories,
+    })
+    mergeProject(updated)
+    if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
+    return updated
+  }
+
   async function provisionProject(input: ProjectProvisionInput) {
     const provision = await provisionProjectRequest(input)
     if (provision.project) projectState.value = [provision.project, ...projectState.value]
     return provision
   }
 
-  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, reset, restoreProject, updateProject }
+  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, reset, restoreProject, updateProject, updateProjectRepositories }
 })
