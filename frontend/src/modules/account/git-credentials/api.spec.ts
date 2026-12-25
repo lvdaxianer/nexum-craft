@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
-import { createGitCredentialRequest, deleteGitCredentialRequest, setGitCredentialEnabledRequest, updateGitCredentialRequest } from './api'
+import { copyGitCredentialSecretRequest, createGitCredentialRequest, deleteGitCredentialRequest, setGitCredentialEnabledRequest, updateGitCredentialRequest } from './api'
 
 describe('git credential API', () => {
   it('uses account-scoped routes without exposing secrets in response contracts', async () => {
@@ -16,5 +16,14 @@ describe('git credential API', () => {
     expect(post).toHaveBeenNthCalledWith(2, '/account/git-credentials/c1/enabled', { enabled: false })
     expect(del).toHaveBeenCalledWith('/account/git-credentials/c1')
     post.mockRestore(); put.mockRestore(); del.mockRestore()
+  })
+
+  it('uses a dedicated account-scoped route to copy the saved primary secret', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue('token-value')
+
+    await expect(copyGitCredentialSecretRequest('c1')).resolves.toBe('token-value')
+
+    expect(post).toHaveBeenCalledWith('/account/git-credentials/c1/secret/copy')
+    post.mockRestore()
   })
 })

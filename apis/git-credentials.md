@@ -1,6 +1,6 @@
 # Git 凭据 API
 
-所有接口都要求当前登录用户身份，但不要求平台菜单权限、组织管理权限或其他账号能力权限。资源范围固定为当前用户所在平台和用户账号；服务端不会提供按用户 ID 查询的入口。接口只返回凭据摘要，不返回 SSH 私钥、Passphrase 或 HTTPS Token。
+所有接口都要求当前登录用户身份，但不要求平台菜单权限、组织管理权限或其他账号能力权限。资源范围固定为当前用户所在平台和用户账号；服务端不会提供按用户 ID 查询的入口。普通接口只返回凭据摘要；只有用户明确调用“复制密钥”接口时，才返回当前用户自己的主密钥。
 
 未登录请求返回 `401 UNAUTHORIZED`；已登录但访问其他用户凭据标识的请求返回稳定的 `GIT_CREDENTIAL_NOT_FOUND`，避免泄露资源是否存在。
 
@@ -39,6 +39,51 @@
 ## `PUT /api/v1/account/git-credentials/{id}`
 
 更新个人凭据。`secret` 为空时保留已保存的密文，响应仍只返回摘要。跨用户或不存在的 `id` 返回 `GIT_CREDENTIAL_NOT_FOUND`。
+
+## `POST /api/v1/account/git-credentials/{id}/secret/copy`
+
+复制当前用户自己的主密钥。该接口只支持 HTTPS Token 或 SSH 私钥，不复制 SSH Passphrase。跨用户或不存在的 `id` 返回 `GIT_CREDENTIAL_NOT_FOUND`；目标凭据没有主密钥时返回 `GIT_CREDENTIAL_SECRET_NOT_CONFIGURED`；加密主密钥不可用时返回 `GIT_CREDENTIAL_KEY_UNAVAILABLE`。
+
+### 请求
+
+| 项目 | 内容 |
+| --- | --- |
+| 认证 | 必须是当前登录用户；不要求菜单或组织权限 |
+| Path 参数 | `id`：Git 凭据 UUID |
+| Query 参数 | 不适用 |
+| Request body | 不适用 |
+| Request Cookie | 不适用；认证按项目统一会话/Token 约定处理 |
+| 幂等性 | 读取操作；重复调用只返回同一当前密钥，不修改凭据 |
+| 缓存 | 响应包含 `Cache-Control: no-store`，调用方不得缓存明文 |
+
+```bash
+curl --request POST 'https://api.example.com/api/v1/account/git-credentials/<CREDENTIAL_ID>/secret/copy' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+### 成功响应
+
+HTTP `200 OK`，响应头包含 `Cache-Control: no-store`。`data` 是主密钥明文；前端应立即写入系统剪贴板，不展示、不写入 Local Storage、不写日志。
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": "<TOKEN_OR_PRIVATE_KEY>"
+}
+```
+
+### 失败响应
+
+| HTTP 状态码 | 业务错误码 | 含义 |
+| --- | --- | --- |
+| `400` | `GIT_CREDENTIAL_SECRET_NOT_CONFIGURED` | 凭据没有已保存的主密钥 |
+| `401` | `UNAUTHORIZED` | 未登录或会话失效 |
+| `404` | `GIT_CREDENTIAL_NOT_FOUND` | 凭据不存在或不属于当前用户 |
+| `503` | `GIT_CREDENTIAL_KEY_UNAVAILABLE` | 服务端解密主密钥不可用 |
+
+错误响应沿用平台统一错误结构，包含安全的 `code`、`message`、`details` 和 `traceId`（按统一错误处理器实际返回）。明文密钥不得出现在错误响应、日志或审计内容中。
 
 ## `POST /api/v1/account/git-credentials/{id}/enabled`
 

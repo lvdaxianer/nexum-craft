@@ -35,6 +35,25 @@ public class GitCredentialService {
                 .stream().map(GitCredentialResponse::from).toList();
     }
 
+    /**
+     * 读取当前用户凭据的主密钥，不读取 Passphrase。
+     *
+     * @param actor 当前登录用户
+     * @param id Git 凭据标识
+     * @return 解密后的 HTTPS Token 或 SSH 私钥
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-25
+     */
+    @Transactional(readOnly = true)
+    public String copySecret(AuthenticatedUser actor, UUID id) {
+        GitCredential credential = find(requireActor(actor), id);
+        String ciphertext = credential.getSecretCiphertext();
+        if (ciphertext == null || ciphertext.isBlank()) {
+            throw new GitCredentialException(ApiErrorCode.GIT_CREDENTIAL_SECRET_NOT_CONFIGURED);
+        }
+        return decrypt(ciphertext);
+    }
+
     /** 创建当前用户的 Git 凭据。 */
     @Transactional
     public GitCredentialResponse create(AuthenticatedUser actor, GitCredentialRequest request) {
