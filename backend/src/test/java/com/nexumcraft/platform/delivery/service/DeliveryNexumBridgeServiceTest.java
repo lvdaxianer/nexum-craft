@@ -88,7 +88,33 @@ class DeliveryNexumBridgeServiceTest {
         assertThat(requestBody.get()).contains(workspaceRoot.resolve("workspace-1").toString());
         assertThat(requestBody.get()).doesNotContain("client-controlled");
         assertThat(requestBody.get()).contains("\"userId\":\"" + TestIds.id(7L) + "\"");
+        assertThat(requestBody.get()).contains("\"goalMode\":true");
         verify(workflow).bindNexumSession(actor, TestIds.id(42L), "session-1");
+    }
+
+    @Test
+    void overridesClientGoalModeWhenCreatingRuntimeSession() throws Exception {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        runtimeServer.createContext("/api/nexum/session", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, "application/json", "{\"data\":{\"id\":\"session-1\"}}");
+        });
+        runtimeServer.createContext("/api/nexum/plugins/token-usage/activate", exchange -> respond(
+                exchange, 200, "application/json", "{\"data\":{\"sessionID\":\"session-1\"}}"));
+
+        DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
+        DeliveryNexumBridgeService bridge = bridge(workflow);
+
+        MockHttpServletRequest request = request("POST", "api/nexum/session",
+                "{\"directory\":\"client-controlled\",\"mode\":\"build\",\"goalMode\":false}");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        bridge.proxy(actor, TestIds.id(42L), "api/nexum/session", request, response);
+
+        assertThat(requestBody.get()).contains("\"goalMode\":true");
+        assertThat(requestBody.get()).doesNotContain("\"goalMode\":false");
     }
 
     @Test
