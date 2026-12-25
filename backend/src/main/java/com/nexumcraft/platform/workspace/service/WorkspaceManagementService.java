@@ -167,7 +167,8 @@ public class WorkspaceManagementService {
         if (hasGitSource) {
             Path sourceGitRoot = new WorkspacePathBoundary(platformRoot().ensureUsable().toString())
                     .gitDirectory(project.getId().toString(), source.getId().toString());
-            if (!gitBranchService.isAvailable(sourceGitRoot, targetBranch, source.getBranch())) {
+            if (Files.isDirectory(sourceGitRoot)
+                    && !gitBranchService.isAvailable(sourceGitRoot, targetBranch, source.getBranch())) {
                 throw new WorkspaceException(ApiErrorCode.WORKSPACE_BRANCH_INVALID);
             }
         }
