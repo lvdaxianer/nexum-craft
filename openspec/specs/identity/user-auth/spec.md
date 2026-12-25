@@ -35,11 +35,11 @@
 
 ### Requirement: Authenticated requests carry a revocable session
 
-系统 SHALL 使用短期 Bearer Access Token 建立当前用户上下文，并使用长期 Refresh Token 刷新访问凭证；系统必须支持退出撤销整条会话，失效凭证不得访问受保护资源。
+系统 SHALL 使用短期 Bearer Access Token 建立当前用户上下文，并使用长期 Refresh Token 刷新访问凭证；系统必须支持退出撤销整条会话，失效凭证不得访问受保护资源。当前用户摘要 SHALL 包含用户管理邮箱，供 Git 提交身份回退使用，但不得包含密码、令牌或密钥。
 
 #### Scenario: Authenticated user reads current identity
 - **WHEN** 请求携带有效 Access Token 调用当前用户接口
-- **THEN** 系统返回用户、部门和角色摘要
+- **THEN** 系统返回用户、部门、角色和用户管理邮箱摘要
 
 #### Scenario: User refreshes an expired access credential
 - **WHEN** 客户端携带有效 Refresh Token 调用刷新接口
