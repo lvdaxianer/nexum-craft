@@ -13,7 +13,7 @@ describe('GitCredentialsPage', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('还没有 Git 凭据')
     await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
-    expect(wrapper.get('[data-testid="git-credential-form-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="git-credential-form-drawer"]').exists()).toBe(true)
     await wrapper.get('[data-testid="git-credential-prefix"]').setValue('https://git.example.com/')
     await wrapper.get('[data-testid="git-credential-username"]').setValue('alice')
     await wrapper.get('[data-testid="git-credential-form"]').trigger('submit')

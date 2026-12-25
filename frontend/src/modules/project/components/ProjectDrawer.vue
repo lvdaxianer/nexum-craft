@@ -8,6 +8,7 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import WorkspaceCreateForm from '@/modules/workspace/components/WorkspaceCreateForm.vue'
 import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneDialog.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
+import ProjectRepositoryManager from './ProjectRepositoryManager.vue'
 import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
 import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../constants'
 import { useProjectStore } from '../stores/project.store'
@@ -345,6 +346,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
     </div>
 
     <div v-show="activeTab === 'settings'" class="project-drawer__tab-body">
+      <ProjectRepositoryManager v-if="project" :project-id="projectId" :disabled="project.archived" />
       <div v-if="project" class="project-settings__heading">
         <span>{{ t('pj.metaTitle') }}</span>
         <ElButton
