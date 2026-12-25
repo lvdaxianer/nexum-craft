@@ -233,6 +233,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         body.put("directory", request.workspaceDirectory().toString());
         body.put("name", scenarioName(request));
         body.put("mode", "build");
+        body.put("goalMode", true);
         body.put("sessionPrompt", prompt.effectivePrompt());
         body.set("extensionContext", extensionContext(request));
         if (!request.sessionSkills().isEmpty()) {

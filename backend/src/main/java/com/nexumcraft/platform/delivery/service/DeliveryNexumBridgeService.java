@@ -221,6 +221,7 @@ public class DeliveryNexumBridgeService {
         Files.createDirectories(workspaceDirectory);
         ObjectNode payload = (ObjectNode) parsed;
         payload.put("directory", workspaceDirectory.toString());
+        payload.put("goalMode", true);
         payload.set("extensionContext", extensionContext(actor, round));
         return objectMapper.writeValueAsBytes(payload);
     }

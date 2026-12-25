@@ -88,6 +88,7 @@ class HttpNexumSessionGatewayTest {
         assertThat(result.sessionId()).isEqualTo("session-1");
         assertThat(sessionRequestBody.get()).contains("\"userId\":\"" + TestIds.id(7L) + "\"");
         assertThat(sessionRequestBody.get()).contains("\"projectId\":\"" + TestIds.id(1L) + "\"");
+        assertThat(sessionRequestBody.get()).contains("\"goalMode\":true");
         assertThat(sessionRequestBody.get()).doesNotContain("sessionSkills");
     }
 
