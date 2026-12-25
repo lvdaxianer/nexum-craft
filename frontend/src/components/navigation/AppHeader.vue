@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElButton, ElInput, ElPopover } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { ElButton, ElIcon, ElInput, ElPopover } from 'element-plus'
+import { ArrowRight, Key, Search, SwitchButton } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n, type Locale } from '@/i18n'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
@@ -150,7 +150,7 @@ function submitSearch() {
         :trigger="[]"
         :trigger-keys="[]"
         placement="bottom-end"
-        :width="264"
+        :width="288"
         :offset="8"
         :teleported="false"
         popper-class="header-user-popover"
@@ -182,11 +182,19 @@ function submitSearch() {
             </div>
           </div>
 
-          <RouterLink class="user-menu__capability" to="/account/git-credentials" data-testid="git-credentials-link" @click="isUserMenuOpen = false">
-            <span aria-hidden="true">⌘</span>
-            <span><strong>{{ t('header.gitCredentials') }}</strong><small>{{ t('header.gitCredentialsDesc') }}</small></span>
-            <span class="user-menu__arrow" aria-hidden="true">→</span>
-          </RouterLink>
+          <div class="user-menu__section">
+            <p class="user-menu__section-title">{{ t('header.accountCapabilities') }}</p>
+            <RouterLink class="user-menu__capability" to="/account/git-credentials" data-testid="git-credentials-link" @click="isUserMenuOpen = false">
+              <span class="user-menu__capability-icon" aria-hidden="true">
+                <ElIcon :size="17"><Key /></ElIcon>
+              </span>
+              <span class="user-menu__capability-copy">
+                <strong>{{ t('header.gitCredentials') }}</strong>
+                <small>{{ t('header.gitCredentialsDesc') }}</small>
+              </span>
+              <ElIcon class="user-menu__arrow" :size="14" aria-hidden="true"><ArrowRight /></ElIcon>
+            </RouterLink>
+          </div>
 
           <div class="user-menu__row">
             <span class="user-menu__label">{{ t('header.language') }}</span>
@@ -211,6 +219,7 @@ function submitSearch() {
               class="logout-button"
               data-testid="logout-trigger"
               text
+              :icon="SwitchButton"
               :loading="authStore.isLoggingOut"
               :disabled="authStore.isLoggingOut"
               @click="openLogoutDialog"
@@ -418,11 +427,88 @@ function submitSearch() {
   justify-content: space-between;
 }
 
-.user-menu__capability { display: flex; align-items: center; gap: .55rem; padding: .55rem .45rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-primary); text-decoration: none; }
-.user-menu__capability:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
-.user-menu__capability > span:first-child { color: var(--color-accent); font-size: 1rem; font-weight: 800; }
-.user-menu__capability > span:nth-child(2) { display: grid; min-width: 0; gap: .08rem; }
-.user-menu__capability strong { font-size: .75rem; }.user-menu__capability small { color: var(--color-text-muted); font-size: .63rem; }.user-menu__arrow { margin-left: auto; color: var(--color-text-muted); }
+.user-menu__section {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.user-menu__section-title {
+  margin: 0;
+  padding: 0 0.15rem;
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.user-menu__capability {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inset);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.user-menu__capability:hover,
+.user-menu__capability.router-link-active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+}
+
+.user-menu__capability-icon {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft-strong);
+  color: var(--color-accent);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.user-menu__capability:hover .user-menu__capability-icon,
+.user-menu__capability.router-link-active .user-menu__capability-icon {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.user-menu__capability-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 0.2rem;
+}
+
+.user-menu__capability strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.user-menu__capability small {
+  color: var(--color-text-muted);
+  font-size: 0.69rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.user-menu__arrow {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  transition: transform 160ms ease, color 160ms ease;
+}
+
+.user-menu__capability:hover .user-menu__arrow,
+.user-menu__capability.router-link-active .user-menu__arrow {
+  color: var(--color-accent);
+  transform: translateX(2px);
+}
 
 .user-menu__label {
   color: var(--color-text-secondary);
@@ -463,7 +549,11 @@ function submitSearch() {
 .logout-button {
   width: 100%;
   justify-content: flex-start;
+  margin-left: 0;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-sm);
   color: var(--color-danger);
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
@@ -498,9 +588,10 @@ function submitSearch() {
 
 <style lang="scss">
 .header-user-popover.el-popover.el-popper {
-  padding: 0.85rem;
+  padding: 0.9rem 1rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
 }
 </style>

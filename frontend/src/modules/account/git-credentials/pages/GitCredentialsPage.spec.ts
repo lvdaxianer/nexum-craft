@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '@/i18n'
 import GitCredentialsPage from './GitCredentialsPage.vue'
 import { useGitCredentialsStore } from '../stores/git-credentials.store'
@@ -35,5 +35,26 @@ describe('GitCredentialsPage', () => {
     await flushPromises()
     expect(store.findById('c1')?.enabled).toBe(false)
     expect(store.findById('c2')?.enabled).toBe(true)
+  })
+
+  it('replaces the empty state with a retryable failure card when loading fails', async () => {
+    const store = useGitCredentialsStore()
+    const loadSpy = vi.spyOn(store, 'load')
+      .mockRejectedValueOnce(new Error('无权限'))
+      .mockResolvedValueOnce([])
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="git-credential-empty"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('凭据列表加载失败')
+    expect(wrapper.text()).toContain('无权限')
+    expect((wrapper.get('[data-testid="git-credential-add"]').element as HTMLButtonElement).disabled).toBe(true)
+
+    await wrapper.get('[data-testid="git-credential-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(loadSpy).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="git-credential-empty"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 })
