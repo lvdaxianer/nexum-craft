@@ -1,6 +1,8 @@
 # Git 凭据 API
 
-所有接口都要求当前登录用户身份，资源范围固定为当前用户所在平台和用户账号。接口只返回凭据摘要，不返回 SSH 私钥、Passphrase 或 HTTPS Token。
+所有接口都要求当前登录用户身份，但不要求平台菜单权限、组织管理权限或其他账号能力权限。资源范围固定为当前用户所在平台和用户账号；服务端不会提供按用户 ID 查询的入口。接口只返回凭据摘要，不返回 SSH 私钥、Passphrase 或 HTTPS Token。
+
+未登录请求返回 `401 UNAUTHORIZED`；已登录但访问其他用户凭据标识的请求返回稳定的 `GIT_CREDENTIAL_NOT_FOUND`，避免泄露资源是否存在。
 
 ## `GET /api/v1/account/git-credentials`
 
