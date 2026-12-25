@@ -131,18 +131,23 @@ public class ProjectTemplateSnapshotService {
     private ProjectTemplateSnapshot cloneCustomComposition(String platformId,
                                                             ProjectConfiguration project,
                                                             ProjectTemplateSelection selection) {
-        if (selection.promptId() == null) throw new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED);
-        PromptResource prompt = promptRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, selection.promptId())
-                .filter(candidate -> candidate.getReviewStatus() == SkillReviewStatus.APPROVED
-                        && candidate.getPublicationStatus() == SkillPublicationStatus.PUBLIC
-                        && candidate.isEnabled())
-                .orElseThrow(() -> new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED));
-        PromptVersion promptVersion = promptVersionRepository
-                .findByPromptIdAndVersion(prompt.getId(), prompt.getCurrentVersion())
-                .orElseThrow(() -> new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED));
+        PromptResource prompt = null;
+        PromptVersion promptVersion = null;
+        if (selection.promptId() != null) {
+            prompt = promptRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, selection.promptId())
+                    .filter(candidate -> candidate.getReviewStatus() == SkillReviewStatus.APPROVED
+                            && candidate.getPublicationStatus() == SkillPublicationStatus.PUBLIC
+                            && candidate.isEnabled())
+                    .orElseThrow(() -> new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED));
+            promptVersion = promptVersionRepository
+                    .findByPromptIdAndVersion(prompt.getId(), prompt.getCurrentVersion())
+                    .orElseThrow(() -> new ProjectException(ApiErrorCode.PROJECT_PROMPT_REQUIRED));
+        }
+        if (prompt == null && selection.skillIds().isEmpty()) return null;
         ProjectTemplateSnapshot snapshot = snapshotRepository.saveAndFlush(new ProjectTemplateSnapshot(
-                project.getId(), null, "自定义场景", prompt.getId(), promptVersion.getId(),
-                promptVersion.getContent()));
+                project.getId(), null, "自定义场景", prompt == null ? null : prompt.getId(),
+                promptVersion == null ? null : promptVersion.getId(),
+                promptVersion == null ? null : promptVersion.getContent()));
         int order = 0;
         for (UUID skillId : selection.skillIds()) {
             SkillResource skill = skillRepository.findByPlatformIdAndIdAndDeletedFalse(platformId, skillId)
@@ -155,7 +160,7 @@ public class ProjectTemplateSnapshotService {
                     skill.getObjectKey(), order++));
         }
         snapshotSkillRepository.flush();
-        project.bindTemplateSnapshot(null, promptVersion.getContent());
+        project.bindTemplateSnapshot(null, promptVersion == null ? null : promptVersion.getContent());
         return snapshot;
     }
 }

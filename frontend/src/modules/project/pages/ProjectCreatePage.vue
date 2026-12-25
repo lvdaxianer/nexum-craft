@@ -19,6 +19,7 @@ const selectedScenario = shallowRef<ProjectScenario>('delivery')
 const selectedType = shallowRef<ProjectType>('git')
 const selectedTemplateId = shallowRef('')
 const selectedTemplateVersion = shallowRef<number | null>(null)
+const selectedCapabilityMode = shallowRef<'template' | 'custom'>('template')
 const selectedPromptId = shallowRef('')
 const selectedSkillIds = shallowRef<string[]>([])
 const isSubmitting = shallowRef(false)
@@ -46,7 +47,9 @@ const canSubmit = computed(() => Boolean(
   && hasValidSource.value
   && form.textModelId
   && form.multimodalModelId
-  && (selectedScenario.value !== 'custom' || Boolean(selectedTemplateId.value ? selectedTemplateVersion.value : selectedPromptId.value))
+  && (selectedScenario.value !== 'custom'
+    || selectedCapabilityMode.value === 'custom'
+    || Boolean(selectedTemplateId.value && selectedTemplateVersion.value))
   && rootStatus.value?.usable === true
 ))
 
@@ -73,6 +76,7 @@ const typeOptions: Array<{ type: ProjectType; icon: string; label: string; detai
 
 function selectScenario(scenario: ProjectScenario): void {
   selectedScenario.value = scenario
+  selectedCapabilityMode.value = 'template'
   if (scenario === 'qa') selectedType.value = 'blank'
   if (scenario !== 'custom') {
     selectedTemplateId.value = ''
@@ -248,6 +252,7 @@ async function submit() {
         <p class="scenario-note">{{ t('pj.scenarioNote') }}</p>
         <ProjectCapabilityPicker
           v-if="selectedScenario === 'custom'"
+          @update:mode="selectedCapabilityMode = $event"
           :template-id="selectedTemplateId"
           :template-version="selectedTemplateVersion"
           :prompt-id="selectedPromptId"

@@ -98,7 +98,7 @@
 
 `POST /api/v1/projects/provision`
 
-除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景有两种互斥方式：不选择模板时提供已审核、已启用、已公开的 `promptId`（`skillIds` 可为空）；选择模板时必须同时提供已发布且当前可用的 `templateId` 与具体 `templateVersion`，此时不得再提供独立 `promptId` 或 `skillIds`：
+除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景有两种互斥方式：不选择模板时 `promptId` 可省略，也可以提供已审核、已启用、已公开的 Prompt，`skillIds` 可为空或包含多个同样可用的 Skill；选择模板时必须同时提供已发布且当前可用的 `templateId` 与具体 `templateVersion`，模板自带 Prompt，此时不得再提供独立 `promptId` 或 `skillIds`：
 
 ```json
 {
@@ -130,7 +130,7 @@
 
 `branch` 仅对 `type=git` 的兼容单仓库请求生效；多仓库请求应在每个 `repositories[]` 元素中填写分支。项目创建完成后，模型按数组顺序分别处理仓库：第一个仓库位于 `git/orders-web/`，第二个仓库位于 `git/orders-api/`，不会把多个仓库合并到同一个目录。每个仓库的准备状态独立记录；失败仓库可单独重试，已成功的仓库不会重复克隆。`folder` 和 `blank` 项目不使用 Git 仓库数组，并将工作区分支固定为 `无 Git 分支`。
 
-服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合也会固化同样的项目快照。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
+服务端在创建事务内校验模板及指定发布版本，并从不可变版本快照读取 Prompt、Skill；随后将存在的 Prompt 正文、Prompt 版本以及 Skill 版本/对象 Key 深拷贝到 `project_template_snapshots` 与 `project_template_snapshot_skills`。自定义组合可以不生成项目能力快照；如果只选择 Skill，则只保存 Skill 快照。无项目 Prompt 的会话只使用平台内置工作区规则，不追加空 Prompt。会话初始化只读取项目快照；源模板或资源后续编辑、发布、下架、删除均不会改变已创建项目。重复 `idempotencyKey` 必须携带相同请求指纹；相同指纹返回原初始化结果，指纹不同返回 `409 IDEMPOTENCY_CONFLICT`。
 
 响应 `201` 返回 `provisioningId`、`projectId`、`workspaceId`、`sessionId`、`status`、`checkpoint`、`sessionRoute`、`workspacePath`、`retryable` 和 `repositories`。`repositories[]` 按请求顺序返回 `source`、`purpose`、`branch`、服务端推导的 `directoryName`、`status`、`errorCode`、`errorMessage` 和 `retryable`。当前接口的初始化结果使用 `PENDING`、`PROCESSING`、`READY`、`FAILED` 语义；失败仓库的错误信息只在对应元素中返回。Skill 下发失败时返回可重试的 `FAILED` 初始化结果与 `SKILL_PROVISION_FAILED`，不会绑定半初始化会话。
 

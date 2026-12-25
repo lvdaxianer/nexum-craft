@@ -8,17 +8,32 @@
 
 ### Requirement: Custom projects require a published prompt
 
-系统 SHALL 只允许 CUSTOM 项目绑定一个已审核、已启用、已公开的 Prompt，可选绑定零个或多个同样可用的 Skill。
+系统 SHALL 允许 CUSTOM 项目绑定零个或一个已审核、已启用、已公开的 Prompt，并允许绑定零个或多个同样可用的 Skill。选择场景模板时，模板 SHALL 自带有效 Prompt；不使用场景模板的自定义组合可以不提供 Prompt。
 
-#### Scenario: Reject custom project without prompt
+#### Scenario: Create custom project without a prompt
 
-- **WHEN** 创建 CUSTOM 项目但未提供 Prompt
+- **WHEN** 用户创建 CUSTOM 项目，未选择场景模板、未提供 Prompt，并提供合法的项目来源（包括 Git 仓库）
+- **THEN** 系统创建项目并继续完成工作区和会话初始化，不返回 `PROJECT_PROMPT_REQUIRED`
+
+#### Scenario: Create custom project with skills but without a prompt
+
+- **WHEN** 用户创建 CUSTOM 项目，未选择场景模板、未提供 Prompt，但选择一个或多个可用 Skill
+- **THEN** 系统保存 Skill 版本快照并将其绑定到当前 Session，项目仍然创建成功
+
+#### Scenario: Reject unavailable custom prompt
+
+- **WHEN** 用户为未选择场景模板的 CUSTOM 项目提供未审核、未启用、未公开或不存在的 Prompt
 - **THEN** 系统返回 `400 PROJECT_PROMPT_REQUIRED`
+
+#### Scenario: Template mode keeps its prompt requirement
+
+- **WHEN** 用户选择场景模板模式但未选择有效的已发布模板
+- **THEN** 系统拒绝创建；选择有效模板时，系统使用该模板版本自带的 Prompt 快照
 
 #### Scenario: Clone immutable project snapshot
 
-- **WHEN** 使用已发布模板或自定义 Prompt/Skill 创建项目
-- **THEN** 系统在同一事务内保存 Prompt 正文、Prompt 版本和 Skill 版本/对象键快照
+- **WHEN** 使用已发布模板或自定义 Prompt/Skill（包括仅 Skill）创建项目
+- **THEN** 系统在同一事务内保存存在的 Prompt 正文与版本，以及所选 Skill 的版本和对象键快照
 
 ### Requirement: Existing project bindings never rebind
 
@@ -46,7 +61,17 @@
 
 ### Requirement: Session prompt and skill provisioning are bounded
 
-系统 SHALL 按内置目录规则、项目 Prompt 快照、用户补充的顺序拼装提示词，并把快照 Skill 安全解压到工作区 `.nexum/skills/` 内；创建或恢复会话时 SHALL 将项目 Prompt 作为 Session Prompt 注入，并将每个快照 Skill 作为私有 Skill 添加并启用到该会话，不得注册为 Runtime Global Skill。
+系统 SHALL 按内置目录规则、可选的项目 Prompt 快照、用户补充的顺序拼装提示词，并把快照 Skill 安全解压到工作区 `.nexum/skills/` 内；创建或恢复会话时 SHALL 将存在的项目 Prompt 作为 Session Prompt 注入，并将每个快照 Skill 作为私有 Skill 添加并启用到该会话，不得注册为 Runtime Global Skill。
+
+#### Scenario: Create a promptless custom session
+
+- **WHEN** 用户使用不含项目 Prompt 的 CUSTOM 项目创建或恢复会话
+- **THEN** Runtime 只收到平台内置工作区规则和用户本次补充内容，不追加空的项目 Prompt 片段，并且会话创建成功
+
+#### Scenario: Create a skill-only custom session
+
+- **WHEN** 用户使用不含项目 Prompt 但包含一个或多个 Skill 快照的 CUSTOM 项目创建会话
+- **THEN** Runtime 收到平台内置工作区规则，工作区包含安全解压的 Skill，且每个 Skill 只绑定并启用在当前 Session 中
 
 #### Scenario: Create a template-backed session
 - **WHEN** 使用包含 Prompt 和一个或多个 Skill 的已发布场景模板创建项目

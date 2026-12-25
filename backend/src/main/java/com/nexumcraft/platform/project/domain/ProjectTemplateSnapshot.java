@@ -29,11 +29,11 @@ public class ProjectTemplateSnapshot {
     private Integer sourceTemplateVersion;
     @Column(name = "template_name", nullable = false, length = 128)
     private String templateName;
-    @Column(name = "prompt_id", nullable = false)
+    @Column(name = "prompt_id")
     private UUID promptId;
-    @Column(name = "prompt_version_id", nullable = false)
+    @Column(name = "prompt_version_id")
     private UUID promptVersionId;
-    @Column(name = "prompt_content", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "prompt_content", columnDefinition = "TEXT")
     private String promptContent;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -71,10 +71,14 @@ public class ProjectTemplateSnapshot {
      */
     public ProjectTemplateSnapshot(Binding binding) {
         if (binding == null || binding.projectId() == null || binding.templateName() == null
-                || binding.templateName().isBlank() || binding.promptId() == null
-                || binding.promptVersionId() == null || binding.promptContent() == null
-                || binding.promptContent().isBlank()) {
+                || binding.templateName().isBlank()) {
             throw new IllegalArgumentException("项目模板快照参数无效");
+        }
+        boolean hasPrompt = binding.promptId() != null || binding.promptVersionId() != null
+                || binding.promptContent() != null;
+        if (hasPrompt && (binding.promptId() == null || binding.promptVersionId() == null
+                || binding.promptContent() == null || binding.promptContent().isBlank())) {
+            throw new IllegalArgumentException("项目模板快照 Prompt 参数无效");
         }
         this.projectId = binding.projectId();
         this.sourceTemplateId = binding.sourceTemplateId();
