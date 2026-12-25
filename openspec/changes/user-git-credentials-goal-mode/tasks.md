@@ -7,8 +7,8 @@
 
 ## 2. Personal Git Credential Backend
 
-- [ ] 2.1 新增用户级 Git 凭据持久化、AES-GCM 密文服务、SSH/HTTPS 校验和地址前缀匹配；验证 Repository/Service 测试覆盖租户用户隔离、最长前缀、同级冲突、无明文响应和无主密钥拒绝。
-- [ ] 2.2 新增当前用户 Git 凭据 CRUD/启停 REST API、稳定错误码和 API 文档；验证 Controller 合约测试覆盖认证、越权、字段校验、脱敏响应和删除确认所需的后端状态。
+- [x] 2.1 新增用户级 Git 凭据持久化、AES-GCM 密文服务、SSH/HTTPS 校验和地址前缀匹配；验证 Repository/Service 测试覆盖租户用户隔离、最长前缀、同级冲突、无明文响应和无主密钥拒绝。
+- [x] 2.2 新增当前用户 Git 凭据 CRUD/启停 REST API、稳定错误码和 API 文档；验证 Controller 合约测试覆盖认证、越权、字段校验、脱敏响应和删除确认所需的后端状态。
 
 ## 3. Server-side Git Source Preparation
 

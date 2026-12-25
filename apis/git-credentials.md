@@ -1,0 +1,59 @@
+# Git 凭据 API
+
+所有接口都要求当前登录用户身份，资源范围固定为当前用户所在平台和用户账号。接口只返回凭据摘要，不返回 SSH 私钥、Passphrase 或 HTTPS Token。
+
+## `GET /api/v1/account/git-credentials`
+
+返回当前用户的 Git 凭据列表。
+
+响应 `data` 字段为数组，每项包含：
+
+- `id`：凭据标识
+- `matchPrefix`：规范化后的 Git 地址前缀
+- `type`：`SSH` 或 `HTTPS`
+- `username`：Git 账号
+- `enabled`：是否参与自动匹配
+- `secretConfigured`：私钥或 Token 是否已配置
+- `passphraseConfigured`：SSH Passphrase 是否已配置
+- `updatedAt`：最后更新时间
+
+## `POST /api/v1/account/git-credentials`
+
+创建个人凭据，返回 `201`。请求字段：
+
+```json
+{
+  "matchPrefix": "https://git.example.com/team-a/",
+  "type": "HTTPS",
+  "username": "alice",
+  "secret": "token-or-private-key",
+  "passphrase": "optional-ssh-passphrase",
+  "enabled": true
+}
+```
+
+`HTTPS` 必须提供 Token，`SSH` 必须提供包含 `PRIVATE KEY-----` 的私钥；`passphrase` 仅适用于 `SSH`。地址支持 HTTPS、`ssh://` 和 SCP 风格，服务端会规范化主机、路径和 `.git` 后缀。
+
+## `PUT /api/v1/account/git-credentials/{id}`
+
+更新个人凭据。`secret` 为空时保留已保存的密文，响应仍只返回摘要。跨用户或不存在的 `id` 返回 `GIT_CREDENTIAL_NOT_FOUND`。
+
+## `POST /api/v1/account/git-credentials/{id}/enabled`
+
+请求体：
+
+```json
+{ "enabled": false }
+```
+
+停用的凭据不会参与仓库来源匹配。
+
+## `DELETE /api/v1/account/git-credentials/{id}`
+
+删除个人凭据，成功返回 `204`。
+
+## 自动匹配规则
+
+项目初始化时平台只读取当前用户的启用凭据。HTTPS、`ssh://` 和 SCP 地址先转换为统一的协议、主机和仓库路径；匹配候选按路径前缀长度降序选择。更长的路径优先，同级多个启用凭据会返回 `GIT_CREDENTIAL_CONFLICT`，不会随机选择。
+
+敏感字段使用服务端 `nexum.model.credential-key` 主密钥进行 AES-GCM 加密保存。主密钥缺失时保存或解析凭据返回 `GIT_CREDENTIAL_KEY_UNAVAILABLE`，不会降级为明文。
