@@ -42,6 +42,7 @@ const ROUTE_TITLE_KEYS: Record<string, string> = {
   audit: 'nav.audit.logs',
   'audit-token-usage': 'nav.audit.tokenUsage',
   settings: 'nav.settings',
+  'account-git-credentials': 'route.gitCredentials',
 }
 
 const breadcrumbTrail = computed(() => {
@@ -55,6 +56,7 @@ const breadcrumbTrail = computed(() => {
   else if (path.startsWith('/projects') || path.startsWith('/workspaces')) trail = [t('nav.section.platform'), t('nav.projects'), pageTitle]
   else if (path.startsWith('/sessions')) trail = [t('nav.section.platform'), t('nav.sessions'), pageTitle]
   else if (path.startsWith('/settings')) trail = [t('nav.section.governance'), t('nav.settings')]
+  else if (path.startsWith('/account')) trail = [t('nav.section.governance'), t('header.accountCapabilities'), pageTitle]
   else trail = [pageTitle]
   return trail.filter((crumb, index) => index === 0 || crumb !== trail[index - 1])
 })
@@ -177,6 +179,12 @@ function submitSearch() {
               <small>{{ t('header.department') }}：{{ authStore.currentUser?.departmentName || t('header.unassigned') }}</small>
             </div>
           </div>
+
+          <RouterLink class="user-menu__capability" to="/account/git-credentials" data-testid="git-credentials-link" @click="isUserMenuOpen = false">
+            <span aria-hidden="true">⌘</span>
+            <span><strong>{{ t('header.gitCredentials') }}</strong><small>{{ t('header.gitCredentialsDesc') }}</small></span>
+            <span class="user-menu__arrow" aria-hidden="true">→</span>
+          </RouterLink>
 
           <div class="user-menu__row">
             <span class="user-menu__label">{{ t('header.language') }}</span>
@@ -407,6 +415,12 @@ function submitSearch() {
   align-items: center;
   justify-content: space-between;
 }
+
+.user-menu__capability { display: flex; align-items: center; gap: .55rem; padding: .55rem .45rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-primary); text-decoration: none; }
+.user-menu__capability:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
+.user-menu__capability > span:first-child { color: var(--color-accent); font-size: 1rem; font-weight: 800; }
+.user-menu__capability > span:nth-child(2) { display: grid; min-width: 0; gap: .08rem; }
+.user-menu__capability strong { font-size: .75rem; }.user-menu__capability small { color: var(--color-text-muted); font-size: .63rem; }.user-menu__arrow { margin-left: auto; color: var(--color-text-muted); }
 
 .user-menu__label {
   color: var(--color-text-secondary);

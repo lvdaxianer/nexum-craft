@@ -24,6 +24,7 @@ import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePa
 import PromptMarketplacePage from '@/modules/marketplace/pages/PromptMarketplacePage.vue'
 import ScenarioTemplateMarketplacePage from '@/modules/scenario-template/pages/ScenarioTemplateMarketplacePage.vue'
 import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
+import GitCredentialsPage from '@/modules/account/git-credentials/pages/GitCredentialsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
 import ProjectMaterialLibraryPage from '@/modules/project-material/pages/ProjectMaterialLibraryPage.vue'
@@ -83,6 +84,7 @@ const router = createRouter({
         { path: 'audit', name: 'audit', component: AuditLogPage, meta: { title: '审计记录', menuPermission: MENU_PERMISSION.AUDIT_LOGS } },
         { path: 'audit/token-usage', name: 'audit-token-usage', component: TokenUsagePage, meta: { title: 'Token 排行榜', menuPermission: MENU_PERMISSION.TOKEN_USAGE } },
         { path: 'settings', name: 'settings', component: PlatformSettingsPage, meta: { title: '平台设置', menuPermission: MENU_PERMISSION.SETTINGS } },
+        { path: 'account/git-credentials', name: 'account-git-credentials', component: GitCredentialsPage, meta: { title: 'Git 凭据' } },
       ],
     },
     { path: '/forbidden', name: 'forbidden', component: ForbiddenPage, meta: { requiresAuth: true, title: '没有访问权限' } },
