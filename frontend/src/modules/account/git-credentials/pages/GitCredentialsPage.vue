@@ -6,6 +6,7 @@ import {
   CopyDocument,
   Delete,
   EditPen,
+  InfoFilled,
   Key,
   Link,
   Lock,
@@ -249,19 +250,28 @@ onMounted(() => {
         </div>
         <span v-if="identityLoading" class="identity-card__status">{{ t('common.loading') }}</span>
       </div>
-      <p class="identity-card__hint">{{ t('git.identityFallback', { name: identity?.userDisplayName || '—', email: identity?.userEmail || '—' }) }}</p>
-      <ElForm ref="identityFormRef" :model="identityForm" :rules="identityRules" label-position="top" @submit.prevent="saveIdentity">
+      <ElForm
+        ref="identityFormRef"
+        class="identity-card__form"
+        :model="identityForm"
+        :rules="identityRules"
+        label-position="top"
+        @submit.prevent="saveIdentity"
+      >
         <div class="identity-card__fields">
           <ElFormItem :label="t('git.identityNameLabel')" prop="gitName">
-            <ElInput v-model="identityForm.gitName" :disabled="identitySubmitting" :placeholder="t('git.identityNamePlaceholder')" />
+            <ElInput v-model="identityForm.gitName" clearable :disabled="identitySubmitting" :placeholder="t('git.identityNamePlaceholder')" />
           </ElFormItem>
           <ElFormItem :label="t('git.identityEmailLabel')" prop="gitEmail">
-            <ElInput v-model="identityForm.gitEmail" :disabled="identitySubmitting" :placeholder="t('git.identityEmailPlaceholder')" />
+            <ElInput v-model="identityForm.gitEmail" clearable :disabled="identitySubmitting" :placeholder="t('git.identityEmailPlaceholder')" />
           </ElFormItem>
         </div>
-        <p v-if="identityError" class="notice notice--error" role="alert">{{ identityError }}</p>
+        <p v-if="identityError" class="notice notice--error identity-card__error" role="alert">{{ identityError }}</p>
         <div class="identity-card__actions">
-          <span>{{ t('git.identityOptional') }}</span>
+          <p class="identity-card__fallback">
+            <ElIcon :size="14" aria-hidden="true"><InfoFilled /></ElIcon>
+            <span>{{ t('git.identityFallback', { name: identity?.userDisplayName || '—', email: identity?.userEmail || '—' }) }}</span>
+          </p>
           <ElButton type="primary" :loading="identitySubmitting" :disabled="identityLoading" @click="saveIdentity">{{ t('git.identitySave') }}</ElButton>
         </div>
       </ElForm>
@@ -537,8 +547,8 @@ onMounted(() => {
 
 .identity-card {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem 1.1rem;
+  gap: 1rem;
+  padding: 1.25rem 1.35rem 1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   background: var(--color-surface);
@@ -563,38 +573,96 @@ onMounted(() => {
 .identity-card h2 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
-.identity-card__heading p:last-child,
-.identity-card__hint,
-.identity-card__actions span {
+.identity-card__heading p:last-child {
   margin: 0.35rem 0 0;
   color: var(--color-text-muted);
-  font-size: 0.72rem;
-  line-height: 1.5;
+  font-size: 0.78rem;
+  line-height: 1.6;
 }
 
-.identity-card__hint {
-  margin: 0;
-  padding: 0.6rem 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-inset);
+.identity-card__form {
+  display: grid;
+  gap: 0;
 }
 
 .identity-card__fields {
   display: grid;
+  max-width: 52rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  column-gap: 1rem;
 }
 
 .identity-card__fields :deep(.el-form-item) {
-  margin-bottom: 0;
+  margin-bottom: 1.125rem;
+}
+
+.identity-card__fields :deep(.el-form-item__label) {
+  height: auto;
+  margin-bottom: 0.4rem;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.identity-card__fields :deep(.el-form-item__error) {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  padding-top: 0.25rem;
+}
+
+.identity-card__fields :deep(.el-input__wrapper) {
+  min-height: 2.4rem;
+  background: var(--color-surface);
+}
+
+.identity-card__error {
+  margin-bottom: 0.85rem;
+}
+
+.identity-card__actions {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.identity-card__fallback {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.identity-card__fallback .el-icon {
+  flex: 0 0 auto;
+  color: var(--color-accent);
+}
+
+.identity-card__fallback span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-card__actions .el-button {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .identity-card__status {
   color: var(--color-text-muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 
 .notice {
@@ -920,14 +988,30 @@ onMounted(() => {
     width: 100%;
   }
 
-  .identity-card__heading,
+  .identity-card {
+    padding: 1.1rem 1rem 0.9rem;
+  }
+
+  .identity-card__heading {
+    align-items: flex-start;
+  }
+
   .identity-card__actions {
     align-items: stretch;
     flex-direction: column;
   }
 
+  .identity-card__fallback span {
+    white-space: normal;
+  }
+
+  .identity-card__actions .el-button {
+    width: 100%;
+  }
+
   .identity-card__fields {
     grid-template-columns: 1fr;
+    column-gap: 0;
   }
 
   .git-state-card {
