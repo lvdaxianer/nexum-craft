@@ -8,17 +8,22 @@
 
 ### Requirement: Projects accept multiple Git repositories
 
-系统 SHALL 允许代码交付项目提交一个或多个 Git 仓库配置；每个配置 SHALL 包含非空来源地址、可选用途标签和初始分支，仓库配置之间 SHALL 具有稳定顺序和唯一来源/目标目录。
+系统 SHALL 允许代码交付项目在创建时或创建后提交一个或多个 Git 仓库配置；每个配置 SHALL 包含非空来源地址、可选用途标签和初始分支，仓库配置之间 SHALL 具有稳定顺序和唯一来源/目标目录。
 
 #### Scenario: Create a project with frontend and backend repositories
 
 - **WHEN** 用户提交前端仓库和后端仓库两个有效 Git 配置
 - **THEN** 系统保存两条仓库配置，并在项目初始化响应中返回各自的来源、分支和准备状态
 
+#### Scenario: Add a repository after project creation
+
+- **WHEN** 用户在未归档项目的设置中提交第三条有效 Git 配置
+- **THEN** 系统追加该配置并返回最新列表，已有工作区不自动覆盖或重新 Clone
+
 #### Scenario: Reject duplicate repository targets
 
 - **WHEN** 多条仓库配置解析出相同目标目录或重复来源
-- **THEN** 系统返回稳定的校验错误且不创建部分项目资源
+- **THEN** 系统返回稳定的校验错误且不创建或修改部分项目资源
 
 ### Requirement: Repository directories are derived inside git
 
@@ -36,12 +41,12 @@
 
 ### Requirement: Repository preparation is independently observable and retryable
 
-系统 SHALL 为每条仓库配置返回 `PENDING`、`PROCESSING`、`READY` 或 `FAILED` 状态；失败状态 SHALL 包含稳定错误码和可重试标志，重试 SHALL 只处理失败仓库。对私有来源，系统 SHALL 按当前用户的 Git 地址前缀自动匹配凭据，且不得将凭据写入仓库配置或返回给客户端。
+系统 SHALL 为每条仓库配置返回 `PENDING`、`PROCESSING`、`READY` 或 `FAILED` 状态；失败状态 SHALL 包含稳定错误码和可重试标志，AI 重试 SHALL 只处理失败或待同步仓库。
 
 #### Scenario: Retry only failed repository
 
-- **WHEN** A、B 已准备成功而 C 准备失败，用户发起重试
-- **THEN** 系统保留 A、B，只重试 C，且不重新 Clone A、B
+- **WHEN** A、B 已准备成功而 C 准备失败，用户发起 AI 重试
+- **THEN** 系统保留 A、B，只向 AI 发送 C，且不重新 Clone A、B
 
 #### Scenario: Do not overwrite an existing target
 
@@ -50,13 +55,13 @@
 
 #### Scenario: Match the current user's private repository credential
 
-- **WHEN** 当前用户配置了与私有仓库来源匹配的 SSH 或 HTTPS 凭据并初始化项目
-- **THEN** 系统在服务端使用匹配凭据准备仓库，仓库状态进入 `READY`，凭据不出现在请求 URL、命令参数、日志或 Runtime Prompt 中
+- **WHEN** AI 准备私有仓库且当前用户已配置匹配来源前缀的 Git 凭据
+- **THEN** 平台受控工具使用该凭据完成 Clone，凭据本身不进入项目、会话或 AI 消息
 
 #### Scenario: Missing credential remains recoverable
 
-- **WHEN** 私有仓库没有匹配的启用凭据，或凭据认证失败
-- **THEN** 系统将该仓库标记为 `FAILED` 并返回稳定错误码，用户补充凭据后可以重试失败仓库而不影响已成功仓库
+- **WHEN** AI 准备私有仓库但没有匹配的 Git 凭据
+- **THEN** 该仓库进入可重试的失败状态，系统提示用户补充凭据后只重试该仓库
 
 ### Requirement: Legacy single-source projects remain readable
 

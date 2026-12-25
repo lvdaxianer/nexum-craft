@@ -8,27 +8,32 @@
 
 ### Requirement: Fork sessions receive a platform-generated source task
 
-系统 SHALL 在存在非空 Git 来源配置的 Fork 工作区及其新会话准备完成后发送平台生成的来源准备任务；任务 SHALL 为每个仓库明确来源、目标相对目录 `git/<repo-name>` 和用户选择的分支，消息 SHALL 只发送一次，普通非 Git Fork 以及没有 Git 配置的副本不得生成 Git Clone/Checkout 指令。
+系统 SHALL 在新工作区会话准备完成后发送平台生成的 AI 来源准备任务；已有工作区只有在用户发起同步时才发送增量任务。任务 SHALL 为每个仓库明确来源、目标相对目录 `git/<repo-name>` 和用户选择的分支，消息 SHALL 只发送一次。
 
 #### Scenario: Start a multi-repository Git Fork session
 
-- **WHEN** Git 工作区 Fork 成功创建目标工作区和会话，且项目存在 A、B 两条 Git 来源
-- **THEN** 系统向该会话发送包含 A、B 来源、`git/A`、`git/B` 和各自分支的准备任务，用户可以观察每条任务结果
+- **WHEN** Git 项目新建工作区并建立会话，且项目存在 A、B 两条 Git 来源
+- **THEN** 系统向该会话发送包含 A、B 来源、`git/A`、`git/B` 和各自分支的 AI 准备任务，用户可以观察每条任务结果
 
 #### Scenario: Start a Git Fork session
 
 - **WHEN** Git 工作区 Fork 成功创建目标工作区和会话，且项目存在非空 Git 来源地址
-- **THEN** 系统向该会话发送包含来源和目标分支的初始 Clone/Checkout 任务，用户进入会话后可以看到任务及其结果
+- **THEN** 系统向该会话发送包含来源、目录和分支的初始 AI Clone/Checkout 任务，用户进入会话后可以看到任务及其结果
 
 #### Scenario: Resume a Git Fork session
 
-- **WHEN** 用户刷新或再次进入已经消费过初始准备任务的目标会话
-- **THEN** 系统不重复发送同一条来源准备消息
+- **WHEN** 用户刷新或再次进入已经消费过来源准备任务的会话
+- **THEN** 系统不重复发送已经完成的仓库任务，只保留失败或待同步仓库的重试入口
 
 #### Scenario: Start a Git Fork without a source address
 
-- **WHEN** Git 工作区 Fork 成功但项目没有 Git 来源地址
-- **THEN** 系统不发送 Git Clone/Checkout 指令，目标会话保留为无 Git 来源的工作区副本
+- **WHEN** Git 工作区没有有效仓库配置
+- **THEN** 系统不发送 Git Clone/Checkout 指令，目标会话保留为无 Git 来源的工作区
+
+#### Scenario: Sync a new repository in an existing workspace
+
+- **WHEN** 项目新增 C 仓库且已有工作区没有 C，用户点击“让 AI 同步”
+- **THEN** 系统只向该工作区会话发送 C 的 Clone/Checkout 任务，A、B 的工作树和会话上下文保持不变
 
 #### Scenario: Start a non-Git Fork session
 
@@ -37,7 +42,7 @@
 
 ### Requirement: Model source preparation remains inside platform boundaries
 
-模型 SHALL 只能通过平台提供的工作区工具执行来源准备；工具调用 SHALL 被限制在目标工作区、允许的 Git 操作、每条仓库的 `git/<repo-name>` 目录和用户已授权的来源范围内，模型不得获得任意服务器路径或未授权凭据。对于项目初始化和平台可执行的来源准备，平台 SHALL 优先在服务端完成 Clone，并只向 Runtime 会话暴露不含凭据的准备结果。
+模型 SHALL 只能通过平台提供的工作区工具执行来源准备；工具调用 SHALL 被限制在目标工作区、允许的 Git 操作、每条仓库的 `git/<repo-name>` 目录和用户已授权的来源范围内，模型不得获得任意服务器路径或未授权凭据。
 
 #### Scenario: Model executes the generated source task
 
@@ -56,5 +61,5 @@
 
 #### Scenario: Runtime does not receive user Git secrets
 
-- **WHEN** 平台为项目初始化准备私有 Git 来源并创建 Runtime Session
-- **THEN** Runtime 只收到来源地址、目标目录和准备状态等非敏感上下文，不收到 SSH 私钥、Passphrase、HTTPS Token 或可复用的凭据文件
+- **WHEN** 平台向 AI 发送来源准备任务
+- **THEN** 消息只包含来源、分支、用途和相对目标目录，Runtime 不接收 Token、Passphrase、SSH 私钥或服务器绝对路径
