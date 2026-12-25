@@ -4,6 +4,29 @@
 
 未登录请求返回 `401 UNAUTHORIZED`；已登录但访问其他用户凭据标识的请求返回稳定的 `GIT_CREDENTIAL_NOT_FOUND`，避免泄露资源是否存在。
 
+## Git 提交人身份回退规则
+
+提交路径必须使用当前用户解析后的 Git 提交人身份。`gitName` 和 `gitEmail` 是当前用户的可选覆盖值；任一字段为空时，分别回退到用户管理中的展示名称和邮箱。最终姓名或邮箱仍为空时，平台返回 `GIT_COMMIT_IDENTITY_REQUIRED` 并阻止提交。平台只在受控命令中注入一次性的 `git -c user.name=... -c user.email=...` 参数，不修改共享服务器的全局 Git 配置。
+
+## `GET /api/v1/account/git-identity`
+
+查询当前用户的 Git 提交人覆盖值、用户管理回退值和最终解析值。该接口不返回 Token、私钥或 Passphrase。
+
+响应字段：`gitName`、`gitEmail`（可选覆盖值）、`userDisplayName`、`userEmail`（用户管理值）、`resolvedName`、`resolvedEmail`（提交时使用的最终值）。
+
+## `PUT /api/v1/account/git-identity`
+
+保存当前用户的可选 Git 提交人覆盖值。空字符串或空白会清除对应覆盖值并恢复回退；`gitName` 最多 128 个字符，`gitEmail` 必须是有效邮箱且最多 320 个字符。
+
+```json
+{
+  "gitName": "Alice Developer",
+  "gitEmail": "alice@example.com"
+}
+```
+
+保存后的响应与 `GET /api/v1/account/git-identity` 相同。接口只作用于当前登录用户，不允许通过请求体指定其它用户。
+
 ## `GET /api/v1/account/git-credentials`
 
 返回当前用户的 Git 凭据列表。

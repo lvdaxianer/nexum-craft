@@ -146,6 +146,7 @@ Set-Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>; Path=/api/v1/auth; Max-Age=6048
     "id": 1,
     "username": "admin",
     "displayName": "平台管理员",
+    "email": "admin@example.com",
     "departmentName": "平台管理部",
     "roleCodes": ["platform-admin"],
     "roleNames": ["平台管理员"],
@@ -197,6 +198,7 @@ Cookie: NEXUM_REFRESH_TOKEN=<REFRESH_TOKEN>
     "id": 1,
     "username": "admin",
     "displayName": "平台管理员",
+    "email": "admin@example.com",
     "departmentName": "平台管理部",
     "roleCodes": ["platform-admin"],
     "roleNames": ["平台管理员"],
@@ -220,7 +222,7 @@ Authorization: Bearer <ACCESS_TOKEN>
 
 状态码：`200 OK`，返回登录响应中的 `user` 结构。服务端会更新会话最近使用时间。
 
-`roleCodes` 是稳定角色编码；拥有 `platform-admin` 的内置超级管理员可访问所有已登记 API 策略和全部菜单。`permissionCodes` 仍返回角色继承的叶子权限编码，供前端展示和路由过滤使用；未知 API 路径仍按 fail-closed 规则拒绝。
+`email` 是用户管理邮箱，可能为空；`roleCodes` 是稳定角色编码；拥有 `platform-admin` 的内置超级管理员可访问所有已登记 API 策略和全部菜单。`permissionCodes` 仍返回角色继承的叶子权限编码，供前端展示和路由过滤使用；未知 API 路径仍按 fail-closed 规则拒绝。
 
 #### 2.5.3 错误
 

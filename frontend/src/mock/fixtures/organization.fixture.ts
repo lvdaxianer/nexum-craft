@@ -5,7 +5,7 @@ export const organizationDepartmentFixtures: Department[] = [
 ]
 
 export const organizationUserFixtures: OrganizationUser[] = [
-  { id: 'user-001', name: '平台管理员', username: 'admin', departmentId: 'dept-lvdaxianer', departmentName: 'lvdaxianer', roleName: '平台管理员', roleIds: ['role-admin'], status: 'active', lastActive: '刚刚' },
+  { id: 'user-001', name: '平台管理员', username: 'admin', email: 'admin@example.com', departmentId: 'dept-lvdaxianer', departmentName: 'lvdaxianer', roleName: '平台管理员', roleIds: ['role-admin'], status: 'active', lastActive: '刚刚' },
 ]
 
 export const organizationRoleFixtures: OrganizationRole[] = [

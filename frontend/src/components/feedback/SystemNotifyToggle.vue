@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ElButton, ElMessage, ElTooltip } from 'element-plus'
+import { ElIcon, ElMessage, ElTooltip } from 'element-plus'
 import { Bell, BellFilled } from '@element-plus/icons-vue'
 import { useSystemNotification } from '@/composables/useSystemNotification'
 import { useI18n } from '@/i18n'
@@ -33,25 +33,72 @@ async function handleClick(): Promise<void> {
 
 <template>
   <ElTooltip :content="tooltip" placement="bottom">
-    <ElButton
+    <button
+      type="button"
       class="system-notify-toggle"
+      :class="{ 'is-active': isActive }"
       data-testid="system-notify-toggle"
-      size="small"
-      :type="isActive ? 'success' : 'default'"
-      :plain="!isActive"
-      :icon="isActive ? BellFilled : Bell"
       :disabled="isUnsupported"
       :aria-pressed="isActive"
+      :aria-label="label"
       @click="handleClick"
     >
-      {{ label }}
-    </ElButton>
+      <ElIcon :size="17" aria-hidden="true">
+        <BellFilled v-if="isActive" />
+        <Bell v-else />
+      </ElIcon>
+      <span v-if="isActive" class="system-notify-toggle__dot" aria-hidden="true" />
+    </button>
   </ElTooltip>
 </template>
 
 <style lang="scss" scoped>
 .system-notify-toggle {
-  margin-left: 0;
-  white-space: nowrap;
+  position: relative;
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.system-notify-toggle:hover:not(:disabled) {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.system-notify-toggle.is-active {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.system-notify-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.system-notify-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.system-notify-toggle__dot {
+  position: absolute;
+  top: 0.28rem;
+  right: 0.28rem;
+  width: 0.36rem;
+  height: 0.36rem;
+  border: 1px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
 }
 </style>

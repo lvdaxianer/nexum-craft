@@ -29,6 +29,15 @@ public class PlatformUser extends BasePlatformEntity {
     @Column(name = "display_name", nullable = false, length = 128)
     private String displayName;
 
+    @Column(length = 320)
+    private String email;
+
+    @Column(name = "git_name", length = 128)
+    private String gitName;
+
+    @Column(name = "git_email", length = 320)
+    private String gitEmail;
+
     @Column(name = "department_id")
     private UUID departmentId;
 
@@ -81,6 +90,9 @@ public class PlatformUser extends BasePlatformEntity {
         this.username = username;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
+        this.email = null;
+        this.gitName = null;
+        this.gitEmail = null;
         this.departmentId = departmentId;
         this.status = status;
         this.version = 0L;
@@ -140,6 +152,32 @@ public class PlatformUser extends BasePlatformEntity {
      */
     public void changeDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    /** 返回用户管理维护的邮箱。 */
+    public String getEmail() {
+        return email;
+    }
+
+    /** 更新用户管理维护的邮箱。 */
+    public void changeEmail(String email) {
+        this.email = email;
+    }
+
+    /** 返回 Git 提交人姓名覆盖值。 */
+    public String getGitName() {
+        return gitName;
+    }
+
+    /** 返回 Git 提交人邮箱覆盖值。 */
+    public String getGitEmail() {
+        return gitEmail;
+    }
+
+    /** 更新 Git 提交人可选覆盖值。 */
+    public void changeGitIdentity(String gitName, String gitEmail) {
+        this.gitName = gitName;
+        this.gitEmail = gitEmail;
     }
 
     /**

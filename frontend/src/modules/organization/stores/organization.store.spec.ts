@@ -59,6 +59,7 @@ describe('organization store list lifecycle', () => {
       username: 'developer',
       password: 'Developer-Init-123',
       displayName: '开发者',
+      email: 'developer@example.com',
       departmentId: 'dept-lvdaxianer',
       roleIds: ['role-admin'],
     })).toBe(true)
@@ -67,6 +68,7 @@ describe('organization store list lifecycle', () => {
 
     expect(await store.updateUser(created!.id, {
       displayName: '开发成员',
+      email: 'developer@example.com',
       departmentId: 'dept-lvdaxianer',
       roleIds: ['role-admin'],
     })).toBe(true)

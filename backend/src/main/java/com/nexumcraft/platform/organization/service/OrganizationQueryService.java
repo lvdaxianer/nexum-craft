@@ -445,7 +445,7 @@ public class OrganizationQueryService {
         String departmentName = user.getDepartmentId() == null ? ""
                 : departmentNames.getOrDefault(user.getDepartmentId(), "");
         return new UserResponse(
-                user.getId(), user.getDisplayName(), user.getUsername(), user.getDepartmentId(),
+                user.getId(), user.getDisplayName(), user.getUsername(), user.getEmail(), user.getDepartmentId(),
                 departmentName,
                 names.stream().findFirst().orElse(""), names,
                 roleIds.getOrDefault(user.getId(), List.of()), status, "");

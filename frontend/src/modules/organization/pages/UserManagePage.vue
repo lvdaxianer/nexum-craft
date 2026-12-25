@@ -17,7 +17,7 @@ const showUserDialog = ref(false)
 const editingUserId = ref<string | null>(null)
 const keyword = ref('')
 const formRef = ref<FormInstance>()
-const form = ref<UserInput>({ username: '', password: '', displayName: '', departmentId: null, roleIds: [] })
+const form = ref<UserInput>({ username: '', password: '', displayName: '', email: '', departmentId: null, roleIds: [] })
 const isEditing = computed(() => editingUserId.value !== null)
 const passwordLengthRule = {
   validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
@@ -37,9 +37,17 @@ const createRules: FormRules<UserInput> = {
     passwordLengthRule,
   ],
   displayName: [{ required: true, message: t('org.displayNameRequired'), trigger: 'blur' }],
+  email: [
+    { required: true, message: t('org.emailRequired'), trigger: 'blur' },
+    { type: 'email', message: t('org.emailInvalid'), trigger: 'blur' },
+  ],
 }
 const editRules: FormRules<UserInput> = {
   displayName: [{ required: true, message: t('org.displayNameRequired'), trigger: 'blur' }],
+  email: [
+    { required: true, message: t('org.emailRequired'), trigger: 'blur' },
+    { type: 'email', message: t('org.emailInvalid'), trigger: 'blur' },
+  ],
   password: [{ validator: (_rule, value, callback) => {
     if (!value) {
       callback()
@@ -52,7 +60,7 @@ onMounted(() => { void store.loadOrganization() })
 
 function openCreateDialog() {
   editingUserId.value = null
-  form.value = { username: '', password: '', displayName: '', departmentId: store.activeDepartmentId || null, roleIds: [] }
+  form.value = { username: '', password: '', displayName: '', email: '', departmentId: store.activeDepartmentId || null, roleIds: [] }
   errorMessage.value = ''
   showUserDialog.value = true
 }
@@ -70,6 +78,7 @@ function openEditDialog(user: OrganizationUser) {
     username: user.username,
     password: '',
     displayName: user.name,
+    email: user.email,
     departmentId: user.departmentId || null,
     roleIds: [...user.roleIds],
   }
@@ -80,8 +89,8 @@ function openEditDialog(user: OrganizationUser) {
 async function submitUser() {
   if (!await formRef.value?.validate().catch(() => false)) return
   if (isEditing.value && editingUserId.value) {
-    const { displayName, departmentId, roleIds, password } = form.value
-    if (await store.updateUser(editingUserId.value, { displayName, departmentId, roleIds, password: password || undefined })) {
+    const { displayName, email, departmentId, roleIds, password } = form.value
+    if (await store.updateUser(editingUserId.value, { displayName, email, departmentId, roleIds, password: password || undefined })) {
       showUserDialog.value = false
     }
     return
@@ -203,6 +212,9 @@ function handleDelete(user: OrganizationUser) {
         </ElFormItem>
         <ElFormItem :label="t('org.displayName')" prop="displayName">
           <ElInput v-model="form.displayName" :placeholder="t('org.displayNamePlaceholder')" />
+        </ElFormItem>
+        <ElFormItem :label="t('org.email')" prop="email">
+          <ElInput v-model="form.email" type="email" :placeholder="t('org.emailPlaceholder')" autocomplete="email" />
         </ElFormItem>
         <ElFormItem :label="t('org.department')" prop="departmentId">
           <ElSelect v-model="form.departmentId" clearable :placeholder="t('org.unassignedDept')" style="width: 100%">

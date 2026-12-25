@@ -17,6 +17,7 @@ import com.nexumcraft.platform.audit.service.TokenUsageException;
 import com.nexumcraft.platform.session.service.ConversationSessionException;
 import com.nexumcraft.platform.audit.service.AuditLogException;
 import com.nexumcraft.platform.identity.service.GitCredentialException;
+import com.nexumcraft.platform.identity.service.GitCommitIdentityException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -144,6 +145,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleGitCredentialException(
             GitCredentialException exception) {
         LOG.warn("[Git凭据拒绝] git credential request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理 Git 提交人身份配置和提交前解析异常。 */
+    @ExceptionHandler(GitCommitIdentityException.class)
+    public ResponseEntity<ApiErrorResponse> handleGitCommitIdentityException(
+            GitCommitIdentityException exception) {
+        LOG.warn("[Git提交身份拒绝] git commit identity request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }

@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
@@ -53,8 +53,8 @@ describe('ProjectRepositoryManager', () => {
     const wrapper = mount(ProjectRepositoryManager, { props: { projectId: 'project-nexum' }, global: { plugins: [pinia] } })
 
     await wrapper.get('[data-testid="repository-remove-1"]').trigger('click')
-    expect(wrapper.find('[data-testid="repository-confirm-remove"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="repository-confirm-remove"]').trigger('click')
+    expect(wrapper.find('[data-testid="action-confirm-submit"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="action-confirm-submit"]').trigger('click')
     await vi.waitFor(() => expect(store.getProjectById('project-nexum')?.repositories).toHaveLength(1))
 
     expect(store.getProjectById('project-nexum')?.repositories).toHaveLength(1)
@@ -93,5 +93,53 @@ describe('ProjectRepositoryManager', () => {
 
     expect(window.sessionStorage.getItem('nexum.session.source-preparation.workspace-main')).toContain('team/api.git')
     expect(routerPush).toHaveBeenCalledWith('/workspaces/workspace-main/session')
+  })
+})
+
+describe('ProjectRepositoryManager draft hygiene', () => {
+  beforeEach(() => {
+    resetMockApi()
+    mockApiControl.setDelay(0)
+    window.sessionStorage.clear()
+    routerPush.mockReset()
+  })
+
+  it('keeps a single editor open and never leaves orphan empty draft rows', async () => {
+    const pinia = createPinia()
+    const store = useProjectStore(pinia)
+    await store.loadProjectDetail('project-nexum')
+    const wrapper = mount(ProjectRepositoryManager, { props: { projectId: 'project-nexum' }, global: { plugins: [pinia] } })
+
+    await wrapper.get('[data-testid="repository-add"]').trigger('click')
+    await wrapper.get('[data-testid="repository-source-input"]').setValue('https://git.example.com/team/web.git')
+    expect((wrapper.get('[data-testid="repository-add"]').element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="repository-add"]').trigger('click')
+    await wrapper.get('[data-testid="repository-edit-0"]').trigger('click')
+
+    expect(wrapper.findAll('[data-testid="repository-source-input"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="repository-save"]')).toHaveLength(1)
+
+    await wrapper.get('[data-testid="repository-cancel"]').trigger('click')
+    expect(wrapper.find('[data-testid="repository-source-input"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid^="repository-remove-"]')).toHaveLength(1)
+  })
+
+  it('rejects duplicate target directories and preserves unrelated rows on cancel', async () => {
+    const pinia = createPinia()
+    const store = useProjectStore(pinia)
+    await store.loadProjectDetail('project-nexum')
+    await store.updateProjectRepositories('project-nexum', [
+      { source: 'https://git.example.com/team/frontend.git', branch: 'main' },
+    ])
+    const wrapper = mount(ProjectRepositoryManager, { props: { projectId: 'project-nexum' }, global: { plugins: [pinia] } })
+
+    await wrapper.get('[data-testid="repository-add"]').trigger('click')
+    await wrapper.get('[data-testid="repository-source-input"]').setValue('https://git.example.com/other/frontend.git')
+    await wrapper.get('[data-testid="repository-save"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('仓库目录名重复')
+    expect(store.getProjectById('project-nexum')?.repositories).toHaveLength(1)
+    expect((wrapper.get('[data-testid="repository-source-input"]').element as HTMLInputElement).value).toContain('other/frontend.git')
   })
 })

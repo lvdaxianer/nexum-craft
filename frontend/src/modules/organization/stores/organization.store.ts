@@ -45,6 +45,7 @@ export interface OrganizationUser {
   id: string
   name: string
   username: string
+  email: string
   departmentId: string
   departmentName: string
   roleName: string

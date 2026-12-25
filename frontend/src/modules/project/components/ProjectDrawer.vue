@@ -284,7 +284,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
         type="button"
         :data-tab="tab.key"
         @click="activeTab = tab.key"
-      >{{ tab.label }}<span v-if="tab.key === 'workspaces'"> {{ activeWorkspaces.length }}</span></button>
+      >{{ tab.label }}<span v-if="tab.key === 'workspaces'" class="project-drawer__tab-count">{{ activeWorkspaces.length }}</span></button>
     </nav>
     <p v-if="actionError" class="project-drawer__error" role="alert">{{ actionError }}</p>
     <p v-if="drawerLoadError" class="project-drawer__error" role="alert">{{ drawerLoadError }} <ElButton link type="primary" @click="loadDrawerData">{{ t('common.retry') }}</ElButton></p>
@@ -463,6 +463,22 @@ function handleCreated(workspace: WorkspaceRecord): void {
 .project-drawer__tab--active {
   border-color: var(--color-accent-line);
   background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.project-drawer__tab-count {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.02rem 0.38rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-text-secondary);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-drawer__tab--active .project-drawer__tab-count {
+  background: var(--color-accent-soft-strong);
   color: var(--color-accent);
 }
 

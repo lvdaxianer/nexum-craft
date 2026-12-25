@@ -204,7 +204,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":"
                                 + encryptedPasswordJson("Initial-User-123")
-                                + ",\"displayName\":\"Alice\",\"departmentId\":\"" + departmentId
+                                + ",\"displayName\":\"Alice\",\"email\":\"alice@example.com\",\"departmentId\":\"" + departmentId
                                 + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.username").value("alice"))
@@ -240,7 +240,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":"
                                 + encryptedPasswordJson("alice-password")
-                                + ",\"displayName\":\"Alice\"}"))
+                                + ",\"displayName\":\"Alice\",\"email\":\"alice@example.com\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("PASSWORD_POLICY_VIOLATION"));
     }
@@ -257,7 +257,7 @@ class OrganizationCommandEndpointTest {
         String token = login("operator");
         String body = "{\"username\":\"member\",\"password\":"
                 + encryptedPasswordJson("Fresh-Account-123")
-                + ",\"displayName\":\"重复成员\"}";
+                + ",\"displayName\":\"重复成员\",\"email\":\"member@example.com\"}";
 
         mockMvc.perform(post("/api/v1/admin/users")
                         .header("Authorization", bearer(token))
@@ -287,7 +287,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"alice\",\"password\":"
                                 + encryptedPasswordJson("Initial-User-123")
-                                + ",\"displayName\":\"Alice\",\"departmentId\":"
+                                + ",\"displayName\":\"Alice\",\"email\":\"alice@example.com\",\"departmentId\":"
                                 + "\"" + foreignDepartmentId + "\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
@@ -356,7 +356,7 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(put("/api/v1/admin/users/{id}", memberId)
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"displayName\":\"更新成员\",\"departmentId\":\""
+                        .content("{\"displayName\":\"更新成员\",\"email\":\"member@example.com\",\"departmentId\":\""
                                 + departmentId + "\",\"roleIds\":[\"" + targetRoleId + "\"]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.username").value("member"))
@@ -380,7 +380,7 @@ class OrganizationCommandEndpointTest {
         mockMvc.perform(put("/api/v1/admin/users/{id}", builtInUser.getId())
                         .header("Authorization", bearer(login("operator")))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"displayName\":\"平台管理员\",\"roleIds\":[]}"))
+                        .content("{\"displayName\":\"平台管理员\",\"email\":\"admin@example.com\",\"roleIds\":[]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("ORGANIZATION_BUILT_IN_PROTECTED"));
     }
@@ -410,7 +410,7 @@ class OrganizationCommandEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"member\",\"password\":"
                                 + encryptedPasswordJson(VALID_NEW_PASSWORD)
-                                + ",\"displayName\":\"新成员\"}"))
+                                + ",\"displayName\":\"新成员\",\"email\":\"member@example.com\"}"))
                 .andExpect(status().isConflict());
 
         UUID operatorId = userRepository.findByPlatformIdAndUsername(PLATFORM_ID, "operator")

@@ -10,6 +10,7 @@ import java.util.List;
  * @param id 用户主键
  * @param username 登录名
  * @param displayName 展示名称
+ * @param email 用户管理邮箱
  * @param departmentName 部门名称
  * @param roleCodes 角色编码
  * @param roleNames 角色名称
@@ -21,6 +22,7 @@ public record UserSummary(
         UUID id,
         String username,
         String displayName,
+        String email,
         String departmentName,
         List<String> roleCodes,
         List<String> roleNames,

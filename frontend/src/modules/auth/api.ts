@@ -19,6 +19,7 @@ export interface AuthUser {
   id: string
   name: string
   username: string
+  email?: string
   roleName: string
   departmentName: string
   roleCodes?: string[]
@@ -29,6 +30,7 @@ export interface BackendUserSummary {
   id: string
   username: string
   displayName: string
+  email?: string | null
   departmentName: string
   roleCodes?: string[]
   roleNames: string[]
@@ -53,6 +55,7 @@ export function normalizeAuthUser(response: BackendLoginResponse): AuthUser {
     id: String(response.user.id),
     name: response.user.displayName,
     username: response.user.username,
+    email: response.user.email ?? '',
     roleName: response.user.roleNames[0] ?? '',
     departmentName: response.user.departmentName,
     roleCodes: [...(response.user.roleCodes ?? [])],

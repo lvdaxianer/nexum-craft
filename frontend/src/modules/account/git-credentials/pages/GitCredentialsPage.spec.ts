@@ -22,6 +22,107 @@ describe('GitCredentialsPage', () => {
     wrapper.unmount()
   })
 
+  it('validates the required secret at field level before submit', async () => {
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
+    await wrapper.get('[data-testid="git-credential-prefix"]').setValue('https://git.example.com/')
+    await wrapper.get('[data-testid="git-credential-username"]').setValue('alice')
+    await wrapper.get('input[type="password"]').trigger('blur')
+    await flushPromises()
+
+    expect(wrapper.get('.secret-form-item').classes()).toContain('is-error')
+    wrapper.unmount()
+  })
+
+  it('shows optional commit identity overrides and explains user-management fallback', async () => {
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Git 提交人身份')
+    expect(wrapper.text()).toContain('未填写覆盖值时使用用户管理资料')
+    const inputs = wrapper.findAll('.identity-card input')
+    await inputs[0].setValue('Alice Dev')
+    await inputs[1].setValue('dev@example.com')
+    await wrapper.find('.identity-card .el-button--primary').trigger('click')
+    await flushPromises()
+
+    const store = useGitCredentialsStore()
+    expect(store.identity?.gitName).toBe('Alice Dev')
+    expect(store.identity?.gitEmail).toBe('dev@example.com')
+    wrapper.unmount()
+  })
+
+  it('closes the form drawer after a successful save and resets its fields', async () => {
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-prefix"]').setValue('https://git.example.com/team-a/')
+    await wrapper.get('[data-testid="git-credential-username"]').setValue('alice')
+    const secretInput = wrapper.findAllComponents({ name: 'ElInput' }).find((input) => input.props('type') === 'password')!
+    await secretInput.setValue('ghp_token')
+    await wrapper.get('[data-testid="git-credential-form"]').trigger('submit')
+    await flushPromises()
+
+    const store = useGitCredentialsStore()
+    expect(store.items).toHaveLength(1)
+    expect(wrapper.find('[data-testid="git-credential-form-drawer"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="git-credential-prefix"]').element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('clears secret and passphrase when switching connection types so hidden fields never block submit', async () => {
+    const store = useGitCredentialsStore()
+    store.items = [{
+      id: 'c1', matchPrefix: 'https://git.example.com/', type: 'HTTPS', username: 'alice',
+      enabled: true, secretConfigured: true, passphraseConfigured: false, updatedAt: '2026-12-25T00:00:00Z',
+    }]
+    const wrapper = mount(GitCredentialsPage, { global: { stubs: { teleport: true } } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text().includes('编辑'))!.trigger('click')
+    await flushPromises()
+
+    await wrapper.findAll('input[type="radio"]')[1].setValue('SSH')
+    await flushPromises()
+    await wrapper.findAll('input[type="password"]')[0].setValue('ssh-passphrase')
+    await wrapper.findAll('input[type="radio"]')[0].setValue('HTTPS')
+    await flushPromises()
+
+    await wrapper.findAll('input[type="password"]')[0].setValue('ghp_replacement')
+    await wrapper.get('[data-testid="git-credential-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Passphrase 仅适用于 SSH 连接方式。')
+    expect(store.findById('c1')?.type).toBe('HTTPS')
+    expect(store.findById('c1')?.passphraseConfigured).toBe(false)
+    expect(wrapper.find('[data-testid="git-credential-form-drawer"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the delete confirmation popover and clears state after deleting', async () => {
+    const store = useGitCredentialsStore()
+    store.items = [{
+      id: 'c1', matchPrefix: 'https://git.example.com/', type: 'HTTPS', username: 'alice',
+      enabled: true, secretConfigured: true, passphraseConfigured: false, updatedAt: '2026-12-25T00:00:00Z',
+    }]
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-delete"]').trigger('click')
+    await flushPromises()
+    const confirmButton = wrapper.find('[data-testid="action-confirm-submit"]')
+    expect(confirmButton.exists()).toBe(true)
+    await confirmButton.trigger('click')
+    await flushPromises()
+
+    expect(store.items).toHaveLength(0)
+    expect(wrapper.find('[data-testid="action-confirm-submit"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('updates only the affected credential when automatic matching is toggled', async () => {
     const store = useGitCredentialsStore()
     store.items = [
