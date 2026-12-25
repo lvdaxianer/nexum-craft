@@ -75,6 +75,15 @@ public enum ApiErrorCode {
     /** 项目 Git 仓库来源或目标目录发生重复冲突。 */
     PROJECT_REPOSITORY_CONFLICT(HttpStatus.CONFLICT,
             "PROJECT_REPOSITORY_CONFLICT", "项目 Git 仓库来源或目录重复"),
+    /** Git 凭据字段或来源格式不符合要求。 */
+    GIT_CREDENTIAL_INVALID(HttpStatus.BAD_REQUEST, "GIT_CREDENTIAL_INVALID", "Git 凭据参数无效"),
+    /** Git 凭据地址前缀匹配到多个同级启用凭据。 */
+    GIT_CREDENTIAL_CONFLICT(HttpStatus.CONFLICT, "GIT_CREDENTIAL_CONFLICT", "Git 凭据匹配冲突"),
+    /** Git 凭据加密主密钥未配置或不可用。 */
+    GIT_CREDENTIAL_KEY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
+            "GIT_CREDENTIAL_KEY_UNAVAILABLE", "Git 凭据服务暂不可用"),
+    /** Git 凭据资源不存在或不属于当前用户。 */
+    GIT_CREDENTIAL_NOT_FOUND(HttpStatus.NOT_FOUND, "GIT_CREDENTIAL_NOT_FOUND", "Git 凭据不存在"),
     /** CUSTOM 项目必须绑定一个已发布 Prompt。 */
     PROJECT_PROMPT_REQUIRED(HttpStatus.BAD_REQUEST, "PROJECT_PROMPT_REQUIRED", "CUSTOM 项目必须选择已发布 Prompt"),
     /** 项目已归档，不允许执行写操作。 */

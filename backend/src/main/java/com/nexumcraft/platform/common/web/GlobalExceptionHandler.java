@@ -16,6 +16,7 @@ import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
 import com.nexumcraft.platform.session.service.ConversationSessionException;
 import com.nexumcraft.platform.audit.service.AuditLogException;
+import com.nexumcraft.platform.identity.service.GitCredentialException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -129,6 +130,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ModelException.class)
     public ResponseEntity<ApiErrorResponse> handleModelException(ModelException exception) {
         LOG.warn("[模型拒绝] model request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /**
+     * 处理 Git 凭据管理中的安全业务异常。
+     *
+     * @param exception Git 凭据业务异常
+     * @return 统一 Git 凭据错误响应
+     */
+    @ExceptionHandler(GitCredentialException.class)
+    public ResponseEntity<ApiErrorResponse> handleGitCredentialException(
+            GitCredentialException exception) {
+        LOG.warn("[Git凭据拒绝] git credential request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }
