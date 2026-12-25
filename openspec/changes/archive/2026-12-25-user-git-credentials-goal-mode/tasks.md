@@ -22,7 +22,7 @@
 
 ## 5. Integration Verification
 
-- [ ] 5.1 更新受影响的 Runtime、项目初始化和 Git 凭据接口文档，执行 OpenSpec 严格校验、后端测试、前端单元测试、类型检查和生产构建；验证 `git ls-files` 不包含凭据或本地工具产物。
+- [x] 5.1 更新受影响的 Runtime、项目初始化和 Git 凭据接口文档，执行 OpenSpec 严格校验、后端测试、前端单元测试、类型检查和生产构建；验证 `git ls-files` 不包含凭据或本地工具产物。
 
 ## Workflow follow-up
 
