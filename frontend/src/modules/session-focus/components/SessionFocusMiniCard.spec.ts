@@ -150,4 +150,15 @@ describe('SessionFocusMiniCard active and recent groups', () => {
     expect(wrapper.get('[data-testid="session-mini-card"]').classes()).not.toContain('is-collapsed')
     wrapper.unmount()
   })
+
+  it('highlights only the row matching currentTargetKey prop', async () => {
+    const active = [item(1, 'RUNNING'), item(2, 'RUNNING')]
+    const { wrapper } = mountCard(active)
+    await wrapper.setProps({ currentTargetKey: active[1]?.key })
+    const rows = wrapper.findAll('.mini-session')
+    expect(rows[0]?.classes()).not.toContain('is-active')
+    expect(rows[1]?.classes()).toContain('is-active')
+    expect(rows[1]?.attributes('aria-current')).toBe('true')
+    wrapper.unmount()
+  })
 })

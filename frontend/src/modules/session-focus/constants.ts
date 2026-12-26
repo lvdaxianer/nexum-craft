@@ -10,13 +10,8 @@ export const RECENT_OPENED_STORAGE_PREFIX = 'nexum.sessionFocus.recentOpened'
 export const MONITOR_POLL_INTERVAL_MS = 5000
 export const MONITOR_MAX_BACKOFF_MS = 30000
 
-export const DEFAULT_CHAT_CACHE_LIMIT = 10
-export const MIN_CHAT_CACHE_LIMIT = 2
-export const MAX_CHAT_CACHE_LIMIT = 20
-export const HOT_CACHE_SIZE = 2
 export const MAX_LIVE_SSE = 4
 
-export const CHAT_CACHE_LIMIT_STORAGE_KEY = 'nexum.sessionFocus.cacheLimit'
 export const CARD_COLLAPSED_STORAGE_KEY = 'nexum.sessionFocus.cardCollapsed'
 
 export const PERMISSION_ALERT_DEBOUNCE_MS = 4_000
@@ -31,7 +26,8 @@ export const PERMISSION_COMPENSATION_MAX_SESSIONS = 10
 export const PERMISSION_COMPENSATION_CONCURRENCY = 2
 export const PERMISSION_SESSION_ID_CACHE_TTL_MS = 60_000
 
-export const FOCUS_QUERY_PARAM = 'focusSession'
+// 旧版本抽屉 URL 参数键：仅用于一次性重定向到完整会话路由，应用内不再生成该参数
+export const LEGACY_FOCUS_QUERY_KEY = 'focusSession'
 export const WORKSPACE_TARGET_PREFIX = 'workspace:'
 export const QUICK_TARGET_PREFIX = 'quick:'
 export const TARGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/

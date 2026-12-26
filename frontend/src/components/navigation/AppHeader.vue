@@ -7,7 +7,6 @@ import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n, type Locale } from '@/i18n'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import SystemNotifyToggle from '@/components/feedback/SystemNotifyToggle.vue'
-import SessionCachePreferenceControl from '@/modules/session-focus/components/SessionCachePreferenceControl.vue'
 
 const emit = defineEmits<{ toggleSidebar: [] }>()
 const route = useRoute()
@@ -214,8 +213,6 @@ function submitSearch() {
               >{{ t('header.langEn') }}</button>
             </div>
           </div>
-
-          <SessionCachePreferenceControl />
 
           <div class="user-menu__footer">
             <ElButton

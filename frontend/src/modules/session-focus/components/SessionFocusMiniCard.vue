@@ -1,44 +1,32 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from '@/i18n'
-import { useSessionCachePreference } from '../cache-preference'
+import { useCardPreference } from '../card-preference'
 import { selectMiniCardGroups } from '../mini-card-groups'
 import { monitorStatusLabel, monitorStatusTone } from '../labels'
 import { useSessionMonitorStore } from '../monitor.store'
 import type { SessionMonitorItem } from '../types'
 
-const props = withDefaults(defineProps<{ forceCollapsed?: boolean }>(), { forceCollapsed: false })
+const props = withDefaults(defineProps<{ currentTargetKey?: string }>(), { currentTargetKey: '' })
 const emit = defineEmits<{ select: [itemKey: string] }>()
 
 const { t } = useI18n()
 const store = useSessionMonitorStore()
-const pref = useSessionCachePreference()
-const narrowOverrideExpanded = shallowRef(false)
+const pref = useCardPreference()
 
-const isCollapsed = computed(() => props.forceCollapsed
-  ? !narrowOverrideExpanded.value
-  : pref.cardCollapsed.value)
+const isCollapsed = computed(() => pref.cardCollapsed.value)
 const groups = computed(() => selectMiniCardGroups(store.items, store.recentItems))
 const activeGroup = computed(() => groups.value.active)
 const recentGroup = computed(() => groups.value.recent)
 const totalVisible = computed(() => activeGroup.value.length + recentGroup.value.length)
 
-watch(() => props.forceCollapsed, (forced) => {
-  if (!forced) narrowOverrideExpanded.value = false
-})
-
 /**
- * 点击标题栏切换收起/展开；窄屏强制收起时只改变临时展开开关而不改用户偏好。
+ * 点击标题栏切换小卡片收起/展开并记忆本机偏好。
  *
  * @author lvdaxianer@yeah.net
- * @date 2026-12-26
+ * @date 2026-12-27
  */
 function toggleCollapsed(): void {
-  // 窄屏且抽屉打开时的强制收起只更新临时覆盖，不写入用户持久化偏好
-  if (props.forceCollapsed) {
-    narrowOverrideExpanded.value = !narrowOverrideExpanded.value
-    return
-  }
   pref.setCardCollapsed(!pref.cardCollapsed.value)
 }
 
@@ -49,22 +37,22 @@ function toggleCollapsed(): void {
  * @param stale 是否过期快照
  * @returns 展示进展文本
  * @author lvdaxianer@yeah.net
- * @date 2026-12-26
+ * @date 2026-12-27
  */
 function progressLine(text: string, stale: boolean): string {
   return stale ? `${t('sessionFocus.stalePrefix')} · ${text}` : text
 }
 
 /**
- * 判断指定行是否为当前抽屉正在展示的会话。
+ * 判断指定行是否正是当前完整会话页正在展示的会话。
  *
  * @param item 监控行
- * @returns 当前抽屉激活目标时返回 true
+ * @returns 当前路由目标键等于该行 key 时返回 true
  * @author lvdaxianer@yeah.net
- * @date 2026-12-26
+ * @date 2026-12-27
  */
 function isActiveRow(item: SessionMonitorItem): boolean {
-  return store.cacheState.drawerOpen && store.cacheState.activeTargetKey === item.key
+  return props.currentTargetKey === item.key
 }
 </script>
 
@@ -158,8 +146,6 @@ function isActiveRow(item: SessionMonitorItem): boolean {
 <style lang="scss" scoped>
 .session-mini-card {
   width: 300px;
-  flex: 0 0 300px;
-  align-self: flex-end;
   overflow: hidden;
   border: 1px solid var(--color-border-strong);
   border-radius: 10px;

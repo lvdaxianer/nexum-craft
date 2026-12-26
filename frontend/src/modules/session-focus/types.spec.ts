@@ -3,6 +3,8 @@ import {
   formatFocusTarget,
   parseFocusTarget,
   targetFromMonitorItem,
+  sessionRouteLocation,
+  resolveRouteSessionTarget,
   type SessionMonitorItem,
 } from './types'
 
@@ -48,5 +50,27 @@ describe('session-focus target key helpers', () => {
     expect(targetFromMonitorItem(quickItem)).toEqual({ kind: 'QUICK', conversationSessionId: Q_ID })
     expect(targetFromMonitorItem({ ...wsItem, workspaceId: null })).toBeUndefined()
     expect(targetFromMonitorItem({ ...quickItem, conversationSessionId: null })).toBeUndefined()
+  })
+})
+
+describe('full session page route mapping (no drawer)', () => {
+  it('maps workspace targets to workbench path and quick targets to sessions query without focusSession', () => {
+    const wsRoute = sessionRouteLocation({ kind: 'WORKSPACE', workspaceId: 'ws 1' })
+    expect(wsRoute.path).toBe('/workspaces/ws%201/session')
+    expect(wsRoute.query).toBeUndefined()
+
+    const qRoute = sessionRouteLocation({ kind: 'QUICK', conversationSessionId: Q_ID })
+    expect(qRoute).toEqual({ path: '/sessions', query: { session: Q_ID } })
+    expect(JSON.stringify(qRoute)).not.toContain('focusSession')
+  })
+
+  it('resolves current full-page session target from route info for both canonical and nested workspace paths', () => {
+    expect(resolveRouteSessionTarget(`/workspaces/${WS_ID}/session`, 'session-workbench', undefined))
+      .toEqual({ kind: 'WORKSPACE', workspaceId: WS_ID })
+    expect(resolveRouteSessionTarget(`/projects/p1/workspaces/${WS_ID}/session`, 'project-session-workbench', undefined))
+      .toEqual({ kind: 'WORKSPACE', workspaceId: WS_ID })
+    expect(resolveRouteSessionTarget('/sessions', 'sessions', Q_ID)).toEqual({ kind: 'QUICK', conversationSessionId: Q_ID })
+    expect(resolveRouteSessionTarget('/sessions', 'sessions', undefined)).toBeUndefined()
+    expect(resolveRouteSessionTarget('/projects', 'projects', Q_ID)).toBeUndefined()
   })
 })

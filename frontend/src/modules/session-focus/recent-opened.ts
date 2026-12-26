@@ -4,7 +4,7 @@ import {
   RECENT_OPENED_MAX_STORED,
   RECENT_OPENED_STORAGE_PREFIX,
 } from './constants'
-import type { KeyValueStorage } from './cache-preference'
+import type { KeyValueStorage } from './card-preference'
 import { parseFocusTarget } from './types'
 
 /**
