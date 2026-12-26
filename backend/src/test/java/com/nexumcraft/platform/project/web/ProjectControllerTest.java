@@ -281,6 +281,7 @@ class ProjectControllerTest {
         String body = objectMapper.writeValueAsString(Map.of(
                 "name", "订单服务重构",
                 "description", "项目双模型绑定测试",
+                "context", "该项目负责订单领域，优先保持接口兼容。",
                 "type", "git",
                 "source", "https://git.example.com/orders.git",
                 "textModelId", textModel.getId(),
@@ -295,6 +296,7 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.data.textModel.type").value("text-generation"))
                 .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()))
                 .andExpect(jsonPath("$.data.multimodalModel.type").value("multimodal"))
+                .andExpect(jsonPath("$.data.context").value("该项目负责订单领域，优先保持接口兼容。"))
                 .andReturn().getResponse().getContentAsString();
         String projectId = objectMapper.readTree(response).path("data").path("id").asText();
 
@@ -306,7 +308,8 @@ class ProjectControllerTest {
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()));
+                .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()))
+                .andExpect(jsonPath("$.data.context").value("该项目负责订单领域，优先保持接口兼容。"));
     }
 
     @Test
@@ -621,6 +624,7 @@ class ProjectControllerTest {
         String body = objectMapper.writeValueAsString(Map.of(
                 "name", "问答初始化项目",
                 "description", "首次工作区测试",
+                "context", "问答项目需要优先解释现有代码再提出修改。",
                 "scenario", "qa",
                 "type", "blank",
                 "source", "",
@@ -638,8 +642,12 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.data.sessionId").value("qa-session-1"))
                 .andReturn().getResponse().getContentAsString();
         JsonNode provision = objectMapper.readTree(response);
+        UUID projectId = UUID.fromString(provision.path("data").path("projectId").asText());
         org.junit.jupiter.api.Assertions.assertEquals(
-                "/projects/" + provision.path("data").path("projectId").asText()
+                "问答项目需要优先解释现有代码再提出修改。",
+                projectRepository.findById(projectId).orElseThrow().getContext());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "/projects/" + projectId
                         + "/workspaces/" + provision.path("data").path("workspaceId").asText() + "/session",
                 provision.path("data").path("sessionRoute").asText());
     }
@@ -740,11 +748,13 @@ class ProjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "资料新名称",
-                                "description", "资料新描述")))
+                                "description", "资料新描述",
+                                "context", "这是订单项目的长期上下文")))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("资料新名称"))
                 .andExpect(jsonPath("$.data.description").value("资料新描述"))
+                .andExpect(jsonPath("$.data.context").value("这是订单项目的长期上下文"))
                 .andExpect(jsonPath("$.data.source").value(""))
                 .andExpect(jsonPath("$.data.textModel.id").value(textModel.getId().toString()))
                 .andExpect(jsonPath("$.data.multimodalModel.id").value(multimodalModel.getId().toString()));
@@ -874,6 +884,31 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void shouldRejectOversizedProjectContextWithoutCreatingProject() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("text-context-size-" + System.nanoTime(),
+                ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("vision-context-size-" + System.nanoTime(),
+                ModelType.MULTIMODAL, true, PLATFORM_ID);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "name", "超长上下文项目",
+                "description", "上下文长度校验",
+                "context", "x".repeat(32001),
+                "type", "blank",
+                "source", "空白目录",
+                "textModelId", textModel.getId(),
+                "multimodalModelId", multimodalModel.getId()));
+
+        mockMvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, projectRepository.count());
     }
 
     @Test

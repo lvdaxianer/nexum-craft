@@ -29,6 +29,9 @@ public class ProjectConfiguration extends BasePlatformEntity {
     @Column(nullable = false, length = 500)
     private String description;
 
+    @Column(name = "project_context", nullable = false, columnDefinition = "TEXT")
+    private String context = "";
+
     @Enumerated(EnumType.STRING)
     @Column(name = "scenario_key", nullable = false, length = 32)
     private ProjectScenario scenario;
@@ -165,9 +168,35 @@ public class ProjectConfiguration extends BasePlatformEntity {
         this.description = description;
     }
 
+    /**
+     * 更新项目上下文并将空白内容规范化为空字符串。
+     *
+     * @param context 项目长期上下文
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    public void updateContext(String context) {
+        this.context = normalizeContext(context);
+    }
+
+    /**
+     * 更新项目名称、描述和上下文。
+     *
+     * @param name 项目名称
+     * @param description 项目描述
+     * @param context 项目长期上下文
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    public void updateMetadata(String name, String description, String context) {
+        updateMetadata(name, description);
+        updateContext(context);
+    }
+
     public String getName() { return name; }
     public UUID getOwnerId() { return ownerId; }
     public String getDescription() { return description; }
+    public String getContext() { return context; }
     public ProjectScenario getScenario() { return scenario; }
     public ProjectType getType() { return type; }
     public String getSource() { return source; }
@@ -206,5 +235,9 @@ public class ProjectConfiguration extends BasePlatformEntity {
         deleted = true;
         deletedAt = Instant.now();
         deletedBy = actorId.toString();
+    }
+
+    private String normalizeContext(String value) {
+        return value == null ? "" : value.trim();
     }
 }

@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
 public record ProjectProvisionRequest(
         @NotBlank @Size(max = 128) String name,
         @Size(max = 500) String description,
+        @Size(max = 32000) String context,
         @NotNull ProjectScenario scenario,
         @NotNull ProjectType type,
         @Size(max = 512) String source,
@@ -32,6 +33,7 @@ public record ProjectProvisionRequest(
         List<ProjectRepositoryRequest> repositories) {
     public ProjectProvisionRequest {
         description = description == null ? "" : description;
+        context = context == null ? "" : context;
         source = source == null ? "" : source;
         branch = branch == null ? "" : branch;
         skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);

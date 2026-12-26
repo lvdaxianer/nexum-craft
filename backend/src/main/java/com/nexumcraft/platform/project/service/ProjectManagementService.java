@@ -89,6 +89,8 @@ public class ProjectManagementService {
                 platformId(), actor.id(), name, request.description().trim(), request.scenario(), request.type(),
                 repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
                 models.text().getId(), models.multimodal().getId()));
+        project.updateContext(request.context());
+        projectRepository.saveAndFlush(project);
         repositoryConfigurationService.replace(project, repositories);
         snapshotService.cloneForProject(platformId(), project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
                 request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
@@ -111,6 +113,7 @@ public class ProjectManagementService {
                 name, request.description().trim(), request.scenario(), request.type(),
                 repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
                 models.text().getId(), models.multimodal().getId());
+        project.updateContext(request.context());
         ProjectConfiguration saved = projectRepository.saveAndFlush(project);
         repositoryConfigurationService.replace(saved, repositories);
         auditService.record(actor, PROJECT_UPDATED, id,
@@ -134,7 +137,7 @@ public class ProjectManagementService {
         ensureWritable(project);
         String name = request.name().trim();
         ensureUniqueName(id, name);
-        project.updateMetadata(name, request.description().trim());
+        project.updateMetadata(name, request.description().trim(), request.context());
         ProjectConfiguration saved = projectRepository.saveAndFlush(project);
         auditService.record(actor, PROJECT_UPDATED, id, "metadata=true");
         return toResponse(saved);

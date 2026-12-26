@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务模块 | 项目管理（`project-management`） |
 | 基础 URL / 版本 | `/api/v1` |
-| 模块职责 | 创建、查询、编辑和删除平台项目，支持 CUSTOM 能力组合、双模型绑定及一个项目下多个 Git 仓库 |
+| 模块职责 | 创建、查询、编辑和删除平台项目，支持可选项目上下文、CUSTOM 能力组合、双模型绑定及一个项目下多个 Git 仓库 |
 | 认证与隔离 | Bearer Access Token + `menu:projects`；所有项目和模型绑定按 `nexum.platform-id` 隔离 |
 
 ### 1.1 Controller / route 覆盖表
@@ -36,6 +36,7 @@
 {
   "name": "订单服务重构",
   "description": "支付订单服务改造",
+  "context": "该项目负责订单领域，优先保持接口兼容。",
   "type": "git",
   "source": "https://git.example.com/group/orders.git",
   "repositories": [
@@ -55,7 +56,7 @@
 }
 ```
 
-`type` 只能是 `git`、`folder`、`blank`；`name` 最长 128 字符；`description` 最长 500 字符；`source` 最长 512 字符。缺少任一模型 ID 返回 `400 VALIDATION_ERROR`；模型不存在或不属于当前平台返回 `404 NOT_FOUND`；模型停用或类型不匹配返回 `400 PROJECT_MODEL_INVALID`。
+`type` 只能是 `git`、`folder`、`blank`；`name` 最长 128 字符；`description` 最长 500 字符；`context` 可选且最长 32000 个字符，缺省或 `null` 按空字符串保存；`source` 最长 512 字符。缺少任一模型 ID 返回 `400 VALIDATION_ERROR`；模型不存在或不属于当前平台返回 `404 NOT_FOUND`；模型停用或类型不匹配返回 `400 PROJECT_MODEL_INVALID`。
 同一平台的项目名称不区分大小写且必须唯一；重复创建或改名冲突返回 `409 CONFLICT`。
 
 `repositories` 仅适用于 `type=git`。每个元素的 `source` 必填且最长 512 个字符，`purpose` 和 `branch` 最长 128 个字符；`branch` 缺省为 `main`。服务端按数组顺序保存配置，并从仓库 URL 的最后一段推导只读目录名，例如 `orders-web.git` 对应 `git/orders-web/`。客户端不得提交目录名；目录名必须安全且在同一项目内唯一。
@@ -92,18 +93,19 @@
 
 `POST /api/v1/projects`
 
-成功返回 `201`。项目写入和双模型校验在同一事务内执行。
+成功返回 `201`。项目写入和双模型校验在同一事务内执行；响应 `data.context` 返回已持久化的项目上下文。
 
 ### 3.3.1 一次性创建项目、工作区和会话
 
 `POST /api/v1/projects/provision`
 
-除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景有两种互斥方式：不选择模板时 `promptId` 可省略，也可以提供已审核、已启用、已公开的 Prompt，`skillIds` 可为空或包含多个同样可用的 Skill；选择模板时必须同时提供已发布且当前可用的 `templateId` 与具体 `templateVersion`，模板自带 Prompt，此时不得再提供独立 `promptId` 或 `skillIds`：
+除项目基本字段外，请求必须携带 `idempotencyKey`、`textModelId` 和 `multimodalModelId`。`context` 可选且最长 32000 个字符，缺省或 `null` 按空字符串保存。`scenario` 可为 `qa`、`delivery` 或 `custom`；`type` 可为 `git`、`folder`、`blank`。`custom` 场景有两种互斥方式：不选择模板时 `promptId` 可省略，也可以提供已审核、已启用、已公开的 Prompt，`skillIds` 可为空或包含多个同样可用的 Skill；选择模板时必须同时提供已发布且当前可用的 `templateId` 与具体 `templateVersion`，模板自带 Prompt，此时不得再提供独立 `promptId` 或 `skillIds`：
 
 ```json
 {
   "name": "订单服务重构",
   "description": "自定义交付能力组合",
+  "context": "本项目的长期约束与技术背景。",
   "scenario": "custom",
   "type": "git",
   "source": "https://git.example.com/group/orders-web.git",
@@ -182,7 +184,7 @@
 
 `PUT /api/v1/projects/{id}`
 
-请求体与创建相同，并支持按数组顺序替换当前项目的 Git 仓库配置。提交多仓库时服务端会原子校验所有来源和目录名；任一仓库非法或冲突时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
+请求体与创建相同，并支持按数组顺序替换当前项目的 Git 仓库配置。提交多仓库时服务端会原子校验所有来源和目录名；任一仓库非法或冲突时保留原项目，不留下半成品绑定。`context` 会覆盖当前项目上下文；省略或提交 `null` 会清空上下文。归档项目返回 `409 PROJECT_ARCHIVED`。
 
 ### 3.5 编辑项目名称和描述
 
@@ -191,8 +193,8 @@
 | 项目 | 内容 |
 | --- | --- |
 | 接口名称 | 部分更新项目资料 |
-| 接口用途 | 只修改项目名称和描述，避免资料编辑受无关项目配置字段影响 |
-| 业务场景 | 项目设置页编辑器保存活动项目资料；服务端只更新名称和描述，保留来源、类型及模型绑定 |
+| 接口用途 | 只修改项目名称、描述和项目上下文，避免资料编辑受无关项目配置字段影响 |
+| 业务场景 | 项目设置页编辑器保存活动项目资料；服务端只更新名称、描述和上下文，保留来源、类型及模型绑定 |
 | 权限要求 | 已认证用户；项目必须属于当前平台且未归档 |
 | 幂等性 | 幂等；相同项目资料重复提交得到相同资源状态，不需要幂等键 |
 | 版本 | `/api/v1` |
@@ -230,12 +232,13 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 ##### requestBody
 
-请求体为 JSON 对象，只允许承载资料字段；未知字段按现有 Jackson 配置处理。名称去除首尾空白后不能为空且最长 128 个字符；描述可为空且最长 500 个字符。
+请求体为 JSON 对象，只允许承载资料字段；未知字段按现有 Jackson 配置处理。名称去除首尾空白后不能为空且最长 128 个字符；描述可为空且最长 500 个字符；上下文可为空且最长 32000 个字符。
 
 ```json
 {
   "name": "订单服务重构",
-  "description": "支付订单服务改造"
+  "description": "支付订单服务改造",
+  "context": "该项目负责订单领域，优先保持接口兼容。"
 }
 ```
 
@@ -243,6 +246,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 | --- | --- | --- | --- | --- | --- | --- |
 | `name` | string | 是 | 无 | 去空白后 1-128 个字符；同一平台未删除项目中唯一 | `订单服务重构` | 新项目名称 |
 | `description` | string/null | 否 | `""` | 最长 500 个字符 | `支付订单服务改造` | 新项目描述；缺省或 null 按空字符串保存 |
+| `context` | string/null | 否 | `""` | 最长 32000 个字符 | `该项目负责订单领域，优先保持接口兼容。` | 项目长期上下文；缺省或 null 按空字符串保存 |
 
 本请求不接收 `source`、`type`、`scenario`、`textModelId` 或 `multimodalModelId`；这些字段保持原值。
 
@@ -250,7 +254,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 | HTTP 状态码 | 业务含义 | 触发条件 | 调用方处理 |
 | --- | --- | --- | --- |
-| `200 OK` | 更新成功 | 名称和描述通过校验且项目处于活动状态 | 使用响应 `data` 覆盖本地项目资料 |
+| `200 OK` | 更新成功 | 名称、描述和上下文通过校验且项目处于活动状态 | 使用响应 `data` 覆盖本地项目资料 |
 | `400 Bad Request` | 参数错误 | 名称为空或字段超过长度限制 | 修正名称/描述后重试；保留用户草稿 |
 | `401 Unauthorized` | 未认证 | Authorization 缺失或失效 | 重新认证 |
 | `404 Not Found` | 项目不存在 | 项目不属于当前平台、已逻辑删除或不存在 | 刷新项目列表，不要重复提交 |
@@ -259,7 +263,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 响应 Header：成功或失败均由服务端返回 `X-Trace-Id`；响应 Cookie：不适用。
 
-成功响应的 `data` 是完整项目响应，至少包含 `id`、`name`、`description`、`source`、`repositories`、`textModel`、`multimodalModel` 和 `archived`。调用方必须以服务端返回值同步项目抽屉、详情缓存和列表。
+成功响应的 `data` 是完整项目响应，至少包含 `id`、`name`、`description`、`context`、`source`、`repositories`、`textModel`、`multimodalModel` 和 `archived`。调用方必须以服务端返回值同步项目抽屉、详情缓存和列表。
 
 ```json
 {
@@ -269,6 +273,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
     "id": "01JPROJECT000000000000000001",
     "name": "订单服务重构",
     "description": "支付订单服务改造",
+    "context": "该项目负责订单领域，优先保持接口兼容。",
     "source": "",
     "repositories": [],
     "archived": false
@@ -285,7 +290,7 @@ curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadat
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Content-Type: application/json' \
   --header 'Accept: application/json' \
-  --data '{"name":"订单服务重构","description":"支付订单服务改造"}'
+  --data '{"name":"订单服务重构","description":"支付订单服务改造","context":"该项目负责订单领域，优先保持接口兼容。"}'
 ```
 
 #### 3.4.1 仓库维护后的 AI 同步语义

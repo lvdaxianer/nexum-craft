@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Size;
  *
  * @param name 项目名称
  * @param description 项目描述
+ * @param context 项目长期上下文
  * @param scenario 云端工作场景
  * @param type 项目类型
  * @param source 旧单仓库或普通目录来源
@@ -26,6 +27,7 @@ import jakarta.validation.constraints.Size;
 public record ProjectRequest(
         @NotBlank @Size(max = 128) String name,
         @Size(max = 500) String description,
+        @Size(max = 32000) String context,
         ProjectScenario scenario,
         @NotNull ProjectType type,
         @Size(max = 512) String source,
@@ -38,6 +40,7 @@ public record ProjectRequest(
         List<ProjectRepositoryRequest> repositories) {
     public ProjectRequest {
         description = description == null ? "" : description;
+        context = context == null ? "" : context;
         scenario = scenario == null ? ProjectScenario.DELIVERY : scenario;
         source = source == null ? "" : source;
         skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
