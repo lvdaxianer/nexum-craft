@@ -94,6 +94,7 @@ export async function createDeliveryRuntime(
       })
       const runtime = createLocalRuntime({
         persistence,
+        dataDirectory: runtimeDataDirectory(),
         model: modelPort,
         modelConfig: persistence.modelConfig,
         pluginRegistry: createDeliveryPluginRegistry(),
@@ -104,6 +105,7 @@ export async function createDeliveryRuntime(
     }
     const runtime = createLocalRuntime({
       persistence,
+      dataDirectory: runtimeDataDirectory(),
       modelConfig: persistence.modelConfig,
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
@@ -113,4 +115,9 @@ export async function createDeliveryRuntime(
     await persistence.close()
     throw error
   }
+}
+
+function runtimeDataDirectory(): string | undefined {
+  const value = process.env.NEXUM_RUNTIME_ROOT?.trim()
+  return value || undefined
 }

@@ -241,6 +241,8 @@ Runtime 必须先能连接 PostgreSQL 并监听 `127.0.0.1:4317`，Backend 才�
 2. 插件文件随发布物存在于 Runtime 旁的 `plugins/token-usage/` 目录，至少包括 `plugin.json` 和 `index.ts`；仅有清单而没有文件会导致激活失败。
 3. `NEXUM_USAGE_SINK_URL` 和 `NEXUM_USAGE_SINK_TOKEN` 出现在 Runtime 实际加载的 `EnvironmentFile` 中。本机服务使用 `/opt/nexum-craft/conf/nexum-craft.env`，只写入 secret 文件但未写入该文件不会生效。
 
+升级到 `nexum-ai@1.2.0` 后，还必须把 `NEXUM_SKILL_STORAGE_ROOT` 传入 `startNexumServer({ skillRoot })`。只在 Backend 配置该变量、而 Runtime 启动器没有接收它时，Runtime 进程和插件都可能正常，但创建会话后的个人 Skill 同步会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。部署验收必须包含一次带个人 Skill 的真实会话创建，不能只检查 `/health/ready`。
+
 可用以下方式验证，不要回显 Token：
 
 ```bash
