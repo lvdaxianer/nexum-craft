@@ -116,7 +116,8 @@ class SkillResourceUploadServiceTest {
     @Test
     void shouldUploadPersonalSkillAsImmediatelyUsable() {
         UUID ownerId = TestIds.id(31L);
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "skill"))
                 .thenReturn(Optional.empty());
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenReturn(new StoredSkillFile("skills/personal/package.zip", 32L, "sha-personal"));
@@ -142,7 +143,8 @@ class SkillResourceUploadServiceTest {
         when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
                 new SkillPackage("A", "one", List.of()),
                 new SkillPackage("B", "two", List.of()))));
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate(anyString(), anyString()))
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                anyString(), any(UUID.class), anyString()))
                 .thenReturn(Optional.empty());
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenAnswer(invocation -> new StoredSkillFile(
@@ -165,17 +167,19 @@ class SkillResourceUploadServiceTest {
                 .saveAndFlush(any(SkillResourceVersion.class));
     }
 
-    /** 个人批次中的公共同名 Skill 应忽略，其他 Skill 仍应上传。 */
+    /** 个人上传与公共 Skill 同名时仍应创建个人资源。 */
     @Test
-    void shouldIgnorePublicDuplicateAndUploadRemainingPersonalSkills() {
+    void shouldUploadPersonalSkillWhenPublicNameExists() {
         UUID ownerId = TestIds.id(33L);
         SkillResource publicSkill = SkillResource.create("platform-a", draft("Public Skill"));
         when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
                 new SkillPackage("Public Skill", "public", List.of()),
                 new SkillPackage("Private Skill", "private", List.of()))));
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "public skill"))
-                .thenReturn(Optional.of(publicSkill));
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "private skill"))
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "public skill"))
+                .thenReturn(Optional.empty());
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "private skill"))
                 .thenReturn(Optional.empty());
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
                 .thenAnswer(invocation -> new StoredSkillFile(
@@ -187,28 +191,34 @@ class SkillResourceUploadServiceTest {
         List<SkillResource> resources = service.uploadPersonal(
                 "platform-a", ownerId, upload("skills.zip"));
 
-        assertThat(resources).hasSize(1).extracting(SkillResource::getName)
-                .containsExactly("Private Skill");
-        verify(storage).store(anyString(), any(), anyLong(), eq("application/zip"));
+        assertThat(resources).hasSize(2).extracting(SkillResource::getName)
+                .containsExactly("Public Skill", "Private Skill");
+        verify(storage, org.mockito.Mockito.times(2))
+                .store(anyString(), any(), anyLong(), eq("application/zip"));
         assertThat(publicSkill.isPersonal()).isFalse();
     }
 
-    /** 全部个人 Skill 都与公共资源同名时应成功返回空结果。 */
+    /** 个人上传同名公共 Skill 时仍应成功创建个人资源。 */
     @Test
-    void shouldReturnEmptyWhenEveryPersonalSkillIsPublicDuplicate() {
+    void shouldCreatePersonalSkillWhenPublicNameExists() {
         UUID ownerId = TestIds.id(35L);
         SkillResource publicSkill = SkillResource.create("platform-a", draft("Public Skill"));
         when(validator.inspect(any(), anyString())).thenReturn(new SkillPackageInspection(List.of(
                 new SkillPackage("Public Skill", "public", List.of()))));
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "public skill"))
-                .thenReturn(Optional.of(publicSkill));
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "public skill"))
+                .thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(new StoredSkillFile("skills/personal/public-name.zip", 32L, "sha-personal"));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         List<SkillResource> resources = service.uploadPersonal(
                 "platform-a", ownerId, upload("skills.zip"));
 
-        assertThat(resources).isEmpty();
-        verify(storage, never()).store(anyString(), any(), anyLong(), anyString());
-        verify(repository, never()).saveAndFlush(any());
+        assertThat(resources).hasSize(1).first().extracting(SkillResource::isPersonal).isEqualTo(true);
+        verify(storage).store(anyString(), any(), anyLong(), anyString());
     }
 
     /** 当前用户已有同名个人 Skill 时应继续走个人版本更新。 */
@@ -218,7 +228,8 @@ class SkillResourceUploadServiceTest {
         SkillResource existing = SkillResource.createPersonal(
                 "platform-a", ownerId, draft("Skill"));
         ReflectionTestUtils.setField(existing, "id", TestIds.id(34L));
-        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "skill"))
                 .thenReturn(Optional.of(existing));
         when(versionRepository.findMaxVersionBySkillResourceId(existing.getId())).thenReturn(1L);
         when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
@@ -232,6 +243,28 @@ class SkillResourceUploadServiceTest {
 
         assertThat(resources).containsExactly(existing);
         assertThat(existing.getVersion()).isEqualTo(2L);
+        verify(storage).store(anyString(), any(), anyLong(), eq("application/zip"));
+    }
+
+    /** 公共上传与个人 Skill 同名时应创建独立公共资源。 */
+    @Test
+    void shouldUploadPublicSkillWhenPersonalNameExists() {
+        SkillResource personal = SkillResource.createPersonal(
+                "platform-a", TestIds.id(37L), draft("Skill"));
+        when(repository.findByPlatformIdAndNormalizedNameForUpdate("platform-a", "skill"))
+                .thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(new StoredSkillFile("skills/public/skill.zip", 32L, "sha-public"));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        SkillResource resource = service.upload("platform-a", upload("skill.zip"));
+
+        assertThat(resource.isPersonal()).isFalse();
+        assertThat(resource.getReviewStatus())
+                .isEqualTo(com.nexumcraft.platform.skill.domain.SkillReviewStatus.PENDING);
+        assertThat(personal.isPersonal()).isTrue();
         verify(storage).store(anyString(), any(), anyLong(), eq("application/zip"));
     }
 

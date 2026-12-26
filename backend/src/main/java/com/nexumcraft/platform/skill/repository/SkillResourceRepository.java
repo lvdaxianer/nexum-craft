@@ -56,21 +56,34 @@ public interface SkillResourceRepository extends JpaRepository<SkillResource, UU
     List<SkillResource> findByPlatformIdAndIdInAndDeletedFalse(String platformId, Collection<UUID> ids);
 
     /**
-     * 按平台和规范化名称锁定查询资源。
+     * 按平台和规范化名称锁定公共 Skill。
      *
      * @param platformId 平台标识
      * @param normalizedName 规范化名称
-     * @return 资源
+     * @return 公共 Skill
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select skill from SkillResource skill
             where skill.platformId = :platformId
+              and skill.ownerId is null
               and skill.normalizedName = :normalizedName
               and skill.deleted = false
             """)
     Optional<SkillResource> findByPlatformIdAndNormalizedNameForUpdate(
             String platformId, String normalizedName);
+
+    /** 按平台、个人所有者和规范化名称锁定个人 Skill。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select skill from SkillResource skill
+            where skill.platformId = :platformId
+              and skill.ownerId = :ownerId
+              and skill.normalizedName = :normalizedName
+              and skill.deleted = false
+            """)
+    Optional<SkillResource> findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+            String platformId, UUID ownerId, String normalizedName);
 
     /**
      * 按平台和主键锁定查询资源。
