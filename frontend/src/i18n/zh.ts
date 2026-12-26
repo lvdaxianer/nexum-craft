@@ -257,6 +257,8 @@ export const zh: Record<string, string> = {
   'git.prefixLabel': 'Git 地址前缀',
   'git.prefixPlaceholder': '例如 https://git.example.com/team-a/',
   'git.prefixHint': '支持 HTTPS、ssh:// 和 SCP 地址；更长的路径优先匹配。',
+  'git.prefixExample': '格式示例：HTTPS 主机 https://git.example.com/；团队路径 https://git.example.com/team-a/。',
+  'git.prefixInvalid': 'Git 地址前缀格式不正确，请使用 https://git.example.com/ 或 https://git.example.com/team-a/ 这类地址。',
   'git.usernameLabel': 'Git 账号',
   'git.usernamePlaceholder': '例如 alice 或 git',
   'git.secretHttps': 'Access Token',

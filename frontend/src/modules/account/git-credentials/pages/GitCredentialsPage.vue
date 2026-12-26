@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
 import {
@@ -30,6 +30,7 @@ const formMode = shallowRef<'create' | 'edit'>('create')
 const editingId = shallowRef<string | null>(null)
 const formSubmitting = shallowRef(false)
 const formError = shallowRef('')
+const formErrorField = shallowRef<'matchPrefix' | 'username' | 'secret' | 'passphrase' | null>(null)
 const pageError = shallowRef('')
 const loadFailed = shallowRef(false)
 const pendingId = shallowRef<string | null>(null)
@@ -39,7 +40,7 @@ const deleteId = shallowRef<string | null>(null)
 const deleteReference = shallowRef<HTMLElement | null>(null)
 const deleteError = shallowRef('')
 const identityFormRef = shallowRef<FormInstance>()
-const identityForm = shallowRef<GitCommitIdentityInput>({ gitName: '', gitEmail: '' })
+const identityForm = reactive<GitCommitIdentityInput>({ gitName: '', gitEmail: '' })
 const identitySubmitting = shallowRef(false)
 const identityError = shallowRef('')
 const deleteTarget = computed(() => store.findById(deleteId.value))
@@ -54,6 +55,7 @@ function openCreate() {
   formMode.value = 'create'
   editingId.value = null
   formError.value = ''
+  formErrorField.value = null
   copyError.value = ''
   formOpen.value = true
 }
@@ -62,6 +64,7 @@ function openEdit(id: string) {
   formMode.value = 'edit'
   editingId.value = id
   formError.value = ''
+  formErrorField.value = null
   copyError.value = ''
   formOpen.value = true
 }
@@ -70,6 +73,7 @@ function closeForm() {
   if (!formSubmitting.value && !copyPendingId.value) {
     formOpen.value = false
     formError.value = ''
+    formErrorField.value = null
     copyError.value = ''
   }
 }
@@ -78,17 +82,52 @@ async function saveCredential(input: GitCredentialInput) {
   if (formSubmitting.value) return
   formSubmitting.value = true
   formError.value = ''
+  formErrorField.value = null
   try {
     if (formMode.value === 'create') await store.create(input)
     else if (editingId.value) await store.update(editingId.value, input)
     formOpen.value = false
     formError.value = ''
+    formErrorField.value = null
     ElMessage.success(t('git.saveSuccess'))
   } catch (error) {
-    formError.value = error instanceof Error ? error.message : t('git.saveFailed')
+    const field = resolveCredentialErrorField(error)
+    formErrorField.value = field
+    formError.value = field === 'matchPrefix'
+      ? t('git.prefixInvalid')
+      : error instanceof Error ? error.message : t('git.saveFailed')
   } finally {
     formSubmitting.value = false
   }
+}
+
+/**
+ * 解析凭据接口返回的安全字段详情。
+ *
+ * @param error 接口或表单捕获的未知错误
+ * @return 可映射到凭据表单的字段名，无法识别时返回 null
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function resolveCredentialErrorField(error: unknown): 'matchPrefix' | 'username' | 'secret' | 'passphrase' | null {
+  if (!error || typeof error !== 'object') return null
+  const candidate = error as { code?: unknown; details?: unknown }
+  if (candidate.code !== 'GIT_CREDENTIAL_INVALID' || !candidate.details || typeof candidate.details !== 'object') return null
+  const field = (candidate.details as { field?: unknown }).field
+  return field === 'matchPrefix' || field === 'username' || field === 'secret' || field === 'passphrase'
+    ? field
+    : null
+}
+
+/**
+ * 用户重新编辑凭据时清除上一次提交错误。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function clearFormError() {
+  formError.value = ''
+  formErrorField.value = null
 }
 
 async function toggleCredential(id: string, enabled: boolean) {
@@ -180,7 +219,10 @@ async function retryLoad() {
 }
 
 function syncIdentityForm() {
-  identityForm.value = { gitName: identity.value?.gitName ?? '', gitEmail: identity.value?.gitEmail ?? '' }
+  Object.assign(identityForm, {
+    gitName: identity.value?.gitName ?? '',
+    gitEmail: identity.value?.gitEmail ?? '',
+  })
 }
 
 async function saveIdentity() {
@@ -190,7 +232,7 @@ async function saveIdentity() {
   identitySubmitting.value = true
   identityError.value = ''
   try {
-    await store.updateIdentity({ ...identityForm.value })
+    await store.updateIdentity({ ...identityForm })
     ElMessage.success(t('git.identitySaveSuccess'))
   } catch (error) {
     identityError.value = error instanceof Error ? error.message : t('git.identitySaveFailed')
@@ -260,10 +302,10 @@ onMounted(() => {
       >
         <div class="identity-card__fields">
           <ElFormItem :label="t('git.identityNameLabel')" prop="gitName">
-            <ElInput v-model="identityForm.gitName" clearable :disabled="identitySubmitting" :placeholder="t('git.identityNamePlaceholder')" />
+            <ElInput v-model="identityForm.gitName" clearable :disabled="identitySubmitting || identityLoading" :placeholder="t('git.identityNamePlaceholder')" />
           </ElFormItem>
           <ElFormItem :label="t('git.identityEmailLabel')" prop="gitEmail">
-            <ElInput v-model="identityForm.gitEmail" clearable :disabled="identitySubmitting" :placeholder="t('git.identityEmailPlaceholder')" />
+            <ElInput v-model="identityForm.gitEmail" clearable :disabled="identitySubmitting || identityLoading" :placeholder="t('git.identityEmailPlaceholder')" />
           </ElFormItem>
         </div>
         <p v-if="identityError" class="notice notice--error identity-card__error" role="alert">{{ identityError }}</p>
@@ -427,8 +469,10 @@ onMounted(() => {
       :credential-id="editingId"
       :submitting="formSubmitting"
       :submit-error="formError || copyError"
+      :submit-error-field="formErrorField"
       :copying="editingId !== null && copyPendingId === editingId"
       @close="closeForm"
+      @clear-error="clearFormError"
       @copy="editingId && copyCredential(editingId)"
       @submit="saveCredential"
     />
