@@ -22,7 +22,7 @@ class WorkspaceCopyOnWriteStorageTest {
         WorkspaceCopyOnWriteStorage storage = new WorkspaceCopyOnWriteStorage(root,
                 (from, to) -> {
                     Files.copy(from, to);
-                    return WorkspaceStorageMode.COPY_FALLBACK;
+                    return WorkspaceStorageMode.REFLINK;
                 });
 
         WorkspaceCopyOnWriteStorage.Preparation first = storage.cloneWorkspace(
@@ -51,7 +51,7 @@ class WorkspaceCopyOnWriteStorageTest {
         WorkspaceCopyOnWriteStorage storage = new WorkspaceCopyOnWriteStorage(root,
                 (from, to) -> {
                     Files.copy(from, to);
-                    return WorkspaceStorageMode.COPY_FALLBACK;
+                    return WorkspaceStorageMode.REFLINK;
                 });
 
         WorkspaceCopyOnWriteStorage.Preparation mainPreparation = storage.cloneWorkspace(
@@ -71,7 +71,7 @@ class WorkspaceCopyOnWriteStorageTest {
         WorkspaceCopyOnWriteStorage storage = new WorkspaceCopyOnWriteStorage(root,
                 (from, to) -> {
                     Files.copy(from, to);
-                    return WorkspaceStorageMode.COPY_FALLBACK;
+                    return WorkspaceStorageMode.REFLINK;
                 });
         WorkspaceCopyOnWriteStorage.Preparation preparation = storage.cloneWorkspace(
                 source, root.resolve("workspace"), "project-1");
@@ -80,5 +80,23 @@ class WorkspaceCopyOnWriteStorageTest {
 
         assertThat(Files.exists(preparation.baseline())).isFalse();
         assertThat(Files.exists(root.resolve("workspace/README.md"))).isTrue();
+    }
+
+    @Test
+    void rejectsUnsupportedCopyOnWriteInsteadOfCreatingAFullDuplicate() throws IOException {
+        Path source = root.resolve("source");
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("README.md"), "readme");
+        WorkspaceCopyOnWriteStorage storage = new WorkspaceCopyOnWriteStorage(root,
+                (from, to) -> {
+                    Files.copy(from, to);
+                    return WorkspaceStorageMode.COPY_FALLBACK;
+                });
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> storage.cloneWorkspace(
+                source, root.resolve("workspace"), "project-1"))
+                .isInstanceOf(WorkspaceStorageException.class)
+                .hasMessageContaining("Copy-on-Write");
+        assertThat(Files.exists(root.resolve("workspace/README.md"))).isFalse();
     }
 }

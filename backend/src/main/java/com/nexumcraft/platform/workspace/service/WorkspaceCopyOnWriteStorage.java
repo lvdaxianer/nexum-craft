@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
  * 管理工作区的不可变内容基线和写时复制物化。
  *
  * <p>基线按受控目录内容哈希命名，同一平台根目录下相同内容只保留一份。工作区优先使用
- * 操作系统的 reflink 克隆；不支持时回退到普通复制，保证正确性优先于磁盘优化。写入前
+ * 操作系统的 reflink 克隆；不支持时拒绝创建 Git 工作区，避免静默退化成大量完整复制。写入前
  * 通过临时文件替换目标，避免任何共享 inode 被原地覆盖。</p>
  */
 @Service
@@ -52,6 +52,7 @@ public class WorkspaceCopyOnWriteStorage {
         String baselineKey = contentHash(checkedSource);
         Path baseline = baselinePath(baselineScope, baselineKey);
         boolean reused = Files.isDirectory(baseline);
+        boolean baselineCreated = false;
         try {
             if (!reused) {
                 Path staging = baseline.resolveSibling(baseline.getFileName() + ".pending-" + System.nanoTime());
@@ -63,6 +64,7 @@ public class WorkspaceCopyOnWriteStorage {
                 } catch (java.nio.file.AtomicMoveNotSupportedException exception) {
                     Files.move(staging, baseline);
                 }
+                baselineCreated = true;
                 makeReadOnly(baseline);
             }
             deleteTree(checkedTarget);
@@ -72,6 +74,7 @@ public class WorkspaceCopyOnWriteStorage {
             return new Preparation(baselineKey, baseline, mode, reused);
         } catch (IOException | RuntimeException exception) {
             deleteTree(checkedTarget);
+            if (baselineCreated) deleteTree(baseline);
             throw exception instanceof WorkspaceStorageException storageException
                     ? storageException : new WorkspaceStorageException("工作区基线物化失败", exception);
         }
@@ -119,7 +122,9 @@ public class WorkspaceCopyOnWriteStorage {
                     Files.createDirectories(destination.getParent());
                     if (preferClone) {
                         WorkspaceStorageMode cloned = fileCloneStrategy.cloneFile(path, destination);
-                        if (cloned == WorkspaceStorageMode.COPY_FALLBACK) mode = WorkspaceStorageMode.COPY_FALLBACK;
+                        if (cloned != WorkspaceStorageMode.REFLINK) {
+                            throw new WorkspaceStorageException("当前文件系统不支持安全的工作区 Copy-on-Write");
+                        }
                     } else {
                         Files.copy(path, destination, StandardCopyOption.COPY_ATTRIBUTES);
                     }
@@ -218,8 +223,7 @@ public class WorkspaceCopyOnWriteStorage {
                     Thread.currentThread().interrupt();
                 }
             }
-            Files.copy(source, target, StandardCopyOption.COPY_ATTRIBUTES);
-            return WorkspaceStorageMode.COPY_FALLBACK;
+            throw new WorkspaceStorageException("当前文件系统不支持安全的工作区 Copy-on-Write");
         }
     }
 }

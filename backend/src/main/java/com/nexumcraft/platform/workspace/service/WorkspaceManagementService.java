@@ -198,9 +198,14 @@ public class WorkspaceManagementService {
         copy.assignPath(targetPath.toString());
         workspaceRepository.saveAndFlush(copy);
         createWorkspaceLayout(targetPath, copy.getType());
-        WorkspaceCopyOnWriteStorage.Preparation preparation = copyOnWriteStorage.cloneWorkspace(
-                Path.of(source.getPath()), targetPath, project.getId().toString());
-        copy.assignStorage(preparation.baselineKey(), preparation.mode());
+        if (hasGitSource) {
+            WorkspaceCopyOnWriteStorage.Preparation preparation = copyOnWriteStorage.cloneWorkspace(
+                    Path.of(source.getPath()), targetPath, project.getId().toString());
+            copy.assignStorage(preparation.baselineKey(), preparation.mode());
+        } else {
+            copyDirectory(Path.of(source.getPath()), targetPath);
+            copy.assignStorage("", com.nexumcraft.platform.workspace.domain.WorkspaceStorageMode.DIRECT);
+        }
         workspaceRepository.saveAndFlush(copy);
         WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
                 platformId(), copy.getId(), INITIALIZE_TASK_KEY, "初始化克隆工作区"));
