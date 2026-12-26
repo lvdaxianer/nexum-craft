@@ -34,7 +34,9 @@ const server = await startNexumServer({
   persistence: bundle.persistence,
   attachmentRoot,
   skillRoot: process.env.NEXUM_SKILL_STORAGE_ROOT?.trim(),
-  ...(attachmentMaxResourceBytes !== undefined ? { attachmentMaxResourceBytes } : {}),
+  ...(attachmentMaxResourceBytes !== undefined
+    ? { attachmentMaxFileBytes: attachmentMaxResourceBytes }
+    : {}),
   ...(attachmentMaxChunkBytes !== undefined ? { attachmentMaxChunkBytes } : {}),
   corsOrigins: (process.env.NEXUM_CORS_ORIGINS ?? "http://localhost:5173")
     .split(",")
