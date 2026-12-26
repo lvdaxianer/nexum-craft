@@ -388,6 +388,7 @@ Path 参数：不适用。
 | --- | --- | --- | --- | --- | --- | --- |
 | `page` | integer | 否 | `0` | `>= 0` 整数 | `0` | 页码，从 0 开始 |
 | `size` | integer | 否 | `10` | 整数，最小 1、最大 10 | `10` | 每页返回条数上限 |
+| `recentKeys` | string 或 string 数组 | 否 | 无 | 最多 10 个；元素格式为 `workspace:<uuid>` 或 `quick:<uuid>`，支持逗号分隔或重复参数 | `quick:<uuid1>,workspace:<uuid2>` | 最近打开目标过滤键（用于「最近打开」分组）；作为只读筛选元信息放在 query 中，不放在 body |
 
 ##### Form or other parameters
 
@@ -418,7 +419,7 @@ Path 参数：不适用。
 | HTTP 状态码 | 业务错误码 | 业务含义 | 触发条件 | 调用方处理 |
 | --- | --- | --- | --- | --- |
 | `200 OK` | `OK`（envelope `code`） | 查询成功（含部分下游降级） | 参数与权限通过；即使 Runtime 部分/全部不可用也返回本状态 | 读取 `data.items` 增量更新小卡片 |
-| `400 Bad Request` | `VALIDATION_ERROR` | 分页参数越界或非法 | `size` <1 或 >10、`page` <0 或非整数 | 修正 `page`/`size` 后重试，不重发原非法值 |
+| `400 Bad Request` | `VALIDATION_ERROR` | 分页参数或最近键数量越界 | `size` <1 或 >10、`page` <0 或非整数、`recentKeys` 值数量 >10 | 修正 `page`/`size`/`recentKeys` 后重试，不重发原非法值 |
 | `401 Unauthorized` | `UNAUTHORIZED` | 未认证或 Access Token 失效 | 未携带 Token 或 Token 无效 | 走既有 token 刷新或重新登录流程 |
 | `403 Forbidden` | `FORBIDDEN` | 已认证但无菜单权限 | 既无 `menu:sessions` 也无 `menu:projects`（非超管） | 停止请求监控接口，不循环重试 |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | 平台内部或数据库查询异常 | 非预期内部错误（下游 Runtime 单点失败不会触发） | 保留旧列表并按指数退避重试，带 `traceId` 报障 |
@@ -477,7 +478,8 @@ Path 参数：不适用。
     ],
     "page": 0,
     "pageSize": 10,
-    "hasNext": false
+    "hasNext": false,
+    "recentItems": []
   }
 }
 ```
@@ -503,8 +505,10 @@ Path 参数：不适用。
 | `data.page` | integer | 必有 | 否 | `0` | 实际请求的页码（0 起始） |
 | `data.pageSize` | integer | 必有 | 否 | `10` | 实际请求的每页条数 |
 | `data.hasNext` | boolean | 必有 | 否 | `false` | 有界候选池排序后是否还有下一页 |
+| `data.recentItems` | array<object> | 必有 | 否 | `[]` | 按规范化 `recentKeys` 请求顺序排列的可访问最近目标监控项；元素字段与 `data.items[]` 完全相同；未传 `recentKeys` 或全部不可访问/无权限时为空数组 |
+| `data.recentItems[]` | object | 必有 | 否 | 同 `data.items[]` | 字段定义同 `data.items[]`；不存在、已归档、已删除或不属于当前主体的目标 key 会被服务端静默排除，不会出现在本数组中 |
 
-响应安全与降级约定：响应不包含 Runtime 管理令牌、Runtime 内部地址或物理目录路径，也不直接返回 Runtime 原始 `sessionId` 字符串字段（目标解析由前端走工作区绑定接口或快速会话 ID）。服务端对相同 `(platformId, actorId, platformWide, page, size)` 有带抖动的约 2.5 秒短 TTL 缓存与单飞重载，多个标签页同时轮询不会线性放大 Runtime 压力。下游 Runtime 调用使用非阻塞 `sendAsync` 事件循环客户端，专用信号量并发上限 8，连接超时 800ms、请求超时 1200ms、单次整体超时 1400ms、整批等待预算 1800ms；单个会话失败/超时时复用最近成功快照并设 `stale=true`（无历史快照的失败候选跳过），整批异常/超时最多降级为空 `items` 并返回 `200`，调用方仍按本地退避策略重试。
+响应安全与降级约定：响应不包含 Runtime 管理令牌、Runtime 内部地址或物理目录路径，也不直接返回 Runtime 原始 `sessionId` 字符串字段（目标解析由前端走工作区绑定接口或快速会话 ID）。服务端对相同 `(platformId, actorId, platformWide, page, size, recentKeys)`（其中 `recentKeys` 为规范化去重后的小写 UUID 键列表）有带抖动的约 2.5 秒短 TTL 缓存与单飞重载。单次请求会把基础候选与 `recentKeys` 定向查询到的归属内候选按稳定键去重后合并，只做一次有界并发 Runtime 状态聚合，因此 `recentItems` 中的重叠会话不会重复拉取 `/state`；定向查询 SQL 同样带 `platformId`、未归档、`ACTIVE` 与 `ownerId` 约束，多个标签页同时轮询不会线性放大 Runtime 压力。下游 Runtime 调用使用非阻塞 `sendAsync` 事件循环客户端，专用信号量并发上限 8，连接超时 800ms、请求超时 1200ms、单次整体超时 1400ms、整批等待预算 1800ms；单个会话失败/超时时复用最近成功快照并设 `stale=true`（无历史快照的失败候选跳过），整批异常/超时最多降级为空 `items` 并返回 `200`，调用方仍按本地退避策略重试。
 
 #### 7.3.5 Error response
 
@@ -577,7 +581,8 @@ curl --request GET 'http://localhost:8080/api/v1/session-monitors?page=0&size=10
     ],
     "page": 0,
     "pageSize": 10,
-    "hasNext": false
+    "hasNext": false,
+    "recentItems": []
   }
 }
 ```

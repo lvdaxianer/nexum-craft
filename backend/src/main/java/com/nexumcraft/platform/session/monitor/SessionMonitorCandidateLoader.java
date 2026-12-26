@@ -5,6 +5,7 @@ import com.nexumcraft.platform.session.repository.SessionBindingRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,5 +62,37 @@ public class SessionMonitorCandidateLoader {
                         .thenComparing(SessionMonitorCandidate::key))
                 .limit(SessionMonitorConstants.MAX_CANDIDATES)
                 .toList();
+    }
+
+    /**
+     * 在单个短只读事务内按指定 ID 集合批量查询最近目标候选（同样禁止发起 Runtime HTTP 调用）。
+     *
+     * @param filter 平台与归属查询范围
+     * @param workspaceIds 指定工作区 UUID 列表
+     * @param quickIds 指定快速会话 UUID 列表
+     * @return 命中的有界候选列表（空来源不发起 SQL 查询）
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Transactional(readOnly = true)
+    public List<SessionMonitorCandidate> loadRecent(
+            SessionMonitorCandidateQuery filter, List<UUID> workspaceIds, List<UUID> quickIds) {
+        // 两个来源均为空时直接返回空列表，避免空 IN 子句查询
+        if (workspaceIds.isEmpty() && quickIds.isEmpty()) {
+            return List.of();
+        }
+        PageRequest pageable = PageRequest.of(
+                SessionMonitorConstants.DEFAULT_PAGE, SessionMonitorConstants.RECENT_KEYS_MAX);
+        List<SessionMonitorCandidate> result = new ArrayList<>(workspaceIds.size() + quickIds.size());
+        // 仅对非空来源调用仓储批量 IN 查询，全部归属条件在 SQL 内生效
+        if (!workspaceIds.isEmpty()) {
+            bindingRepository.findMonitorCandidatesByWorkspaceIds(filter, workspaceIds, pageable)
+                    .forEach(item -> result.add(SessionMonitorCandidate.fromWorkspace(item)));
+        }
+        if (!quickIds.isEmpty()) {
+            sessionRepository.findMonitorCandidatesBySessionIds(filter, quickIds, pageable)
+                    .forEach(item -> result.add(SessionMonitorCandidate.fromQuick(item)));
+        }
+        return List.copyOf(result);
     }
 }

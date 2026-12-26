@@ -17,6 +17,8 @@ public final class SessionMonitorConstants {
     public static final int CANDIDATE_LIMIT_PER_SOURCE = 16;
     /** 单批参与状态聚合的最大候选总数。 */
     public static final int MAX_CANDIDATES = 32;
+    /** 单次请求允许传入的最近目标键最大数量。 */
+    public static final int RECENT_KEYS_MAX = 10;
     /** 卡片进展文本服务端截断长度。 */
     public static final int PROGRESS_TEXT_MAX_LENGTH = 120;
 

@@ -13,6 +13,7 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.session.domain.SessionBindingStatus;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
+import com.nexumcraft.platform.session.web.SessionMonitorItemResponse;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -334,4 +335,93 @@ class SessionMonitorServiceTest {
     private CompletableFuture<RuntimeMonitorSnapshot> failedTimeout() {
         return CompletableFuture.failedFuture(new RuntimeMonitorFetchException("timeout", new TimeoutException(), true));
     }
+
+    /**
+     * 最近目标列表按请求顺序返回，与基础候选重叠时同一 Runtime 会话只拉取一次状态。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void returnsRecentItemsInRequestedOrderWithSingleRuntimeFetchOnOverlap() {
+        UUID quickUuid = UUID.randomUUID();
+        UUID wsUuid = UUID.randomUUID();
+        String quickKey = "quick:" + quickUuid;
+        String wsKey = "workspace:" + wsUuid;
+        SessionMonitorCandidate quickCand = candidate(quickUuid.toString(), "rt-overlap", SessionMonitorKind.QUICK, BASE_TIME);
+        SessionMonitorCandidate wsCand = workspaceCandidateWithUuid(wsUuid, "rt-recent-ws");
+        candidatesRef.set(List.of(quickCand));
+        when(loader.loadRecent(any(SessionMonitorCandidateQuery.class), any(), any()))
+                .thenReturn(List.of(wsCand, quickCand));
+        gatewayAnswers.put("rt-overlap", CompletableFuture.completedFuture(snapshot("completed", 0, 0)));
+        gatewayAnswers.put("rt-recent-ws", CompletableFuture.completedFuture(snapshot("idle", 0, 0)));
+
+        var page = service.list(actor(false), 0, 10, List.of(quickKey, wsKey, quickKey));
+
+        assertThat(page.recentItems()).extracting(SessionMonitorItemResponse::key)
+                .containsExactly(quickKey, wsKey);
+        verify(gateway, times(1)).fetchState("rt-overlap");
+        verify(gateway, times(1)).fetchState("rt-recent-ws");
+    }
+
+    /**
+     * 原始 recentKeys 超过上限立即拒绝且不触发候选加载或下游聚合。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void rejectsOverLimitRecentKeysWithoutAggregation() {
+        List<String> eleven = java.util.stream.IntStream.range(0, 11)
+                .mapToObj(i -> "quick:" + UUID.randomUUID())
+                .toList();
+        assertThatThrownBy(() -> service.list(actor(false), 0, 10, eleven))
+                .isInstanceOf(ProjectException.class);
+        verify(loader, never()).load(any(SessionMonitorCandidateQuery.class));
+        verify(gateway, never()).fetchState(any(String.class));
+    }
+
+    /**
+     * 不同 recentKeys 集合不共享页缓存，且加载器未返回的无权限目标不出现在 recentItems。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void isolatesCacheByRecentKeysAndOmitsUnresolvedTargets() {
+        UUID ownedUuid = UUID.randomUUID();
+        UUID secondUuid = UUID.randomUUID();
+        String ownedKey = "quick:" + ownedUuid;
+        String secondKey = "quick:" + secondUuid;
+        String missingKey = "quick:" + UUID.randomUUID();
+        candidatesRef.set(List.of());
+        when(loader.loadRecent(any(SessionMonitorCandidateQuery.class), any(), any()))
+                .thenReturn(List.of(candidate(ownedUuid.toString(), "rt-owned", SessionMonitorKind.QUICK, BASE_TIME)))
+                .thenReturn(List.of(candidate(secondUuid.toString(), "rt-second", SessionMonitorKind.QUICK, BASE_TIME)));
+
+        var first = service.list(actor(false), 0, 10, List.of(ownedKey, missingKey));
+        var secondPage = service.list(actor(false), 0, 10, List.of(secondKey));
+        var firstCached = service.list(actor(false), 0, 10, List.of(ownedKey, missingKey));
+
+        assertThat(first.recentItems()).extracting(SessionMonitorItemResponse::key).containsExactly(ownedKey);
+        assertThat(secondPage.recentItems()).extracting(SessionMonitorItemResponse::key).containsExactly(secondKey);
+        assertThat(firstCached.recentItems()).extracting(SessionMonitorItemResponse::key).containsExactly(ownedKey);
+        verify(loader, times(2)).loadRecent(any(SessionMonitorCandidateQuery.class), any(), any());
+    }
+
+    /**
+     * 构造指定 UUID 与 Runtime ID 的工作区候选。
+     *
+     * @param wsUuid 工作区 UUID
+     * @param runtimeId Runtime 会话 ID
+     * @return 工作区候选
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    private SessionMonitorCandidate workspaceCandidateWithUuid(UUID wsUuid, String runtimeId) {
+        return new SessionMonitorCandidate(
+                SessionMonitorKind.WORKSPACE, "workspace:" + wsUuid, TestIds.id(70L), wsUuid, null,
+                runtimeId, "最近工作区", BASE_TIME);
+    }
+
 }

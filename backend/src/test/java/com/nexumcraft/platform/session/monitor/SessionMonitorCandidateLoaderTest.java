@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -84,5 +85,40 @@ class SessionMonitorCandidateLoaderTest {
                     TestIds.id(300 + i), "q-" + i, "rt-q-" + i, base.minusSeconds(i * 2L + 1), base));
         }
         return rows;
+    }
+
+/**
+     * loadRecent 按有界 PageRequest 查询非空来源并跳过空来源查询。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void loadRecentQueriesOnlyNonEmptySourcesWithBoundedLimit() {
+        SessionBindingRepository bindingRepo = org.mockito.Mockito.mock(SessionBindingRepository.class);
+        ConversationSessionRepository sessionRepo = org.mockito.Mockito.mock(ConversationSessionRepository.class);
+        SessionMonitorCandidateLoader loader = new SessionMonitorCandidateLoader(bindingRepo, sessionRepo);
+        SessionMonitorCandidateQuery query = new SessionMonitorCandidateQuery("platform-x", TestIds.id(1L), false);
+        UUID wsUuid = TestIds.id(501L);
+        UUID quickUuid = TestIds.id(601L);
+        Instant base = Instant.parse("2026-12-26T12:00:00Z");
+
+        List<SessionMonitorCandidate> empty = loader.loadRecent(query, List.of(), List.of());
+        assertThat(empty).isEmpty();
+        verify(bindingRepo, org.mockito.Mockito.never()).findMonitorCandidatesByWorkspaceIds(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+        when(bindingRepo.findMonitorCandidatesByWorkspaceIds(
+                eq(query), eq(List.of(wsUuid)), eq(PageRequest.of(0, 10))))
+                .thenReturn(List.of(new WorkspaceMonitorCandidate(wsUuid, TestIds.id(502L), "ws", "rt-w", base)));
+        when(sessionRepo.findMonitorCandidatesBySessionIds(
+                eq(query), eq(List.of(quickUuid)), eq(PageRequest.of(0, 10))))
+                .thenReturn(List.of(new QuickMonitorCandidate(quickUuid, "q", "rt-q", base, base)));
+
+        List<SessionMonitorCandidate> rows = loader.loadRecent(query, List.of(wsUuid), List.of(quickUuid));
+
+        assertThat(rows).hasSize(2);
+        verify(bindingRepo).findMonitorCandidatesByWorkspaceIds(eq(query), eq(List.of(wsUuid)), eq(PageRequest.of(0, 10)));
+        verify(sessionRepo).findMonitorCandidatesBySessionIds(eq(query), eq(List.of(quickUuid)), eq(PageRequest.of(0, 10)));
     }
 }
