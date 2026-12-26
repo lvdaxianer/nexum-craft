@@ -6,9 +6,9 @@
 | --- | --- |
 | 业务模块 | 会话管理（`session-management`） |
 | 文档路径 | `apis/session-management.md` |
-| 模块职责 | 管理独立快速会话、临时工作区元数据、标签、归档和恢复；Runtime 聊天代理由后续会话桥接接口提供 |
+| 模块职责 | 管理独立快速会话、临时工作区元数据、标签、归档和恢复；提供同源 Runtime 会话桥接代理与跨来源并行会话监控聚合摘要 |
 | 基础 URL / 版本 | `/api/v1` |
-| 认证与隔离 | 所有端点要求已认证 Bearer Access Token 和 `menu:sessions`；服务端按当前用户 `id` 和平台 `platformId` 做资源归属校验 |
+| 认证与隔离 | 常规会话端点要求已认证 Bearer Access Token 和 `menu:sessions`；跨来源监控端点 `GET /session-monitors` 允许 `menu:sessions` 或 `menu:projects` 任一菜单权限；服务端均按当前平台 `platformId`、当前用户 `id`（平台管理员按平台范围）做资源归属校验 |
 
 ### 1.1 Controller / route 覆盖表
 
@@ -27,6 +27,7 @@
 | `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | [标签管理](#4-标签管理与绑定) | 已覆盖 |
 | `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | [给会话添加或移除标签](#43-给会话添加或移除标签) | 已覆盖 |
 | `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#310-会话同源-chatsse-代理) | 已覆盖 |
+| `SessionMonitorController` | `GET /api/v1/session-monitors` | [并行会话监控](#7-并行会话监控) | 已覆盖 |
 
 除会话永久删除、标签删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
 
@@ -342,3 +343,242 @@ curl --request GET 'http://localhost:8080/api/v1/sessions?status=ACTIVE&page=0&s
   --header 'Authorization: Bearer <ACCESS_TOKEN>' \
   --header 'Accept: application/json'
 ```
+
+## 7. 并行会话监控
+
+`GET /api/v1/session-monitors`
+
+### 7.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 查询并行会话监控列表 |
+| 接口用途 | 为全局常驻会话小卡片一次返回项目工作区会话与独立快速会话合并后的真实运行/待处理/最近活跃摘要，供前端点击后重新打开对应会话抽屉 |
+| 业务场景 | 已登录平台布局初始化、每约 5 秒可见态轮询、会话状态事件触发对齐；只读聚合，不改变会话状态或任务生命周期 |
+| 权限要求 | Bearer Access Token 必填；菜单权限 `menu:sessions` 或 `menu:projects` 任一即可（平台超级管理员直接放行）。普通用户仅返回本人未归档项目下的活动工作区绑定与本人未归档快速会话；平台管理员返回当前平台范围内两类活动记录；均排除已归档绑定/项目/工作区和已删除项目 |
+| 幂等性 | 只读幂等（同一时刻下游状态随任务推进自然变化）；GET 无副作用，不需要 `Idempotency-Key` |
+| 版本 | `/api/v1` |
+
+分页说明：参数 `page` 从 **0** 开始，`size` 范围为 1–10（默认 10）。`hasNext` 表示服务端有界候选窗口（每来源按最近更新时间取前 16 条、合并封顶 32 条候选）排序后是否还有下一页；前端小卡片固定请求 `page=0&size=10` 展示最多 10 条，不依赖全表 `total`。排序顺序为：`WAITING_APPROVAL` → `WAITING_QUESTION` → `RUNNING` → `FAILED` → `COMPLETED`/`CANCELLED` → `IDLE`，同优先级按 `updatedAt` 倒序、再以 `key` 字典序稳定排列。
+
+### 7.2 请求定义
+
+#### 7.2.1 Method and URL
+
+```http
+GET https://api.example.com/api/v1/session-monitors
+```
+
+| 项目 | 内容 |
+| --- | --- |
+| Method | `GET` |
+| URL | `/api/v1/session-monitors`（基础 URL `/api/v1`，无路径占位符） |
+| Content-Type | 不适用（GET 无请求体） |
+| Accept | `application/json` |
+
+#### 7.2.2 param
+
+##### Path parameters
+
+Path 参数：不适用。
+
+##### Query parameters
+
+| 参数名 | 类型 | 必填 | 默认值 | 格式/范围/枚举 | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `page` | integer | 否 | `0` | `>= 0` 整数 | `0` | 页码，从 0 开始 |
+| `size` | integer | 否 | `10` | 整数，最小 1、最大 10 | `10` | 每页返回条数上限 |
+
+##### Form or other parameters
+
+表单或其他参数：不适用。
+
+#### 7.2.3 Request headers
+
+| Header | 必填 | 类型/格式 | 示例 | 用途 | 缺失或非法时 |
+| --- | --- | --- | --- | --- | --- |
+| `Authorization` | 是 | `Bearer <ACCESS_TOKEN>` | `Bearer <ACCESS_TOKEN>` | Bearer 身份认证 | 缺失/失效返回 `401 UNAUTHORIZED` |
+| `Accept` | 否 | `application/json` | `application/json` | 期望 JSON 响应 | 默认按 JSON 返回 |
+| `X-Trace-Id` | 否 | 1–64 位字母数字开头，可含 `._-` | `monitor-trace-001` | 合法时透传链路追踪标识 | 非法或超长时服务端生成新 traceId |
+
+`Idempotency-Key`：不适用（只读 GET）。
+
+#### 7.2.4 Request cookies
+
+请求 Cookie：不适用。
+
+#### 7.2.5 requestBody
+
+请求体：不适用（GET 请求不携带 body）。
+
+### 7.3 响应定义
+
+#### 7.3.1 Response overview
+
+| HTTP 状态码 | 业务错误码 | 业务含义 | 触发条件 | 调用方处理 |
+| --- | --- | --- | --- | --- |
+| `200 OK` | `OK`（envelope `code`） | 查询成功（含部分下游降级） | 参数与权限通过；即使 Runtime 部分/全部不可用也返回本状态 | 读取 `data.items` 增量更新小卡片 |
+| `400 Bad Request` | `VALIDATION_ERROR` | 分页参数越界或非法 | `size` <1 或 >10、`page` <0 或非整数 | 修正 `page`/`size` 后重试，不重发原非法值 |
+| `401 Unauthorized` | `UNAUTHORIZED` | 未认证或 Access Token 失效 | 未携带 Token 或 Token 无效 | 走既有 token 刷新或重新登录流程 |
+| `403 Forbidden` | `FORBIDDEN` | 已认证但无菜单权限 | 既无 `menu:sessions` 也无 `menu:projects`（非超管） | 停止请求监控接口，不循环重试 |
+| `500 Internal Server Error` | `INTERNAL_ERROR` | 平台内部或数据库查询异常 | 非预期内部错误（下游 Runtime 单点失败不会触发） | 保留旧列表并按指数退避重试，带 `traceId` 报障 |
+
+#### 7.3.2 Response headers
+
+| Header | 出现条件 | 示例 | 用途 |
+| --- | --- | --- | --- |
+| `Content-Type` | 所有 JSON 响应 | `application/json` | 响应媒体类型 |
+| `X-Trace-Id` | 所有响应（`TraceIdFilter` 统一回写） | `monitor-trace-001` | 与响应体错误 `traceId` 及日志 `traceId` 对齐排障 |
+
+#### 7.3.3 Response cookies
+
+响应 Cookie：不适用。
+
+#### 7.3.4 Success response
+
+成功响应体媒体类型：`application/json`，外层统一 `code/message/data` envelope。完整示例（同时包含两类来源）：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "items": [
+      {
+        "key": "quick:9b7c9d10-1111-4222-8333-444455556666",
+        "kind": "QUICK",
+        "projectId": null,
+        "workspaceId": null,
+        "conversationSessionId": "9b7c9d10-1111-4222-8333-444455556666",
+        "title": "订单查询慢 SQL 排查",
+        "status": "WAITING_APPROVAL",
+        "progressText": "bash psql readonly -c EXPLAIN ANALYZE",
+        "pendingCount": 1,
+        "taskStartedAt": null,
+        "updatedAt": "2026-12-26T12:05:00Z",
+        "lastSequence": 48,
+        "stale": false
+      },
+      {
+        "key": "workspace:1a2b3c40-7777-4888-8999-000011112222",
+        "kind": "WORKSPACE",
+        "projectId": "3d4e5f60-3333-4333-8444-555566667777",
+        "workspaceId": "1a2b3c40-7777-4888-8999-000011112222",
+        "conversationSessionId": null,
+        "title": "测试git 以及 fork",
+        "status": "RUNNING",
+        "progressText": "任务运行中",
+        "pendingCount": 0,
+        "taskStartedAt": "2026-12-26T12:03:20Z",
+        "updatedAt": "2026-12-26T12:04:58Z",
+        "lastSequence": 120,
+        "stale": false
+      }
+    ],
+    "page": 0,
+    "pageSize": 10,
+    "hasNext": false
+  }
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | nullable | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `code` | string | 必有 | 否 | `OK` | 统一成功业务码 |
+| `message` | string | 必有 | 否 | `操作成功` | 统一成功提示 |
+| `data.items` | array<object> | 必有 | 否 | 见示例 | 当前页监控项，长度 ≤ `size`（且 ≤10） |
+| `data.items[].key` | string | 必有 | 否 | `workspace:<uuid>` 或 `quick:<uuid>` | 稳定唯一键，前端增量合并与 KeepAlive/热槽定位使用 |
+| `data.items[].kind` | string 枚举 | 必有 | 否 | `WORKSPACE` | `WORKSPACE`（项目工作区会话）或 `QUICK`（独立快速会话） |
+| `data.items[].projectId` | UUID string | 必有 | 是 | `<PROJECT_ID>` | 仅 `kind=WORKSPACE` 非空；`QUICK` 为 `null` |
+| `data.items[].workspaceId` | UUID string | 必有 | 是 | `<WORKSPACE_ID>` | 仅 `kind=WORKSPACE` 非空；`QUICK` 必为 `null`（绝不传临时工作区 ID） |
+| `data.items[].conversationSessionId` | UUID string | 必有 | 是 | `<QUICK_SESSION_ID>` | 仅 `kind=QUICK` 非空（快速会话平台 ID）；`WORKSPACE` 为 `null` |
+| `data.items[].title` | string | 必有 | 否 | `订单查询慢 SQL 排查` | 工作区名称或快速会话标题 |
+| `data.items[].status` | string 枚举 | 必有 | 否 | `RUNNING` | `WAITING_APPROVAL`、`WAITING_QUESTION`、`RUNNING`、`FAILED`、`COMPLETED`、`CANCELLED`、`IDLE` |
+| `data.items[].progressText` | string | 必有 | 否 | `任务运行中` | 一句进展摘要（审批摘要、问题摘要或活动 Goal `progress`，服务端截断至 ≤120 字符，不伪造百分比） |
+| `data.items[].pendingCount` | integer | 必有 | 否 | `0` | `pendingPermissions + pendingQuestions` 数量（≥0） |
+| `data.items[].taskStartedAt` | ISO-8601 string | 必有 | 是 | `2026-12-26T12:03:20Z` | Runtime 当前任务开始时间，无任务时为 `null` |
+| `data.items[].updatedAt` | ISO-8601 UTC string | 必有 | 否 | `2026-12-26T12:04:58Z` | 候选最近活动时间（快速会话取 `lastMessageAt` 与 `updatedAt` 较晚者） |
+| `data.items[].lastSequence` | long integer | 必有 | 否 | `120` | Runtime 快照的 `lastSequence`（≥0），供前端订阅游标参考 |
+| `data.items[].stale` | boolean | 必有 | 否 | `false` | `true` 表示本次下游超时/失败而复用了最近成功快照；前端可弱化显示但不删行 |
+| `data.page` | integer | 必有 | 否 | `0` | 实际请求的页码（0 起始） |
+| `data.pageSize` | integer | 必有 | 否 | `10` | 实际请求的每页条数 |
+| `data.hasNext` | boolean | 必有 | 否 | `false` | 有界候选池排序后是否还有下一页 |
+
+响应安全与降级约定：响应不包含 Runtime 管理令牌、Runtime 内部地址或物理目录路径，也不直接返回 Runtime 原始 `sessionId` 字符串字段（目标解析由前端走工作区绑定接口或快速会话 ID）。服务端对相同 `(platformId, actorId, platformWide, page, size)` 有带抖动的约 2.5 秒短 TTL 缓存与单飞重载，多个标签页同时轮询不会线性放大 Runtime 压力。下游 Runtime 调用使用非阻塞 `sendAsync` 事件循环客户端，专用信号量并发上限 8，连接超时 800ms、请求超时 1200ms、单次整体超时 1400ms、整批等待预算 1800ms；单个会话失败/超时时复用最近成功快照并设 `stale=true`（无历史快照的失败候选跳过），整批异常/超时最多降级为空 `items` 并返回 `200`，调用方仍按本地退避策略重试。
+
+#### 7.3.5 Error response
+
+```json
+{
+  "errorCode": "VALIDATION_ERROR",
+  "message": "参数校验失败",
+  "traceId": "<TRACE_ID>",
+  "details": {
+    "size": "参数不合法"
+  }
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | nullable | 说明 |
+| --- | --- | --- | --- | --- |
+| `errorCode` | string | 必有 | 否 | 机器可读稳定错误码：`VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`INTERNAL_ERROR` |
+| `message` | string | 必有 | 否 | 面向调用方的安全中文提示，不含堆栈或上游原始 body |
+| `traceId` | string | 必有 | 否 | 请求链路标识，供排障查询 |
+| `details` | object | 按实现 | 否 | 参数校验时含校验属性路径到原因（`参数不合法`）的映射（如 `size` 或 `list.size`）；其它错误按全局错误结构返回 |
+
+### 7.4 可运行示例（curl 与对应响应）
+
+请求：
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/session-monitors?page=0&size=10' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+对应 `200 OK` 响应（与上方 `7.3.4` 同一数据契约）：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "items": [
+      {
+        "key": "quick:9b7c9d10-1111-4222-8333-444455556666",
+        "kind": "QUICK",
+        "projectId": null,
+        "workspaceId": null,
+        "conversationSessionId": "9b7c9d10-1111-4222-8333-444455556666",
+        "title": "订单查询慢 SQL 排查",
+        "status": "WAITING_APPROVAL",
+        "progressText": "bash psql readonly -c EXPLAIN ANALYZE",
+        "pendingCount": 1,
+        "taskStartedAt": null,
+        "updatedAt": "2026-12-26T12:05:00Z",
+        "lastSequence": 48,
+        "stale": false
+      },
+      {
+        "key": "workspace:1a2b3c40-7777-4888-8999-000011112222",
+        "kind": "WORKSPACE",
+        "projectId": "3d4e5f60-3333-4333-8444-555566667777",
+        "workspaceId": "1a2b3c40-7777-4888-8999-000011112222",
+        "conversationSessionId": null,
+        "title": "测试git 以及 fork",
+        "status": "RUNNING",
+        "progressText": "任务运行中",
+        "pendingCount": 0,
+        "taskStartedAt": "2026-12-26T12:03:20Z",
+        "updatedAt": "2026-12-26T12:04:58Z",
+        "lastSequence": 120,
+        "stale": false
+      }
+    ],
+    "page": 0,
+    "pageSize": 10,
+    "hasNext": false
+  }
+}
+```
+

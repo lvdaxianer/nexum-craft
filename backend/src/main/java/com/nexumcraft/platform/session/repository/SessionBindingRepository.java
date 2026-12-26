@@ -1,18 +1,45 @@
 package com.nexumcraft.platform.session.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.nexumcraft.platform.session.domain.SessionBinding;
+import com.nexumcraft.platform.session.monitor.SessionMonitorCandidateQuery;
+import com.nexumcraft.platform.session.monitor.WorkspaceMonitorCandidate;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** Nexum 会话业务绑定持久化接口。 */
 public interface SessionBindingRepository extends JpaRepository<SessionBinding, UUID> {
     Optional<SessionBinding> findByPlatformIdAndWorkspaceId(String platformId, UUID workspaceId);
+
+    /**
+     * 批量查询当前平台与归属范围内未归档的工作区会话绑定候选。
+     *
+     * @param filter 平台、主体与管理员范围过滤参数
+     * @param pageable 分页与 LIMIT 约束
+     * @return 工作区候选投影列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Query("select new com.nexumcraft.platform.session.monitor.WorkspaceMonitorCandidate("
+            + "b.workspaceId, b.projectId, w.name, b.sessionId, b.updatedAt) "
+            + "from SessionBinding b join WorkspaceConfiguration w on w.id = b.workspaceId "
+            + "join ProjectConfiguration p on p.id = w.projectId "
+            + "where b.platformId = :#{#filter.platformId} and w.platformId = :#{#filter.platformId} "
+            + "and p.platformId = :#{#filter.platformId} "
+            + "and b.status = com.nexumcraft.platform.session.domain.SessionBindingStatus.ACTIVE "
+            + "and w.archived = false and p.archived = false and p.deleted = false "
+            + "and (:#{#filter.platformWide} = true or p.ownerId = :#{#filter.actorId}) "
+            + "order by b.updatedAt desc, b.id desc")
+    List<WorkspaceMonitorCandidate> findMonitorCandidates(
+            @Param("filter") SessionMonitorCandidateQuery filter, Pageable pageable);
 
     /**
      * 锁定工作区绑定，防止个人 Skill 对账并发覆盖快照。
