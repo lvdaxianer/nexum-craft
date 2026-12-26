@@ -42,6 +42,26 @@ class SkillNameReuseMigrationTest {
         assertActiveNameRules(url);
     }
 
+    /** 公共与个人 Skill 同名时允许共存，但个人同一用户内仍保持唯一。 */
+    @Test
+    void shouldAllowSameNameAcrossPublicAndPersonalScopes() throws Exception {
+        String url = createDatabaseUrl();
+        migrateToLatest(url);
+        String ownerId = "00000000-0000-0000-0000-000000000010";
+        insertUser(url, ownerId);
+
+        try (Connection connection = DriverManager.getConnection(url, "sa", "")) {
+            insertSkill(connection, "00000000-0000-0000-0000-000000000011", false);
+            insertPersonalSkill(connection, "00000000-0000-0000-0000-000000000012", ownerId);
+
+            assertThat(countSkills(connection)).isEqualTo(2);
+            assertThatThrownBy(() -> insertPersonalSkill(
+                    connection, "00000000-0000-0000-0000-000000000013", ownerId))
+                    .as("same personal owner duplicate")
+                    .isInstanceOf(SQLException.class);
+        }
+    }
+
     /** 创建隔离的 H2 数据库连接地址。 */
     private String createDatabaseUrl() {
         String databaseName = "skill_name_reuse_"
@@ -77,6 +97,40 @@ class SkillNameReuseMigrationTest {
             statement.setString(2, TEST_PLATFORM_ID);
             statement.setString(3, TEST_NORMALIZED_NAME);
             statement.setBoolean(4, deleted);
+            statement.executeUpdate();
+        }
+    }
+
+    /** 写入满足个人 Skill 外键约束的测试用户。 */
+    private void insertUser(String url, String id) throws SQLException {
+        String sql = "insert into platform_users (id, platform_id, username, password_hash, "
+                + "display_name, status, version, deleted, created_at, updated_at) "
+                + "values (?, ?, 'skill-owner', 'hash', 'Skill Owner', 'ENABLED', 0, false, "
+                + "current_timestamp, current_timestamp)";
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, UUID.fromString(id));
+            statement.setString(2, TEST_PLATFORM_ID);
+            statement.executeUpdate();
+        }
+    }
+
+    /** 向指定连接写入个人 Skill。 */
+    private void insertPersonalSkill(Connection connection, String id, String ownerId)
+            throws SQLException {
+        String sql = "insert into skill_resources ("
+                + "id, platform_id, owner_id, name, normalized_name, description, tags_json, "
+                + "original_filename, object_key, content_type, file_size, sha256, "
+                + "resource_version, lock_version, review_status, enabled, publication_status, "
+                + "deleted, created_at, updated_at) values (?, ?, ?, 'System Design', ?, "
+                + "'description', '[]', 'system-design.zip', 'skills/system-design-personal.zip', "
+                + "'application/zip', 32, 'sha256-personal', 1, 0, 'APPROVED', true, 'OFFLINE', "
+                + "false, current_timestamp, current_timestamp)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, UUID.fromString(id));
+            statement.setString(2, TEST_PLATFORM_ID);
+            statement.setObject(3, UUID.fromString(ownerId));
+            statement.setString(4, TEST_NORMALIZED_NAME);
             statement.executeUpdate();
         }
     }

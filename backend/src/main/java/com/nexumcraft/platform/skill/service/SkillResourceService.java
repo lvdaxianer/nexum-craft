@@ -162,13 +162,11 @@ public class SkillResourceService {
             if (!names.add(normalizedName)) {
                 throw new SkillDomainException(SkillErrorCode.INVALID_RESOURCE);
             }
-            Optional<SkillResource> existing = repository
-                    .findByPlatformIdAndNormalizedNameForUpdate(platformId, normalizedName);
-            // 个人上传遇到公共同名 Skill 时忽略该项，避免公共资源阻断整个批次。
-            if (ownerId != null && existing.filter(resource -> !resource.isPersonal()).isPresent()) {
-                continue;
-            }
-            validateOwnership(existing, ownerId);
+            Optional<SkillResource> existing = ownerId == null
+                    ? repository.findByPlatformIdAndNormalizedNameForUpdate(
+                            platformId, normalizedName)
+                    : repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                            platformId, ownerId, normalizedName);
             long version = existing.map(resource -> nextVersion(resource.getId())).orElse(1L);
             String token = existing.filter(resource -> resource.getId() != null)
                     .map(resource -> String.valueOf(resource.getId()))
@@ -542,15 +540,6 @@ public class SkillResourceService {
 
     private void approvePersonalVersion(UUID ownerId, SkillResourceVersion resourceVersion) {
         if (ownerId != null) resourceVersion.approve(ownerId.toString());
-    }
-
-    private void validateOwnership(Optional<SkillResource> existing, UUID ownerId) {
-        if (existing.isEmpty()) return;
-        SkillResource resource = existing.orElseThrow();
-        if (ownerId == null && resource.isPersonal()) throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
-        if (ownerId != null && (!resource.isPersonal() || !ownerId.equals(resource.getOwnerId()))) {
-            throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
-        }
     }
 
     private void ensureUploadDependencies() {
