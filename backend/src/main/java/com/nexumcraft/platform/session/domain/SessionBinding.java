@@ -1,10 +1,12 @@
 package com.nexumcraft.platform.session.domain;
 
 import java.util.UUID;
+import java.util.List;
 
 import com.nexumcraft.platform.common.persistence.BasePlatformEntity;
 import com.nexumcraft.platform.project.domain.ProjectScenario;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -39,6 +41,13 @@ public class SessionBinding extends BasePlatformEntity {
 
     @Column(name = "last_event_sequence", nullable = false)
     private Long lastEventSequence;
+
+    @Column(name = "personal_skill_fingerprint", length = 128)
+    private String personalSkillFingerprint;
+
+    @Convert(converter = PersonalSkillNamesConverter.class)
+    @Column(name = "personal_skill_names", nullable = false, columnDefinition = "TEXT")
+    private List<String> personalSkillNames = List.of();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -75,6 +84,31 @@ public class SessionBinding extends BasePlatformEntity {
         if (sequence > lastEventSequence) this.lastEventSequence = sequence;
     }
 
+    /**
+     * 记录最近一次完整成功的个人 Skill 同步指纹。
+     *
+     * @param fingerprint 同步集合指纹，不能为空
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    public void recordPersonalSkillFingerprint(String fingerprint) {
+        if (fingerprint == null || fingerprint.isBlank()) {
+            throw new IllegalArgumentException("personal skill fingerprint is required");
+        }
+        personalSkillFingerprint = fingerprint;
+    }
+
+    /**
+     * 记录最近一次成功同步的个人 Skill 名称集合。
+     *
+     * @param names 已成功注入 Runtime 的 Skill 名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    public void recordPersonalSkillNames(List<String> names) {
+        personalSkillNames = names == null ? List.of() : List.copyOf(names);
+    }
+
     public UUID getProjectId() { return projectId; }
     public UUID getWorkspaceId() { return workspaceId; }
     public ProjectScenario getScenario() { return scenario; }
@@ -83,6 +117,10 @@ public class SessionBinding extends BasePlatformEntity {
     public UUID getMultimodalModelId() { return multimodalModelId; }
     public String getModelSnapshot() { return modelSnapshot; }
     public Long getLastEventSequence() { return lastEventSequence; }
+    public String getPersonalSkillFingerprint() { return personalSkillFingerprint; }
+    public List<String> getPersonalSkillNames() {
+        return personalSkillNames == null ? List.of() : personalSkillNames;
+    }
     public SessionBindingStatus getStatus() { return status; }
     public Long getVersion() { return version; }
 }

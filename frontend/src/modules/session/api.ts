@@ -24,6 +24,26 @@ export function getSessionBindingRequest(workspaceId: string): Promise<SessionBi
   return apiClient.get<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session`)
 }
 
+export interface WorkspacePersonalSkillSyncRecord {
+  workspaceId: string
+  fingerprint: string
+  changed: boolean
+}
+
+/**
+ * 在打开工作区会话前，把当前用户的个人 Skill 对账到 Runtime。
+ *
+ * @param workspaceId - 工作区标识
+ * @returns 工作区个人 Skill 同步结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+export function syncWorkspacePersonalSkillsRequest(workspaceId: string): Promise<WorkspacePersonalSkillSyncRecord> {
+  return apiClient.post<{ workspaceId: string | number; fingerprint: string; changed: boolean }>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/session/personal-skills/sync`,
+  ).then((result) => ({ ...result, workspaceId: String(result.workspaceId) }))
+}
+
 export interface TerminalExecResult {
   output: string
   cwd: string

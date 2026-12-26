@@ -13,7 +13,7 @@ import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVers
 import { ElButton, ElIcon, ElMessageBox } from 'element-plus'
 import { FolderOpened } from '@element-plus/icons-vue'
 import { getCodingWorkspace } from '@/modules/coding/api'
-import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, type SessionBindingRecord } from '../api'
+import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, syncWorkspacePersonalSkillsRequest, type SessionBindingRecord } from '../api'
 import {
   ensureSourcePreparation,
   markSourcePreparationSendFailure,
@@ -38,6 +38,7 @@ const workspaceId = computed(() => String(route.params.id ?? ''))
 const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
 const sessionError = shallowRef('')
+const personalSkillSyncState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
 const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
@@ -180,14 +181,29 @@ async function loadSession(): Promise<void> {
   const requestId = ++sessionRequestSerial
   sessionLoading.value = true
   sessionError.value = ''
+  personalSkillSyncState.value = { status: 'idle', error: '' }
   sourcePreparationError.value = ''
   try {
     const binding = await getSessionBindingRequest(targetWorkspaceId)
     if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
     sessionBinding.value = binding
     sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
-    sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
     if (binding.status !== 'ARCHIVED') {
+      personalSkillSyncState.value = { status: 'pending', error: '' }
+      try {
+        await syncWorkspacePersonalSkillsRequest(targetWorkspaceId)
+        if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
+        personalSkillSyncState.value = { status: 'success', error: '' }
+      } catch (error) {
+        if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
+          personalSkillSyncState.value = {
+            status: 'error',
+            error: error instanceof Error ? error.message : t('session.personalSkillSyncFailed'),
+          }
+        }
+        return
+      }
+      sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
       ensureSourcePreparation(targetWorkspaceId, binding.repositories)
       await reconcileSourcePreparation(targetWorkspaceId, false)
       await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
@@ -248,7 +264,7 @@ async function restoreSession(): Promise<void> {
   sessionError.value = ''
   try {
     sessionBinding.value = await restoreSessionRequest(workspaceId.value)
-    sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(workspaceId.value) : null
+    await loadSession()
   } catch (error) {
     sessionError.value = error instanceof Error ? error.message : t('sn.restoreFailed')
   } finally {
@@ -262,6 +278,7 @@ watch(workspaceId, (id, previousId) => {
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
+    personalSkillSyncState.value = { status: 'idle', error: '' }
     sourcePreparation.value = null
     sourcePreparationError.value = ''
     sourcePreparationRetrying.value = null
@@ -335,7 +352,9 @@ async function archiveSession(): Promise<void> {
       </button>
     </header>
 
-    <p v-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
+    <p v-if="personalSkillSyncState.status === 'pending'" class="session-feedback" data-testid="workspace-skill-sync" role="status" aria-live="polite" aria-busy="true">{{ t('session.personalSkillSyncing') }} {{ t('session.personalSkillSyncHint') }}</p>
+    <p v-else-if="personalSkillSyncState.status === 'error'" class="session-feedback session-feedback--error" data-testid="workspace-skill-sync" role="alert">{{ t('session.personalSkillSyncFailed') }}：{{ personalSkillSyncState.error }} <button type="button" @click="loadSession">{{ t('session.personalSkillSyncRetry') }}</button></p>
+    <p v-else-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">{{ t('sn.retryRestore') }}</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">{{ t('sn.archivedReadonly') }}</p>
     <section v-if="sourcePreparationRepositories.length && sourcePreparationSessionActive" class="source-preparation" data-testid="source-preparation-status" aria-live="polite">
@@ -396,7 +415,7 @@ async function archiveSession(): Promise<void> {
     <section class="session-layout" :aria-label="t('sn.layoutAria')">
       <div class="chat-column">
         <AgentChatSurface
-          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'"
+          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED' && personalSkillSyncState.status === 'success'"
           :key="sessionBinding.sessionId"
           :session-id="sessionBinding.sessionId"
           :adapter="sessionAdapter || undefined"

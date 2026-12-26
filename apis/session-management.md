@@ -23,9 +23,10 @@
 | `ConversationSessionController` | `DELETE /api/v1/sessions/{id}` | [永久删除已归档会话](#36-永久删除已归档会话) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/fork` | [Fork 会话](#37-fork-会话) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/personal-skills/sync` | [同步个人 Skill](#38-同步个人-skill) | 已覆盖 |
+| `SessionBindingController` | `POST /api/v1/workspaces/{workspaceId}/session/personal-skills/sync` | [同步工作区会话个人 Skill](#39-同步工作区会话个人-skill) | 已覆盖 |
 | `ConversationTagController` | `GET/POST /api/v1/session-tags`、`PATCH/DELETE /api/v1/session-tags/{id}` | [标签管理](#4-标签管理与绑定) | 已覆盖 |
 | `ConversationTagController` | `PUT/DELETE /api/v1/session-tags/sessions/{sessionId}/tags/{tagId}` | [给会话添加或移除标签](#43-给会话添加或移除标签) | 已覆盖 |
-| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#39-会话同源-chatsse-代理) | 已覆盖 |
+| `ConversationSessionNexumBridgeController` | `ANY /api/v1/sessions/{sessionId}/nexum/**` | [会话同源 Chat/SSE 代理](#310-会话同源-chatsse-代理) | 已覆盖 |
 
 除会话永久删除、标签删除和标签绑定使用 `204 No Content` 外，成功 JSON 使用统一的 `code/message/data` envelope；错误使用 `errorCode/message/traceId/details`，不返回堆栈或数据库信息。
 
@@ -189,7 +190,91 @@ Accept: application/json
 
 `changed=false` 表示本次请求命中指纹短路；不是本人会话返回 `404 NOT_FOUND`，归档会话返回 `409 WORKSPACE_ARCHIVED`，工作区路径越界返回 `403 PATH_OUT_OF_BOUND`，个人 Skill 物化失败返回 `503 SKILL_PROVISION_FAILED`，Runtime 不可用返回 `503 DELIVERY_NEXUM_UNAVAILABLE`。上述失败不会保存新指纹，客户端可以安全重试。
 
-### 3.9 会话同源 Chat/SSE 代理
+### 3.9 同步工作区会话个人 Skill
+
+#### 3.9.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 同步工作区会话个人 Skill |
+| 接口用途 | 将当前用户“我的 Skill”集合注入项目工作区对应的 Runtime 会话 |
+| 业务场景 | 工作区会话首次打开、刷新或同步失败后重试；聊天代理在同步成功前不开放 |
+| 权限要求 | Bearer Access Token；当前用户必须拥有该工作区，且项目与工作区均未归档 |
+| 幂等性 | 指纹幂等；相同个人 Skill 集合只返回 `changed=false`，不重复物化或替换 Runtime 来源 |
+| 版本 | `/api/v1` |
+
+#### 3.9.2 请求定义
+
+`POST /api/v1/workspaces/{workspaceId}/session/personal-skills/sync`
+
+| 项目 | 内容 |
+| --- | --- |
+| Content-Type | 请求体不适用 |
+| Accept | `application/json` |
+| Path parameter `{workspaceId}` | UUID，必填，目标工作区标识 |
+| Query parameters | 不适用 |
+| Request headers | `Authorization: Bearer <ACCESS_TOKEN>` 必填；`Content-Type` 不适用；`Idempotency-Key` 不适用 |
+| Request cookies | 不适用 |
+| Request body | 不适用；个人 Skill 从当前用户“我的 Skill”服务端集合读取，不接受客户端路径或 Skill 列表 |
+
+服务端按当前用户与平台锁定工作区会话绑定，使用服务端计算的项目/工作区路径物化 Skill。客户端不能通过请求体覆盖 Runtime 会话 ID、项目 ID 或文件系统路径。
+
+#### 3.9.3 响应定义
+
+| HTTP 状态码 | 业务含义 | 调用方处理 |
+| --- | --- | --- |
+| `200 OK` | 同步完成或命中指纹短路 | `changed=true` 时刷新会话状态；`false` 可直接继续聊天 |
+| `401 UNAUTHORIZED` | Access Token 缺失或失效 | 重新认证 |
+| `404 NOT_FOUND` | 工作区或会话绑定不属于当前用户/平台 | 停止当前会话并刷新工作区列表 |
+| `409 WORKSPACE_ARCHIVED` | 工作区已归档 | 先恢复工作区，再重试 |
+| `403 PATH_OUT_OF_BOUND` | 服务端工作区路径越过平台根目录 | 不自动重试并联系管理员 |
+| `503 SKILL_PROVISION_FAILED` / `DELIVERY_NEXUM_UNAVAILABLE` | Skill 物化或 Runtime 替换失败 | 保持聊天阻塞，按原工作区重试 |
+
+成功响应 `200`：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "workspaceId": "<WORKSPACE_ID>",
+    "fingerprint": "<PERSONAL_SKILL_FINGERPRINT>",
+    "changed": true
+  }
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | nullable | 示例 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `code` | string | 必有 | 否 | `OK` | 统一业务结果码 |
+| `message` | string | 必有 | 否 | `操作成功` | 统一响应消息 |
+| `data.workspaceId` | UUID string | 必有 | 否 | `<WORKSPACE_ID>` | 已同步的工作区 |
+| `data.fingerprint` | string | 必有 | 否 | `<PERSONAL_SKILL_FINGERPRINT>` | 服务端计算的个人 Skill 集合指纹 |
+| `data.changed` | boolean | 必有 | 否 | `true` | 是否实际替换了 Runtime Skill 来源 |
+
+失败响应使用统一错误 envelope，包含稳定 `errorCode`、安全 `message`、可选 `details` 和 `traceId`；不返回 Access Token、私钥、Skill 内容或服务器绝对路径。响应 Cookie：不适用。
+
+#### 3.9.4 Complete example
+
+```bash
+curl --request POST 'https://api.example.com/api/v1/workspaces/<WORKSPACE_ID>/session/personal-skills/sync' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "workspaceId": "<WORKSPACE_ID>",
+    "fingerprint": "<PERSONAL_SKILL_FINGERPRINT>",
+    "changed": false
+  }
+}
+```
+
+### 3.10 会话同源 Chat/SSE 代理
 
 `ANY /api/v1/sessions/{sessionId}/nexum/**`
 
