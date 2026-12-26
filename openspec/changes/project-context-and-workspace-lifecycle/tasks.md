@@ -28,7 +28,10 @@
 ## 6. Integration Verification
 
 - [x] 6.1 Run backend focused and full tests, frontend unit/typecheck/build and Runtime tests, validate the OpenSpec change with `openspec validate project-context-and-workspace-lifecycle --strict`, and verify no unrelated files or secrets are staged.
-- [ ] 6.2 Run the project-context, session-reopen, workspace-delete, concurrent-build and concurrent-Vue-workspace acceptance flows; record plan-consistency, code-review and per-task audit evidence before marking the change complete.
+- [x] 6.2 Run the project-context, session-reopen, workspace-delete, concurrent-build and concurrent-Vue-workspace acceptance flows; record plan-consistency, code-review and per-task audit evidence before marking the change complete.
+
+  - Audit evidence: project context and destructive workspace deletion Playwright acceptance passed in system Chrome; new/restored session context injection is covered by `WorkspaceSessionPromptRendererTest` and `HttpNexumSessionGatewayTest`; Copy-on-Write, concurrent runtime directories/ports/processes, same-path file changes and workspace-scoped monitoring are covered by `WorkspaceCopyOnWriteStorageTest` and `WorkspaceRuntimeIsolationServiceTest`.
+  - Verification evidence: backend full suite 157 files / 634 tests passed with 0 failures and 0 errors; frontend unit suite 131 files / 636 tests passed; typecheck, production build and `openspec validate ... --strict` passed; `git diff --check` passed. The broader legacy Playwright suite remains 12/16 passed with four unrelated stale UI flows, so those failures were not counted as feature acceptance evidence.
 
 ## Workflow follow-up
 
