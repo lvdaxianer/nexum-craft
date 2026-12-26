@@ -279,7 +279,7 @@ curl --request POST 'https://api.example.com/api/v1/workspaces/<WORKSPACE_ID>/se
 
 `ANY /api/v1/sessions/{sessionId}/nexum/**`
 
-浏览器只访问 Spring 同源路径；服务端校验当前用户归属、平台会话状态和 Runtime Session ID 白名单后，使用服务端 Runtime 凭据转发请求。`GET` 历史、状态和 SSE 事件会保留 `Last-Event-ID`，事件中的最大 `sequence` 会保存为会话 checkpoint。
+浏览器只访问 Spring 同源路径；服务端校验当前用户归属、平台会话状态和 Runtime Session ID 白名单后，使用服务端 Runtime 凭据转发请求。`GET` 历史、状态和 SSE 事件会保留 `Last-Event-ID`，事件中的最大 `sequence` 会保存为会话 checkpoint。只读元数据白名单额外放行 `GET /api/experimental/nexum/attachment-limits`（供 Chat Surface 1.3.0 读取单文件与批量附件上限，非 `GET` 拒绝）；会话级 `interactions`、`goals` 等路径仍须匹配当前绑定的 Runtime Session ID。
 
 归档会话仍允许历史读取和事件订阅，但拒绝 prompt、终端、文件和其他非 `GET/HEAD` 写操作，返回 `409 DELIVERY_INVALID_STATE`；跨用户、错误 Runtime Session ID 或不在白名单内的路径同样被拒绝。
 

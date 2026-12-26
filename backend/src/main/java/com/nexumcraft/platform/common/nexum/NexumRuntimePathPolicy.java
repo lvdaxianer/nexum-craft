@@ -11,6 +11,7 @@ public final class NexumRuntimePathPolicy {
             "/api/nexum/model",
             "/api/nexum/providers",
             "/api/experimental/nexum/models",
+            "/api/experimental/nexum/attachment-limits",
             "/api/nexum/skills");
 
     private NexumRuntimePathPolicy() {

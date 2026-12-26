@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from './AgentChatSurface.vue'
+import surfaceSource from './AgentChatSurface.vue?raw'
 
 describe('AgentChatSurface', () => {
   it('does not mount the nexum-chat element before an adapter is ready', () => {
@@ -50,5 +51,18 @@ describe('AgentChatSurface', () => {
     expect(element.attributes('theme')).toBe('light')
     expect(element.attributes('show-header')).toBe('false')
     expect(customElements.get('nexum-chat')).toBeDefined()
+  })
+})
+
+describe('AgentChatSurface native composer sizing', () => {
+  /**
+   * 校验组件样式不再锁死输入框高度，让 1.3.0 原生 96px 高度变量生效。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  it('does not override the native 96px composer textarea height', () => {
+    expect(surfaceSource).not.toMatch(/height:\s*38px/)
+    expect(surfaceSource).not.toMatch(/min-height:\s*36px/)
   })
 })
