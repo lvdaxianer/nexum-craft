@@ -57,6 +57,7 @@ public class WorkspaceManagementService {
     private final SessionBindingRepository sessionBindingRepository;
     private final NexumSessionGateway sessionGateway;
     private final WorkspaceCopyOnWriteStorage copyOnWriteStorage;
+    private final WorkspaceRuntimeIsolationService runtimeIsolation;
     private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     public WorkspaceManagementService(
@@ -71,7 +72,8 @@ public class WorkspaceManagementService {
             WorkspaceDeletionLifecycleService deletionLifecycleService,
             SessionBindingRepository sessionBindingRepository,
             NexumSessionGateway sessionGateway,
-            WorkspaceCopyOnWriteStorage copyOnWriteStorage) {
+            WorkspaceCopyOnWriteStorage copyOnWriteStorage,
+            WorkspaceRuntimeIsolationService runtimeIsolation) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -84,6 +86,7 @@ public class WorkspaceManagementService {
         this.sessionBindingRepository = sessionBindingRepository;
         this.sessionGateway = sessionGateway;
         this.copyOnWriteStorage = copyOnWriteStorage;
+        this.runtimeIsolation = runtimeIsolation;
     }
 
     @Transactional(readOnly = true)
@@ -216,6 +219,7 @@ public class WorkspaceManagementService {
         if (binding != null) {
             sessionGateway.delete(binding.getSessionId());
         }
+        runtimeIsolation.cleanup(id);
         deleteDirectory(Path.of(workspace.getPath()));
         deleteDirectory(snapshotRoot(id));
         if (!workspace.getBaselineKey().isBlank()) {
