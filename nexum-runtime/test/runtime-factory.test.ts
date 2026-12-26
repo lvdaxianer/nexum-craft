@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createPostgresPersistence } from "nexum-ai/persistence/postgres"
 import { createDeliveryRuntime, type RuntimeDatabaseConfig } from "../src/runtime-factory"
 
 const testDatabaseUrl = process.env.NEXUM_TEST_DATABASE_URL?.trim()
@@ -137,6 +138,12 @@ describe("delivery Nexum runtime factory", () => {
         })
       },
     })
+    const preClean = await createPostgresPersistence(databaseConfig())
+    for (const rule of await preClean.permissionPolicyStore.list()) {
+      await preClean.permissionPolicyStore.remove(rule.id)
+    }
+    await preClean.close()
+
     const bundle = await createDeliveryRuntime(undefined, databaseConfig(), {
       attachmentResources: {
         search: async (input) => {
@@ -162,7 +169,6 @@ describe("delivery Nexum runtime factory", () => {
         credential: "test-key",
       })
       await bundle.persistence.modelConfig.setDefault?.("spring-synced-model")
-      await bundle.persistence.permissionPolicyStore.add({ action: "*", resource: "*", effect: "allow", scope: "global" })
       const modelSnapshot = await bundle.runtime.modelSnapshotPort.capture("spring-synced-model")
       if (!modelSnapshot) throw new Error("expected synced model snapshot")
       const session = await bundle.runtime.sessions.create({
@@ -172,17 +178,27 @@ describe("delivery Nexum runtime factory", () => {
         modelSnapshot,
         modelBindings: { llm: modelSnapshot },
       })
-      await bundle.runtime.prompt({
-        sessionID: session.sessionID,
-        text: "这个文件是干啥的",
-        attachmentResources: [{
-          attachmentID: "att_xlsx",
-          name: "指标.xlsx",
-          mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          sizeBytes: 200,
-          status: "ready",
-        }],
-      })
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          bundle.runtime.prompt({
+            sessionID: session.sessionID,
+            text: "这个文件是干啥的",
+            attachmentResources: [{
+              attachmentID: "att_xlsx",
+              name: "指标.xlsx",
+              mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              sizeBytes: 200,
+              status: "ready",
+            }],
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("prompt blocked on attachment permission approval")), 8_000)
+          }),
+        ])
+      } finally {
+        if (timer) clearTimeout(timer)
+      }
 
       expect(requestedToolNames[0]).toContain("attachment_search")
       expect(requestedToolNames[0]).toContain("attachment_read")

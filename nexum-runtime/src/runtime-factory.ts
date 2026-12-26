@@ -13,6 +13,7 @@ import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/pe
 import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { ensureAttachmentReadPolicy } from "./attachment-policy"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
 // 平台自带插件无需用户逐次授权，必须在会话创建时自动激活。
@@ -79,6 +80,7 @@ export async function createDeliveryRuntime(
     ? [createAttachmentToolResolver({ dataSource: options.attachmentDataSource })]
     : undefined
   try {
+    await ensureAttachmentReadPolicy(persistence.permissionPolicyStore)
     if (model) {
       await persistence.modelConfig.upsert({
         id: model.id,
