@@ -177,6 +177,35 @@ class DeliveryNexumBridgeServiceTest {
         assertThat(response.getContentAsString()).contains("modelPools");
     }
 
+    @Test
+    void forwardsAttachmentUploadIdempotencyAndChunkChecksumHeaders() throws Exception {
+        AtomicReference<String> idempotencyKey = new AtomicReference<>();
+        AtomicReference<String> chunkSha = new AtomicReference<>();
+        runtimeServer.createContext("/api/experimental/nexum/session/session-1/attachments/att_1/chunks/0", exchange -> {
+            idempotencyKey.set(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+            chunkSha.set(exchange.getRequestHeaders().getFirst("x-chunk-sha256"));
+            respond(exchange, 200, "application/json", "{\"data\":{\"acceptedBytes\":4}}");
+        });
+        DeliveryWorkflowService workflow = mock(DeliveryWorkflowService.class);
+        DeliveryRound round = new DeliveryRound("platform-1", "workspace-1", TestIds.id(11L));
+        round.bindNexumSession("session-1");
+        when(workflow.snapshot(eq(actor), eq(TestIds.id(42L)))).thenReturn(snapshot(round));
+        DeliveryNexumBridgeService bridge = bridge(workflow);
+
+        MockHttpServletRequest request = request(
+                "PUT", "api/experimental/nexum/session/session-1/attachments/att_1/chunks/0", "data");
+        request.setContentType("application/octet-stream");
+        request.addHeader("Idempotency-Key", "chat:s:hash:4:1");
+        request.addHeader("x-chunk-sha256", "a".repeat(64));
+
+        bridge.proxy(actor, TestIds.id(42L),
+                "api/experimental/nexum/session/session-1/attachments/att_1/chunks/0",
+                request, new MockHttpServletResponse());
+
+        assertThat(idempotencyKey.get()).isEqualTo("chat:s:hash:4:1");
+        assertThat(chunkSha.get()).isEqualTo("a".repeat(64));
+    }
+
     private DeliveryNexumBridgeService bridge(DeliveryWorkflowService workflow) {
         return new DeliveryNexumBridgeService(
                 new ObjectMapper(),

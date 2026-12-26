@@ -144,6 +144,18 @@ test -n "${NEXUM_AUTH_TOKEN:-}" \
 
 Nginx 对外提供 80/443，反向代理到 Backend `18080`。HTTPS 使用正式证书时应配置正确的证书链、域名和自动续期；临时自签名证书只适合内网验收。浏览器看到“不安全”不代表 Backend 或 Runtime 没启动，但正式环境必须更换可信证书。
 
+升级前端或 Runtime 的 `nexum-ai` 依赖时，构建机上统一使用 `npm ci` 而不是复用旧 `node_modules` 做普通安装：`npm ci` 会删除整个 `node_modules` 后按 lockfile 重建，同时清掉 Vite 的 `node_modules/.vite` / `.vite-temp` 预打包缓存和旧版包残留，避免构建产物混入旧版 `nexum-ai`。
+
+### 3.5 Runtime 附件存储目录
+
+升级到 `nexum-ai@1.2.0` 后，大附件（含大 CSV）会写入 Runtime 附件目录，默认按 `NEXUM_ATTACHMENT_ROOT` → `${NEXUM_RUNTIME_ROOT}/attachments` → `~/.nexum/attachments` 解析。建议在 `nexum-craft-runtime.service` 的环境文件中显式设置持久化磁盘目录：
+
+```text
+NEXUM_ATTACHMENT_ROOT=/opt/nexum-craft/data/attachments
+```
+
+上游附件默认 24 小时过期（读取时标记为 `expired`）。修改该目录后按 **Runtime → Backend → Nginx** 顺序重启并做健康检查。
+
 当前内网实例 `10.100.30.251` 使用项目本地根 CA 签发的证书（证书与私钥位于 `/opt/nexum-craft/conf/tls/`）。客户端导入根证书公钥的步骤、指纹校验与 PWA 安装说明见 [内网 HTTPS 根证书与 PWA 安装说明](./internal-https-ca.md)。
 
 ## 4. 数据库和初始化数据

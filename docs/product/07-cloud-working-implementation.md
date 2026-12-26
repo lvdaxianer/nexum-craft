@@ -32,9 +32,9 @@
 
 项目创建仍然保留独立的根目录状态检查和后端二次校验，不能仅依赖浏览器按钮禁用状态。
 
-真实 API 模式下，浏览器只访问同源的 `/api/v1/workspaces/{workspaceId}/session/nexum/**` 代理。平台后端校验当前工作区绑定的 session ID、转发 `Last-Event-ID`/`afterSequence`，透传 Runtime 的 SSE 心跳与事件，并单调保存已观察到的事件序号；归档会话会被代理拒绝。消息幂等键、消息/事件/执行持久化、取消、失败和重试由 `nexum-ai@1.1.2` Runtime 的协议与持久化层提供，平台保留业务绑定、模型快照、恢复游标和归档状态。
+真实 API 模式下，浏览器只访问同源的 `/api/v1/workspaces/{workspaceId}/session/nexum/**` 代理。平台后端校验当前工作区绑定的 session ID、转发 `Last-Event-ID`/`afterSequence`，透传 Runtime 的 SSE 心跳与事件，并单调保存已观察到的事件序号；归档会话会被代理拒绝。消息幂等键、消息/事件/执行持久化、取消、失败和重试由 `nexum-ai@1.2.0` Runtime 的协议与持久化层提供，平台保留业务绑定、模型快照、恢复游标和归档状态。
 
-前端 Chat Protocol 依赖锁定为 `nexum-ai@1.1.2`。本项目不修改 Nexum-AI Runtime 内部实现，Runtime 协议适配由 Nexum-AI 侧维护。
+前端 Chat Protocol 依赖锁定为 `nexum-ai@1.2.0`。本项目不修改 Nexum-AI Runtime 内部实现，Runtime 协议适配由 Nexum-AI 侧维护。
 
 ## 当前边界
 

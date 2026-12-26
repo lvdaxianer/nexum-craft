@@ -5,6 +5,7 @@ import {
   type NexumApplicationPluginRegistry,
   type NexumDefaultRuntime,
 } from "nexum-ai/application"
+import type { NexumAttachmentResourcePort } from "nexum-ai/core"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
 import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
 import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
@@ -54,9 +55,14 @@ export type RuntimeDatabaseConfig = {
   closeTimeoutMs?: number
 }
 
+export type RuntimeToolOptions = {
+  attachmentResources?: NexumAttachmentResourcePort
+}
+
 export async function createDeliveryRuntime(
   model: RuntimeModel | undefined,
   database: RuntimeDatabaseConfig,
+  options: RuntimeToolOptions = {},
 ): Promise<RuntimeBundle> {
   if (model && (!model.id.trim() || !model.baseUrl.trim() || !model.model.trim())) {
     throw new Error("NEXUM_MODEL_UNAVAILABLE")
@@ -92,6 +98,7 @@ export async function createDeliveryRuntime(
         modelConfig: persistence.modelConfig,
         pluginRegistry: createDeliveryPluginRegistry(),
         automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
+        attachmentResources: options.attachmentResources,
       })
       return { runtime, persistence, modelId: resolved.id }
     }

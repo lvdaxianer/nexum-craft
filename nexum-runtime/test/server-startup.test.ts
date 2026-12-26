@@ -16,6 +16,18 @@ describe("Nexum Runtime startup contract", () => {
     expect(result.output).toContain("NEXUM_PORT is required")
   })
 
+  test("fails fast when an attachment size limit is not a positive integer", async () => {
+    const result = await startWith({
+      NEXUM_AUTH_TOKEN: "test-token",
+      NEXUM_PORT: "0",
+      NEXUM_DATABASE_URL: "postgresql://127.0.0.1:5432/unused",
+      NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES: "0",
+    })
+
+    expect(result.code).not.toBe(0)
+    expect(result.output).toContain("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES must be a positive integer")
+  })
+
   test("fails fast when the PostgreSQL URL is missing", async () => {
     const result = await startWith({
       NEXUM_AUTH_TOKEN: "test-token",
@@ -41,6 +53,10 @@ async function startWith(overrides: Record<string, string>): Promise<{ code: num
     "NEXUM_MODEL_ID",
     "NEXUM_MODEL_BASE_URL",
     "NEXUM_MODEL_NAME",
+    "NEXUM_ATTACHMENT_ROOT",
+    "NEXUM_RUNTIME_ROOT",
+    "NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES",
+    "NEXUM_ATTACHMENT_MAX_CHUNK_BYTES",
   ]) {
     delete environment[name]
   }

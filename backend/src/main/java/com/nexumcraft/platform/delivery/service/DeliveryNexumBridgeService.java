@@ -330,6 +330,14 @@ public class DeliveryNexumBridgeService {
         if (contentType != null) {
             builder.header("Content-Type", contentType);
         }
+        String idempotencyKey = request.getHeader("Idempotency-Key");
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            builder.header("Idempotency-Key", idempotencyKey);
+        }
+        String chunkSha256 = request.getHeader("x-chunk-sha256");
+        if (chunkSha256 != null && !chunkSha256.isBlank()) {
+            builder.header("x-chunk-sha256", chunkSha256);
+        }
         if (request.getMethod().equalsIgnoreCase("GET")
                 || request.getMethod().equalsIgnoreCase("HEAD")) {
             return builder.method(request.getMethod(), HttpRequest.BodyPublishers.noBody()).build();

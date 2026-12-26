@@ -1,4 +1,8 @@
 import { startNexumServer } from "nexum-ai/server"
+import {
+  createLoopbackAttachmentResources,
+  resolveAttachmentRoot,
+} from "./attachment-resources"
 import { createDeliveryRuntime, type RuntimeDatabaseConfig, type RuntimeModel } from "./runtime-factory"
 
 const model = optionalBootstrapModel()
@@ -6,22 +10,38 @@ const model = optionalBootstrapModel()
 const port = parsePort(required("NEXUM_PORT"))
 const authToken = required("NEXUM_AUTH_TOKEN")
 const database = databaseConfig()
-const bundle = await createDeliveryRuntime(model, database)
+const attachmentRoot = resolveAttachmentRoot()
+const attachmentMaxResourceBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES")
+const attachmentMaxChunkBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_CHUNK_BYTES")
+let serverBaseUrl: string | undefined
+const bundle = await createDeliveryRuntime(model, database, {
+  attachmentResources: createLoopbackAttachmentResources({
+    baseUrl: () => serverBaseUrl,
+    authToken,
+  }),
+})
 const server = await startNexumServer({
   hostname: process.env.NEXUM_HOST ?? "127.0.0.1",
   port,
   authToken,
   runtime: bundle.runtime,
   persistence: bundle.persistence,
+  attachmentRoot,
+  ...(attachmentMaxResourceBytes !== undefined ? { attachmentMaxResourceBytes } : {}),
+  ...(attachmentMaxChunkBytes !== undefined ? { attachmentMaxChunkBytes } : {}),
   corsOrigins: (process.env.NEXUM_CORS_ORIGINS ?? "http://localhost:5173")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean),
 })
+serverBaseUrl = server.url.origin
 
-console.log(`Nexum Runtime listening at ${server.url.toString()} model=${bundle.modelId ?? "pending-spring-sync"} storage=postgres`)
+console.log(`Nexum Runtime listening at ${server.url.toString()} model=${bundle.modelId ?? "pending-spring-sync"} storage=postgres attachments=${attachmentRoot}`)
 
+let closing = false
 const close = async () => {
+  if (closing) return
+  closing = true
   await server.stop(true)
   await bundle.runtime.close()
   await bundle.persistence.close()
@@ -75,6 +95,16 @@ function parsePort(value: string): number {
     throw new Error("NEXUM_PORT must be an integer between 0 and 65535")
   }
   return port
+}
+
+function optionalPositiveValue(name: string): number | undefined {
+  const value = process.env[name]?.trim()
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer`)
+  }
+  return parsed
 }
 
 function optionalPositiveInteger<T extends keyof Omit<RuntimeDatabaseConfig, "databaseUrl">>(

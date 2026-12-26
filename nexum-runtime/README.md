@@ -24,7 +24,20 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 运行时要求 Bun `>=1.4.4`。启动会校验模型变量、Runtime token、端口范围、PostgreSQL 连接和 Nexum schema migration；数据库不可用或配置错误会在监听业务端口前快速失败。Runtime 只管理自己的 `nexum_*` 表，不写入 Spring Boot 业务表。
 
-当前安装包为 `nexum-ai@1.1.2`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
+当前安装包为 `nexum-ai@1.2.0`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
+
+## 附件解析与附件磁盘缓存
+
+- 默认工作区基础工具为 `read`、`write`、`delete`、`list`、`search`（受 Session 工作目录与权限策略约束），旧 `edit` 仅保留兼容别名。
+- 小 CSV（不超过 64 KiB 且估算不超过 8,000 Token）由 ChatSurface 解析成表格文本内联；大 CSV 走 `/api/experimental/nexum/session/{id}/attachments` 分块资源上传，服务端在 `complete` 后自动解析为 20 行有界样本索引并置为 `ready`。Prompt 只携带附件引用，模型按需通过内置 `attachment_search` / `attachment_read` 检索读取。
+- 本服务把外部创建的 `runtime` 传给 `startNexumServer` 时，上游不会自动把 HTTP 层的附件存储注入 Runtime 工具目录；`server.ts` 通过本机回环 HTTP（`createLoopbackAttachmentResources`）把同一个附件存储接给 `attachmentResources` 与内置工具。Function Calling 的 `csv_inspect`/`csv_query` 等 `csv_*` Resolver 组默认不挂载。
+- 附件文件落盘根目录按 `NEXUM_ATTACHMENT_ROOT` → `${NEXUM_RUNTIME_ROOT}/attachments` → `~/.nexum/attachments` 顺序解析；单资源与分块上限默认 100 MiB / 8 MiB，可用 `NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES`、`NEXUM_ATTACHMENT_MAX_CHUNK_BYTES` 调整。
+- 上游附件存储默认 TTL 为 24 小时，过期在读取时把 manifest 标记为 `expired`。运维可通过 `NEXUM_ATTACHMENT_ROOT` 固定附件存放位置并纳入磁盘清理/容量管理。
+- 平台 Bridge 会透传分块上传所需的 `Idempotency-Key` 和 `x-chunk-sha256` 请求头，保证重试幂等与分块完整性校验。
+
+## 升级依赖与 node_modules 缓存
+
+升级 `nexum-ai` 后在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。重装后用 `npm ls nexum-ai` 确认只有一个 `1.2.0` 实例，再重新执行构建或类型检查生成新的依赖产物。
 
 ## 校验
 

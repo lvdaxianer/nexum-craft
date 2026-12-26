@@ -111,4 +111,4 @@ bridge 会把 `directory` 替换为服务端计算的工作区目录，然后在
 
 ## Runtime 启动自检
 
-`nexum-runtime/package.json` 声明 Bun `>=1.4.4`，当前依赖 `nexum-ai@1.1.2`。启动前必须提供 Runtime token、端口和 `NEXUM_DATABASE_URL`；模型 id、模型 base URL、模型名可以由 Spring 在创建项目会话前同步。`NEXUM_PORT` 必须是 `0..65535` 的整数，PostgreSQL 连接检查和 Nexum schema migration 必须完成后才报告 ready。任一配置或数据库检查失败时 Runtime 在监听业务端口前退出。
+`nexum-runtime/package.json` 声明 Bun `>=1.4.4`，当前依赖 `nexum-ai@1.2.0`。启动前必须提供 Runtime token、端口和 `NEXUM_DATABASE_URL`；模型 id、模型 base URL、模型名可以由 Spring 在创建项目会话前同步。`NEXUM_PORT` 必须是 `0..65535` 的整数，PostgreSQL 连接检查和 Nexum schema migration 必须完成后才报告 ready。任一配置或数据库检查失败时 Runtime 在监听业务端口前退出。

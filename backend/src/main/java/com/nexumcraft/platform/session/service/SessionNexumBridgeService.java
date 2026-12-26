@@ -177,6 +177,8 @@ public class SessionNexumBridgeService {
                 .header("Accept", valueOr(request.getHeader("Accept"), "application/json"));
         copyHeader(request, builder, "Content-Type");
         copyHeader(request, builder, "Last-Event-ID");
+        copyHeader(request, builder, "Idempotency-Key");
+        copyHeader(request, builder, "x-chunk-sha256");
         if (!runtimeToken.isEmpty()) builder.header("Authorization", "Bearer " + runtimeToken);
         if (request.getMethod().equalsIgnoreCase("GET") || request.getMethod().equalsIgnoreCase("HEAD")) {
             return builder.method(request.getMethod(), HttpRequest.BodyPublishers.noBody()).build();

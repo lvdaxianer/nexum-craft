@@ -119,6 +119,33 @@ class SessionNexumBridgeServiceTest {
         }
     }
 
+    @Test
+    void forwardsAttachmentUploadIdempotencyAndChunkChecksumHeaders() throws Exception {
+        AtomicReference<String> idempotencyKey = new AtomicReference<>();
+        AtomicReference<String> chunkSha = new AtomicReference<>();
+        runtime.createContext("/api/experimental/nexum/session/session-1/attachments/att_1/chunks/0", exchange -> {
+            idempotencyKey.set(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+            chunkSha.set(exchange.getRequestHeaders().getFirst("x-chunk-sha256"));
+            respond(exchange, 200, "application/json", "{\"data\":{\"acceptedBytes\":4}}");
+        });
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        MockHttpServletRequest request = request(
+                "PUT", "api/experimental/nexum/session/session-1/attachments/att_1/chunks/0");
+        request.setContentType("application/octet-stream");
+        request.setContent("data".getBytes(StandardCharsets.UTF_8));
+        request.addHeader("Idempotency-Key", "chat:s:hash:4:1");
+        request.addHeader("x-chunk-sha256", "a".repeat(64));
+
+        bridge.proxy(actor, TestIds.id(9L), request.getRequestURI().substring(1),
+                request, new MockHttpServletResponse());
+
+        assertThat(idempotencyKey.get()).isEqualTo("chat:s:hash:4:1");
+        assertThat(chunkSha.get()).isEqualTo("a".repeat(64));
+    }
+
     private SessionBinding binding() {
         return new SessionBinding("platform-1", TestIds.id(7L), TestIds.id(9L), ProjectScenario.QA,
                 "session-1", TestIds.id(11L), TestIds.id(13L), "{}", 0L);
