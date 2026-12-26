@@ -6,7 +6,7 @@
 
 ## 2. SSE hub hook, hidden compensation and drawer navigation
 
-- [ ] 2.1 Wire `onSessionEvent` into `progress-hub.ts` ingest without changing SSE budget, connect permission notification controller via `progress-hub-runtime.ts` and `SessionFocusDock.vue` (hidden-only bounded-concurrency compensation of `GET /permission`, visibilitychange handling, click-to-open drawer via `focusSession` or focus existing full-page chat), add controller and hub hook unit tests plus Playwright E2E for multi-session hidden debounce aggregation into one notification and click opening drawer, and pass full frontend unit tests, typecheck and build
+- [x] 2.1 Wire `onSessionEvent` into `progress-hub.ts` ingest without changing SSE budget, connect permission notification controller via `progress-hub-runtime.ts` and `SessionFocusDock.vue` (hidden-only bounded-concurrency compensation of `GET /permission`, visibilitychange handling, click-to-open drawer via `focusSession` or focus existing full-page chat), add controller and hub hook unit tests plus Playwright E2E for multi-session hidden debounce aggregation into one notification and click opening drawer, and pass full frontend unit tests, typecheck and build
 
 ## Workflow follow-up
 

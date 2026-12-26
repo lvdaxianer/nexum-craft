@@ -7,10 +7,11 @@ import { useI18n } from '@/i18n'
 import { useSessionCachePreference } from '../cache-preference'
 import { setMonitorRecentKeysProvider, useSessionMonitorStore } from '../monitor.store'
 import { useRecentOpenedTracker } from '../recent-opened'
+import { createPermissionNotificationController, type PermissionNotificationController } from '../permission-notification-controller'
 import { getSessionProgressHub, resetSessionProgressHub } from '../progress-hub-runtime'
 import { monitorStatusLabel, monitorStatusTone } from '../labels'
 import { FOCUS_QUERY_PARAM, MONITOR_RECENT_QUERY_LIMIT, TARGET_ID_PATTERN } from '../constants'
-import { formatFocusTarget, parseFocusTarget, targetFromMonitorItem, type MonitorTarget } from '../types'
+import { formatFocusTarget, parseFocusTarget, targetFromMonitorItem, type MonitorTarget, type SessionMonitorItem } from '../types'
 import SessionFocusChatHost from './SessionFocusChatHost.vue'
 import SessionFocusDrawer from './SessionFocusDrawer.vue'
 import SessionFocusMiniCard from './SessionFocusMiniCard.vue'
@@ -31,6 +32,7 @@ setMonitorRecentKeysProvider(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIM
 const isNarrow = shallowRef(window.innerWidth < FOCUS_NARROW_BREAKPOINT_PX)
 const resolvedTitle = shallowRef('')
 const lastSelectedKey = shallowRef('')
+let permissionController: PermissionNotificationController | null = null
 
 const activeKey = computed(() => store.cacheState.activeTargetKey)
 const activeItem = computed(() => (activeKey.value ? store.findMonitorItem(activeKey.value) : undefined))
@@ -59,15 +61,22 @@ watch(recentKeysSignature, (next, previous) => {
   if (props.enableMonitor && authStore.isAuthenticated && next !== previous) void store.refreshNow()
 })
 watch(() => authStore.isAuthenticated, (authenticated) => {
-  if (authenticated && props.enableMonitor) store.start()
+  if (authenticated && props.enableMonitor) {
+    store.start()
+    startPermissionNotifications()
+  }
   if (!authenticated) {
+    stopPermissionNotifications()
     store.reset()
     resetSessionProgressHub()
   }
 })
 
 onMounted(() => {
-  if (props.enableMonitor && authStore.isAuthenticated) store.start()
+  if (props.enableMonitor && authStore.isAuthenticated) {
+    store.start()
+    startPermissionNotifications()
+  }
   window.addEventListener('keydown', onWindowKeydown)
   window.addEventListener('resize', onWindowResize)
 })
@@ -75,6 +84,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown)
   window.removeEventListener('resize', onWindowResize)
+  stopPermissionNotifications()
   store.stop()
   resetSessionProgressHub()
 })
@@ -152,6 +162,71 @@ function recordFullPageOpen(): void {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
+/**
+ * 合并主监控列表与最近目标列表并按稳定键去重，作为授权补偿候选池。
+ *
+ * @returns 去重后的监控项列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function listAllMonitorItems(): SessionMonitorItem[] {
+  const seen = new Set<string>()
+  const result: SessionMonitorItem[] = []
+  for (const row of [...store.items, ...store.recentItems]) {
+    // 按稳定键去重合并主列表与最近目标列表
+    if (seen.has(row.key)) continue
+    seen.add(row.key)
+    result.push(row)
+  }
+  return result
+}
+
+/**
+ * 点击授权通知后的目标打开逻辑：复用现有 focusSession 抽屉或聚焦原完整页聊天。
+ *
+ * @param targetKey 会话目标稳定键
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function openPermissionTarget(targetKey: string): void {
+  const target = parseFocusTarget(targetKey)
+  if (!target) return
+  // 若当前完整页已展示该会话则聚焦原聊天，不额外挂载抽屉实例
+  if (isTargetDisplayedInFullPage(target)) {
+    void focusExistingPageChat()
+    return
+  }
+  // URL 参数未变化时 watch 不触发，需显式打开缓存抽屉
+  if (route.query[FOCUS_QUERY_PARAM] === targetKey) store.openCacheTarget(targetKey)
+  else void router.push({ query: { ...route.query, [FOCUS_QUERY_PARAM]: targetKey } })
+}
+
+/**
+ * 启动授权确认通知控制器（幂等，未登录或未开启监控时跳过）。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function startPermissionNotifications(): void {
+  if (permissionController || !props.enableMonitor || !authStore.isAuthenticated) return
+  permissionController = createPermissionNotificationController({
+    resolveCandidates: listAllMonitorItems,
+    openTarget: openPermissionTarget,
+  })
+  permissionController.start()
+}
+
+/**
+ * 停止并释放授权确认通知控制器（登出或布局卸载时调用）。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function stopPermissionNotifications(): void {
+  permissionController?.stop()
+  permissionController = null
+}
+
 function closeDrawerWithNavigation(): void {
   store.closeCacheDrawer()
   if (route.query[FOCUS_QUERY_PARAM] === undefined) return

@@ -10,9 +10,11 @@ import {
   type HubTargetConnection,
   type SessionProgressHub,
 } from './progress-hub'
+import type { NexumEvent } from 'nexum-ai/chat-surface'
 import type { SessionMonitorItem } from './types'
 
 let sharedHub: SessionProgressHub | undefined
+let sessionEventListener: ((key: string, event: NexumEvent) => void) | undefined
 
 /**
  * 返回跨路由共享的进度订阅 Hub 单例；仅在抽屉或卡片模块调用时创建。
@@ -27,13 +29,28 @@ export function getSessionProgressHub(): SessionProgressHub {
       resolveConnection: resolveBackgroundConnection,
       onPatch: (key, patch) => { useSessionMonitorStore().applyProgressPatch(key, patch) },
       requestSnapshotRefresh: () => { void useSessionMonitorStore().refreshNow() },
+      onSessionEvent: (key, event) => { sessionEventListener?.(key, event) },
     })
   }
   return sharedHub
 }
 
 /**
- * 销毁共享进度 Hub 并清理所有后台 SSE（登出或布局卸载时调用）。
+ * 注册或注销共享进度 Hub 的原始会话事件旁路监听器（供授权确认通知控制器使用）。
+ *
+ * @param listener 事件监听器或 null 注销
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+export function setProgressHubSessionEventListener(
+  listener: ((key: string, event: NexumEvent) => void) | null,
+): void {
+  sessionEventListener = listener ?? undefined
+}
+
+/**
+ * 销毁共享进度 Hub 并清理所有后台 SSE 与旁路监听器（登出或布局卸载时调用）。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
@@ -41,6 +58,7 @@ export function getSessionProgressHub(): SessionProgressHub {
 export function resetSessionProgressHub(): void {
   sharedHub?.dispose()
   sharedHub = undefined
+  sessionEventListener = undefined
 }
 
 /**

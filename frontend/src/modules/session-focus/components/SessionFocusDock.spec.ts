@@ -16,6 +16,23 @@ const fakeHub = {
   dispose: vi.fn(),
 }
 
+const permissionControllerMocks = vi.hoisted(() => ({
+  start: vi.fn(),
+  stop: vi.fn(),
+  factory: vi.fn(),
+}))
+
+vi.mock('../permission-notification-controller', () => ({
+  createPermissionNotificationController: (options: unknown) => {
+    permissionControllerMocks.factory(options)
+    return { start: permissionControllerMocks.start, stop: permissionControllerMocks.stop }
+  },
+}))
+
+vi.mock('../api', () => ({
+  listSessionMonitors: vi.fn(async () => ({ items: [], page: 0, pageSize: 10, hasNext: false })),
+}))
+
 vi.mock('../progress-hub-runtime', () => ({
   getSessionProgressHub: () => fakeHub,
   resetSessionProgressHub: vi.fn(),
@@ -32,7 +49,7 @@ function row(key: string, kind: 'WORKSPACE' | 'QUICK', workspaceId: string | nul
   }
 }
 
-async function mountDock(initialPath = '/projects?foo=bar', items?: SessionMonitorItem[], viewportWidth = 1440) {
+async function mountDock(initialPath = '/projects?foo=bar', items?: SessionMonitorItem[], viewportWidth = 1440, enableMonitor = false) {
   window.localStorage.clear()
   window.innerWidth = viewportWidth
   const pinia = createPinia()
@@ -62,7 +79,7 @@ async function mountDock(initialPath = '/projects?foo=bar', items?: SessionMonit
   document.body.appendChild(container)
   const wrapper = mount(SessionFocusDock, {
     attachTo: container,
-    props: { enableMonitor: false },
+    props: { enableMonitor },
     global: {
       plugins: [pinia, router],
       stubs: { SessionFocusChatHost: true },
@@ -185,5 +202,26 @@ describe('SessionFocusDock linked position, native drawer shell and URL sync', (
     expect(store.cacheState.drawerOpen).toBe(true)
     expect(wrapper.get('.session-focus-drawer__title').text()).toContain('仅最近分组会话')
     wrapper.unmount()
+  })
+
+  it('starts permission controller when monitor enabled, opens target via options.openTarget and stops on unmount', async () => {
+    permissionControllerMocks.factory.mockClear()
+    permissionControllerMocks.start.mockClear()
+    permissionControllerMocks.stop.mockClear()
+    const { wrapper, router } = await mountDock('/projects?foo=bar', undefined, 1440, true)
+    await flushPromises()
+
+    expect(permissionControllerMocks.factory).toHaveBeenCalledTimes(1)
+    expect(permissionControllerMocks.start).toHaveBeenCalledTimes(1)
+    const options = permissionControllerMocks.factory.mock.calls[0]?.[0] as { openTarget: (key: string) => void }
+    options.openTarget(`quick:${Q_ID}`)
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.focusSession).toBe(`quick:${Q_ID}`)
+    expect(router.currentRoute.value.query.foo).toBe('bar')
+    expect(wrapper.get('aside.session-focus-drawer').classes()).toContain('is-open')
+
+    wrapper.unmount()
+    expect(permissionControllerMocks.stop).toHaveBeenCalledTimes(1)
   })
 })
