@@ -53,6 +53,63 @@ describe('GitCredentialsPage', () => {
     wrapper.unmount()
   })
 
+  it('keeps commit identity inputs disabled while loading and editable afterwards', async () => {
+    const store = useGitCredentialsStore()
+    let resolveIdentity!: (value: Awaited<ReturnType<typeof store.loadIdentity>>) => void
+    vi.spyOn(store, 'loadIdentity').mockReturnValue(new Promise((resolve) => { resolveIdentity = resolve }))
+    store.identityLoading = true
+
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    expect((wrapper.findAll('.identity-card input')[0].element as HTMLInputElement).disabled).toBe(true)
+
+    resolveIdentity({
+      gitName: '', gitEmail: '', userDisplayName: '当前用户', userEmail: 'user@example.com',
+      resolvedName: '当前用户', resolvedEmail: 'user@example.com',
+    })
+    store.identityLoading = false
+    await flushPromises()
+
+    const nameInput = wrapper.findAll('.identity-card input')[0]
+    expect((nameInput.element as HTMLInputElement).disabled).toBe(false)
+    await nameInput.setValue('Alice Dev')
+    expect((nameInput.element as HTMLInputElement).value).toBe('Alice Dev')
+    wrapper.unmount()
+  })
+
+  it('keeps the Git prefix format example visible after the user starts typing', async () => {
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
+    const hint = wrapper.get('[data-testid="git-credential-prefix-hint"]')
+
+    expect(hint.text()).toContain('https://git.example.com/')
+    await wrapper.get('[data-testid="git-credential-prefix"]').setValue('https://git.example.com')
+    expect(hint.text()).toContain('https://git.example.com/team-a/')
+    wrapper.unmount()
+  })
+
+  it('shows a field-level explanation when the server rejects the Git prefix', async () => {
+    const store = useGitCredentialsStore()
+    vi.spyOn(store, 'create').mockRejectedValue(Object.assign(new Error('Git 凭据参数无效'), {
+      code: 'GIT_CREDENTIAL_INVALID',
+      details: { field: 'matchPrefix' },
+    }))
+    const wrapper = mount(GitCredentialsPage)
+    await flushPromises()
+    await wrapper.get('[data-testid="git-credential-add"]').trigger('click')
+    await wrapper.get('[data-testid="git-credential-prefix"]').setValue('https://git.example.com')
+    await wrapper.get('[data-testid="git-credential-username"]').setValue('alice')
+    await wrapper.get('[data-testid="git-credential-secret"]').setValue('token')
+    await wrapper.get('[data-testid="git-credential-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="git-credential-prefix-error"]').text()).toContain('地址前缀')
+    expect(wrapper.get('[data-testid="git-credential-prefix-error"]').text()).toContain('https://git.example.com/')
+    expect(wrapper.get('.prefix-input').classes()).toContain('is-invalid')
+    wrapper.unmount()
+  })
+
   it('closes the form drawer after a successful save and resets its fields', async () => {
     const wrapper = mount(GitCredentialsPage)
     await flushPromises()

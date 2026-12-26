@@ -41,7 +41,8 @@ public final class GitAddressParser {
             invalid();
         }
         String host = withPort(uri.getHost(), uri.getPort());
-        return address(GitCredentialType.HTTPS, host, uri.getPath());
+        String path = uri.getPath();
+        return address(GitCredentialType.HTTPS, host, path == null || path.isBlank() ? "/" : path);
     }
 
     private static GitRepositoryAddress parseSsh(String value) {

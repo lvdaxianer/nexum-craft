@@ -12,11 +12,12 @@ interface Props {
   credentialId: string | null
   submitting: boolean
   submitError: string
+  submitErrorField?: 'matchPrefix' | 'username' | 'secret' | 'passphrase' | null
   copying: boolean
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ close: []; copy: []; submit: [values: GitCredentialInput] }>()
+const emit = defineEmits<{ close: []; copy: []; clearError: []; submit: [values: GitCredentialInput] }>()
 const { t } = useI18n()
 const store = useGitCredentialsStore()
 const formRef = shallowRef<FormInstance>()
@@ -142,12 +143,14 @@ function close() {
       </ElFormItem>
 
       <ElFormItem :label="t('git.prefixLabel')" prop="matchPrefix">
-        <ElInput v-model="form.matchPrefix" :disabled="submitting" :placeholder="t('git.prefixPlaceholder')" data-testid="git-credential-prefix" />
+        <ElInput v-model="form.matchPrefix" class="prefix-input" :class="{ 'is-invalid': submitErrorField === 'matchPrefix' }" :disabled="submitting" :placeholder="t('git.prefixPlaceholder')" data-testid="git-credential-prefix" @input="emit('clearError')" />
         <small class="field-hint">{{ t('git.prefixHint') }}</small>
+        <small class="field-hint field-hint--example" data-testid="git-credential-prefix-hint">{{ t('git.prefixExample') }}</small>
+        <p v-if="submitErrorField === 'matchPrefix'" class="field-error" role="alert" data-testid="git-credential-prefix-error">{{ submitError }}</p>
       </ElFormItem>
 
       <ElFormItem :label="t('git.usernameLabel')" prop="username">
-        <ElInput v-model="form.username" :disabled="submitting" :placeholder="t('git.usernamePlaceholder')" data-testid="git-credential-username" />
+        <ElInput v-model="form.username" :disabled="submitting" :placeholder="t('git.usernamePlaceholder')" data-testid="git-credential-username" @input="emit('clearError')" />
       </ElFormItem>
 
       <ElFormItem :label="secretLabel" prop="secret" class="secret-form-item" :class="[{ 'is-required': mode === 'create' }, { 'is-secret-error': Boolean(secretError) }]">
@@ -161,9 +164,9 @@ function close() {
           :placeholder="secretPlaceholder"
           class="secret-textarea"
           data-testid="git-credential-secret"
-          @input="secretError = ''"
+          @input="secretError = ''; emit('clearError')"
         />
-        <ElInput v-else v-model="form.secret" type="password" show-password :disabled="submitting || copying" :placeholder="secretPlaceholder" data-testid="git-credential-secret" @input="secretError = ''" />
+        <ElInput v-else v-model="form.secret" type="password" show-password :disabled="submitting || copying" :placeholder="secretPlaceholder" data-testid="git-credential-secret" @input="secretError = ''; emit('clearError')" />
         <p v-if="secretError" class="field-error" role="alert">{{ secretError }}</p>
         <div class="secret-helper">
           <small class="field-hint">{{ props.mode === 'edit' && configured ? t('git.secretKeepHint') : t('git.secretHint') }}</small>
@@ -192,7 +195,7 @@ function close() {
         <ElSwitch v-model="form.enabled" :disabled="submitting" :aria-label="t('git.enabledLabel')" />
       </div>
 
-      <p v-if="submitError" class="form-error" role="alert">{{ submitError }}</p>
+      <p v-if="submitError && submitErrorField !== 'matchPrefix'" class="form-error" role="alert">{{ submitError }}</p>
       <div class="drawer-actions">
         <ElButton :disabled="submitting" @click="close">{{ t('common.cancel') }}</ElButton>
         <ElButton type="primary" native-type="submit" :loading="submitting" :disabled="submitting" data-testid="git-credential-submit">
@@ -227,6 +230,10 @@ function close() {
 .credential-form :deep(.el-textarea__inner) {
   background: var(--color-surface-inset);
   box-shadow: 0 0 0 1px var(--color-border) inset;
+}
+
+.credential-form :deep(.prefix-input.is-invalid .el-input__wrapper) {
+  box-shadow: 0 0 0 1px var(--color-danger) inset;
 }
 
 .credential-form :deep(.el-radio-group) {

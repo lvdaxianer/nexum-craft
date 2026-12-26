@@ -17,6 +17,8 @@ export interface ApiTransport {
   request<TResponse>(request: ApiRequest): Promise<TResponse>
 }
 
+export type ApiErrorDetails = Record<string, unknown>
+
 /**
  * 表示 API 层可识别的业务错误。
  * @author lvdaxianer@yeah.net
@@ -27,6 +29,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly details: ApiErrorDetails = {},
   ) {
     super(message)
     this.name = 'ApiError'

@@ -257,6 +257,8 @@ export const en: Record<string, string> = {
   'git.prefixLabel': 'Git address prefix',
   'git.prefixPlaceholder': 'e.g. https://git.example.com/team-a/',
   'git.prefixHint': 'HTTPS, ssh://, and SCP addresses are supported; longer paths match first.',
+  'git.prefixExample': 'Format examples: HTTPS host https://git.example.com/; team path https://git.example.com/team-a/.',
+  'git.prefixInvalid': 'The Git address prefix format is invalid. Use a value such as https://git.example.com/ or https://git.example.com/team-a/.',
   'git.usernameLabel': 'Git account',
   'git.usernamePlaceholder': 'e.g. alice or git',
   'git.secretHttps': 'Access token',

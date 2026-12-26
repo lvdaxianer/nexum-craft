@@ -109,6 +109,26 @@ describe('HttpApiTransport', () => {
       } satisfies Partial<ApiError>))
   })
 
+  it('preserves safe structured error details for field-level feedback', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        errorCode: 'GIT_CREDENTIAL_INVALID',
+        message: 'Git 凭据参数无效',
+        traceId: 'trace-git',
+        details: { field: 'matchPrefix' },
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(new HttpApiTransport().request({ method: 'POST', path: '/account/git-credentials' }))
+      .rejects.toEqual(expect.objectContaining({
+        code: 'GIT_CREDENTIAL_INVALID',
+        details: { field: 'matchPrefix' },
+      } satisfies Partial<ApiError>))
+  })
+
   it('uses the safe probe detail as the model form error message', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
       new Response(JSON.stringify({

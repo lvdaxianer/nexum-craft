@@ -21,6 +21,16 @@ class GitAddressParserTest {
     }
 
     @Test
+    void normalizesHttpsHostWithoutPathToRootPrefix() {
+        GitRepositoryAddress https = GitAddressParser.parse(
+                "https://Git.Example.com", GitCredentialType.HTTPS);
+
+        assertThat(https.canonical()).isEqualTo("https://git.example.com/");
+        assertThat(https.matches(GitAddressParser.parse(
+                "https://git.example.com/team-a/app.git", GitCredentialType.HTTPS))).isTrue();
+    }
+
+    @Test
     void rejectsCredentialEmbeddedUrlsAndMismatchedProtocols() {
         assertThatThrownBy(() -> GitAddressParser.parse(
                 "https://user:token@git.example.com/team-a/app.git", GitCredentialType.HTTPS))

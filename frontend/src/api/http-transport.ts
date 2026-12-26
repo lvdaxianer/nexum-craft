@@ -162,7 +162,7 @@ function createHttpError(response: Response, payload: unknown) {
   const probeMessage = typeof details?.probeMessage === 'string' ? details.probeMessage : undefined
   const errorCode = typeof errorPayload?.errorCode === 'string' ? errorPayload.errorCode : `HTTP_${response.status}`
   const message = probeMessage ?? (typeof errorPayload?.message === 'string' ? errorPayload.message : translate('cp.requestFailed'))
-  return new ApiError(response.status, errorCode, message)
+  return new ApiError(response.status, errorCode, message, details ?? {})
 }
 
 /**
