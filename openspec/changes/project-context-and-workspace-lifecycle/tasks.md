@@ -17,8 +17,8 @@
 
 ## 4. Frontend Context and Deletion Interaction
 
-- [ ] 4.1 Add optional project context fields to project creation and active-project settings, wire the partial update API, preserve input on failure, and verify frontend unit tests, typecheck and interaction coverage.
-- [ ] 4.2 Add the destructive workspace deletion confirmation showing the affected resource scope, prevent deletion before confirmation, handle deleting/success/error states, and verify frontend unit tests plus the relevant Playwright flow.
+- [x] 4.1 Add optional project context fields to project creation and active-project settings, wire the partial update API, preserve input on failure, and verify frontend unit tests, typecheck and interaction coverage.
+- [x] 4.2 Add the destructive workspace deletion confirmation showing the affected resource scope, prevent deletion before confirmation, handle deleting/success/error states, and verify frontend unit tests plus the relevant Playwright flow.
 
 ## 5. Copy-on-Write Workspace Storage and Runtime Isolation
 

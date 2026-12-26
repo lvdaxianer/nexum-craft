@@ -12,6 +12,7 @@ export interface ProjectRecord {
   id: string
   name: string
   description: string
+  context: string
   scenario: ProjectScenario
   type: ProjectType
   source: string
@@ -180,7 +181,7 @@ export const useProjectStore = defineStore('project', () => {
   async function updateProject(id: string, metadata: ProjectMetadataInput) {
     const current = getProjectById(id)
     if (!current) throw new Error(translate('pj.notExists'))
-    const updated = await updateProjectMetadataRequest(id, metadata)
+    const updated = await updateProjectMetadataRequest(id, { ...metadata, context: metadata.context ?? current.context })
     mergeProject(updated)
     if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
     return updated
@@ -199,6 +200,7 @@ export const useProjectStore = defineStore('project', () => {
     const updated = await updateProjectRepositoriesRequest(id, {
       name: current.name,
       description: current.description,
+      context: current.context,
       scenario: current.scenario,
       type: current.type,
       source: repositories[0]?.source.trim() || current.source,

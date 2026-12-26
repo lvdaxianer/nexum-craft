@@ -300,7 +300,9 @@ export function restoreWorkspaceRequest(workspaceId: string): Promise<WorkspaceR
 }
 
 export function deleteWorkspaceRequest(workspaceId: string): Promise<{ deleted: boolean }> {
-  return apiClient.delete<null>(`/workspaces/${workspaceId}`).then(() => ({ deleted: true }))
+  return apiClient.delete<null, { confirmation: 'DELETE_WORKSPACE' }>(`/workspaces/${workspaceId}`, {
+    body: { confirmation: 'DELETE_WORKSPACE' },
+  }).then(() => ({ deleted: true }))
 }
 
 /**

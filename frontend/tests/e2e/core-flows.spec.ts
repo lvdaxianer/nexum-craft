@@ -31,6 +31,7 @@ test.describe('Nexum Craft 核心流程', () => {
     await page.goto('/projects/new')
     await page.getByLabel('项目名称').fill('E2E 接口验收项目')
     await page.getByLabel('项目描述').fill('验证统一 Mock API 核心流程')
+    await page.getByLabel('项目上下文').fill('所有会话都遵守当前工作区边界')
     await page.locator('[data-type="blank"]').click()
     await page.getByRole('button', { name: '创建项目' }).click()
     await expect(page).toHaveURL(/\/projects\/project-/)
@@ -56,6 +57,20 @@ test.describe('Nexum Craft 核心流程', () => {
     await expect(page.locator('.editor-status').filter({ hasText: '已保存' })).toBeVisible()
     await page.getByRole('button', { name: '运行检查' }).click()
     await expect(page.getByText('命令执行完成')).toBeVisible()
+  })
+
+  test('项目上下文可选且工作区删除必须确认资源范围', async ({ page }) => {
+    await login(page)
+
+    await page.goto('/workspaces')
+    await expect(page.locator('.workspace-card').first()).toBeVisible()
+    await page.locator('[data-action="detail"]').first().click()
+    await expect(page.locator('[data-testid="workspace-drawer"]')).toBeVisible()
+    await page.getByTestId('drawer-delete-workspace').click()
+    await expect(page.getByText(/会永久删除“主线开发”的会话、消息、任务/)).toBeVisible()
+
+    await page.getByTestId('action-confirm-submit').click()
+    await expect(page.locator('[data-testid="workspace-drawer"]')).toHaveCount(0)
   })
 
   test('工作区克隆在慢请求下只提交一次并显示新工作区', async ({ page }) => {

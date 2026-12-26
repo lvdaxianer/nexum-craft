@@ -395,6 +395,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     await deleteWorkspaceRequest(id)
     workspaceState.value = workspaceState.value.filter((workspace) => workspace.id !== id)
     snapshotState.value = snapshotState.value.filter((snapshot) => snapshot.workspaceId !== id)
+    projectWorkspaceStates.value = Object.fromEntries(
+      Object.entries(projectWorkspaceStates.value).map(([projectId, state]) => [
+        projectId,
+        { ...state, items: state.items.filter((workspace) => workspace.id !== id) },
+      ]),
+    )
+    const nextDetails = { ...workspaceDetailStates.value }
+    delete nextDetails[id]
+    workspaceDetailStates.value = nextDetails
     return true
   }
 

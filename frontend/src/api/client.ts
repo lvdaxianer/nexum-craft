@@ -260,7 +260,10 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>) {
+  delete<TResponse, TBody = unknown>(
+    path: string,
+    options?: Pick<ApiRequest<TBody>, 'body' | 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>,
+  ) {
     return this.request<TResponse>({ method: 'DELETE', path, ...options })
   }
 }

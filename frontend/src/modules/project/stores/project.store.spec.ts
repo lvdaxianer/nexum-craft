@@ -78,6 +78,7 @@ describe('project store api lifecycle', () => {
       body: {
         name: '更新后的项目名称',
         description: '更新后的项目描述',
+        context: '',
       },
     }))
   })
