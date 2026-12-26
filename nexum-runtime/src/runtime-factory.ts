@@ -14,6 +14,7 @@ import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { ensureAttachmentReadPolicy } from "./attachment-policy"
+import { createGoalModePermissionBroker } from "./goal-mode-permission-broker"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
 // 平台自带插件无需用户逐次授权，必须在会话创建时自动激活。
@@ -81,6 +82,11 @@ export async function createDeliveryRuntime(
     : undefined
   try {
     await ensureAttachmentReadPolicy(persistence.permissionPolicyStore)
+    const permissionBroker = createGoalModePermissionBroker({
+      policyStore: persistence.permissionPolicyStore,
+      sessionStore: persistence.sessionStore,
+      interactionStore: persistence.interactionStore,
+    })
     if (model) {
       await persistence.modelConfig.upsert({
         id: model.id,
@@ -106,6 +112,7 @@ export async function createDeliveryRuntime(
         skillRoot: skillStorageRoot(),
         model: modelPort,
         modelConfig: persistence.modelConfig,
+        permissionBroker,
         pluginRegistry: createDeliveryPluginRegistry(),
         automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
         attachmentResources: options.attachmentResources,
@@ -118,6 +125,7 @@ export async function createDeliveryRuntime(
       dataDirectory: runtimeDataDirectory(),
       skillRoot: skillStorageRoot(),
       modelConfig: persistence.modelConfig,
+      permissionBroker,
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
       attachmentResources: options.attachmentResources,
