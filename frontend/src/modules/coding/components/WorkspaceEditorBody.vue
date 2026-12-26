@@ -207,9 +207,9 @@ defineExpose({ relayout })
 </template>
 
 <style lang="scss" scoped>
-.editor-body-grid { display: grid; min-width: 0; min-height: 0; height: 100%; grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr); gap: 0.75rem; }
+.editor-body-grid { display: grid; min-width: 0; min-height: 0; height: 100%; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); gap: 0.75rem; }
 .editor-body-grid.is-tree-collapsed { grid-template-columns: minmax(0, 1fr); }
-.editor-body-grid.is-dock-open { grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr) clamp(24rem, 32vw, 34rem); }
+.editor-body-grid.is-dock-open { grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr) clamp(24rem, 32vw, 34rem); }
 .editor-body-grid.is-tree-collapsed.is-dock-open { grid-template-columns: minmax(0, 1fr) clamp(24rem, 32vw, 34rem); }
 .editor-body-grid__tree, .editor-body-grid__editor { display: flex; min-width: 0; min-height: 0; }
 .editor-body-grid__tree > *, .editor-body-grid__editor > * { width: 100%; }

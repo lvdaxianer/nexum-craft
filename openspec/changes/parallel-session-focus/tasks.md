@@ -6,7 +6,7 @@
 
 ## 2. 工作区文件树折叠与深目录整改（任务分支 T2）
 
-- [ ] 2.1 新增纯函数 `file-tree-view.ts`（单链目录合并、视图 `displayName` 与真实 `path` 分离、搜索过滤、活动文件祖先路径提取）并先写单测确认 RED；实现 `FileTreeNode.vue` 真实折叠/`aria-expanded`/键盘切换/缩进封顶/去掉「二进制」文字徽标并补全悬停与 aria 说明/弹性省略文件名/固定操作位宽，更新 `WorkspaceFileTree.vue`（按工作区 localStorage 展开记忆、默认收起、搜索临时展开且不破坏记忆、全部收起、合并目录真实路径右键新建与删除、活动文件祖先自动展开）与 `WorkspaceEditorBody.vue` 列宽 `minmax(15rem, 20rem)`；更新中英文 i18n 键并运行 `npm run test:unit -- FileTree WorkspaceFileTree WorkspaceEditorBody coding.store`、`npm run typecheck` 通过，且在 Chromium 用深目录+长哈希二进制文件截图验证 1280/1440/1920 无换行徽标与横向溢出。
+- [x] 2.1 新增纯函数 `file-tree-view.ts`（单链目录合并、视图 `displayName` 与真实 `path` 分离、搜索过滤、活动文件祖先路径提取）并先写单测确认 RED；实现 `FileTreeNode.vue` 真实折叠/`aria-expanded`/键盘切换/缩进封顶/去掉「二进制」文字徽标并补全悬停与 aria 说明/弹性省略文件名/固定操作位宽，更新 `WorkspaceFileTree.vue`（按工作区 localStorage 展开记忆、默认收起、搜索临时展开且不破坏记忆、全部收起、合并目录真实路径右键新建与删除、活动文件祖先自动展开）与 `WorkspaceEditorBody.vue` 列宽 `minmax(15rem, 20rem)`；更新中英文 i18n 键并运行 `npm run test:unit -- FileTree WorkspaceFileTree WorkspaceEditorBody coding.store`、`npm run typecheck` 通过，且在 Chromium 用深目录+长哈希二进制文件截图验证 1280/1440/1920 无换行徽标与横向溢出。
 
 ## 3. 会话监控 Store、订阅调度与缓存模型（任务分支 T3）
 

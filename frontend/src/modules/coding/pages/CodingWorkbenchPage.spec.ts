@@ -53,6 +53,19 @@ async function mountPage() {
   return wrapper
 }
 
+/**
+ * 确保 README 文件行在折叠/合并树中可见（不可见时点击父合并目录展开）。
+ *
+ * @param wrapper 页面挂载包装器
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+async function ensureReadmeVisible(wrapper: ReturnType<typeof mount>) {
+  if (!wrapper.find('[data-file-id="file-ai-readme"]').exists()) {
+    await wrapper.get('[data-dir-path="git/nexum-ai-test"]').trigger('click')
+  }
+}
+
 describe('CodingWorkbenchPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -69,8 +82,9 @@ describe('CodingWorkbenchPage', () => {
     expect(wrapper.findComponent({ name: 'TerminalPanel' }).exists()).toBe(false)
     expect(wrapper.text()).not.toContain('运行检查')
 
-    expect(wrapper.get('[data-dir-path="git"]').text()).toContain('git')
-    expect(wrapper.get('[data-dir-path="git/nexum-ai-test"]').text()).toContain('nexum-ai-test')
+    expect(wrapper.get('[data-dir-path="git/nexum-ai-test"]').text()).toContain('git / nexum-ai-test')
+    expect(wrapper.find('[data-dir-path="git"]').exists()).toBe(false)
+    await ensureReadmeVisible(wrapper)
 
     await wrapper.get('[data-file-id="file-ai-readme"]').trigger('click')
 
@@ -81,6 +95,7 @@ describe('CodingWorkbenchPage', () => {
   it('Ctrl/Cmd + S 触发保存 API', async () => {
     const wrapper = await mountPage()
 
+    await ensureReadmeVisible(wrapper)
     await wrapper.get('[data-file-id="file-ai-readme"]').trigger('click')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
     await flushPromises()
