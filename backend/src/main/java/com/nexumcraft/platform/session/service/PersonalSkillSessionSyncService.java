@@ -8,13 +8,9 @@ import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.session.web.PersonalSkillSyncResponse;
-import com.nexumcraft.platform.skill.domain.SkillResource;
-import com.nexumcraft.platform.skill.service.PersonalSkillLibraryService;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,27 +20,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonalSkillSessionSyncService {
     private final ConversationSessionRepository sessionRepository;
     private final ConversationSessionWorkspaceRepository workspaceRepository;
-    private final PersonalSkillLibraryService libraryService;
-    private final PersonalSkillFingerprintService fingerprintService;
-    private final PersonalSkillWorkspaceProvisioner provisioner;
-    private final NexumSkillGateway gateway;
     private final PlatformProperties platformProperties;
+    private final PersonalSkillRuntimeSynchronizer synchronizer;
 
     public PersonalSkillSessionSyncService(
             ConversationSessionRepository sessionRepository,
             ConversationSessionWorkspaceRepository workspaceRepository,
-            PersonalSkillLibraryService libraryService,
-            PersonalSkillFingerprintService fingerprintService,
-            PersonalSkillWorkspaceProvisioner provisioner,
-            NexumSkillGateway gateway,
-            PlatformProperties platformProperties) {
+            PlatformProperties platformProperties,
+            PersonalSkillRuntimeSynchronizer synchronizer) {
         this.sessionRepository = sessionRepository;
         this.workspaceRepository = workspaceRepository;
-        this.libraryService = libraryService;
-        this.fingerprintService = fingerprintService;
-        this.provisioner = provisioner;
-        this.gateway = gateway;
         this.platformProperties = platformProperties;
+        this.synchronizer = synchronizer;
     }
 
     /** 比较全局指纹，只有发生变化时才物化并替换 Runtime 来源。 */
@@ -61,30 +48,19 @@ public class PersonalSkillSessionSyncService {
                         actor.platformId(), actor.id(), session.getWorkspaceId())
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
         Path workspacePath = validateWorkspacePath(workspace, session.getWorkspaceId());
-        List<SkillResource> resources = libraryService.list(actor.platformId(), actor.id());
-        String fingerprint = fingerprintService.calculate(resources);
-        if (Objects.equals(session.getPersonalSkillFingerprint(), fingerprint)) {
-            return new PersonalSkillSyncResponse(sessionId, fingerprint, false);
-        }
-        List<PersonalSkillWorkspaceProvisioner.PersonalSkillRef> refs = resources.stream()
-                .map(resource -> new PersonalSkillWorkspaceProvisioner.PersonalSkillRef(
-                        resource.getId(), resource.getName(), resource.getVersion(), resource.getObjectKey()))
-                .toList();
-        List<PersonalSkillWorkspaceProvisioner.ProvisionedPersonalSkill> provisioned =
-                provisioner.provision(workspacePath, refs);
-        List<NexumSkillGateway.SessionSkillSource> sessionSkills = provisioned.stream()
-                .map(skill -> new NexumSkillGateway.SessionSkillSource(skill.name(), skill.directory()))
-                .toList();
-        gateway.replacePersonalSessionSkills(
-                session.getRuntimeSessionId(), session.getPersonalSkillNames(), sessionSkills);
-        provisioner.cleanupStale(workspacePath, provisioned);
-        session.recordPersonalSkillFingerprint(fingerprint);
-        session.recordPersonalSkillNames(sessionSkills.stream()
-                .map(NexumSkillGateway.SessionSkillSource::name)
-                .distinct()
-                .toList());
+        PersonalSkillRuntimeSynchronizer.SyncResult result = synchronizer.synchronize(
+                new PersonalSkillRuntimeSynchronizer.SyncTarget(
+                        actor, session.getRuntimeSessionId(), session.getPersonalSkillFingerprint(),
+                        session.getPersonalSkillNames(), workspacePath));
+        if (result.changed()) recordSnapshot(session, result);
+        return new PersonalSkillSyncResponse(sessionId, result.fingerprint(), result.changed());
+    }
+
+    private void recordSnapshot(
+            ConversationSession session, PersonalSkillRuntimeSynchronizer.SyncResult result) {
+        session.recordPersonalSkillFingerprint(result.fingerprint());
+        session.recordPersonalSkillNames(result.skillNames());
         sessionRepository.saveAndFlush(session);
-        return new PersonalSkillSyncResponse(sessionId, fingerprint, true);
     }
 
     private Path validateWorkspacePath(ConversationSessionWorkspace workspace, UUID workspaceId) {

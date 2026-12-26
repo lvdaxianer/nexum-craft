@@ -35,6 +35,7 @@ const RENAME_PATH = /^\/workspaces\/([^/]+)\/name$/
 const BRANCHES_PATH = /^\/workspaces\/([^/]+)\/branches$/
 const SESSION_PATH = /^\/workspaces\/([^/]+)\/session$/
 const SESSION_ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/session\/(archive|restore)$/
+const WORKSPACE_PERSONAL_SKILL_SYNC_PATH = /^\/workspaces\/([^/]+)\/session\/personal-skills\/sync$/
 const CLONE_PATH = /^\/workspaces\/([^/]+)\/clone$/
 const ARCHIVE_PATH = /^\/workspaces\/([^/]+)\/(archive|restore)$/
 const MATERIALS_PATH = /^\/workspaces\/([^/]+)\/materials$/
@@ -688,6 +689,23 @@ function archiveSession(request: ApiRequest, database: MockDatabase) {
   const target = request.path.endsWith('/restore') ? 'ACTIVE' : 'ARCHIVED'
   database.sessionStatuses[workspaceId] = target
   return { ...getSessionBinding({ ...request, path: `/workspaces/${workspaceId}/session` }, database), status: target }
+}
+
+/**
+ * 模拟工作区会话的个人 Skill 指纹同步。
+ *
+ * @param request - 模拟请求
+ * @param database - 模拟数据存储
+ * @returns 工作区同步结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function handleSyncWorkspacePersonalSkills(request: ApiRequest, database: MockDatabase) {
+  const workspaceId = getPathMatch(request.path, WORKSPACE_PERSONAL_SKILL_SYNC_PATH)?.[1] ?? ''
+  const fingerprint = personalSkillFingerprint(database)
+  const changed = database.personalSkillFingerprints[workspaceId] !== fingerprint
+  database.personalSkillFingerprints[workspaceId] = fingerprint
+  return { workspaceId, fingerprint, changed }
 }
 
 function getPlatformRootStatus(_request: ApiRequest, database: MockDatabase) {
@@ -1695,6 +1713,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'GET', pattern: BRANCHES_PATH, handler: handleWorkspaceBranches },
     { method: 'GET', pattern: SESSION_PATH, handler: getSessionBinding },
     { method: 'POST', pattern: SESSION_ARCHIVE_PATH, handler: archiveSession },
+    { method: 'POST', pattern: WORKSPACE_PERSONAL_SKILL_SYNC_PATH, handler: handleSyncWorkspacePersonalSkills },
     { method: 'POST', pattern: WORKSPACE_PATH, handler: createWorkspace },
     { method: 'POST', pattern: CLONE_PATH, handler: handleClone },
     { method: 'POST', pattern: ARCHIVE_PATH, handler: handleArchive },

@@ -60,6 +60,60 @@ describe('SessionWorkbenchPage', () => {
     expect(wrapper.text()).toContain('workspace-main')
   })
 
+  it('synchronizes personal Skills before exposing the workspace session', async () => {
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest').mockResolvedValue({
+      workspaceId: 'workspace-main',
+      fingerprint: 'fingerprint-1',
+      changed: true,
+    })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await vi.waitFor(() => expect(sync).toHaveBeenCalledWith('workspace-main'))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+  })
+
+  it('keeps chat blocked with a retry state when personal Skill sync fails', async () => {
+    vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
+      .mockRejectedValue(new Error('同步服务暂不可用'))
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('同步服务暂不可用')
+    expect(wrapper.get('[data-testid="workspace-skill-sync"] button').text()).toContain('重试同步')
+  })
+
+  it('retries personal Skill sync and clears the blocking state', async () => {
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
+      .mockRejectedValueOnce(new Error('首次同步失败'))
+      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-2', changed: true })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(true))
+    await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
+    await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+  })
+
   it('opens the workspace editor drawer from the topbar toggle', async () => {
     const wrapper = mount(SessionWorkbenchPage, {
       global: {

@@ -18,6 +18,7 @@ import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.project.web.ProjectRepositoryResponse;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.service.SessionBindingService;
+import com.nexumcraft.platform.session.service.WorkspacePersonalSkillSyncService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,9 @@ class SessionBindingControllerContractTest {
 
     @MockBean
     private SessionBindingService bindingService;
+
+    @MockBean
+    private WorkspacePersonalSkillSyncService personalSkillSyncService;
 
     @MockBean
     private AuthService authService;
@@ -69,5 +73,18 @@ class SessionBindingControllerContractTest {
                 .andExpect(jsonPath("$.data.workspaceId").value(TestIds.id(2L).toString()));
 
         verify(bindingService).restore(any(), eq(TestIds.id(2L)));
+    }
+
+    @Test
+    void syncsWorkspacePersonalSkillsThroughSessionBindingRoute() throws Exception {
+        when(personalSkillSyncService.sync(any(), eq(TestIds.id(2L))))
+                .thenReturn(new WorkspacePersonalSkillSyncResponse(TestIds.id(2L), "fingerprint-1", true));
+
+        mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/session/personal-skills/sync", TestIds.id(2L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.workspaceId").value(TestIds.id(2L).toString()))
+                .andExpect(jsonPath("$.data.changed").value(true));
+
+        verify(personalSkillSyncService).sync(any(), eq(TestIds.id(2L)));
     }
 }
