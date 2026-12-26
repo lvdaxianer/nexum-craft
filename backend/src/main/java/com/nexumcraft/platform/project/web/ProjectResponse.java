@@ -15,6 +15,7 @@ import java.util.List;
  * @param id 项目 ID
  * @param name 项目名称
  * @param description 项目描述
+ * @param context 项目长期上下文
  * @param scenario 云端工作场景
  * @param type 项目类型
  * @param source 项目来源
@@ -32,6 +33,7 @@ public record ProjectResponse(
         UUID id,
         String name,
         String description,
+        String context,
         ProjectScenario scenario,
         ProjectType type,
         String source,
@@ -46,11 +48,11 @@ public record ProjectResponse(
         boolean archived,
         List<ProjectRepositoryResponse> repositories) {
     public ProjectResponse(
-            UUID id, String name, String description, ProjectScenario scenario, ProjectType type,
+            UUID id, String name, String description, String context, ProjectScenario scenario, ProjectType type,
             String source, UUID templateId, Integer templateVersion, String templateName,
             int workspaceCount, int memberCount, Instant updatedAt, ModelSummary textModel,
             ModelSummary multimodalModel, boolean archived) {
-        this(id, name, description, scenario, type, source, templateId, templateVersion, templateName,
+        this(id, name, description, context, scenario, type, source, templateId, templateVersion, templateName,
                 workspaceCount, memberCount, updatedAt, textModel, multimodalModel, archived, List.of());
     }
 
@@ -58,7 +60,7 @@ public record ProjectResponse(
             ProjectConfiguration project, ModelSummary textModel, ModelSummary multimodalModel,
             ProjectTemplateSnapshot templateSnapshot, List<ProjectRepositoryResponse> repositories) {
         return new ProjectResponse(
-                project.getId(), project.getName(), project.getDescription(), project.getScenario(),
+                project.getId(), project.getName(), project.getDescription(), project.getContext(), project.getScenario(),
                 project.getType(), project.getSource(),
                 templateSnapshot == null ? null : templateSnapshot.getSourceTemplateId(),
                 templateSnapshot == null ? null : templateSnapshot.getSourceTemplateVersion(),

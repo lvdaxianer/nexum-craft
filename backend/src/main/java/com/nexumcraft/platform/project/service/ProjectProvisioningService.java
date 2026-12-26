@@ -116,6 +116,8 @@ public class ProjectProvisioningService {
                 platformId, actor.id(), request.name().trim(), request.description().trim(), request.scenario(),
                 request.type(), repositories.isEmpty() ? request.source().trim() : repositories.get(0).source(),
                 models.text().getId(), models.multimodal().getId()));
+        project.updateContext(request.context());
+        projectRepository.saveAndFlush(project);
         repositoryConfigurationService.replace(project, repositories);
         snapshotService.cloneForProject(platformId, project, new ProjectTemplateSnapshotService.ProjectTemplateSelection(
                 request.templateId(), request.templateVersion(), request.promptId(), request.skillIds()));
@@ -284,7 +286,7 @@ public class ProjectProvisioningService {
     }
 
     private String fingerprint(ProjectProvisionRequest request) {
-        String value = String.join("|", request.name().trim(), request.description().trim(),
+        String value = String.join("|", request.name().trim(), request.description().trim(), request.context().trim(),
                 request.scenario().value(), request.type().value(), request.source().trim(), request.branch().trim(),
                 request.textModelId().toString(), request.multimodalModelId().toString(),
                 String.valueOf(request.templateId()), String.valueOf(request.templateVersion()),

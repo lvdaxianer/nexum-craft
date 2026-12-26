@@ -8,13 +8,16 @@ import jakarta.validation.constraints.Size;
  *
  * @param name 项目名称
  * @param description 项目描述
+ * @param context 项目长期上下文
  * @author lvdaxianer@yeah.net
  * @date 2026-12-13
  */
 public record ProjectMetadataRequest(
         @NotBlank @Size(max = 128) String name,
-        @Size(max = 500) String description) {
+        @Size(max = 500) String description,
+        @Size(max = 32000) String context) {
     public ProjectMetadataRequest {
         description = description == null ? "" : description;
+        context = context == null ? "" : context;
     }
 }
