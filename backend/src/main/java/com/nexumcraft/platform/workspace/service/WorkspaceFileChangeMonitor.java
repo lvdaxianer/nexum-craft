@@ -61,9 +61,9 @@ public class WorkspaceFileChangeMonitor implements AutoCloseable {
 
     private void publish(State state) {
         try {
-            List<FileChange> changes = diff(state.workspaceId, state.snapshot,
-                    snapshot(state.workspaceId, state.root));
-            state.snapshot = snapshot(state.workspaceId, state.root);
+            Map<String, FileFingerprint> current = snapshot(state.workspaceId, state.root);
+            List<FileChange> changes = diff(state.workspaceId, state.snapshot, current);
+            state.snapshot = current;
             changes.forEach(state.listener);
         } catch (RuntimeException ignored) {
             // 物理目录可能正在被删除；下一轮会重新校对，删除流程负责最终收口。

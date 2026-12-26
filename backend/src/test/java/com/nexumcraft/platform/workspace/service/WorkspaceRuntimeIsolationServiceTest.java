@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,5 +82,26 @@ class WorkspaceRuntimeIsolationServiceTest {
                         WorkspaceFileChangeMonitor.FileChange::type)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(
                         "new.vue", WorkspaceFileChangeMonitor.ChangeType.RENAMED));
+    }
+
+    @Test
+    void cleanupStopsOnlyTheTargetWorkspaceProcesses() throws Exception {
+        Path firstRoot = Files.createDirectory(temp.resolve("workspace-a"));
+        Path secondRoot = Files.createDirectory(temp.resolve("workspace-b"));
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        service.prepare(first, firstRoot);
+        service.prepare(second, secondRoot);
+        Process firstProcess = new ProcessBuilder("sleep", "30").start();
+        Process secondProcess = new ProcessBuilder("sleep", "30").start();
+        service.registerProcess(first, firstProcess);
+        service.registerProcess(second, secondProcess);
+        try {
+            service.cleanup(first);
+            assertThat(firstProcess.waitFor(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(secondProcess.isAlive()).isTrue();
+        } finally {
+            service.cleanup(second);
+        }
     }
 }
