@@ -36,6 +36,28 @@ public interface ConversationSessionRepository extends JpaRepository<Conversatio
     List<QuickMonitorCandidate> findMonitorCandidates(
             @Param("filter") SessionMonitorCandidateQuery filter, Pageable pageable);
 
+    /**
+     * 按指定快速会话 ID 集合在相同平台与归属约束下批量查询监控候选。
+     *
+     * @param filter 平台、主体与管理员范围过滤参数
+     * @param sessionIds 指定快速会话 ID 集合（非空有界）
+     * @param pageable 分页与 LIMIT 约束
+     * @return 命中的快速会话候选投影列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Query("select new com.nexumcraft.platform.session.monitor.QuickMonitorCandidate("
+            + "s.id, s.title, s.runtimeSessionId, s.lastMessageAt, s.updatedAt) "
+            + "from ConversationSession s "
+            + "where s.platformId = :#{#filter.platformId} "
+            + "and s.status = com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE "
+            + "and (:#{#filter.platformWide} = true or s.ownerId = :#{#filter.actorId}) "
+            + "and s.id in :sessionIds")
+    List<QuickMonitorCandidate> findMonitorCandidatesBySessionIds(
+            @Param("filter") SessionMonitorCandidateQuery filter,
+            @Param("sessionIds") List<UUID> sessionIds,
+            Pageable pageable);
+
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
 

@@ -42,6 +42,31 @@ public interface SessionBindingRepository extends JpaRepository<SessionBinding, 
             @Param("filter") SessionMonitorCandidateQuery filter, Pageable pageable);
 
     /**
+     * 按指定工作区 ID 集合在相同平台与归属约束下批量查询监控候选。
+     *
+     * @param filter 平台、主体与管理员范围过滤参数
+     * @param workspaceIds 指定工作区 ID 集合（非空有界）
+     * @param pageable 分页与 LIMIT 约束
+     * @return 命中的工作区候选投影列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Query("select new com.nexumcraft.platform.session.monitor.WorkspaceMonitorCandidate("
+            + "b.workspaceId, b.projectId, w.name, b.sessionId, b.updatedAt) "
+            + "from SessionBinding b join WorkspaceConfiguration w on w.id = b.workspaceId "
+            + "join ProjectConfiguration p on p.id = w.projectId "
+            + "where b.platformId = :#{#filter.platformId} and w.platformId = :#{#filter.platformId} "
+            + "and p.platformId = :#{#filter.platformId} "
+            + "and b.status = com.nexumcraft.platform.session.domain.SessionBindingStatus.ACTIVE "
+            + "and w.archived = false and p.archived = false and p.deleted = false "
+            + "and (:#{#filter.platformWide} = true or p.ownerId = :#{#filter.actorId}) "
+            + "and b.workspaceId in :workspaceIds")
+    List<WorkspaceMonitorCandidate> findMonitorCandidatesByWorkspaceIds(
+            @Param("filter") SessionMonitorCandidateQuery filter,
+            @Param("workspaceIds") List<UUID> workspaceIds,
+            Pageable pageable);
+
+    /**
      * 锁定工作区绑定，防止个人 Skill 对账并发覆盖快照。
      *
      * @param platformId 平台标识

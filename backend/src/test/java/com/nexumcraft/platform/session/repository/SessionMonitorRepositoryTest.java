@@ -18,6 +18,7 @@ import com.nexumcraft.platform.session.monitor.WorkspaceMonitorCandidate;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -197,5 +198,78 @@ class SessionMonitorRepositoryTest {
         session.rename(title);
         if (archived) session.archive();
         sessionRepository.saveAndFlush(session);
+    }
+
+/**
+     * 按 ID 定向查询仍严格排除其他用户私有记录与归档资源。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void byIdMonitorCandidatesRespectOwnershipAndArchivedFlags() {
+        String platformId = "monitor-byid-" + UUID.randomUUID();
+        UUID ownerA = saveUser(platformId, "byid-a");
+        UUID ownerB = saveUser(platformId, "byid-b");
+        UUID[] modelIds = insertModels(platformId);
+        seedWorkspaceBinding(new WorkspaceSeed(platformId, ownerA, modelIds, "mine-ws", false, false));
+        seedWorkspaceBinding(new WorkspaceSeed(platformId, ownerB, modelIds, "other-ws", false, false));
+        seedWorkspaceBinding(new WorkspaceSeed(platformId, ownerA, modelIds, "arch-ws", true, false));
+        seedQuickSession(platformId, ownerA, "mine-q", false);
+        seedQuickSession(platformId, ownerB, "other-q", false);
+
+        List<UUID> probeWs = activeWorkspaceIds(platformId, ownerA);
+        probeWs.add(workspaceIdByTitle("arch-ws"));
+        SessionMonitorCandidateQuery ownerQuery = new SessionMonitorCandidateQuery(platformId, ownerA, false);
+        List<WorkspaceMonitorCandidate> wsRows = bindingRepository.findMonitorCandidatesByWorkspaceIds(
+                ownerQuery, probeWs, PageRequest.of(0, 10));
+        List<QuickMonitorCandidate> qRows = sessionRepository.findMonitorCandidatesBySessionIds(
+                ownerQuery, activeQuickIds(platformId, ownerA), PageRequest.of(0, 10));
+
+        assertThat(wsRows).extracting(WorkspaceMonitorCandidate::title).containsExactly("mine-ws");
+        assertThat(qRows).extracting(QuickMonitorCandidate::title).containsExactly("mine-q");
+    }
+
+    /**
+     * 查询管理员范围下当前全部活动工作区 ID 作为可变探测列表。
+     *
+     * @param platformId 平台标识
+     * @param actorId 操作者 ID
+     * @return 活动工作区 ID 列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    private List<UUID> activeWorkspaceIds(String platformId, UUID actorId) {
+        SessionMonitorCandidateQuery adminQuery = new SessionMonitorCandidateQuery(platformId, actorId, true);
+        return new ArrayList<>(bindingRepository.findMonitorCandidates(adminQuery, PageRequest.of(0, 16))
+                .stream().map(WorkspaceMonitorCandidate::workspaceId).toList());
+    }
+
+    /**
+     * 查询管理员范围下当前全部活动快速会话 ID。
+     *
+     * @param platformId 平台标识
+     * @param actorId 操作者 ID
+     * @return 活动快速会话 ID 列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    private List<UUID> activeQuickIds(String platformId, UUID actorId) {
+        SessionMonitorCandidateQuery adminQuery = new SessionMonitorCandidateQuery(platformId, actorId, true);
+        return sessionRepository.findMonitorCandidates(adminQuery, PageRequest.of(0, 16))
+                .stream().map(QuickMonitorCandidate::id).toList();
+    }
+
+    /**
+     * 按工作区名称查找工作区 UUID（测试夹具内唯一）。
+     *
+     * @param title 工作区名称
+     * @return 工作区 UUID
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    private UUID workspaceIdByTitle(String title) {
+        return workspaceRepository.findAll().stream()
+                .filter(w -> title.equals(w.getName())).findFirst().orElseThrow().getId();
     }
 }

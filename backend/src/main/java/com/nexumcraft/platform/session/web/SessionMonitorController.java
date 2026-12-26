@@ -6,6 +6,8 @@ import com.nexumcraft.platform.session.monitor.SessionMonitorConstants;
 import com.nexumcraft.platform.session.monitor.SessionMonitorService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +44,8 @@ public class SessionMonitorController {
      * @param actor 当前已认证主体
      * @param page 页码（0 起始，最小 0）
      * @param size 每页条数（1 到 10）
-     * @return 统一包裹的监控分页响应
+     * @param recentKeys 可选最近目标键列表（最多 10 个，支持逗号分隔）
+     * @return 统一包裹的监控分页响应（含 recentItems）
      * @author lvdaxianer@yeah.net
      * @date 2026-12-26
      */
@@ -50,7 +53,13 @@ public class SessionMonitorController {
     public ApiResponse<SessionMonitorPageResponse> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(value = "page", defaultValue = "0") @Min(0) int page,
-            @RequestParam(value = "size", defaultValue = "10") @Min(1) @Max(SessionMonitorConstants.MAX_SIZE) int size) {
-        return ApiResponse.success(service.list(actor, page, size));
+            @RequestParam(value = "size", defaultValue = "10") @Min(1) @Max(SessionMonitorConstants.MAX_SIZE) int size,
+            @RequestParam(value = "recentKeys", required = false)
+            @Size(max = SessionMonitorConstants.RECENT_KEYS_MAX) List<String> recentKeys) {
+        // 未提供有效 recentKeys 参数时沿用三参数接口，保持既有调用方行为完全一致
+        if (recentKeys == null || recentKeys.isEmpty()) {
+            return ApiResponse.success(service.list(actor, page, size));
+        }
+        return ApiResponse.success(service.list(actor, page, size, recentKeys));
     }
 }
