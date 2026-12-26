@@ -1,59 +1,224 @@
 <script setup lang="ts">
-import type { FileTreeNode } from '../stores/coding.store'
+import { computed, inject } from 'vue'
 import { useI18n } from '@/i18n'
+import {
+  FILE_TREE_EXPANDED_SET_KEY,
+  FILE_TREE_VIEW_MAP_KEY,
+} from '../utils/file-tree-view'
 
-const { t } = useI18n()
+defineOptions({ name: 'FileTreeNode' })
 
 interface Props {
-  node: FileTreeNode
+  nodePath: string
   depth: number
   activeFileId: string
 }
+
 const props = defineProps<Props>()
 const emit = defineEmits<{
+  toggle: [path: string]
   select: [id: string]
-  remove: [node: FileTreeNode]
-  folderContextmenu: [payload: { node: FileTreeNode; x: number; y: number }]
+  remove: [nodePath: string]
+  folderContextmenu: [payload: { path: string; x: number; y: number }]
 }>()
 
-function handleFolderContextmenu(event: MouseEvent) {
-  emit('folderContextmenu', { node: props.node, x: event.clientX, y: event.clientY })
+const MAX_INDENT_DEPTH = 5
+const INDENT_STEP_PX = 12
+const BASE_PADDING_PX = 8
+const ICON_EXPANDED = '⌄'
+const ICON_COLLAPSED = '›'
+const TREE_ICONS = {
+  vue: '◇',
+  typescript: 'TS',
+  binary: 'B',
+  plain: '·',
+} as const
+
+const { t } = useI18n()
+const viewMap = inject(FILE_TREE_VIEW_MAP_KEY)
+const expandedSet = inject(FILE_TREE_EXPANDED_SET_KEY)
+
+const node = computed(() => viewMap?.value.get(props.nodePath))
+const isFolder = computed(() => node.value?.kind === 'folder')
+const isExpanded = computed(() => {
+  const current = node.value
+  // 非目录节点不存在展开态。
+  if (!current || current.kind !== 'folder') return false
+  return expandedSet?.value.has(current.path) ?? false
+})
+const childPaths = computed(() => node.value?.children.map((child) => child.path) ?? [])
+const rowPaddingLeft = computed(() => {
+  const cappedDepth = Math.min(props.depth, MAX_INDENT_DEPTH)
+  return `${cappedDepth * INDENT_STEP_PX + BASE_PADDING_PX}px`
+})
+const LANGUAGE_ICONS: Record<string, string> = {
+  vue: TREE_ICONS.vue,
+  typescript: TREE_ICONS.typescript,
+}
+const iconText = computed(() => {
+  const current = node.value
+  // 映射尚未就绪时显示通用占位图标。
+  if (!current) return TREE_ICONS.plain
+  // 目录行使用展开/收起箭头图标。
+  if (current.kind === 'folder') return isExpanded.value ? ICON_EXPANDED : ICON_COLLAPSED
+  // 二进制文件统一使用 B 标识替代文字徽标。
+  if (current.binary) return TREE_ICONS.binary
+  // 已知语言映射对应缩写图标，其余使用普通圆点。
+  return LANGUAGE_ICONS[current.language ?? ''] ?? TREE_ICONS.plain
+})
+const fileTitle = computed(() => {
+  const current = node.value
+  // 节点未就绪时返回空提示。
+  if (!current) return ''
+  // 普通文本文件悬停提示仅展示完整路径。
+  if (!current.binary) return current.path
+  return t('cd.binaryPathTitle', { path: current.path, badge: t('cd.binaryBadge') })
+})
+
+/**
+ * 文件夹行右键上下文事件转发给外层（携带真实目录路径）。
+ *
+ * @param event 鼠标事件
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function handleFolderContextmenu(event: MouseEvent): void {
+  const current = node.value
+  // 只有已解析的真实目录节点才派发右键上下文事件。
+  if (!current) return
+  emit('folderContextmenu', { path: current.path, x: event.clientX, y: event.clientY })
+}
+
+/**
+ * 键盘 Enter 触发文件选择。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function handleFileKeydown(): void {
+  if (node.value) emit('select', node.value.id)
 }
 </script>
 
 <template>
-  <li :data-depth="props.depth" :class="props.node.kind === 'folder' ? 'tree-dir' : 'tree-leaf'" role="treeitem" :aria-expanded="props.node.kind === 'folder' ? 'true' : undefined" :aria-selected="props.node.kind === 'file' ? props.activeFileId === props.node.id : undefined">
-    <div v-if="props.node.kind === 'folder'" class="tree-row is-folder" :data-dir-path="props.node.path" :data-depth="props.depth" @contextmenu.prevent.stop="handleFolderContextmenu">
-      <span class="tree-row__icon" aria-hidden="true">⌄</span>
-      <span class="tree-row__name">{{ props.node.name }}</span>
-      <button class="tree-row__delete" :data-delete="`folder:${props.node.id}`" type="button" :aria-label="t('cd.deleteFolderAria', { path: props.node.path })" @click="emit('remove', props.node)">×</button>
+  <li
+    v-if="node"
+    :class="isFolder ? 'tree-dir' : 'tree-leaf'"
+    role="treeitem"
+    :aria-expanded="isFolder ? isExpanded : undefined"
+    :aria-selected="!isFolder ? props.activeFileId === node.id : undefined"
+  >
+    <div
+      v-if="isFolder"
+      class="tree-row is-folder"
+      role="button"
+      tabindex="0"
+      :data-dir-path="node.path"
+      :data-depth="props.depth"
+      :aria-expanded="isExpanded"
+      :style="{ paddingLeft: rowPaddingLeft }"
+      :title="node.path"
+      @click="emit('toggle', node.path)"
+      @keydown.enter.prevent="emit('toggle', node.path)"
+      @keydown.space.prevent="emit('toggle', node.path)"
+      @contextmenu.prevent.stop="handleFolderContextmenu"
+    >
+      <span class="tree-row__icon" aria-hidden="true">{{ iconText }}</span>
+      <span class="tree-row__name">{{ node.displayName }}</span>
+      <button
+        class="tree-row__delete"
+        :data-delete="`folder:${node.id}`"
+        type="button"
+        :aria-label="t('cd.deleteFolderAria', { path: node.path })"
+        @click.stop="emit('remove', node.path)"
+      >×</button>
     </div>
-    <div v-else class="tree-row is-file" :class="{ 'is-active': props.activeFileId === props.node.id }" :data-file-id="props.node.id" :data-file-path="props.node.path" :data-depth="props.depth" :title="props.node.path" role="button" tabindex="0" @click="emit('select', props.node.id)" @keydown.enter="emit('select', props.node.id)">
-      <span class="tree-row__icon" aria-hidden="true">{{ props.node.language === 'vue' ? '◇' : props.node.language === 'typescript' ? 'TS' : props.node.binary ? 'B' : '·' }}</span>
-      <span class="tree-row__name">{{ props.node.name }}</span>
-      <span v-if="props.node.binary" class="tree-row__badge">{{ t('cd.binaryBadge') }}</span>
-      <span v-else-if="props.node.saveStatus === 'unsaved'" :class="'tree-row__dirty'" :aria-label="t('cd.unsavedAria')">•</span>
-      <button class="tree-row__delete" :data-delete="`file:${props.node.id}`" type="button" :aria-label="t('cd.deleteFileAria', { path: props.node.path })" @click.stop="emit('remove', props.node)">×</button>
+    <div
+      v-else
+      class="tree-row is-file"
+      role="button"
+      tabindex="0"
+      :class="{ 'is-active': props.activeFileId === node.id }"
+      :data-file-id="node.id"
+      :data-file-path="node.path"
+      :data-depth="props.depth"
+      :style="{ paddingLeft: rowPaddingLeft }"
+      :title="fileTitle"
+      :aria-label="fileTitle"
+      @click="emit('select', node.id)"
+      @keydown.enter="handleFileKeydown"
+    >
+      <span class="tree-row__icon" aria-hidden="true">{{ iconText }}</span>
+      <span class="tree-row__name">{{ node.displayName }}</span>
+      <span v-if="node.saveStatus === 'unsaved' && !node.binary" class="tree-row__dirty" :aria-label="t('cd.unsavedAria')">•</span>
+      <button
+        class="tree-row__delete"
+        :data-delete="`file:${node.id}`"
+        type="button"
+        :aria-label="t('cd.deleteFileAria', { path: node.path })"
+        @click.stop="emit('remove', node.path)"
+      >×</button>
     </div>
-    <ul v-if="props.node.children.length" class="tree-children" role="group">
-      <FileTreeNode v-for="child in props.node.children" :key="child.id" :node="child" :depth="props.depth + 1" :active-file-id="props.activeFileId" @select="emit('select', $event)" @remove="emit('remove', $event)" @folder-contextmenu="emit('folderContextmenu', $event)" />
+    <ul v-if="isFolder && isExpanded && childPaths.length" class="tree-children" role="group">
+      <FileTreeNode
+        v-for="childPath in childPaths"
+        :key="childPath"
+        :node-path="childPath"
+        :depth="props.depth + 1"
+        :active-file-id="props.activeFileId"
+        @toggle="emit('toggle', $event)"
+        @select="emit('select', $event)"
+        @remove="emit('remove', $event)"
+        @folder-contextmenu="emit('folderContextmenu', $event)"
+      />
     </ul>
   </li>
 </template>
 
 <style lang="scss" scoped>
 .tree-dir, .tree-leaf { display: block; min-width: 0; list-style: none; }
-.tree-children { display: grid; gap: 0.1rem; margin: 0; padding: 0 0 0 0.9rem; }
-.tree-row { display: flex; align-items: center; width: 100%; gap: 0.45rem; padding: 0.4rem 0.5rem; border: 0; border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: 0.74rem; text-align: left; }
-.tree-row.is-folder { color: var(--color-text-muted); font-weight: 800; }
-.tree-row.is-file { background: transparent; cursor: pointer; }
-.tree-row.is-file:hover, .tree-row.is-file.is-active { background: var(--color-accent-soft); color: var(--color-text-primary); }
-.tree-row__icon { width: 1rem; flex: 0 0 auto; color: var(--color-accent); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.62rem; text-align: center; }
-.tree-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-row__badge { margin-left: auto; padding: 0.08rem 0.35rem; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-muted); font-size: 0.58rem; }
-.tree-row__dirty { margin-left: auto; color: var(--color-warning); }
-.tree-row__delete { margin-left: auto; padding: 0 0.3rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 0.8rem; opacity: 0; }
-.tree-row:hover .tree-row__delete, .tree-row__delete:focus-visible { opacity: 1; }
+.tree-children { display: grid; gap: 0.1rem; margin: 0; padding: 0; }
+.tree-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 1.95rem;
+  gap: 0.4rem;
+  padding-top: 0.3rem;
+  padding-right: 0.4rem;
+  padding-bottom: 0.3rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.tree-row.is-folder { color: var(--color-text-muted); font-weight: 700; background: transparent; }
+.tree-row.is-file { background: transparent; }
+.tree-row.is-folder:hover,
+.tree-row.is-file:hover,
+.tree-row.is-file.is-active { background: var(--color-accent-soft); color: var(--color-text-primary); }
+.tree-row__icon { width: 1rem; flex: 0 0 1rem; color: var(--color-accent); font-family: var(--font-mono); font-size: 0.64rem; text-align: center; }
+.tree-row__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row__dirty { flex: 0 0 auto; color: var(--color-warning); font-size: 0.8rem; }
+.tree-row__delete {
+  width: 1.3rem;
+  flex: 0 0 1.3rem;
+  margin-left: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  opacity: 0;
+  cursor: pointer;
+}
+.tree-row:hover .tree-row__delete,
+.tree-row:focus-within .tree-row__delete,
+.tree-row__delete:focus-visible { opacity: 1; }
 .tree-row__delete:hover { background: var(--color-danger-soft); color: var(--color-danger); }
-.tree-row__badge + .tree-row__delete, .tree-row__dirty + .tree-row__delete { margin-left: 0.2rem; }
 </style>

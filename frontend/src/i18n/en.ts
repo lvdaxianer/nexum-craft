@@ -584,6 +584,8 @@ export const en: Record<string, string> = {
   'cd.deleteFolderAria': 'Delete directory {path}',
   'cd.deleteFileAria': 'Delete file {path}',
   'cd.binaryBadge': 'Binary',
+  'cd.binaryPathTitle': '{path} ({badge} file)',
+  'cd.collapseAllFolders': 'Collapse all',
   'cd.backToProjectsAria': 'Back to project list',
   'cd.backToProjects': '← Projects',
   'cd.unknownWorkspace': 'Unknown workspace',

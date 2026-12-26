@@ -584,6 +584,8 @@ export const zh: Record<string, string> = {
   'cd.deleteFolderAria': '删除目录 {path}',
   'cd.deleteFileAria': '删除文件 {path}',
   'cd.binaryBadge': '二进制',
+  'cd.binaryPathTitle': '{path}（{badge}文件）',
+  'cd.collapseAllFolders': '全部收起',
   'cd.backToProjectsAria': '返回项目列表',
   'cd.backToProjects': '← 项目',
   'cd.unknownWorkspace': '未知工作区',
