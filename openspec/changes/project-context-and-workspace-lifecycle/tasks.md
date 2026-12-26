@@ -27,7 +27,7 @@
 
 ## 6. Integration Verification
 
-- [ ] 6.1 Run backend focused and full tests, frontend unit/typecheck/build and Runtime tests, validate the OpenSpec change with `openspec validate project-context-and-workspace-lifecycle --strict`, and verify no unrelated files or secrets are staged.
+- [x] 6.1 Run backend focused and full tests, frontend unit/typecheck/build and Runtime tests, validate the OpenSpec change with `openspec validate project-context-and-workspace-lifecycle --strict`, and verify no unrelated files or secrets are staged.
 - [ ] 6.2 Run the project-context, session-reopen, workspace-delete, concurrent-build and concurrent-Vue-workspace acceptance flows; record plan-consistency, code-review and per-task audit evidence before marking the change complete.
 
 ## Workflow follow-up
