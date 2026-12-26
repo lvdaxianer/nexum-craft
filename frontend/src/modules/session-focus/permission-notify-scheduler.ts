@@ -175,7 +175,7 @@ export function createPermissionNotificationScheduler(deps: PermissionSchedulerD
     // 参数非法、已销毁、已通知过或当前窗口未隐藏时不进入待通知批次
     // 窗口可见时用户已能直接看到页面内权限卡，不收集系统通知
     if (disposed || !deps.isWindowHidden()) return
-    // targetKey 必须能被现有 focusSession 路由解析，requestID 不能为空
+    // targetKey 必须是合法的会话目标键格式，requestID 不能为空
     if (!parseFocusTarget(input.targetKey) || !input.requestID?.trim()) return
     const key = dedupeKey(input.targetKey, input.requestID)
     // 同一请求已弹过通知则忽略后续补偿重复上报

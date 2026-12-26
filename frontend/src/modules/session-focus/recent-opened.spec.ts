@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RECENT_OPENED_MAX_STORED } from './constants'
 import { createRecentOpenedTracker } from './recent-opened'
-import type { KeyValueStorage } from './cache-preference'
+import type { KeyValueStorage } from './card-preference'
 
 const USER_A = 'user-a-001'
 const USER_B = 'user-b-001'

@@ -10,14 +10,6 @@ import {
   MONITOR_POLL_INTERVAL_MS,
   MONITOR_RECENT_QUERY_LIMIT,
 } from './constants'
-import {
-  closeSessionDrawer,
-  createSessionCacheState,
-  openSessionInCache,
-  pinSessionToHot,
-  unpinSessionFromHot,
-  type SessionCacheState,
-} from './chat-cache-manager'
 import type { ProgressRowPatch } from './progress-hub'
 import type { SessionMonitorItem, SessionMonitorPage } from './types'
 
@@ -44,17 +36,12 @@ export interface SessionMonitorLogic {
   refreshing: Ref<boolean>
   errorMessage: Ref<string>
   lastSyncedAt: Ref<string | null>
-  cacheState: ShallowRef<SessionCacheState>
   start: () => void
   stop: () => void
   reset: () => void
   refreshNow: () => Promise<boolean>
   applyProgressPatch: (key: string, patch: ProgressRowPatch) => void
   findMonitorItem: (targetKey: string) => SessionMonitorItem | undefined
-  openCacheTarget: (targetKey: string) => void
-  closeCacheDrawer: () => void
-  pinCacheTarget: (targetKey: string) => void
-  unpinCacheTarget: (targetKey: string) => void
 }
 
 const HASH_MULTIPLIER = 2
@@ -96,7 +83,6 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
   const refreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const lastSyncedAt = shallowRef<string | null>(null)
-  const cacheState = shallowRef<SessionCacheState>(createSessionCacheState())
 
   const controllers = new Set<AbortController>()
   let timerHandle: unknown = null
@@ -196,7 +182,6 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
     stop()
     items.value = []
     recentItems.value = []
-    cacheState.value = createSessionCacheState()
     errorMessage.value = ''
     lastSyncedAt.value = null
   }
@@ -212,22 +197,6 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
     items.value = next
   }
 
-  function openCacheTarget(targetKey: string): void {
-    cacheState.value = openSessionInCache(cacheState.value, targetKey)
-  }
-
-  function closeCacheDrawer(): void {
-    cacheState.value = closeSessionDrawer(cacheState.value)
-  }
-
-  function pinCacheTarget(targetKey: string): void {
-    cacheState.value = pinSessionToHot(cacheState.value, targetKey)
-  }
-
-  function unpinCacheTarget(targetKey: string): void {
-    cacheState.value = unpinSessionFromHot(cacheState.value, targetKey)
-  }
-
   /**
    * 在主列表与最近目标列表中按稳定键查找监控项。
    *
@@ -241,9 +210,8 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
   }
 
   return {
-    items, recentItems, refreshing, errorMessage, lastSyncedAt, cacheState,
+    items, recentItems, refreshing, errorMessage, lastSyncedAt,
     start, stop, reset, refreshNow, applyProgressPatch, findMonitorItem,
-    openCacheTarget, closeCacheDrawer, pinCacheTarget, unpinCacheTarget,
   }
 }
 

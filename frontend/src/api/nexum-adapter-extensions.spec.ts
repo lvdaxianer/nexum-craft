@@ -6,7 +6,6 @@ import { apiClient } from '@/api'
 import { createAuthenticatedChatAdapter } from '@/api/nexum-adapter'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 import { withQuickSessionAutoTitle } from '@/modules/session/quick-session-adapter'
-import { createSessionProgressHub } from '@/modules/session-focus/progress-hub'
 import type { QuickSessionRecord } from '@/modules/session/quick-session-api'
 
 // 会话级桥接基础地址：所有 /api/experimental/nexum 请求都应拼接到其后端路径下
@@ -120,13 +119,13 @@ describe('nexum-ai 1.3.0 frontend integration', () => {
   })
 
   /**
-   * 校验快速会话自动命名、完成通知与进度中心三类适配器包装器保留扩展方法透传。
+   * 校验快速会话自动命名与完成通知两类适配器包装器保留扩展方法透传。
    *
    * @author lvdaxianer@yeah.net
    * @date 2026-12-26
    */
-  it('preserves extension methods through quick session, notify and progress hub wrappers', async () => {
-    // 三类包装器都只覆写 sendMessage 或 subscribeEvents，必须原样保留扩展方法引用
+  it('preserves extension methods through quick session and completion notification wrappers', async () => {
+    // 两类包装器都只覆写 sendMessage 或 subscribeEvents，必须原样保留扩展方法引用
     const stub = createExtensionAdapterStub()
     const quickWrapped = withQuickSessionAutoTitle(
       'session-1',
@@ -134,21 +133,14 @@ describe('nexum-ai 1.3.0 frontend integration', () => {
       stub.adapter,
     )
     const notifyWrapped = withChatCompletionNotification(stub.adapter, { title: '完成' })
-    const hub = createSessionProgressHub({ resolveConnection: () => undefined, onPatch: () => {} })
-    const hubWrapped = hub.wrapAdapterWithTap('session-1', stub.adapter)
 
-    try {
-      // 三个包装后的适配器均应返回与底层桩一致的解包结果
-      for (const wrapped of [quickWrapped, notifyWrapped, hubWrapped]) {
-        await expect(wrapped.loadInteractions?.('session-1')).resolves.toEqual([{ id: 'interaction-1' }])
-        await expect(wrapped.loadAttachmentLimits?.()).resolves.toEqual({ maxFileBytes: 1024 })
-      }
-      // 底层方法调用次数应与包装器层数严格一一对应，证明未被重复包装或绕过
-      expect(stub.loadInteractions).toHaveBeenCalledTimes(3)
-      expect(stub.loadAttachmentLimits).toHaveBeenCalledTimes(3)
-    } finally {
-      // 无论断言成败都释放进度中心资源，避免后台流句柄泄漏到后续用例
-      hub.dispose()
+    // 两个包装后的适配器均应返回与底层桩一致的解包结果
+    for (const wrapped of [quickWrapped, notifyWrapped]) {
+      await expect(wrapped.loadInteractions?.('session-1')).resolves.toEqual([{ id: 'interaction-1' }])
+      await expect(wrapped.loadAttachmentLimits?.()).resolves.toEqual({ maxFileBytes: 1024 })
     }
+    // 底层方法调用次数应与包装器层数严格一一对应，证明未被重复包装或绕过
+    expect(stub.loadInteractions).toHaveBeenCalledTimes(2)
+    expect(stub.loadAttachmentLimits).toHaveBeenCalledTimes(2)
   })
 })

@@ -29,8 +29,7 @@ export interface ProgressHubOptions {
 
 export interface SessionProgressHub {
   ingest: (key: string, event: NexumEvent) => void
-  syncSubscriptions: (items: SessionMonitorItem[], connectedChatCount: number, excludedKeys: ReadonlySet<string>) => void
-  wrapAdapterWithTap: (key: string, adapter: ChatProtocolAdapter) => ChatProtocolAdapter
+  syncSubscriptions: (items: SessionMonitorItem[]) => void
   activeBackgroundStreamCount: () => number
   dispose: () => void
 }
@@ -128,27 +127,16 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
     if (SNAPSHOT_TRIGGER_TYPES.has(event.type)) options.requestSnapshotRefresh?.()
   }
 
-  function syncSubscriptions(
-    items: SessionMonitorItem[], connectedChatCount: number, excludedKeys: ReadonlySet<string>,
-  ): void {
-    // 已销毁实例忽略后续订阅同步调用。
+  function syncSubscriptions(items: SessionMonitorItem[]): void {
+    // 已销毁实例忽略后续订阅同步调用；后台预算直接取配置上限 maxLiveSse
     if (disposed) return
-    const budget = Math.max(0, maxLiveSse - Math.max(0, connectedChatCount))
-    desiredKeys = computeDesiredKeys(items, budget, excludedKeys)
+    desiredKeys = computeDesiredKeys(items, Math.max(0, maxLiveSse))
     syncGeneration += 1
     for (const key of Array.from(streams.keys())) {
       // 已超出预算或不再是高优目标的后台流立即停止并从计数中移除。
       if (!desiredKeys.has(key)) stopStream(key)
     }
     startMissingStreams(items, syncGeneration)
-  }
-
-  function wrapAdapterWithTap(key: string, adapter: ChatProtocolAdapter): ChatProtocolAdapter {
-    return {
-      ...adapter,
-      subscribeEvents: (input: ChatEventSubscription): AsyncIterable<NexumEvent> =>
-        tapEventStream(adapter.subscribeEvents(input), (event) => ingest(key, event)),
-    }
   }
 
   function activeBackgroundStreamCount(): number {
@@ -220,25 +208,7 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
     task.controller.abort()
   }
 
-  return { ingest, syncSubscriptions, wrapAdapterWithTap, activeBackgroundStreamCount, dispose }
-}
-
-/**
- * 以单流包装方式把事件同时转发给进度回调和下游聊天消费者；消费者退出时 for-await 自动关闭上游流。
- *
- * @param source 底层事件流
- * @param onEvent 旁路事件回调
- * @returns 转发给聊天消费者的 AsyncIterable
- * @author lvdaxianer@yeah.net
- * @date 2026-12-26
- */
-async function* tapEventStream(
-  source: AsyncIterable<NexumEvent>, onEvent: (event: NexumEvent) => void,
-): AsyncIterable<NexumEvent> {
-  for await (const event of source) {
-    onEvent(event)
-    yield event
-  }
+  return { ingest, syncSubscriptions, activeBackgroundStreamCount, dispose }
 }
 
 interface BackgroundStreamTask {
@@ -251,17 +221,16 @@ interface BackgroundStreamTask {
  * 从运行中会话中按列表顺序挑选前 budget 个需要后台实时流的目标。
  *
  * @param items 当前监控列表
- * @param budget 可用后台流额度
- * @param excludedKeys 已由热槽聊天流覆盖而无需重复订阅的键
+ * @param budget 可用后台流额度（抽屉移除后不再有热槽聊天占用额度）
  * @returns 期望订阅的稳定键集合
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
 function computeDesiredKeys(
-  items: SessionMonitorItem[], budget: number, excludedKeys: ReadonlySet<string>,
+  items: SessionMonitorItem[], budget: number,
 ): Set<string> {
   const keys = items
-    .filter((item) => item.status === MONITOR_STATUS.RUNNING && !excludedKeys.has(item.key))
+    .filter((item) => item.status === MONITOR_STATUS.RUNNING)
     .slice(0, budget)
     .map((item) => item.key)
   return new Set(keys)

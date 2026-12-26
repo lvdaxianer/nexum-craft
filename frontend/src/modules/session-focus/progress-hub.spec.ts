@@ -74,52 +74,22 @@ describe('session progress hub', () => {
     expect(mapProgressEventToPatch(event('assistant.thinking', 's1'))).toBeNull()
   })
 
-  it('wraps chat adapter with event tap sharing one stream with both chat consumer and card callback', async () => {
-    const { adapter, streams } = pushableAdapter()
-    const patches: Array<{ key: string; patch: ProgressRowPatch }> = []
-    const hub = createSessionProgressHub({
-      resolveConnection: () => undefined,
-      onPatch: (key, patch) => { patches.push({ key, patch }) },
-    })
-    const tapped = hub.wrapAdapterWithTap('workspace:k1', adapter)
-
-    const received: NexumEvent[] = []
-    const consumer = (async () => {
-      for await (const ev of tapped.subscribeEvents({ sessionID: 'rt-1' })) {
-        received.push(ev)
-        if (received.length >= 1) break
-      }
-    })()
-
-    await vi.waitFor(() => expect(streams).toHaveLength(1))
-    const pushed = event('tool.request', 'rt-1', { toolName: 'git' })
-    streams[0]?.push(pushed)
-    await consumer
-
-    expect(streams).toHaveLength(1)
-    expect(received).toEqual([pushed])
-    expect(patches).toHaveLength(1)
-    expect(patches[0]?.key).toBe('workspace:k1')
-    expect(patches[0]?.patch.progressText).toContain('git')
-    hub.dispose()
-  })
-
-  it('allocates background streams within SSE budget excluding resident hot chat keys and aborts excess on shrink', async () => {
+  it('allocates background streams within maxLiveSse budget and aborts excess when candidates shrink', async () => {
     const { adapter, streams } = pushableAdapter()
     const hub = createSessionProgressHub({
       resolveConnection: () => ({ adapter, sessionId: 'rt-shared' }),
       onPatch: () => {},
-      maxLiveSse: 4,
+      maxLiveSse: 3,
     })
     const items = [runningItem('k1', 'ws1'), runningItem('k2', 'ws2'), runningItem('k3', 'ws3'), runningItem('k4', 'ws4')]
 
-    hub.syncSubscriptions(items, 2, new Set(['k1']))
-    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(2))
-    expect(streams).toHaveLength(2)
+    hub.syncSubscriptions(items)
+    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(3))
+    expect(streams.length).toBeLessThanOrEqual(3)
 
-    hub.syncSubscriptions(items, 4, new Set(['k1']))
-    expect(hub.activeBackgroundStreamCount()).toBe(0)
-    expect(streams.every((stream) => stream.abortSeen())).toBe(true)
+    hub.syncSubscriptions(items.slice(0, 1))
+    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(1))
+    expect(streams.filter((stream) => stream.abortSeen()).length).toBeGreaterThanOrEqual(2)
     hub.dispose()
   })
 
@@ -132,7 +102,7 @@ describe('session progress hub', () => {
       onPatch: (key, patch) => { patches.push({ key, patch }) },
       requestSnapshotRefresh: refresh,
     })
-    hub.syncSubscriptions([runningItem('k-bg', 'ws-bg')], 0, new Set())
+    hub.syncSubscriptions([runningItem('k-bg', 'ws-bg')])
     await vi.waitFor(() => expect(streams).toHaveLength(1))
 
     streams[0]?.push(event('tool.request', 'rt-bg', { toolName: 'mvn' }))
@@ -166,7 +136,7 @@ describe('progress hub onSessionEvent side-channel', () => {
       onSessionEvent: (key, ev) => { seen.push(`${key}:${ev.type}`) },
       maxLiveSse: 2,
     })
-    hub.syncSubscriptions([{ ...item, key: 'quick:sse-key', kind: 'QUICK' as const, workspaceId: null, conversationSessionId: 'sse-key' }], 0, new Set())
+    hub.syncSubscriptions([{ ...item, key: 'quick:sse-key', kind: 'QUICK' as const, workspaceId: null, conversationSessionId: 'sse-key' }])
     await flushPromises()
     expect(streams.length).toBe(1)
     streams[0]?.push(event('permission.requested', 'sse-key', { requestID: 'r-sse', action: 'shell', resource: 'pwd' }))
