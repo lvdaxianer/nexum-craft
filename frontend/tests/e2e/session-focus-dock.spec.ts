@@ -72,6 +72,35 @@ async function stubNexumProtocolRequests(page: Page): Promise<void> {
       })
       return
     }
+    if (pathname.endsWith('/attachment-limits')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: nexumEnvelope({
+          maxFileBytes: 104857600,
+          maxBatchBytes: 268435456,
+          maxAttachments: 10,
+          maxInlineImageBytes: 20971520,
+        }),
+      })
+      return
+    }
+    if (pathname.endsWith('/interactions')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: nexumEnvelope([]),
+      })
+      return
+    }
+    if (request.method() === 'GET' && pathname.endsWith('/goals')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: nexumEnvelope([]),
+      })
+      return
+    }
     if (pathname.includes('permission/policy')) {
       await route.fulfill({
         status: 200, contentType: 'application/json',
@@ -116,6 +145,15 @@ test.describe('并行会话监控小卡片与原生聊天抽屉', () => {
 
     const editor = drawer.locator('nexum-chat textarea').first()
     await expect(editor).toBeVisible({ timeout: 10_000 })
+    await expect.poll(() => editor.evaluate((element) => {
+      const style = window.getComputedStyle(element)
+      return style.boxSizing === 'border-box' ? Number.parseFloat(style.height) : element.getBoundingClientRect().height
+    }), { timeout: 5_000 }).toBeGreaterThanOrEqual(90)
+    const composerHeight = await editor.evaluate((element) => {
+      const style = window.getComputedStyle(element)
+      return style.boxSizing === 'border-box' ? Number.parseFloat(style.height) : element.getBoundingClientRect().height
+    })
+    expect(composerHeight).toBeLessThanOrEqual(104)
     const chatHandle = await drawer.locator('nexum-chat').first().elementHandle()
     await page.waitForTimeout(350)
 

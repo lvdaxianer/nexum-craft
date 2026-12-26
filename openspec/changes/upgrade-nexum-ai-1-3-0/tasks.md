@@ -6,7 +6,7 @@
 
 ## 2. Frontend and bridge upgrade
 
-- [ ] 2.1 Upgrade `frontend` to exact `nexum-ai@1.3.0` with lockfile update, allow `GET /api/experimental/nexum/attachment-limits` in `NexumRuntimePathPolicy`, remove fixed textarea height overrides in `AgentChatSurface.vue`, add adapter passthrough and bridge policy tests, update focus-drawer E2E stubs and native composer height assertion, sync remaining version docs, and pass Maven focused tests, frontend unit tests, typecheck, build and E2E
+- [x] 2.1 Upgrade `frontend` to exact `nexum-ai@1.3.0` with lockfile update, allow `GET /api/experimental/nexum/attachment-limits` in `NexumRuntimePathPolicy`, remove fixed textarea height overrides in `AgentChatSurface.vue`, add adapter passthrough and bridge policy tests, update focus-drawer E2E stubs and native composer height assertion, sync remaining version docs, and pass Maven focused tests, frontend unit tests, typecheck, build and E2E
 
 ## Workflow follow-up
 

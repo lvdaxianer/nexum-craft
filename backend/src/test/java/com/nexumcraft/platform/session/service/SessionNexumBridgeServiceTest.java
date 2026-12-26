@@ -146,6 +146,32 @@ class SessionNexumBridgeServiceTest {
         assertThat(chunkSha.get()).isEqualTo("a".repeat(64));
     }
 
+    /**
+     * 验证附件限制只读元数据请求经桥接白名单放行并转发。
+     *
+     * @throws IOException 本地模拟 Runtime 响应失败时抛出
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void forwardsAttachmentLimitsMetadataPath() throws IOException {
+        AtomicReference<String> forwardedPath = new AtomicReference<>();
+        runtime.createContext("/api/experimental/nexum/attachment-limits", exchange -> {
+            forwardedPath.set(exchange.getRequestURI().getPath());
+            respond(exchange, 200, "application/json", "{\"data\":{\"maxFileBytes\":104857600}}");
+        });
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String path = "api/experimental/nexum/attachment-limits";
+        bridge.proxy(actor, TestIds.id(9L), path, request("GET", path), response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/" + path);
+    }
+
     private SessionBinding binding() {
         return new SessionBinding("platform-1", TestIds.id(7L), TestIds.id(9L), ProjectScenario.QA,
                 "session-1", TestIds.id(11L), TestIds.id(13L), "{}", 0L);

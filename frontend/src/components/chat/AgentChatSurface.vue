@@ -73,14 +73,6 @@ watchEffect(() => {
   padding: 6px 12px 8px;
 }
 
-.agent-chat-surface :deep(.nexum-chat-composer textarea) {
-  height: 38px;
-  min-height: 36px;
-  max-height: 160px;
-  padding: 7px 12px 4px;
-  line-height: 1.5;
-}
-
 .agent-chat-surface :deep(.nexum-chat-composer-top) {
   padding: 4px 10px 0;
 }

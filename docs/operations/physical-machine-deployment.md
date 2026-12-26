@@ -148,7 +148,7 @@ Nginx 对外提供 80/443，反向代理到 Backend `18080`。HTTPS 使用正式
 
 ### 3.5 Runtime 附件存储目录
 
-升级到 `nexum-ai@1.2.0` 后，大附件（含大 CSV）会写入 Runtime 附件目录，默认按 `NEXUM_ATTACHMENT_ROOT` → `${NEXUM_RUNTIME_ROOT}/attachments` → `~/.nexum/attachments` 解析。建议在 `nexum-craft-runtime.service` 的环境文件中显式设置持久化磁盘目录：
+当前 `nexum-ai@1.3.0` 的大附件（含大 CSV）会写入 Runtime 附件目录，默认按 `NEXUM_ATTACHMENT_ROOT` → `${NEXUM_RUNTIME_ROOT}/attachments` → `~/.nexum/attachments` 解析。建议在 `nexum-craft-runtime.service` 的环境文件中显式设置持久化磁盘目录：
 
 ```text
 NEXUM_ATTACHMENT_ROOT=/opt/nexum-craft/data/attachments
@@ -241,7 +241,7 @@ Runtime 必须先能连接 PostgreSQL 并监听 `127.0.0.1:4317`，Backend 才�
 2. 插件文件随发布物存在于 Runtime 旁的 `plugins/token-usage/` 目录，至少包括 `plugin.json` 和 `index.ts`；仅有清单而没有文件会导致激活失败。
 3. `NEXUM_USAGE_SINK_URL` 和 `NEXUM_USAGE_SINK_TOKEN` 出现在 Runtime 实际加载的 `EnvironmentFile` 中。本机服务使用 `/opt/nexum-craft/conf/nexum-craft.env`，只写入 secret 文件但未写入该文件不会生效。
 
-升级到 `nexum-ai@1.2.0` 后，还必须在 `createLocalRuntime({ skillRoot })` 构造 Runtime 时传入 `NEXUM_SKILL_STORAGE_ROOT`；仅把它传给随后接收已有 Runtime 的 `startNexumServer` 不会重建 Skill Registry。只在 Backend 配置该变量、而 Runtime Registry 没有使用它时，Runtime 进程和插件都可能正常，但创建会话后的个人 Skill 同步会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。部署验收必须包含一次带个人 Skill 的真实会话创建，不能只检查 `/health/ready`。
+在 `nexum-ai@1.3.0` 下必须在 `createLocalRuntime({ skillRoot })` 构造 Runtime 时传入 `NEXUM_SKILL_STORAGE_ROOT`；仅把它传给随后接收已有 Runtime 的 `startNexumServer` 不会重建 Skill Registry。只在 Backend 配置该变量、而 Runtime Registry 没有使用它时，Runtime 进程和插件都可能正常，但创建会话后的个人 Skill 同步会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。部署验收必须包含一次带个人 Skill 的真实会话创建，不能只检查 `/health/ready`。
 
 `NEXUM_SKILL_STORAGE_ROOT` 及其 `.nexum/` 子目录必须由 Runtime 的运行账号（本机为 `nexum:nexum`）可写。若目录由 root 预先创建且不可写，Runtime 仍会 ready，但 Session Skill 复制到受控目录时会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。修复后检查 `stat -c '%U:%G %a %n' "$NEXUM_SKILL_STORAGE_ROOT/.nexum"`，并重新执行真实 Skill 同步验收。
 
