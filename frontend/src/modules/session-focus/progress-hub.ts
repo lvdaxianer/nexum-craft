@@ -23,6 +23,7 @@ export interface ProgressHubOptions {
   resolveConnection: HubConnectionResolver
   onPatch: (key: string, patch: ProgressRowPatch) => void
   requestSnapshotRefresh?: () => void
+  onSessionEvent?: (key: string, event: NexumEvent) => void
   maxLiveSse?: number
 }
 
@@ -119,6 +120,8 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   function ingest(key: string, event: NexumEvent): void {
     // 实例销毁后不再接收事件或推送补丁。
     if (disposed) return
+    // 旁路转发原始事件给授权通知等订阅方（后台 SSE 与抽屉 tap 流均汇入此处）
+    options.onSessionEvent?.(key, event)
     sequences.set(key, Math.max(sequences.get(key) ?? 0, event.sequence))
     const patch = mapProgressEventToPatch(event)
     if (patch) options.onPatch(key, patch)

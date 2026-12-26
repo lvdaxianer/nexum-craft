@@ -277,4 +277,92 @@ test.describe('并行会话监控小卡片与原生聊天抽屉', () => {
     await card.locator('.session-mini-card__list').evaluate((el) => { el.scrollTop = el.scrollHeight })
     await expect.poll(() => card.locator('.session-mini-card__list').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   })
+
+  test('窗口隐藏时多会话授权请求经补偿与防抖只发一条 PWA 通知且点击打开原生会话抽屉', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await login(page)
+    await expect(page.getByTestId('session-mini-card')).toBeVisible({ timeout: 15_000 })
+
+    // 拦截补偿查询 GET .../permission：两个工作区会话合计 3 个待授权请求，其余会话返回空列表
+    let permissionQueryCount = 0
+    await page.route(/\/permission$/, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue()
+        return
+      }
+      permissionQueryCount += 1
+      const pathname = new URL(route.request().url()).pathname
+      if (pathname.includes('/workspaces/workspace-main/')) {
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: nexumEnvelope([{ id: 'req-main-1', sessionID: 'rt-main', action: 'shell', resource: 'pwd', reason: '确认目录' }]),
+        })
+        return
+      }
+      if (pathname.includes('/workspaces/workspace-auth/')) {
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: nexumEnvelope([
+            { id: 'req-auth-1', sessionID: 'rt-auth', action: 'shell', resource: 'npm test', reason: '运行测试' },
+            { id: 'req-auth-2', sessionID: 'rt-auth', action: 'shell', resource: 'ls', reason: '列目录' },
+          ]),
+        })
+        return
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: nexumEnvelope([]) })
+    })
+
+    // 开启既有系统通知开关，替换 window.Notification 为可记录实例并模拟窗口隐藏
+    await page.evaluate(() => {
+      window.localStorage.setItem('nexum.systemNotifyEnabled', 'true')
+      interface FakeRecord {
+        title: string; body?: string; tag?: string; onclick: ((ev: Event) => void) | null
+      }
+      const records: FakeRecord[] = []
+      class FakeNotification {
+        static permission: NotificationPermission = 'granted'
+        title: string
+        body?: string
+        tag?: string
+        onclick: ((ev: Event) => void) | null = null
+        constructor(title: string, options?: NotificationOptions) {
+          this.title = title
+          this.body = options?.body
+          this.tag = options?.tag
+          records.push(this as unknown as FakeRecord)
+        }
+        close(): void {}
+      }
+      Object.defineProperty(window, 'Notification', { configurable: true, value: FakeNotification })
+      ;(window as unknown as { __permNotifications: FakeRecord[] }).__permNotifications = records
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    const readNotifications = () => page.evaluate(() =>
+      ((window as unknown as { __permNotifications: Array<{ title: string; body?: string; tag?: string }> }).__permNotifications ?? [])
+        .map((item) => ({ title: item.title, body: item.body, tag: item.tag })),
+    )
+    await expect.poll(async () => (await readNotifications()).length, { timeout: 20_000 }).toBe(1)
+    const notifications = await readNotifications()
+    expect(notifications[0]?.tag).toBe('nexum-permission-confirmation')
+    expect(notifications[0]?.title).toContain('3')
+    expect(permissionQueryCount).toBeGreaterThan(0)
+
+    // 再等待一段时间确认补偿重复返回相同 pending 不会重复弹通知
+    await page.waitForTimeout(2_500)
+    expect((await readNotifications()).length).toBe(1)
+
+    // 触发通知点击：聚焦窗口并通过 focusSession 打开首个待授权会话的原生聊天抽屉
+    await page.evaluate(() => {
+      const list = (window as unknown as { __permNotifications: Array<{ onclick: ((ev: Event) => void) | null }> }).__permNotifications
+      list[0]?.onclick?.({ preventDefault() {} } as unknown as Event)
+    })
+    const drawer = page.locator('aside.session-focus-drawer')
+    await expect(drawer).toHaveClass(/is-open/)
+    await expect.poll(() => new URL(page.url()).searchParams.get('focusSession')).not.toBeNull()
+    await expect(drawer.locator('nexum-chat').first()).toBeVisible({ timeout: 15_000 })
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/permission-notify-e2e-opened-drawer.png` })
+  })
 })

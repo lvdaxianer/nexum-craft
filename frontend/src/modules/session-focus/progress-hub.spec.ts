@@ -148,3 +148,34 @@ describe('session progress hub', () => {
     await flushPromises()
   })
 })
+
+
+describe('progress hub onSessionEvent side-channel', () => {
+  /**
+   * 验证 onSessionEvent 旁路在后台 SSE 流推送事件时被调用，且 dispose 后停止转发。
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  it('forwards ingest and tapped stream events to onSessionEvent and stops after dispose', async () => {
+    const seen: string[] = []
+    const { adapter, streams } = pushableAdapter()
+    const item = runningItem('quick:sse-key', 'w1')
+    const hub = createSessionProgressHub({
+      resolveConnection: async () => ({ adapter, sessionId: 'sse-key' }),
+      onPatch: () => {},
+      onSessionEvent: (key, ev) => { seen.push(`${key}:${ev.type}`) },
+      maxLiveSse: 2,
+    })
+    hub.syncSubscriptions([{ ...item, key: 'quick:sse-key', kind: 'QUICK' as const, workspaceId: null, conversationSessionId: 'sse-key' }], 0, new Set())
+    await flushPromises()
+    expect(streams.length).toBe(1)
+    streams[0]?.push(event('permission.requested', 'sse-key', { requestID: 'r-sse', action: 'shell', resource: 'pwd' }))
+    await flushPromises()
+    expect(seen).toContain('quick:sse-key:permission.requested')
+
+    hub.dispose()
+    const countAtDispose = seen.length
+    hub.ingest('quick:sse-key', event('permission.requested', 'sse-key', { requestID: 'r-after' }))
+    expect(seen.length).toBe(countAtDispose)
+  })
+})
