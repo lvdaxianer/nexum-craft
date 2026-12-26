@@ -6,6 +6,8 @@ import {
   type NexumDefaultRuntime,
 } from "nexum-ai/application"
 import type { NexumAttachmentResourcePort } from "nexum-ai/core"
+import { createAttachmentToolResolver } from "nexum-ai/function-calling/attachment"
+import type { AttachmentDataSourcePort } from "nexum-ai/function-calling/ports"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
 import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
 import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
@@ -57,6 +59,7 @@ export type RuntimeDatabaseConfig = {
 
 export type RuntimeToolOptions = {
   attachmentResources?: NexumAttachmentResourcePort
+  attachmentDataSource?: AttachmentDataSourcePort
 }
 
 export async function createDeliveryRuntime(
@@ -72,6 +75,9 @@ export async function createDeliveryRuntime(
   }
 
   const persistence = await createPostgresPersistence(database)
+  const attachmentToolResolvers = options.attachmentDataSource
+    ? [createAttachmentToolResolver({ dataSource: options.attachmentDataSource })]
+    : undefined
   try {
     if (model) {
       await persistence.modelConfig.upsert({
@@ -101,6 +107,7 @@ export async function createDeliveryRuntime(
         pluginRegistry: createDeliveryPluginRegistry(),
         automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
         attachmentResources: options.attachmentResources,
+        ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
       })
       return { runtime, persistence, modelId: resolved.id }
     }
@@ -112,6 +119,7 @@ export async function createDeliveryRuntime(
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
       attachmentResources: options.attachmentResources,
+      ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
     })
     return { runtime, persistence }
   } catch (error) {

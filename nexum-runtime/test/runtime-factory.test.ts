@@ -100,27 +100,56 @@ describe("delivery Nexum runtime factory", () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  postgresTest("exposes attachment tools to the model after Spring model sync without bootstrap model", async () => {
+  postgresTest("lets model discover attachment IDs and search file-space after Spring model sync", async () => {
     const directory = await mkdtemp(join(tmpdir(), "nexum-craft-attachment-tools-"))
     const requestedToolNames: string[][] = []
+    const toolResultContents: string[] = []
+    const searchInputs: Array<{ sessionID: string; attachmentID: string; query: string }> = []
     const modelServer = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        const body = await request.json() as { tools?: Array<{ function?: { name?: string }; name?: string }> }
+        const body = await request.json() as {
+          tools?: Array<{ function?: { name?: string }; name?: string }>
+          messages?: Array<{ role?: string; content?: unknown }>
+        }
         requestedToolNames.push((body.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? ""))
+        for (const message of body.messages ?? []) {
+          if (message.role === "tool") toolResultContents.push(String(message.content))
+        }
+        const step = requestedToolNames.length
+        const toolCalls = step === 1
+          ? [{ id: "call_list", type: "function", function: { name: "attachment_list", arguments: "{}" } }]
+          : step === 2
+            ? [{ id: "call_search", type: "function", function: { name: "attachment_search", arguments: JSON.stringify({ attachmentID: "att_xlsx", query: "指标" }) } }]
+            : undefined
         return Response.json({
-          id: "chatcmpl-test",
+          id: `chatcmpl-test-${step}`,
           object: "chat.completion",
           created: 1,
-          choices: [{ index: 0, message: { role: "assistant", content: "已完成" }, finish_reason: "stop" }],
+          choices: [{
+            index: 0,
+            message: toolCalls
+              ? { role: "assistant", content: null, tool_calls: toolCalls }
+              : { role: "assistant", content: "附件讲的是指标口径" },
+            finish_reason: toolCalls ? "tool_calls" : "stop",
+          }],
         })
       },
     })
     const bundle = await createDeliveryRuntime(undefined, databaseConfig(), {
       attachmentResources: {
-        search: async () => [],
+        search: async (input) => {
+          searchInputs.push({ sessionID: input.sessionID, attachmentID: input.attachmentID, query: input.query })
+          return [{ attachmentID: input.attachmentID, path: "指标.xlsx#表1", content: "B1=指标口径说明", score: 5 }]
+        },
         read: async () => { throw new Error("unexpected read") },
+      },
+      attachmentDataSource: {
+        list: async () => [{ attachmentID: "att_xlsx", name: "指标.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sizeBytes: 200, status: "ready" }],
+        status: async () => undefined,
+        search: async () => [],
+        read: async () => { throw new Error("unexpected dataSource read") },
       },
     })
     try {
@@ -133,6 +162,7 @@ describe("delivery Nexum runtime factory", () => {
         credential: "test-key",
       })
       await bundle.persistence.modelConfig.setDefault?.("spring-synced-model")
+      await bundle.persistence.permissionPolicyStore.add({ action: "*", resource: "*", effect: "allow", scope: "global" })
       const modelSnapshot = await bundle.runtime.modelSnapshotPort.capture("spring-synced-model")
       if (!modelSnapshot) throw new Error("expected synced model snapshot")
       const session = await bundle.runtime.sessions.create({
@@ -142,11 +172,27 @@ describe("delivery Nexum runtime factory", () => {
         modelSnapshot,
         modelBindings: { llm: modelSnapshot },
       })
-      await bundle.runtime.prompt({ sessionID: session.sessionID, text: "这个文件是干啥的" })
+      await bundle.runtime.prompt({
+        sessionID: session.sessionID,
+        text: "这个文件是干啥的",
+        attachmentResources: [{
+          attachmentID: "att_xlsx",
+          name: "指标.xlsx",
+          mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          sizeBytes: 200,
+          status: "ready",
+        }],
+      })
 
-      expect(requestedToolNames.length).toBeGreaterThan(0)
       expect(requestedToolNames[0]).toContain("attachment_search")
       expect(requestedToolNames[0]).toContain("attachment_read")
+      expect(requestedToolNames[0]).toContain("attachment_list")
+      expect(toolResultContents.some((content) => content.includes("att_xlsx"))).toBe(true)
+      expect(searchInputs).toEqual([{ sessionID: session.sessionID, attachmentID: "att_xlsx", query: "指标" }])
+      expect(toolResultContents.some((content) => content.includes("B1=指标口径说明"))).toBe(true)
+      expect(await bundle.persistence.messageStore.load(session.sessionID)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ role: "assistant", content: "附件讲的是指标口径" })]),
+      )
     } finally {
       await bundle.runtime.orchestrationRecovery.catch(() => [])
       await bundle.runtime.close()
@@ -154,5 +200,5 @@ describe("delivery Nexum runtime factory", () => {
       modelServer.stop(true)
       await rm(directory, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 })

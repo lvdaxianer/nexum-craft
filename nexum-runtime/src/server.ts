@@ -3,6 +3,7 @@ import {
   createLoopbackAttachmentResources,
   resolveAttachmentRoot,
 } from "./attachment-resources"
+import { createFileAttachmentDataSource } from "./attachment-data-source"
 import { createDeliveryRuntime, type RuntimeDatabaseConfig, type RuntimeModel } from "./runtime-factory"
 
 const model = optionalBootstrapModel()
@@ -14,10 +15,15 @@ const attachmentRoot = resolveAttachmentRoot()
 const attachmentMaxResourceBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES")
 const attachmentMaxChunkBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_CHUNK_BYTES")
 let serverBaseUrl: string | undefined
+const attachmentResources = createLoopbackAttachmentResources({
+  baseUrl: () => serverBaseUrl,
+  authToken,
+})
 const bundle = await createDeliveryRuntime(model, database, {
-  attachmentResources: createLoopbackAttachmentResources({
-    baseUrl: () => serverBaseUrl,
-    authToken,
+  attachmentResources,
+  attachmentDataSource: createFileAttachmentDataSource({
+    root: attachmentRoot,
+    attachmentResources,
   }),
 })
 const server = await startNexumServer({
