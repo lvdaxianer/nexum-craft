@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import type {
-  NexumPermissionBroker,
-  NexumPermissionPolicyRule,
-  NexumPermissionPolicyStore,
-  PermissionEffect,
-  SessionRecord,
-  SessionStore,
-  ToolRequest,
+import {
+  NexumPermissionError,
+  type NexumPermissionBroker,
+  type NexumPermissionDecision,
+  type NexumPermissionPolicyRule,
+  type NexumPermissionPolicyStore,
+  type NexumPermissionReply,
+  type NexumPermissionRequest,
+  type PermissionEffect,
+  type SessionRecord,
+  type SessionStore,
+  type ToolRequest,
 } from "nexum-ai/core"
 import { createGoalModePermissionBroker } from "../src/goal-mode-permission-broker"
 
@@ -74,23 +78,59 @@ function createFallbackBroker(effect: PermissionEffect): NexumPermissionBroker &
   return broker
 }
 
+type PendingBrokerStub = NexumPermissionBroker & {
+  readonly replies: NexumPermissionReply[]
+}
+
 /**
- * 创建测试工具请求。
+ * 创建带 pending 请求列表与回复记录的回退 Broker。
  *
- * @param sessionID Runtime Session ID
- * @param requiresExplicitConsent 是否需要工作空间外明确授权
- * @returns 工具请求
+ * @param pending 初始待审批请求
+ * @param failures 按请求 ID 模拟回复失败的错误
+ * @returns 可观测回复序列的 Broker
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
-function request(sessionID: string, requiresExplicitConsent = false): ToolRequest {
+function createPendingBroker(
+  pending: readonly NexumPermissionRequest[],
+  failures: ReadonlyMap<string, Error> = new Map(),
+): PendingBrokerStub {
+  const replies: NexumPermissionReply[] = []
+  const remaining = [...pending]
   return {
-    sessionID,
-    toolName: "filesystem_read",
+    replies,
+    policy: createPolicyStore({ rules: [] }),
+    evaluate: async () => "ask",
+    list: async (sessionID: string) => remaining.filter((item) => item.sessionID === sessionID),
+    reply: async (input: NexumPermissionReply): Promise<NexumPermissionDecision> => {
+      const failure = failures.get(input.requestID)
+      // 模拟指定请求回复时的领域或存储异常
+      if (failure) throw failure
+      replies.push(input)
+      const index = remaining.findIndex((item) => item.id === input.requestID)
+      if (index >= 0) remaining.splice(index, 1)
+      return input.decision
+    },
+    cancel: async () => {},
+  }
+}
+
+/**
+ * 创建待审批权限请求。
+ *
+ * @param id 请求 ID
+ * @param resource 目标资源
+ * @returns 待审批权限请求
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function pendingRequest(id: string, resource: string): NexumPermissionRequest {
+  return {
+    id,
+    sessionID: "goal-session",
     action: "read",
-    resource: requiresExplicitConsent ? "/outside/notes.md" : "src/notes.md",
-    requiresExplicitConsent,
-    input: {},
+    resource,
+    requiresExplicitConsent: true,
   }
 }
 
@@ -111,6 +151,26 @@ function denyRule(): NexumPermissionPolicyRule {
     scope: "global",
     createdAt: timestamp,
     updatedAt: timestamp,
+  }
+}
+
+/**
+ * 创建测试工具请求。
+ *
+ * @param sessionID Runtime Session ID
+ * @param requiresExplicitConsent 是否需要工作空间外明确授权
+ * @returns 工具请求
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function request(sessionID: string, requiresExplicitConsent = false): ToolRequest {
+  return {
+    sessionID,
+    toolName: "filesystem_read",
+    action: "read",
+    resource: requiresExplicitConsent ? "/outside/notes.md" : "src/notes.md",
+    requiresExplicitConsent,
+    input: {},
   }
 }
 
@@ -158,5 +218,53 @@ describe("goal-mode permission broker", () => {
     await expect(broker.evaluate(request("normal-session"))).resolves.toBe("ask")
     await expect(broker.evaluate(request("missing-session", true))).resolves.toBe("ask")
     expect(fallback.calls).toBe(2)
+  })
+})
+
+describe("goal-mode permission broker activateGoalMode", () => {
+  test("settles explicit deny as deny and others as allow_once on activation", async () => {
+    const fallback = createPendingBroker([
+      pendingRequest("p1", "/outside/notes.md"),
+      pendingRequest("p2", "/workspace/src/index.ts"),
+    ])
+    const broker = createGoalModePermissionBroker({
+      policyStore: createPolicyStore({ rules: [denyRule()] }),
+      sessionStore: createSessionStore(["goal-session"]),
+      fallbackBroker: fallback,
+    })
+
+    await expect(broker.activateGoalMode?.("goal-session")).resolves.toBeUndefined()
+    expect(fallback.replies).toEqual([
+      { sessionID: "goal-session", requestID: "p1", decision: "deny" },
+      { sessionID: "goal-session", requestID: "p2", decision: "allow_once" },
+    ])
+  })
+
+  test("ignores concurrent not_found replies while failing other errors", async () => {
+    const concurrent = new Map<string, Error>([
+      ["p1", new NexumPermissionError("not_found", "already settled")],
+    ])
+    const tolerant = createPendingBroker([pendingRequest("p1", "a.md"), pendingRequest("p2", "b.md")], concurrent)
+    const tolerantBroker = createGoalModePermissionBroker({
+      policyStore: createPolicyStore({ rules: [] }),
+      sessionStore: createSessionStore(["goal-session"]),
+      fallbackBroker: tolerant,
+    })
+
+    await expect(tolerantBroker.activateGoalMode?.("goal-session")).resolves.toBeUndefined()
+    expect(tolerant.replies).toEqual([
+      { sessionID: "goal-session", requestID: "p2", decision: "allow_once" },
+    ])
+
+    const broken = createPendingBroker(
+      [pendingRequest("p3", "c.md")],
+      new Map([["p3", new Error("storage unavailable")]]),
+    )
+    const brokenBroker = createGoalModePermissionBroker({
+      policyStore: createPolicyStore({ rules: [] }),
+      sessionStore: createSessionStore(["goal-session"]),
+      fallbackBroker: broken,
+    })
+    await expect(brokenBroker.activateGoalMode?.("goal-session")).rejects.toThrow("storage unavailable")
   })
 })
