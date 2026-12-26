@@ -100,21 +100,28 @@ describe('ProjectDrawer', () => {
     expect(wrapper.text()).toContain('工作区3')
   })
 
-  it('only allows deleting archived workspaces and asks for confirmation', async () => {
+  it('asks for confirmation before deleting an active workspace', async () => {
     const wrapper = mountDrawer()
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="drawer-delete-workspace-main"]').exists()).toBe(false)
-
-    await wrapper.get('[data-testid="drawer-archive-workspace-main"]').trigger('click')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('工作区2'))
-    await wrapper.get('[data-testid="filter-archived"]').trigger('click')
-
     await wrapper.get('[data-testid="drawer-delete-workspace-main"]').trigger('click')
-    expect(wrapper.text()).toContain('确认删除')
+    expect(wrapper.text()).toContain('会永久删除“主线开发”的会话、消息、任务、快照、版本、资料、产物和代码目录')
 
     await wrapper.findAll('button').find((button) => button.text() === '取消')?.trigger('click')
     expect(wrapper.find('.workspace-row__confirm').exists()).toBe(false)
+  })
+
+  it('deletes an active workspace only after confirmation and sends the destructive marker', async () => {
+    const wrapper = mountDrawer()
+    await flushPromises()
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+
+    await wrapper.get('[data-testid="drawer-delete-workspace-main"]').trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === '确认删除')?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('工作区2'))
+
+    const request = requestSpy.mock.calls.find(([item]) => item.method === 'DELETE' && item.path === '/workspaces/workspace-main')?.[0]
+    expect(request?.body).toEqual({ confirmation: 'DELETE_WORKSPACE' })
   })
 
   it('archives the project from the settings tab lifecycle block', async () => {
@@ -137,12 +144,20 @@ describe('ProjectDrawer', () => {
     await wrapper.get('[data-testid="drawer-edit-project"]').trigger('click')
     await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('新的项目名称')
     await wrapper.get('[data-testid="drawer-project-description-input"]').setValue('新的项目描述')
+    await wrapper.get('[data-testid="drawer-project-context-input"]').setValue('新的项目上下文')
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
     await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[data-testid="project-drawer"]').text()).toContain('新的项目名称'))
 
     expect(wrapper.find('[data-testid="drawer-edit-project"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('新的项目描述')
+    expect(wrapper.text()).toContain('新的项目上下文')
     expect(wrapper.find('[data-testid="drawer-project-name-input"]').exists()).toBe(false)
+    expect(requestSpy.mock.calls.find(([request]) => request.method === 'PATCH' && request.path === '/projects/project-nexum/metadata')?.[0].body).toEqual({
+      name: '新的项目名称',
+      description: '新的项目描述',
+      context: '新的项目上下文',
+    })
   })
 
   it('keeps the editor open with the draft when project metadata save fails', async () => {
@@ -153,6 +168,7 @@ describe('ProjectDrawer', () => {
     await wrapper.get('[data-testid="drawer-edit-project"]').trigger('click')
     await wrapper.get('[data-testid="drawer-project-name-input"]').setValue('待重试的项目名称')
     await wrapper.get('[data-testid="drawer-project-description-input"]').setValue('待重试的项目描述')
+    await wrapper.get('[data-testid="drawer-project-context-input"]').setValue('待重试的项目上下文')
 
     mockApiControl.failNext('/projects/project-nexum/metadata', new ApiError(409, 'PROJECT_UPDATE_FAILED', '项目名称已存在'))
     await wrapper.get('[data-testid="drawer-save-project"]').trigger('click')
@@ -160,6 +176,7 @@ describe('ProjectDrawer', () => {
 
     expect(wrapper.get('[data-testid="drawer-project-name-input"]').element).toHaveProperty('value', '待重试的项目名称')
     expect(wrapper.get('[data-testid="drawer-project-description-input"]').element).toHaveProperty('value', '待重试的项目描述')
+    expect(wrapper.get('[data-testid="drawer-project-context-input"]').element).toHaveProperty('value', '待重试的项目上下文')
   })
 
   it('does not send a second update while the first save is pending', async () => {

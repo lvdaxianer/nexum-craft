@@ -10,7 +10,7 @@ import WorkspaceCloneDialog from '@/modules/workspace/components/WorkspaceCloneD
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import ProjectRepositoryManager from './ProjectRepositoryManager.vue'
 import { useWorkspaceClone } from '@/modules/workspace/useWorkspaceClone'
-import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../constants'
+import { PROJECT_CONTEXT_MAX_LENGTH, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '../constants'
 import { useProjectStore } from '../stores/project.store'
 import { useWorkspaceStore, workspaceStatusLabels } from '@/modules/workspace/stores/workspace.store'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
@@ -60,6 +60,7 @@ const projectMetadataEditing = shallowRef(false)
 const projectMetadataSubmitting = shallowRef(false)
 const projectNameDraft = shallowRef('')
 const projectDescriptionDraft = shallowRef('')
+const projectContextDraft = shallowRef('')
 const actionError = shallowRef('')
 
 watch(() => props.initialTab, (tab) => { activeTab.value = tab })
@@ -112,6 +113,7 @@ function startProjectMetadataEdit(): void {
   actionError.value = ''
   projectNameDraft.value = project.value.name
   projectDescriptionDraft.value = project.value.description
+  projectContextDraft.value = project.value.context
   projectMetadataEditing.value = true
 }
 
@@ -153,6 +155,7 @@ async function saveProjectMetadata(): Promise<void> {
     await projectStore.updateProject(project.value.id, {
       name: projectNameDraft.value.trim(),
       description: projectDescriptionDraft.value.trim(),
+      context: projectContextDraft.value.trim(),
     })
     projectMetadataEditing.value = false
   } catch (error) {
@@ -237,7 +240,6 @@ async function confirmClone(payload: { name: string; branch?: string }): Promise
 }
 
 function requestDelete(workspace: WorkspaceRecord): void {
-  if (projectArchived.value) return
   actionError.value = ''
   deletingId.value = workspace.id
 }
@@ -312,19 +314,21 @@ function handleCreated(workspace: WorkspaceRecord): void {
           <span class="workspace-row__actions">
             <template v-if="deletingId === workspace.id">
               <span class="workspace-row__confirm">
+                <span class="workspace-row__confirm-copy">{{ t('ws.deleteConfirmDesc', { name: workspace.name }) }}</span>
                 <ElButton size="small" type="danger" :loading="deleteSubmitting" :disabled="deleteSubmitting" @click="confirmDelete">{{ deleteSubmitting ? t('pj.deleting') : t('pj.confirmDelete') }}</ElButton>
                 <ElButton size="small" :disabled="deleteSubmitting" @click="cancelDelete">{{ t('common.cancel') }}</ElButton>
               </span>
             </template>
             <template v-else-if="workspace.archived">
               <ElButton size="small" text type="primary" :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-restore-${workspace.id}`" @click="toggleArchive(workspace, false)">{{ t('pj.restoreBtn') }}</ElButton>
-              <ElButton size="small" text type="danger" :disabled="projectArchived" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
+              <ElButton size="small" text type="danger" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
             </template>
             <template v-else>
               <ElButton size="small" text type="primary" :disabled="projectArchived" @click="enterWorkspace(workspace)">{{ t('pj.enter') }}</ElButton>
               <ElButton size="small" text type="primary" :disabled="projectArchived" :data-testid="`drawer-clone-${workspace.id}`" @click="openClone(workspace)">{{ t('ws.cloneSession') }}</ElButton>
               <ElButton size="small" text :data-testid="`drawer-detail-${workspace.id}`" @click="detailWorkspaceId = workspace.id">{{ t('ws.detail') }}</ElButton>
               <ElButton size="small" text :loading="archivingId === workspace.id" :disabled="projectArchived" :data-testid="`drawer-archive-${workspace.id}`" @click="toggleArchive(workspace, true)">{{ t('pj.archive') }}</ElButton>
+              <ElButton size="small" text type="danger" :data-testid="`drawer-delete-${workspace.id}`" @click="requestDelete(workspace)">{{ t('common.delete') }}</ElButton>
             </template>
           </span>
         </li>
@@ -367,6 +371,10 @@ function handleCreated(workspace: WorkspaceRecord): void {
           <span>{{ t('pj.descLabel') }}</span>
           <ElInput v-model="projectDescriptionDraft" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" show-word-limit type="textarea" :rows="4" data-testid="drawer-project-description-input" :disabled="projectMetadataSubmitting" />
         </label>
+        <label class="project-metadata-form__field">
+          <span>{{ t('pj.contextLabel') }} <small>{{ t('pj.optional') }}</small></span>
+          <ElInput v-model="projectContextDraft" :maxlength="PROJECT_CONTEXT_MAX_LENGTH" show-word-limit type="textarea" :rows="6" data-testid="drawer-project-context-input" :disabled="projectMetadataSubmitting" />
+        </label>
         <div class="project-metadata-form__actions">
           <ElButton size="small" :disabled="projectMetadataSubmitting" data-testid="drawer-cancel-project" @click="cancelProjectMetadataEdit">{{ t('common.cancel') }}</ElButton>
           <ElButton size="small" type="primary" :loading="projectMetadataSubmitting" :disabled="projectMetadataSubmitting" data-testid="drawer-save-project" @click="saveProjectMetadata">{{ projectMetadataSubmitting ? t('common.saving') : t('common.save') }}</ElButton>
@@ -375,6 +383,7 @@ function handleCreated(workspace: WorkspaceRecord): void {
       <dl v-if="project && !projectMetadataEditing" class="settings-list">
         <div><dt>{{ t('pj.nameLabel') }}</dt><dd>{{ project.name }}</dd></div>
         <div><dt>{{ t('pj.descLabel') }}</dt><dd>{{ project.description || t('pj.noDescription') }}</dd></div>
+        <div><dt>{{ t('pj.contextLabel') }}</dt><dd class="settings-list__context">{{ project.context || t('pj.noContext') }}</dd></div>
         <div><dt>{{ t('pj.typeLabel') }}</dt><dd>{{ project.type === 'git' ? t('ws.projectTypeGit') : project.type === 'folder' ? t('ws.projectTypeFolder') : t('ws.projectTypeBlank') }}</dd></div>
         <div><dt>{{ t('pj.sourceLabel') }}</dt><dd>{{ project.source }}</dd></div>
         <div><dt>{{ t('pj.tabMembers') }} / {{ t('pj.tabWorkspaces') }}</dt><dd>{{ t('pj.memberWsLabel', { members: project.memberCount, count: activeWorkspaces.length }) }}</dd></div>

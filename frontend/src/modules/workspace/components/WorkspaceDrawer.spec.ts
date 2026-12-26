@@ -50,6 +50,19 @@ describe('WorkspaceDrawer', () => {
     await wrapper.get('[data-testid="drawer-delete-workspace"]').trigger('click')
 
     expect(wrapper.text()).toContain('确认删除工作区？')
+    expect(wrapper.text()).toContain('会话、消息、任务、快照、版本、资料、产物和代码目录')
+  })
+
+  it('sends the explicit deletion confirmation after the user confirms', async () => {
+    const wrapper = mountDrawer()
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+
+    await wrapper.get('[data-testid="drawer-delete-workspace"]').trigger('click')
+    await wrapper.get('[data-testid="action-confirm-submit"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.emitted('deleted')).toEqual([[]]))
+    const request = requestSpy.mock.calls.find(([item]) => item.method === 'DELETE' && item.path === '/workspaces/workspace-main')?.[0]
+    expect(request?.body).toEqual({ confirmation: 'DELETE_WORKSPACE' })
   })
 
   it('no longer renders the requirement conversion entry or task status in drawer and card', () => {

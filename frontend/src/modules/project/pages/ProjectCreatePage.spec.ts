@@ -66,6 +66,32 @@ describe('ProjectCreatePage', () => {
     expect(provision).toHaveBeenCalledWith(expect.objectContaining({ type: 'git', branch: 'develop' }))
   })
 
+  it('treats project context as optional and submits it when provided', async () => {
+    const provision = vi.spyOn(projectApi, 'provisionProjectRequest').mockResolvedValue({
+      provisioningId: 'provision-context', projectId: 'project-context', workspaceId: 'workspace-context', sessionId: 'session-context', status: 'READY',
+      checkpoint: 'SESSION_BOUND', sessionRoute: '/projects/project-context/workspaces/workspace-context/session', workspacePath: '/workspace/project-context', retryable: false,
+    })
+    vi.spyOn(projectApi, 'getPlatformRootStatusRequest').mockResolvedValue({ configured: true, usable: true, status: 'READY', message: '平台根目录可用' })
+
+    const wrapper = mount(ProjectCreatePage, {
+      global: { plugins: [createPinia()], stubs: { RouterLink: true } },
+    })
+
+    expect(wrapper.find('[data-testid="project-context-input"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="project-name-input"]').setValue('带上下文项目')
+    await wrapper.get('[data-testid="project-context-input"]').setValue('只允许修改当前工作区源码')
+    await wrapper.get('[data-testid="project-source-input"]').setValue('https://git.example.com/team/app.git')
+    const [textSelect, multimodalSelect] = wrapper.findAllComponents(ElSelect)
+    textSelect.vm.$emit('update:modelValue', 'model-nexum')
+    multimodalSelect.vm.$emit('update:modelValue', 'model-local')
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('form.create-layout').trigger('submit')
+    await flushPromises()
+
+    expect(provision).toHaveBeenCalledWith(expect.objectContaining({ context: '只允许修改当前工作区源码' }))
+  })
+
   it('adds and removes Git repositories while showing their workspace directories', async () => {
     const wrapper = mount(ProjectCreatePage, {
       global: {

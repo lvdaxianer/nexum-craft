@@ -9,7 +9,7 @@ import type { Department, OrganizationRole, OrganizationUser } from '@/modules/o
 import type { ModelFormValues, ModelRecord, ModelType } from '@/modules/marketplace/stores/marketplace.store'
 import type { SkillResource } from '@/modules/marketplace/skill.types'
 import type { PlatformSettingsRecord } from '@/modules/settings/api'
-import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '@/modules/project/constants'
+import { PROJECT_CONTEXT_MAX_LENGTH, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from '@/modules/project/constants'
 import { deriveRepositoryDirectory } from '@/modules/project/repository-config'
 import { codingFilesByWorkspace, diffFixtures, terminalFixtures } from '../fixtures/coding.fixture'
 import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixture } from '../fixtures/dashboard.fixture'
@@ -525,7 +525,8 @@ function ensureWorkspaceWritable(database: MockDatabase, workspaceId: string): W
  * @date 2026-12-02
  */
 function createProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'context' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  if ((body.context || '').length > PROJECT_CONTEXT_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目上下文不能超过 ${PROJECT_CONTEXT_MAX_LENGTH} 个字符`)
   const textModel = ensureModel(database, body.textModelId)
   const multimodalModel = ensureModel(database, body.multimodalModelId)
   if (!textModel.enabled || textModel.type !== 'text-generation' || !multimodalModel.enabled || multimodalModel.type !== 'multimodal') {
@@ -534,6 +535,7 @@ function createProject(request: ApiRequest, database: MockDatabase) {
   const modelSummary = (model: ModelRecord) => ({ id: model.id, name: model.name, model: model.model, type: model.type, enabled: model.enabled })
   const project: ProjectRecord = {
     ...body,
+    context: body.context?.trim() || '',
     scenario: body.scenario || 'delivery',
     id: createId('project'),
     textModel: modelSummary(textModel),
@@ -565,10 +567,11 @@ function handleProjectDetail(request: ApiRequest, database: MockDatabase) {
 function handleProjectUpdate(request: ApiRequest, database: MockDatabase) {
   const projectId = getPathMatch(request.path, PROJECT_ID_PATH)?.[1] || ''
   const project = ensureProjectWritable(database, projectId)
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'context' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'>>(request)
   if (!body.name?.trim()) throw new ApiError(400, 'VALIDATION_ERROR', '项目名称不能为空')
   if (body.name.trim().length > PROJECT_NAME_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目名称不能超过 ${PROJECT_NAME_MAX_LENGTH} 个字符`)
   if ((body.description || '').length > PROJECT_DESCRIPTION_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目描述不能超过 ${PROJECT_DESCRIPTION_MAX_LENGTH} 个字符`)
+  if ((body.context || '').length > PROJECT_CONTEXT_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目上下文不能超过 ${PROJECT_CONTEXT_MAX_LENGTH} 个字符`)
   const duplicate = database.projects.some((item) => item.id !== projectId && item.name.toLowerCase() === body.name.trim().toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '项目名称已存在')
   const updated: ProjectRecord = {
@@ -576,6 +579,7 @@ function handleProjectUpdate(request: ApiRequest, database: MockDatabase) {
     ...body,
     name: body.name.trim(),
     description: body.description?.trim() || '',
+    context: body.context?.trim() || '',
     updatedAt: '刚刚',
   }
   database.projects = database.projects.map((item) => item.id === projectId ? updated : item)
@@ -593,16 +597,18 @@ function handleProjectUpdate(request: ApiRequest, database: MockDatabase) {
 function handleProjectMetadataUpdate(request: ApiRequest, database: MockDatabase) {
   const projectId = getPathMatch(request.path, PROJECT_METADATA_PATH)?.[1] || ''
   const project = ensureProjectWritable(database, projectId)
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description'>>(request)
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'context'>>(request)
   if (!body.name?.trim()) throw new ApiError(400, 'VALIDATION_ERROR', '项目名称不能为空')
   if (body.name.trim().length > PROJECT_NAME_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目名称不能超过 ${PROJECT_NAME_MAX_LENGTH} 个字符`)
   if ((body.description || '').length > PROJECT_DESCRIPTION_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目描述不能超过 ${PROJECT_DESCRIPTION_MAX_LENGTH} 个字符`)
+  if ((body.context || '').length > PROJECT_CONTEXT_MAX_LENGTH) throw new ApiError(400, 'VALIDATION_ERROR', `项目上下文不能超过 ${PROJECT_CONTEXT_MAX_LENGTH} 个字符`)
   const duplicate = database.projects.some((item) => item.id !== projectId && item.name.toLowerCase() === body.name.trim().toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '项目名称已存在')
   const updated: ProjectRecord = {
     ...project,
     name: body.name.trim(),
     description: body.description?.trim() || '',
+    context: body.context?.trim() || '',
     updatedAt: '刚刚',
   }
   database.projects = database.projects.map((item) => item.id === projectId ? updated : item)
@@ -616,7 +622,7 @@ function handleProjectMetadataUpdate(request: ApiRequest, database: MockDatabase
  * @return 初始化结果
  */
 function provisionProject(request: ApiRequest, database: MockDatabase) {
-  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'> & {
+  const body = readBody<Pick<ProjectRecord, 'name' | 'description' | 'context' | 'scenario' | 'type' | 'source' | 'textModelId' | 'multimodalModelId'> & {
     branch?: string
     repositories?: Array<{ source: string; purpose?: string; branch?: string }>
   }>(request)
@@ -918,9 +924,20 @@ function handleArchive(request: ApiRequest, database: MockDatabase) {
 
 function handleDelete(request: ApiRequest, database: MockDatabase) {
   const workspaceId = getPathMatch(request.path, WORKSPACE_ID_PATH)?.[1]
-  ensureWorkspaceWritable(database, workspaceId || '')
+  const confirmation = readBody<{ confirmation?: string }>(request).confirmation?.trim()
+  if (confirmation !== 'DELETE_WORKSPACE') throw new ApiError(400, 'VALIDATION_ERROR', '请输入有效的工作区删除确认标记')
+  const workspace = database.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new ApiError(404, 'WORKSPACE_NOT_FOUND', '工作区不存在')
+  ensureProject(database, workspace.projectId)
   database.workspaces = database.workspaces.filter((workspace) => workspace.id !== workspaceId)
   database.snapshots = database.snapshots.filter((snapshot) => snapshot.workspaceId !== workspaceId)
+  delete database.codingFilesByWorkspace[workspaceId || '']
+  delete database.materialsByWorkspace[workspaceId || '']
+  delete database.syncStatuses[workspaceId || '']
+  delete database.versions[workspaceId || '']
+  database.quickSessions = database.quickSessions.filter((session) => session.workspaceId !== workspaceId)
+  const project = database.projects.find((item) => item.id === workspace.projectId)
+  if (project) project.workspaceCount = Math.max(0, project.workspaceCount - 1)
   return { deleted: true }
 }
 

@@ -5,6 +5,7 @@ import type { SourcePreparationRepository } from '@/modules/session/source-prepa
 export interface ProjectInput {
   name: string
   description: string
+  context?: string
   type: ProjectRecord['type']
   source: string
   textModelId: string
@@ -32,11 +33,13 @@ export interface ProjectRepositoryInput {
 export interface ProjectMetadataInput {
   name: string
   description: string
+  context?: string
 }
 
 export interface ProjectRepositoryUpdateInput {
   name: string
   description: string
+  context?: string
   scenario: ProjectScenario
   type: ProjectType
   source: string
@@ -48,6 +51,7 @@ export interface ProjectRepositoryUpdateInput {
 export interface ProjectProvisionInput {
   name: string
   description: string
+  context?: string
   scenario: ProjectScenario
   type: ProjectType
   source: string
@@ -103,6 +107,7 @@ function accentForType(type: ProjectRecord['type']): string {
 function normalizeProject(project: BackendProjectRecord): ProjectRecord {
   return {
     ...project,
+    context: project.context?.trim() || '',
     scenario: project.scenario ?? 'delivery',
     archived: Boolean(project.archived),
     id: String(project.id),

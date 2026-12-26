@@ -5,6 +5,7 @@ import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { listModelsRequest } from '@/modules/marketplace/api'
 import type { ModelRecord } from '@/modules/marketplace/stores/marketplace.store'
 import { getPlatformRootStatusRequest, type PlatformRootStatus } from '../api'
+import { PROJECT_CONTEXT_MAX_LENGTH } from '../constants'
 import { createProjectRepositoryDraft, deriveRepositoryDirectory, isProjectRepositoryDraftValid, toProjectRepositoryInputs, type ProjectRepositoryDraft } from '../repository-config'
 import ProjectCapabilityPicker from '../components/ProjectCapabilityPicker.vue'
 import { useProjectStore, type ProjectScenario, type ProjectType } from '../stores/project.store'
@@ -29,7 +30,7 @@ const modelError = shallowRef('')
 const models = shallowRef<ModelRecord[]>([])
 const rootStatus = shallowRef<PlatformRootStatus | null>(null)
 const rootLoading = shallowRef(false)
-const form = reactive({ name: '', description: '', source: '', textModelId: '', multimodalModelId: '' })
+const form = reactive({ name: '', description: '', context: '', source: '', textModelId: '', multimodalModelId: '' })
 let repositorySequence = 0
 const repositories = reactive<ProjectRepositoryDraft[]>([createProjectRepositoryDraft(`repository-${++repositorySequence}`)])
 const idempotencyKey = shallowRef('')
@@ -147,7 +148,7 @@ async function loadRootStatus() {
 onMounted(() => { void Promise.all([loadModels(), loadRootStatus()]) })
 
 watch(
-  () => [form.name, form.description, form.source, repositories.map((repository) => `${repository.source}|${repository.branch}|${repository.purpose}`).join(','), form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
+  () => [form.name, form.description, form.context, form.source, repositories.map((repository) => `${repository.source}|${repository.branch}|${repository.purpose}`).join(','), form.textModelId, form.multimodalModelId, selectedScenario.value, selectedType.value, selectedTemplateId.value, selectedTemplateVersion.value, selectedPromptId.value, selectedSkillIds.value.join(',')],
   () => {
     if (!isSubmitting.value && errorMessage.value) idempotencyKey.value = ''
   },
@@ -173,6 +174,7 @@ async function submit() {
     const provision = await store.provisionProject({
       name: form.name.trim(),
       description: form.description.trim() || t('pj.defaultDescription'),
+      context: form.context.trim(),
       scenario: selectedScenario.value,
       type: selectedType.value,
       source: selectedType.value === 'git' ? primaryRepository?.source || '' : form.source.trim(),
@@ -301,6 +303,11 @@ async function submit() {
           <label class="field field--full">
             <span>{{ t('pj.descLabel') }}</span>
             <ElInput v-model="form.description" type="textarea" :rows="3" :placeholder="t('pj.descPlaceholder')" />
+          </label>
+          <label class="field field--full">
+            <span>{{ t('pj.contextLabel') }} <small>{{ t('pj.optional') }}</small></span>
+            <ElInput v-model="form.context" data-testid="project-context-input" type="textarea" :rows="5" :maxlength="PROJECT_CONTEXT_MAX_LENGTH" show-word-limit :placeholder="t('pj.contextPlaceholder')" />
+            <small class="field-hint">{{ t('pj.contextHint') }}</small>
           </label>
           <label class="field">
             <span>{{ t('pj.textModelLabel') }} <em>{{ t('pj.required') }}</em></span>
