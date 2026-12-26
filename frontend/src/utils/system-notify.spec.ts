@@ -4,6 +4,7 @@ import {
   isSystemNotificationEnabled,
   requestSystemNotificationEnable,
   runWithCompletionNotification,
+  sendPwaSystemNotification,
   sendSystemNotification,
 } from './system-notify'
 
@@ -121,5 +122,74 @@ describe('system-notify', () => {
     }, { title: '导出报表' })).rejects.toThrow('boom')
     expect(MockNotification.instances).toHaveLength(2)
     expect(MockNotification.instances[1].title).toBe('导出报表 失败')
+  })
+})
+
+
+describe('sendPwaSystemNotification', () => {
+  /**
+   * 未开启开关或权限非 granted 时不创建任何通知。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  it('respects existing notification switch and granted permission', async () => {
+    MockNotification.permission = 'granted'
+    window.localStorage.setItem(STORAGE_KEY, 'false')
+    await expect(sendPwaSystemNotification({ title: '授权确认', tag: 'perm' })).resolves.toBe(false)
+
+    window.localStorage.setItem(STORAGE_KEY, 'true')
+    MockNotification.permission = 'denied'
+    await expect(sendPwaSystemNotification({ title: '授权确认', tag: 'perm' })).resolves.toBe(false)
+    expect(MockNotification.instances).toHaveLength(0)
+  })
+
+  /**
+   * 优先走页面 Notification，点击时聚焦窗口并触发 onClick 与 close。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  it('uses page Notification first with working onclick callback and fixed tag', async () => {
+    window.localStorage.setItem(STORAGE_KEY, 'true')
+    MockNotification.permission = 'granted'
+    const onClick = vi.fn()
+
+    const sent = await sendPwaSystemNotification({
+      title: '4 项操作待授权确认', body: '涉及会话 A、B', tag: 'nexum-permission-confirmation', onClick,
+    })
+    expect(sent).toBe(true)
+    expect(MockNotification.instances).toHaveLength(1)
+    const instance = MockNotification.instances[0]!
+    expect(instance.options?.tag).toBe('nexum-permission-confirmation')
+
+    instance.onclick?.(new Event('click'))
+    expect(window.focus).toHaveBeenCalled()
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(instance.close).toHaveBeenCalled()
+  })
+
+  /**
+   * 页面构造器在部分 PWA 环境抛错时回退 Service Worker showNotification。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  it('falls back to service worker showNotification when page constructor throws', async () => {
+    window.localStorage.setItem(STORAGE_KEY, 'true')
+    class ThrowingNotification {
+      static permission: NotificationPermission = 'granted'
+      constructor() { throw new TypeError('Illegal constructor') }
+    }
+    Object.defineProperty(window, 'Notification', { configurable: true, value: ThrowingNotification })
+    const showNotification = vi.fn(async (_title: string, _options?: NotificationOptions) => undefined)
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true, value: { ready: Promise.resolve({ showNotification }) },
+    })
+
+    await expect(sendPwaSystemNotification({ title: '权限确认', body: 'shell', tag: 'fixed-tag' })).resolves.toBe(true)
+    expect(showNotification).toHaveBeenCalledTimes(1)
+    expect(showNotification.mock.calls[0]?.[0]).toBe('权限确认')
+    expect(showNotification.mock.calls[0]?.[1]).toMatchObject({ tag: 'fixed-tag', body: 'shell' })
   })
 })
