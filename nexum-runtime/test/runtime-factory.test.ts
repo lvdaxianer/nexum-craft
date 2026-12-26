@@ -99,4 +99,60 @@ describe("delivery Nexum runtime factory", () => {
     await second.persistence.close()
     await rm(directory, { recursive: true, force: true })
   })
+
+  postgresTest("exposes attachment tools to the model after Spring model sync without bootstrap model", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "nexum-craft-attachment-tools-"))
+    const requestedToolNames: string[][] = []
+    const modelServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const body = await request.json() as { tools?: Array<{ function?: { name?: string }; name?: string }> }
+        requestedToolNames.push((body.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? ""))
+        return Response.json({
+          id: "chatcmpl-test",
+          object: "chat.completion",
+          created: 1,
+          choices: [{ index: 0, message: { role: "assistant", content: "已完成" }, finish_reason: "stop" }],
+        })
+      },
+    })
+    const bundle = await createDeliveryRuntime(undefined, databaseConfig(), {
+      attachmentResources: {
+        search: async () => [],
+        read: async () => { throw new Error("unexpected read") },
+      },
+    })
+    try {
+      await bundle.persistence.modelConfig.upsert({
+        id: "spring-synced-model",
+        kind: "llm",
+        capabilities: ["text", "streaming", "tool_calling"],
+        baseUrl: modelServer.url.origin,
+        model: "spring-synced-model",
+        credential: "test-key",
+      })
+      await bundle.persistence.modelConfig.setDefault?.("spring-synced-model")
+      const modelSnapshot = await bundle.runtime.modelSnapshotPort.capture("spring-synced-model")
+      if (!modelSnapshot) throw new Error("expected synced model snapshot")
+      const session = await bundle.runtime.sessions.create({
+        directory,
+        name: "附件工具测试",
+        mode: "build",
+        modelSnapshot,
+        modelBindings: { llm: modelSnapshot },
+      })
+      await bundle.runtime.prompt({ sessionID: session.sessionID, text: "这个文件是干啥的" })
+
+      expect(requestedToolNames.length).toBeGreaterThan(0)
+      expect(requestedToolNames[0]).toContain("attachment_search")
+      expect(requestedToolNames[0]).toContain("attachment_read")
+    } finally {
+      await bundle.runtime.orchestrationRecovery.catch(() => [])
+      await bundle.runtime.close()
+      await bundle.persistence.close()
+      modelServer.stop(true)
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
 })

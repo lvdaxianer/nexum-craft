@@ -111,6 +111,7 @@ export async function createDeliveryRuntime(
       modelConfig: persistence.modelConfig,
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
+      attachmentResources: options.attachmentResources,
     })
     return { runtime, persistence }
   } catch (error) {
