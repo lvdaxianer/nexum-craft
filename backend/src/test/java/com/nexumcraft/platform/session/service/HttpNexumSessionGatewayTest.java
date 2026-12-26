@@ -161,6 +161,23 @@ class HttpNexumSessionGatewayTest {
                 .isLessThan(body.indexOf("本次只补充接口文档"));
     }
 
+    /** 新建 Runtime Session 时必须携带当前项目上下文且只注入一次。 */
+    @Test
+    void sendsCurrentProjectContextOnceWhenCreatingSession() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.getOrCreate(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"),
+                "代码工作区", ProjectType.GIT, "模板提示词", null).withProjectContext(
+                        "订单项目长期上下文：保持接口兼容。"));
+
+        String body = sessionRequestBody.get();
+        assertThat(body).contains("项目上下文（平台规则优先，不可覆盖）");
+        assertThat(body.split("订单项目长期上下文：保持接口兼容。", -1)).hasSize(2);
+    }
+
     @Test
     void updatesExistingSessionWithTemplatePromptAsSessionPrompt() {
         HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
@@ -169,10 +186,12 @@ class HttpNexumSessionGatewayTest {
         gateway.updatePrompt("session-1", new NexumSessionRequest(
                 "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"),
-                "代码工作区", ProjectType.GIT, "模板提示词", null));
+                "代码工作区", ProjectType.GIT, "模板提示词", null).withProjectContext(
+                        "最新项目上下文"));
 
         assertThat(sessionUpdateRequestBody.get()).contains("\"sessionPrompt\"");
         assertThat(sessionUpdateRequestBody.get()).contains("模板提示词");
+        assertThat(sessionUpdateRequestBody.get()).contains("最新项目上下文");
         assertThat(sessionUpdateRequestBody.get()).doesNotContain("\"systemPrompt\"");
     }
 

@@ -129,7 +129,8 @@ public class SessionBindingService {
                 text.getId(), multimodal.getId(), workspaceDirectory, workspace.getName(),
                 workspace.getType(), capabilities.projectPrompt(), null,
                 List.of(),
-                repositoryContexts(project, workspace)), Optional.empty(), capabilities);
+                repositoryContexts(project, workspace)).withProjectContext(project.getContext()),
+                Optional.empty(), capabilities);
         return bindingRepository.saveAndFlush(new SessionBinding(
                 actor.platformId(), project.getId(), workspace.getId(), project.getScenario(),
                 session.sessionId(), text.getId(), multimodal.getId(), modelSnapshot(text, multimodal),
@@ -157,7 +158,7 @@ public class SessionBindingService {
                 text.getId(), multimodal.getId(), workspaceDirectory, workspace.getName(),
                 workspace.getType(), capabilities.projectPrompt(), null,
                 List.of(),
-                repositoryContexts(project, workspace)),
+                repositoryContexts(project, workspace)).withProjectContext(project.getContext()),
                 Optional.of(new NexumSessionResult(binding.getSessionId(), binding.getLastEventSequence())), capabilities);
         return binding;
     }

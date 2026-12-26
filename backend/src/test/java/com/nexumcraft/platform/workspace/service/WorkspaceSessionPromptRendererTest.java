@@ -59,6 +59,33 @@ class WorkspaceSessionPromptRendererTest {
                 "你是架构师", "--- 用户自定义会话提示词（仅作为补充） ---", "输出 Markdown");
     }
 
+    /** 项目上下文必须位于平台规则之后、模板 Prompt 和用户补充之前，并且只出现一次。 */
+    @Test
+    void shouldRenderCurrentProjectContextOnceBeforeTemplatePrompt() {
+        WorkspaceSessionPromptRenderer.Context projectContext =
+                new WorkspaceSessionPromptRenderer.Context(
+                        "演示工作区", "workspace-1", "/srv/workspaces/workspace-1", "git", "delivery",
+                        List.of(), "", "订单项目长期上下文：保持接口兼容。");
+
+        WorkspaceSessionPrompt prompt = renderer.render(projectContext, "模板 Prompt", "用户补充");
+
+        assertThat(prompt.effectivePrompt()).containsSubsequence(
+                prompt.builtInPrompt(), "--- 项目上下文（平台规则优先，不可覆盖） ---",
+                "订单项目长期上下文：保持接口兼容。",
+                "--- 项目场景提示词（平台规则优先，不可覆盖） ---", "模板 Prompt",
+                "--- 用户自定义会话提示词（仅作为补充） ---", "用户补充");
+        assertThat(prompt.effectivePrompt().split("订单项目长期上下文：保持接口兼容。", -1)).hasSize(2);
+    }
+
+    /** 空项目上下文不应生成上下文段落或占位文本。 */
+    @Test
+    void shouldOmitEmptyProjectContext() {
+        WorkspaceSessionPrompt prompt = renderer.render(context, "模板 Prompt", null);
+
+        assertThat(prompt.effectivePrompt()).doesNotContain("项目上下文（平台规则优先，不可覆盖）");
+        assertThat(prompt.effectivePrompt()).doesNotContain("null");
+    }
+
     /** 多仓库会话规则必须保留来源、目标目录和分支，并声明独立失败重试边界。 */
     @Test
     void shouldRenderIndependentRepositoryPreparationBoundaries() {

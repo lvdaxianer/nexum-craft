@@ -7,8 +7,8 @@
 
 ## 2. Session Prompt Injection
 
-- [ ] 2.1 Extend the workspace session prompt renderer and session binding/runtime gateway to inject the current non-empty project context exactly once on new and restored workspace sessions, preserving platform directory rules, template prompts and user-prompt priority; verify renderer and gateway tests for empty, updated and conflicting context.
-- [ ] 2.2 Update workspace-session prompt specifications/API-facing documentation and verify session recovery uses current context without rewriting persisted message history.
+- [x] 2.1 Extend the workspace session prompt renderer and session binding/runtime gateway to inject the current non-empty project context exactly once on new and restored workspace sessions, preserving platform directory rules, template prompts and user-prompt priority; verify renderer and gateway tests for empty, updated and conflicting context.
+- [x] 2.2 Update workspace-session prompt specifications/API-facing documentation and verify session recovery uses current context without rewriting persisted message history.
 
 ## 3. Workspace Deletion Lifecycle
 

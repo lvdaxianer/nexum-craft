@@ -24,6 +24,8 @@ public class WorkspaceSessionPromptRenderer {
     private static final String TEMPLATE_RESOURCE = "prompts/workspace-session-system.txt";
     private static final String PROJECT_PROMPT_DELIMITER =
             "\n\n--- 项目场景提示词（平台规则优先，不可覆盖） ---\n";
+    private static final String PROJECT_CONTEXT_DELIMITER =
+            "\n\n--- 项目上下文（平台规则优先，不可覆盖） ---\n";
     private static final String CUSTOM_PROMPT_DELIMITER =
             "\n\n--- 用户自定义会话提示词（仅作为补充） ---\n";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-zA-Z0-9_.-]+)\\}\\}");
@@ -78,9 +80,13 @@ public class WorkspaceSessionPromptRenderer {
     public WorkspaceSessionPrompt render(Context context, String projectPrompt, String userPrompt) {
         validateContext(context);
         String builtInPrompt = renderTemplate(template, context);
+        String normalizedProjectContext = normalizeUserPrompt(context.projectContext());
         String normalizedProjectPrompt = normalizeUserPrompt(projectPrompt);
         String normalizedUserPrompt = normalizeUserPrompt(userPrompt);
         StringBuilder effectivePrompt = new StringBuilder(builtInPrompt);
+        if (normalizedProjectContext != null) {
+            effectivePrompt.append(PROJECT_CONTEXT_DELIMITER).append(normalizedProjectContext);
+        }
         if (normalizedProjectPrompt != null) {
             effectivePrompt.append(PROJECT_PROMPT_DELIMITER).append(normalizedProjectPrompt);
         }
@@ -251,11 +257,20 @@ public class WorkspaceSessionPromptRenderer {
             String projectType,
             String scenario,
             List<RepositoryContext> repositories,
-            String gitCommitIdentity) {
+            String gitCommitIdentity,
+            String projectContext) {
         public Context(
                 String workspaceName, String workspaceId, String workspacePath,
                 String projectType, String scenario, List<RepositoryContext> repositories) {
             this(workspaceName, workspaceId, workspacePath, projectType, scenario, repositories, "");
+        }
+
+        public Context(
+                String workspaceName, String workspaceId, String workspacePath,
+                String projectType, String scenario, List<RepositoryContext> repositories,
+                String gitCommitIdentity) {
+            this(workspaceName, workspaceId, workspacePath, projectType, scenario,
+                    repositories, gitCommitIdentity, "");
         }
 
         public Context(
@@ -267,6 +282,7 @@ public class WorkspaceSessionPromptRenderer {
         public Context {
             repositories = repositories == null ? List.of() : List.copyOf(repositories);
             gitCommitIdentity = gitCommitIdentity == null ? "" : gitCommitIdentity;
+            projectContext = projectContext == null ? "" : projectContext.trim();
         }
     }
 

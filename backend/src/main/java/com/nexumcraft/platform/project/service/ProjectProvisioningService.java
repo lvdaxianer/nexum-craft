@@ -228,7 +228,7 @@ public class ProjectProvisioningService {
                         workspace.getName(), workspace.getType(),
                         capabilities.projectPrompt(), null,
                         List.of(),
-                        repositoryContexts(project, workspace));
+                        repositoryContexts(project, workspace)).withProjectContext(project.getContext());
         NexumSessionResult session = templateSessionProvisioner.ensureSession(
                 sessionRequest,
                 existingBinding.map(binding -> new NexumSessionResult(
