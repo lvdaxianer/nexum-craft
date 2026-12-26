@@ -1,5 +1,5 @@
 import type { ApiRequest } from '@/api/client'
-import { MONITOR_MAX_ITEMS } from '@/modules/session-focus/constants'
+import { MONITOR_MAX_ITEMS, MONITOR_RECENT_QUERY_LIMIT } from '@/modules/session-focus/constants'
 import type { SessionMonitorItem, SessionMonitorPage, SessionMonitorStatus } from '@/modules/session-focus/types'
 import type { MockDatabase, MockRoute } from './core.handlers'
 
@@ -54,7 +54,24 @@ function handleListSessionMonitors(request: ApiRequest, database: MockDatabase):
   })
   const start = page * size
   const end = Math.min(start + size, all.length)
-  return { items: all.slice(start, end), page, pageSize: size, hasNext: end < all.length }
+  return { items: all.slice(start, end), page, pageSize: size, hasNext: end < all.length, recentItems: pickRecentItems(all, request.query?.recentKeys) }
+}
+
+/**
+ * 按逗号分隔或数组形式的 recentKeys 从全量 mock 池中筛选最近目标并保持请求顺序。
+ *
+ * @param all 已过滤归档与排序的候选监控项
+ * @param rawKeys 原始 recentKeys 查询值
+ * @returns 按请求顺序排列的最近监控项
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function pickRecentItems(all: SessionMonitorItem[], rawKeys: unknown): SessionMonitorItem[] {
+  const values = Array.isArray(rawKeys) ? rawKeys : typeof rawKeys === 'string' ? rawKeys.split(',') : []
+  const keys = values.map((key) => String(key).trim()).filter(Boolean).slice(0, MONITOR_RECENT_QUERY_LIMIT)
+  if (!keys.length) return []
+  const byKey = new Map(all.map((item) => [item.key, item]))
+  return keys.map((key) => byKey.get(key)).filter((item): item is SessionMonitorItem => Boolean(item))
 }
 
 /**

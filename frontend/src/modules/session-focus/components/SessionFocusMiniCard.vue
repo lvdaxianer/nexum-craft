@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from '@/i18n'
-import { MONITOR_MAX_ITEMS } from '../constants'
 import { useSessionCachePreference } from '../cache-preference'
+import { selectMiniCardGroups } from '../mini-card-groups'
 import { monitorStatusLabel, monitorStatusTone } from '../labels'
 import { useSessionMonitorStore } from '../monitor.store'
+import type { SessionMonitorItem } from '../types'
 
 const props = withDefaults(defineProps<{ forceCollapsed?: boolean }>(), { forceCollapsed: false })
 const emit = defineEmits<{ select: [itemKey: string] }>()
@@ -17,7 +18,10 @@ const narrowOverrideExpanded = shallowRef(false)
 const isCollapsed = computed(() => props.forceCollapsed
   ? !narrowOverrideExpanded.value
   : pref.cardCollapsed.value)
-const visibleRows = computed(() => store.items.slice(0, MONITOR_MAX_ITEMS))
+const groups = computed(() => selectMiniCardGroups(store.items, store.recentItems))
+const activeGroup = computed(() => groups.value.active)
+const recentGroup = computed(() => groups.value.recent)
+const totalVisible = computed(() => activeGroup.value.length + recentGroup.value.length)
 
 watch(() => props.forceCollapsed, (forced) => {
   if (!forced) narrowOverrideExpanded.value = false
@@ -30,6 +34,7 @@ watch(() => props.forceCollapsed, (forced) => {
  * @date 2026-12-26
  */
 function toggleCollapsed(): void {
+  // 窄屏且抽屉打开时的强制收起只更新临时覆盖，不写入用户持久化偏好
   if (props.forceCollapsed) {
     narrowOverrideExpanded.value = !narrowOverrideExpanded.value
     return
@@ -49,11 +54,23 @@ function toggleCollapsed(): void {
 function progressLine(text: string, stale: boolean): string {
   return stale ? `${t('sessionFocus.stalePrefix')} · ${text}` : text
 }
+
+/**
+ * 判断指定行是否为当前抽屉正在展示的会话。
+ *
+ * @param item 监控行
+ * @returns 当前抽屉激活目标时返回 true
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function isActiveRow(item: SessionMonitorItem): boolean {
+  return store.cacheState.drawerOpen && store.cacheState.activeTargetKey === item.key
+}
 </script>
 
 <template>
   <section
-    v-if="visibleRows.length"
+    v-if="totalVisible"
     class="session-mini-card"
     :class="{ 'is-collapsed': isCollapsed }"
     :aria-label="t('sessionFocus.title')"
@@ -69,29 +86,71 @@ function progressLine(text: string, stale: boolean): string {
       @click="toggleCollapsed"
     >
       <span class="session-mini-card__title">{{ t('sessionFocus.title') }}</span>
-      <span class="session-mini-card__count">{{ visibleRows.length }}</span>
+      <span class="session-mini-card__count">{{ totalVisible }}</span>
       <span class="session-mini-card__spacer"></span>
       <span class="session-mini-card__icon" aria-hidden="true">{{ isCollapsed ? '+' : '−' }}</span>
     </button>
     <div v-if="!isCollapsed" id="session-mini-card-list" class="session-mini-card__list">
-      <button
-        v-for="item in visibleRows"
-        :key="item.key"
-        type="button"
-        class="mini-session"
-        :class="[`is-${monitorStatusTone(item.status)}`, { 'is-active': store.cacheState.drawerOpen && store.cacheState.activeTargetKey === item.key }]"
-        :data-session-key="item.key"
-        :aria-current="store.cacheState.drawerOpen && store.cacheState.activeTargetKey === item.key ? 'true' : undefined"
-        :title="item.title"
-        @click="emit('select', item.key)"
+      <div
+        v-if="activeGroup.length"
+        class="mini-group"
+        role="group"
+        data-testid="mini-card-group-active"
+        :aria-label="t('sessionFocus.groupActive')"
       >
-        <span class="mini-session__top">
-          <i class="mini-session__dot" aria-hidden="true"></i>
-          <span class="mini-session__name">{{ item.title }}</span>
-          <span class="mini-session__status">{{ monitorStatusLabel(item.status) }}</span>
-        </span>
-        <span class="mini-session__progress">{{ progressLine(item.progressText, item.stale) }}</span>
-      </button>
+        <div class="mini-group__head">
+          <span>{{ t('sessionFocus.groupActive') }}</span>
+          <span class="mini-group__count">{{ activeGroup.length }}</span>
+        </div>
+        <button
+          v-for="item in activeGroup"
+          :key="item.key"
+          type="button"
+          class="mini-session"
+          :class="[`is-${monitorStatusTone(item.status)}`, { 'is-active': isActiveRow(item) }]"
+          :data-session-key="item.key"
+          :aria-current="isActiveRow(item) ? 'true' : undefined"
+          :title="item.title"
+          @click="emit('select', item.key)"
+        >
+          <span class="mini-session__top">
+            <i class="mini-session__dot" aria-hidden="true"></i>
+            <span class="mini-session__name">{{ item.title }}</span>
+            <span class="mini-session__status">{{ monitorStatusLabel(item.status) }}</span>
+          </span>
+          <span class="mini-session__progress">{{ progressLine(item.progressText, item.stale) }}</span>
+        </button>
+      </div>
+      <div
+        v-if="recentGroup.length"
+        class="mini-group"
+        role="group"
+        data-testid="mini-card-group-recent"
+        :aria-label="t('sessionFocus.groupRecent')"
+      >
+        <div class="mini-group__head">
+          <span>{{ t('sessionFocus.groupRecent') }}</span>
+          <span class="mini-group__count">{{ recentGroup.length }}</span>
+        </div>
+        <button
+          v-for="item in recentGroup"
+          :key="item.key"
+          type="button"
+          class="mini-session"
+          :class="[`is-${monitorStatusTone(item.status)}`, { 'is-active': isActiveRow(item) }]"
+          :data-session-key="item.key"
+          :aria-current="isActiveRow(item) ? 'true' : undefined"
+          :title="item.title"
+          @click="emit('select', item.key)"
+        >
+          <span class="mini-session__top">
+            <i class="mini-session__dot" aria-hidden="true"></i>
+            <span class="mini-session__name">{{ item.title }}</span>
+            <span class="mini-session__status">{{ monitorStatusLabel(item.status) }}</span>
+          </span>
+          <span class="mini-session__progress">{{ progressLine(item.progressText, item.stale) }}</span>
+        </button>
+      </div>
     </div>
   </section>
 </template>
@@ -126,12 +185,33 @@ function progressLine(text: string, stale: boolean): string {
 .session-mini-card__count { padding: 0.05rem 0.38rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 0.7rem; font-weight: 700; }
 .session-mini-card__spacer { flex: 1; }
 .session-mini-card__icon { color: var(--color-text-muted); font-size: 0.95rem; }
-.session-mini-card__list { max-height: 17.5rem; overflow-y: auto; }
+.session-mini-card__list {
+  max-height: 21.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+.session-mini-card__list::-webkit-scrollbar { width: 6px; }
+.session-mini-card__list::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 3px; }
+
+.mini-group + .mini-group .mini-group__head { border-top: 1px solid var(--color-border); }
+.mini-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.65rem;
+  padding: 0 0.7rem;
+  background: var(--color-surface-inset);
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.mini-group__count { font-variant-numeric: tabular-nums; }
 
 .mini-session {
   display: block;
   width: 100%;
-  padding: 0.52rem 0.7rem 0.52rem 0.68rem;
+  padding: 0.5rem 0.7rem 0.5rem 0.68rem;
   border: 0;
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -139,7 +219,6 @@ function progressLine(text: string, stale: boolean): string {
   text-align: left;
   cursor: pointer;
 }
-.mini-session:first-child { border-top: 0; }
 .mini-session:hover { background: var(--color-surface-inset); }
 .mini-session.is-active { position: relative; background: var(--color-accent-soft); }
 .mini-session.is-active::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--color-accent); }

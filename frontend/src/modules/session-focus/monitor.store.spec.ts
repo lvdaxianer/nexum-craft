@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionMonitorLogic, mergeMonitorItems, type MonitorLogicDeps } from './monitor.store'
+import { MONITOR_RECENT_QUERY_LIMIT } from './constants'
 import type { SessionMonitorItem, SessionMonitorPage } from './types'
 
 function sampleItem(key: string, title: string, overrides: Partial<SessionMonitorItem> = {}): SessionMonitorItem {
@@ -162,5 +163,25 @@ describe('session monitor store logic', () => {
     logic.applyProgressPatch('quick:a', { status: 'WAITING_APPROVAL', progressText: '待审批', pendingCount: 1 })
     expect(logic.items.value[0]?.status).toBe('WAITING_APPROVAL')
     expect(logic.items.value[1]).toBe(b)
+  })
+
+  it('passes bounded recent query keys, commits recentItems and resolves via findMonitorItem', async () => {
+    const providerKeys = Array.from({ length: 14 }, (_, i) => `quick:r${i}`)
+    const recentRow = sampleItem('quick:r0', '最近行')
+    const fetchMonitors = vi.fn(async () => ({
+      items: [sampleItem('quick:main', '主列表行')], page: 0, pageSize: 10, hasNext: false, recentItems: [recentRow],
+    }))
+    const logic = createSessionMonitorLogic({ fetchMonitors, getRecentKeys: () => providerKeys })
+
+    await expect(logic.refreshNow()).resolves.toBe(true)
+    expect(fetchMonitors).toHaveBeenCalledWith(
+      0, 10, expect.any(AbortSignal), providerKeys.slice(0, MONITOR_RECENT_QUERY_LIMIT),
+    )
+    expect(logic.recentItems.value).toHaveLength(1)
+    expect(logic.findMonitorItem('quick:r0')).toBe(logic.recentItems.value[0])
+    expect(logic.findMonitorItem('quick:main')?.title).toBe('主列表行')
+    expect(logic.findMonitorItem('quick:missing')).toBeUndefined()
+    logic.reset()
+    expect(logic.recentItems.value).toEqual([])
   })
 })
