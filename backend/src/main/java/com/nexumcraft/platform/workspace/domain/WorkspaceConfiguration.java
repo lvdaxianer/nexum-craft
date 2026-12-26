@@ -33,6 +33,12 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
     @Column(name = "root_path", nullable = false, length = 1024)
     private String path;
 
+    @Column(name = "baseline_key", nullable = false, length = 128)
+    private String baselineKey;
+
+    @Column(name = "storage_mode", nullable = false, length = 32)
+    private String storageMode;
+
     @Convert(converter = WorkspaceTagsConverter.class)
     @Column(nullable = false, length = 2000)
     private List<String> tags;
@@ -60,6 +66,8 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.type = type;
         this.branch = branch;
         this.path = path;
+        this.baselineKey = "";
+        this.storageMode = WorkspaceStorageMode.DIRECT.name();
         this.tags = List.copyOf(tags);
         this.status = WorkspaceStatus.READY;
         this.version = 0L;
@@ -92,11 +100,24 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.path = path;
     }
 
+    public void assignStorage(String baselineKey, WorkspaceStorageMode mode) {
+        this.baselineKey = baselineKey == null ? "" : baselineKey;
+        this.storageMode = (mode == null ? WorkspaceStorageMode.DIRECT : mode).name();
+    }
+
     public UUID getProjectId() { return projectId; }
     public String getName() { return name; }
     public ProjectType getType() { return type; }
     public String getBranch() { return branch; }
     public String getPath() { return path; }
+    public String getBaselineKey() { return baselineKey; }
+    public WorkspaceStorageMode getStorageMode() {
+        try {
+            return WorkspaceStorageMode.valueOf(storageMode);
+        } catch (RuntimeException exception) {
+            return WorkspaceStorageMode.DIRECT;
+        }
+    }
     public List<String> getTags() { return tags; }
     public WorkspaceStatus getStatus() { return status; }
     public Long getVersion() { return version; }

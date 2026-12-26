@@ -56,6 +56,7 @@ public class WorkspaceManagementService {
     private final WorkspaceDeletionLifecycleService deletionLifecycleService;
     private final SessionBindingRepository sessionBindingRepository;
     private final NexumSessionGateway sessionGateway;
+    private final WorkspaceCopyOnWriteStorage copyOnWriteStorage;
     private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     public WorkspaceManagementService(
@@ -69,7 +70,8 @@ public class WorkspaceManagementService {
             GitBranchService gitBranchService,
             WorkspaceDeletionLifecycleService deletionLifecycleService,
             SessionBindingRepository sessionBindingRepository,
-            NexumSessionGateway sessionGateway) {
+            NexumSessionGateway sessionGateway,
+            WorkspaceCopyOnWriteStorage copyOnWriteStorage) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -81,6 +83,7 @@ public class WorkspaceManagementService {
         this.deletionLifecycleService = deletionLifecycleService;
         this.sessionBindingRepository = sessionBindingRepository;
         this.sessionGateway = sessionGateway;
+        this.copyOnWriteStorage = copyOnWriteStorage;
     }
 
     @Transactional(readOnly = true)
@@ -192,11 +195,10 @@ public class WorkspaceManagementService {
         copy.assignPath(targetPath.toString());
         workspaceRepository.saveAndFlush(copy);
         createWorkspaceLayout(targetPath, copy.getType());
-        if (hasGitSource) {
-            copyGitWorkspaceResources(Path.of(source.getPath()), targetPath);
-        } else {
-            copyDirectory(Path.of(source.getPath()), targetPath);
-        }
+        WorkspaceCopyOnWriteStorage.Preparation preparation = copyOnWriteStorage.cloneWorkspace(
+                Path.of(source.getPath()), targetPath, project.getId().toString());
+        copy.assignStorage(preparation.baselineKey(), preparation.mode());
+        workspaceRepository.saveAndFlush(copy);
         WorkspaceTask task = taskRepository.saveAndFlush(new WorkspaceTask(
                 platformId(), copy.getId(), INITIALIZE_TASK_KEY, "初始化克隆工作区"));
         auditService.record(actor, CLONED, copy.getId(), "sourceWorkspaceId=" + id);
@@ -216,6 +218,13 @@ public class WorkspaceManagementService {
         }
         deleteDirectory(Path.of(workspace.getPath()));
         deleteDirectory(snapshotRoot(id));
+        if (!workspace.getBaselineKey().isBlank()) {
+            boolean stillReferenced = workspaceRepository.countByPlatformIdAndBaselineKey(
+                    platformId(), workspace.getBaselineKey()) > 1;
+            copyOnWriteStorage.releaseBaseline(
+                    copyOnWriteStorage.baselinePath(workspace.getProjectId().toString(), workspace.getBaselineKey()),
+                    stillReferenced);
+        }
         deletionLifecycleService.finalizeDeletion(id);
         auditService.record(actor, DELETED, id, "projectId=" + workspace.getProjectId());
     }

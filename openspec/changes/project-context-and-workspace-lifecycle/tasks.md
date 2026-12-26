@@ -22,7 +22,7 @@
 
 ## 5. Copy-on-Write Workspace Storage and Runtime Isolation
 
-- [ ] 5.1 Add the workspace storage abstraction with shared Git object/baseline identity, immutable branch baselines and filesystem Copy-on-Write workspace preparation; verify same-commit reuse, different-branch isolation, first-write isolation, delete cleanup and unsupported-filesystem recovery tests.
+- [x] 5.1 Add the workspace storage abstraction with shared Git object/baseline identity, immutable branch baselines and filesystem Copy-on-Write workspace preparation; verify same-commit reuse, different-branch isolation, first-write isolation, delete cleanup and unsupported-filesystem recovery tests.
 - [ ] 5.2 Isolate per-workspace build outputs, dependency write directories, processes, ports, logs and HMR/file-change monitoring; verify two workspaces can modify the same path, build concurrently and receive only their own file-change/HMR events.
 
 ## 6. Integration Verification
