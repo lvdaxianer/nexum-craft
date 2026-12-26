@@ -53,6 +53,7 @@ public class CodingWorkspaceService {
     private final WorkspaceSyncService syncService;
     private final PlatformUserRepository userRepository;
     private final GitCommitIdentityResolver identityResolver;
+    private final WorkspaceCopyOnWriteStorage copyOnWriteStorage;
 
     /** 保留无 outbox 依赖的测试构造方式。 */
     public CodingWorkspaceService(
@@ -60,7 +61,7 @@ public class CodingWorkspaceService {
             WorkspaceRepository workspaceRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy) {
-        this(platformProperties, workspaceRepository, auditService, accessPolicy, null, null, null);
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, null, null, null, null);
     }
 
     /**
@@ -78,7 +79,7 @@ public class CodingWorkspaceService {
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy,
             WorkspaceSyncService syncService) {
-        this(platformProperties, workspaceRepository, auditService, accessPolicy, syncService, null, null);
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, syncService, null, null, null);
     }
 
     /** 创建带提交人身份解析能力的 Coding 工作区服务。 */
@@ -90,7 +91,8 @@ public class CodingWorkspaceService {
             WorkspaceAccessPolicy accessPolicy,
             WorkspaceSyncService syncService,
             PlatformUserRepository userRepository,
-            GitCommitIdentityResolver identityResolver) {
+            GitCommitIdentityResolver identityResolver,
+            WorkspaceCopyOnWriteStorage copyOnWriteStorage) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
@@ -98,6 +100,7 @@ public class CodingWorkspaceService {
         this.syncService = syncService;
         this.userRepository = userRepository;
         this.identityResolver = identityResolver;
+        this.copyOnWriteStorage = copyOnWriteStorage;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +119,7 @@ public class CodingWorkspaceService {
         }
         ensureEditable(target, request.content());
         try {
+            if (copyOnWriteStorage != null && Files.exists(target)) copyOnWriteStorage.prepareForWrite(target);
             Files.createDirectories(target.getParent());
             Files.writeString(target, request.content(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);

@@ -432,8 +432,8 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.data.branch").value("origin/develop"))
                 .andReturn().getResponse().getContentAsString();
         Path cloneGitRoot = Path.of(objectMapper.readTree(cloneResponse).path("data").path("path").asText()).resolve("git");
-        org.junit.jupiter.api.Assertions.assertFalse(Files.exists(cloneGitRoot.resolve("README.md")),
-                "Git Fork should let the session model clone source code into the new workspace");
+        org.junit.jupiter.api.Assertions.assertTrue(Files.exists(cloneGitRoot.resolve("README.md")),
+                "Git Fork should expose a complete copy-on-write file view immediately");
     }
 
     @Test

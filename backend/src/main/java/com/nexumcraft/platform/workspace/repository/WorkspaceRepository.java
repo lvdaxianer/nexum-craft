@@ -38,6 +38,8 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
 
     Optional<WorkspaceConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
+    long countByPlatformIdAndBaselineKey(String platformId, String baselineKey);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from WorkspaceConfiguration w where w.platformId = :platformId and w.id = :id")
     Optional<WorkspaceConfiguration> findByPlatformIdAndIdForUpdate(String platformId, UUID id);
