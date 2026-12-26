@@ -243,6 +243,8 @@ Runtime 必须先能连接 PostgreSQL 并监听 `127.0.0.1:4317`，Backend 才�
 
 升级到 `nexum-ai@1.2.0` 后，还必须在 `createLocalRuntime({ skillRoot })` 构造 Runtime 时传入 `NEXUM_SKILL_STORAGE_ROOT`；仅把它传给随后接收已有 Runtime 的 `startNexumServer` 不会重建 Skill Registry。只在 Backend 配置该变量、而 Runtime Registry 没有使用它时，Runtime 进程和插件都可能正常，但创建会话后的个人 Skill 同步会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。部署验收必须包含一次带个人 Skill 的真实会话创建，不能只检查 `/health/ready`。
 
+`NEXUM_SKILL_STORAGE_ROOT` 及其 `.nexum/` 子目录必须由 Runtime 的运行账号（本机为 `nexum:nexum`）可写。若目录由 root 预先创建且不可写，Runtime 仍会 ready，但 Session Skill 复制到受控目录时会返回 `NEXUM_SKILL_ACTIVATION_FAILED`（HTTP 500）。修复后检查 `stat -c '%U:%G %a %n' "$NEXUM_SKILL_STORAGE_ROOT/.nexum"`，并重新执行真实 Skill 同步验收。
+
 可用以下方式验证，不要回显 Token：
 
 ```bash
