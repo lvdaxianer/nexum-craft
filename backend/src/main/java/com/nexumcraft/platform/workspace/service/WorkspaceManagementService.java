@@ -16,11 +16,15 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceCloneRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceBranchResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceDeleteRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceRenameRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceSnapshotResponse;
+import com.nexumcraft.platform.session.domain.SessionBinding;
+import com.nexumcraft.platform.session.repository.SessionBindingRepository;
+import com.nexumcraft.platform.session.service.NexumSessionGateway;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +53,9 @@ public class WorkspaceManagementService {
     private final WorkspaceAuditService auditService;
     private final WorkspaceAccessPolicy accessPolicy;
     private final GitBranchService gitBranchService;
+    private final WorkspaceDeletionLifecycleService deletionLifecycleService;
+    private final SessionBindingRepository sessionBindingRepository;
+    private final NexumSessionGateway sessionGateway;
     private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
     public WorkspaceManagementService(
@@ -59,7 +66,10 @@ public class WorkspaceManagementService {
             WorkspaceSnapshotRepository snapshotRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy,
-            GitBranchService gitBranchService) {
+            GitBranchService gitBranchService,
+            WorkspaceDeletionLifecycleService deletionLifecycleService,
+            SessionBindingRepository sessionBindingRepository,
+            NexumSessionGateway sessionGateway) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -68,6 +78,9 @@ public class WorkspaceManagementService {
         this.auditService = auditService;
         this.accessPolicy = accessPolicy;
         this.gitBranchService = gitBranchService;
+        this.deletionLifecycleService = deletionLifecycleService;
+        this.sessionBindingRepository = sessionBindingRepository;
+        this.sessionGateway = sessionGateway;
     }
 
     @Transactional(readOnly = true)
@@ -190,14 +203,20 @@ public class WorkspaceManagementService {
         return WorkspaceResponse.from(copy, project.getName(), task);
     }
 
-    @Transactional
-    public void delete(AuthenticatedUser actor, UUID id) {
-        WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(actor, id);
-        snapshotRepository.deleteAll(snapshotRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
-        taskRepository.deleteAll(taskRepository.findByPlatformIdAndWorkspaceId(platformId(), id));
+    public void delete(AuthenticatedUser actor, UUID id, WorkspaceDeleteRequest request) {
+        if (!"DELETE_WORKSPACE".equals(request.confirmation())) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR,
+                    java.util.Map.of("field", "confirmation"));
+        }
+        WorkspaceConfiguration workspace = deletionLifecycleService.begin(actor, id);
+        SessionBinding binding = sessionBindingRepository
+                .findByPlatformIdAndWorkspaceId(platformId(), id).orElse(null);
+        if (binding != null) {
+            sessionGateway.delete(binding.getSessionId());
+        }
         deleteDirectory(Path.of(workspace.getPath()));
         deleteDirectory(snapshotRoot(id));
-        workspaceRepository.delete(workspace);
+        deletionLifecycleService.finalizeDeletion(id);
         auditService.record(actor, DELETED, id, "projectId=" + workspace.getProjectId());
     }
 
@@ -245,6 +264,7 @@ public class WorkspaceManagementService {
     public WorkspaceResponse archive(AuthenticatedUser actor, UUID id) {
         WorkspaceConfiguration workspace = findWorkspace(actor, id);
         accessPolicy.requireActiveProject(actor, workspace.getProjectId());
+        ensureNotDeleting(workspace);
         workspace.archive();
         WorkspaceConfiguration saved = workspaceRepository.saveAndFlush(workspace);
         auditService.record(actor, "WORKSPACE_ARCHIVED", id, "projectId=" + workspace.getProjectId());
@@ -264,6 +284,7 @@ public class WorkspaceManagementService {
     public WorkspaceResponse restore(AuthenticatedUser actor, UUID id) {
         WorkspaceConfiguration workspace = findWorkspace(actor, id);
         accessPolicy.requireActiveProject(actor, workspace.getProjectId());
+        ensureNotDeleting(workspace);
         workspace.restore();
         WorkspaceConfiguration saved = workspaceRepository.saveAndFlush(workspace);
         auditService.record(actor, "WORKSPACE_RESTORED", id, "projectId=" + workspace.getProjectId());
@@ -325,6 +346,12 @@ public class WorkspaceManagementService {
     private WorkspaceTask findTask(UUID workspaceId, UUID taskId) {
         return taskRepository.findByPlatformIdAndWorkspaceIdAndId(platformId(), workspaceId, taskId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+    }
+
+    private void ensureNotDeleting(WorkspaceConfiguration workspace) {
+        if (workspace.isDeleting()) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_DELETING);
+        }
     }
 
     private void ensureUniqueName(UUID projectId, String name) {

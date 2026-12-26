@@ -94,6 +94,9 @@ public class WorkspaceAccessPolicy {
                 .findByPlatformIdAndId(platformId(), workspaceId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
         requireActiveProject(workspace.getProjectId());
+        if (workspace.isDeleting()) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_DELETING);
+        }
         if (workspace.isArchived()) {
             throw new WorkspaceException(ApiErrorCode.WORKSPACE_ARCHIVED);
         }
@@ -113,6 +116,9 @@ public class WorkspaceAccessPolicy {
             AuthenticatedUser actor, UUID workspaceId) {
         WorkspaceConfiguration workspace = requireWorkspace(actor, workspaceId);
         requireActiveProject(actor, workspace.getProjectId());
+        if (workspace.isDeleting()) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_DELETING);
+        }
         if (workspace.isArchived()) {
             throw new WorkspaceException(ApiErrorCode.WORKSPACE_ARCHIVED);
         }

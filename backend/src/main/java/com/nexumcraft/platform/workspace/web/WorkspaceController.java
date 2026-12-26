@@ -216,8 +216,9 @@ public class WorkspaceController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @PathVariable UUID id) {
-        service.delete(actor, id);
+            @PathVariable UUID id,
+            @Valid @RequestBody WorkspaceDeleteRequest request) {
+        service.delete(actor, id, request);
         return ResponseEntity.noContent().build();
     }
 

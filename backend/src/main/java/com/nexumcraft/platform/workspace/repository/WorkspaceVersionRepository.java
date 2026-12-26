@@ -14,6 +14,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @date 2026-12-06
  */
 public interface WorkspaceVersionRepository extends JpaRepository<WorkspaceVersion, UUID> {
+    List<WorkspaceVersion> findByPlatformIdAndWorkspaceId(String platformId, UUID workspaceId);
+
     /**
      * 按平台、工作区和受管目录倒序查询版本。
      *

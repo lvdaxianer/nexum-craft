@@ -119,6 +119,8 @@ public enum ApiErrorCode {
             "PROJECT_MATERIAL_UPLOAD_INVALID", "资料文件类型或大小不受支持"),
     /** 工作区已归档，不允许进入或执行写操作。 */
     WORKSPACE_ARCHIVED(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "工作区已归档，请先恢复工作区"),
+    /** 工作区正在删除，禁止继续访问或写入。 */
+    WORKSPACE_DELETING(HttpStatus.CONFLICT, "WORKSPACE_DELETING", "工作区正在删除，请稍后重试"),
     /** 只有 Git 工作区支持远程分支。 */
     WORKSPACE_GIT_ONLY(HttpStatus.BAD_REQUEST, "WORKSPACE_GIT_ONLY", "只有 Git 工作区支持分支操作"),
     /** Fork 请求中的 Git 分支不存在或不可用。 */

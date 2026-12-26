@@ -70,6 +70,13 @@ public class WorkspaceConfiguration extends BasePlatformEntity {
         this.status = nextStatus;
     }
 
+    /** 标记工作区进入可重试的删除中状态。 */
+    public void markDeleting() {
+        this.status = WorkspaceStatus.DELETING;
+    }
+
+    public boolean isDeleting() { return status == WorkspaceStatus.DELETING; }
+
     /**
      * 修改工作区名称。
      *
