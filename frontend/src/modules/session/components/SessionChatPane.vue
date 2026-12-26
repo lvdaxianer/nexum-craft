@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
-import type { ChatMessageInput, ChatProtocolAdapter } from 'nexum-ai/chat-surface'
+import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import { createQuickSessionNexumAdapter } from '../api'
 import { getQuickSessionRequest, type QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import { useI18n } from '@/i18n'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
+import { withQuickSessionAutoTitle } from '../quick-session-adapter'
 
 const { t } = useI18n()
 
@@ -23,35 +24,7 @@ const loading = shallowRef(false)
 const errorMessage = shallowRef('')
 let requestSerial = 0
 
-const title = computed(() => session.value?.title ?? t('session.fallbackTitle'))
-
-/**
- * 把首条消息转换为默认会话标题，手动改名后不再覆盖。
- * @param sessionId 会话标识
- * @param current 加载时的会话记录
- * @param source 原始聊天 adapter
- * @return 增强后的聊天 adapter
- * @author lvdaxianer@yeah.net
- * @date 2026-12-15
- */
-function withAutoTitle(sessionId: string, current: QuickSessionRecord, source: ChatProtocolAdapter): ChatProtocolAdapter {
-  return {
-    ...source,
-    sendMessage: async (input: ChatMessageInput) => {
-      await source.sendMessage(input)
-      const latest = sessionStore.getSessionById(sessionId) ?? current
-      if (latest.titleSource === 'DEFAULT' && latest.title === '新会话' && input.text.trim()) {
-        const nextTitle = input.text.trim().replace(/\s+/g, ' ').slice(0, 48)
-        try {
-          await sessionStore.renameSession(sessionId, nextTitle)
-          session.value = sessionStore.getSessionById(sessionId) ?? { ...current, title: nextTitle, titleSource: 'AUTO' }
-        } catch {
-          // 消息已经发送成功，自动命名失败不阻断聊天。
-        }
-      }
-    },
-  }
-}
+const title = computed(() => sessionStore.getSessionById(props.sessionId)?.title ?? session.value?.title ?? t('session.fallbackTitle'))
 
 /**
  * 加载当前会话并建立同源聊天连接。
@@ -75,7 +48,7 @@ async function loadSession(): Promise<void> {
       const notifyingAdapter = withChatCompletionNotification(createQuickSessionNexumAdapter(sessionId), {
         title: () => title.value,
       })
-      adapter.value = withAutoTitle(sessionId, current, notifyingAdapter)
+      adapter.value = withQuickSessionAutoTitle(sessionId, current, notifyingAdapter)
     }
   } catch (error) {
     if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : t('session.loadFailed')

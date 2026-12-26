@@ -19,9 +19,23 @@ export interface SessionBindingRecord {
   repositories: SourcePreparationRepository[]
 }
 
-/** 读取工作区绑定的 Nexum 会话恢复信息。 */
-export function getSessionBindingRequest(workspaceId: string): Promise<SessionBindingRecord> {
-  return apiClient.get<SessionBindingRecord>(`/workspaces/${encodeURIComponent(workspaceId)}/session`)
+/**
+ * 读取工作区绑定的 Nexum 会话恢复信息；后台进度解析可传 skipGlobalLoading 避免顶部 Loading 闪烁。
+ *
+ * @param workspaceId 工作区标识
+ * @param options 可选静默加载开关
+ * @return 会话绑定信息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+export function getSessionBindingRequest(
+  workspaceId: string,
+  options?: { skipGlobalLoading?: boolean },
+): Promise<SessionBindingRecord> {
+  return apiClient.get<SessionBindingRecord>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/session`,
+    { skipGlobalLoading: options?.skipGlobalLoading },
+  )
 }
 
 export interface WorkspacePersonalSkillSyncRecord {

@@ -79,7 +79,7 @@
 新建目录 `frontend/src/modules/session-focus/`（每个文件 ≤350 行，方法 ≤20 行，方法/函数写多行中文 JSDoc 含 `@param`/`@returns`/`@author`/`@date`，新类/类型块写完整注释；`@author` 取项目主导值 `lvdaxianer@yeah.net`，`@date` 为 `2026-12-26`）：
 
 - `types.ts`：与后端响应一致的 `SessionMonitorItem`、`SessionMonitorKind`、`SessionMonitorStatus`、`SessionTarget`（`{ key, kind, workspaceId?, conversationSessionId?, projectId? }`），以及 `parseFocusTarget(value: string | null)` / `formatFocusTarget(target)` 纯函数（严格校验 `workspace:<UUID>` 与 `quick:<UUID>` 格式，不合法返回 `undefined`，绝不直接信任路由字符串）。
-- `api.ts`：`listSessionMonitors(page = 0, size = 10): Promise<SessionMonitorPage>`，经 `apiClient.get` 请求 `/session-monitors`（与项目其他模块一致走统一解包和 token 刷新）。
+- `api.ts`：`listSessionMonitors(page = 0, size = 10, signal?: AbortSignal): Promise<SessionMonitorPage>`，经 `apiClient.get` 请求 `/session-monitors`（与项目其他模块一致走统一解包和 token 刷新），并传入 `skipGlobalLoading: true`：为此在 `ApiClient` 的 `ApiRequest` 中新增可选 `skipGlobalLoading`（默认 false 不改变任何现有调用），后台 5s 轮询与 Hub 后台绑定解析均静默执行，避免周期性触发顶部全局 Loading 条闪烁。Mock 模式下由独立 `src/mock/handlers/session-monitor.handlers.ts`（在 `core.handlers` 汇总 1 行引入）提供跨来源演示分页。
 - `cache-preference.ts`：localStorage 键 `nexum.sessionFocus.cacheLimit` 与 `nexum.sessionFocus.cardCollapsed`，暴露响应式 `chatCacheLimit`（默认 `10`，合法范围 `2–20`，非法值回退 `10`）、`setChatCacheLimit(value)`（取整并夹紧到 2–20，写 localStorage，立即通知缓存宿主按 LRU 淘汰）以及小卡片收起偏好读写。配置 UI 放在 `AppHeader.vue` 用户菜单弹层内的「界面偏好」分组：`ElInputNumber`（`:min="2" :max="20"`）即时生效并给出本地已保存提示。不放 `PlatformSettingsPage`（该页为管理员专属服务端实例配置，会整体 PUT 到后端）。
 - `monitor.store.ts`（`useSessionMonitorStore`）：
   - 状态：`items`（`shallowRef<MonitorRow[]>`）、`refreshing`、`lastSyncedAt`、`errorMessage`、`cardCollapsed`、`drawerOpen`、`activeTargetKey`；`pendingCountByKey` 等派生值。
@@ -155,7 +155,7 @@
 
 ### 9. 路由 `focusSession` 与单实例规则
 
-- URL 参数名 `focusSession`，格式 `workspace:<workspaceId>` 或 `quick:<conversationSessionId>`（严格 UUID 校验）。
+- URL 参数名 `focusSession`，格式 `workspace:<workspaceId>` 或 `quick:<conversationSessionId>`（ID 段使用安全标识正则 `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`，兼容真实 UUID 与 mock 数据中的 slug ID，严格拒绝斜杠、空格、问号与尖括号）。
 - 打开：若当前 query 已有该值则不重复 push；否则 `router.push({ query: { ...route.query, focusSession: value } })`。`PlatformLayout` / `SessionFocusDock` 监听 `route.query.focusSession`：
   - 有效值出现 -> `openTarget(parsed)`（不再次触发 router.push 形成循环）；
   - 参数被移除（后退或外部导航清掉）-> 本地 `closeDrawerFromRoute()`（`router.replace` 仅在本地主动关闭时用于把无 query 的地址规范化？本地关闭用 `router.back()` 当上次由本 dock push 打开，否则 `router.replace` 移除 `focusSession`，确保后退行为可预期且不会跳出应用历史）。

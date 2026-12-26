@@ -20,6 +20,7 @@ import { modelFixtures } from '../fixtures/marketplace.fixture'
 import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
+import { createSessionMonitorHandlers } from './session-monitor.handlers'
 import { createAuditHandlers } from './audit.handlers'
 const PROJECT_PATH = /^\/projects$/
 const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
@@ -1667,6 +1668,7 @@ export function createCoreHandlers(): MockRoute[] {
     ...createDashboardHandlers(),
     ...createOrganizationHandlers(),
     ...createAuthHandlers(),
+    ...createSessionMonitorHandlers(),
     { method: 'GET', pattern: MODEL_PATH, handler: handleListModels },
     { method: 'POST', pattern: MODEL_PATH, handler: handleCreateModel },
     { method: 'PUT', pattern: MODEL_ID_PATH, handler: handleUpdateModel },

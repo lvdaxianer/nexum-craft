@@ -34,6 +34,7 @@ describe('PlatformLayout', () => {
         stubs: {
           RouterLink: RouterLinkStub,
           RouterView: true,
+          SessionFocusDock: true,
         },
       },
     })

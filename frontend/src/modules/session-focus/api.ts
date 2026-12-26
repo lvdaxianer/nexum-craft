@@ -19,6 +19,7 @@ export function listSessionMonitors(
 ): Promise<SessionMonitorPage> {
   return apiClient.get<SessionMonitorPage>('/session-monitors', {
     query: { page: Math.max(0, Math.trunc(page)), size: Math.min(MONITOR_PAGE_SIZE, Math.max(1, Math.trunc(size))) },
+    skipGlobalLoading: true,
     ...(signal ? { signal } : {}),
   })
 }
