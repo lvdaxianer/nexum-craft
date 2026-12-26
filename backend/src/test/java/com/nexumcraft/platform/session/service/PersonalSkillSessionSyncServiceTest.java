@@ -40,6 +40,10 @@ class PersonalSkillSessionSyncServiceTest {
     @Mock
     private PersonalSkillRuntimeSynchronizer synchronizer;
     @Mock
+    private com.nexumcraft.platform.skill.service.PersonalSkillLibraryService libraryService;
+    @Mock
+    private com.nexumcraft.platform.skill.service.PersonalSkillVersionService versionService;
+    @Mock
     private PlatformProperties platformProperties;
     @Mock
     private ConversationSession session;
@@ -105,5 +109,22 @@ class PersonalSkillSessionSyncServiceTest {
         verify(session, never()).recordPersonalSkillFingerprint(any());
         verify(sessionRepository, never()).saveAndFlush(any());
         verify(synchronizer).synchronize(any());
+    }
+
+    @Test
+    void skipsRuntimeWhenTheSessionAlreadyHasTheCurrentUserSkillVersion() {
+        when(session.getPersonalSkillVersion()).thenReturn(3L);
+        when(session.getPersonalSkillFingerprint()).thenReturn("fingerprint-v3");
+        when(versionService.currentVersion(PLATFORM_ID, USER_ID)).thenReturn(3L);
+        PersonalSkillSessionSyncService versionedService = new PersonalSkillSessionSyncService(
+                sessionRepository, workspaceRepository, platformProperties, synchronizer,
+                libraryService, versionService);
+
+        PersonalSkillSyncResponse response = versionedService.sync(actor, SESSION_ID);
+
+        assertEquals(3L, response.skillVersion());
+        assertFalse(response.changed());
+        verify(synchronizer, never()).synchronize(any(), any());
+        verify(libraryService, never()).list(any(), any());
     }
 }

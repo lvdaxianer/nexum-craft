@@ -48,6 +48,7 @@ public class SkillResourceService {
     private final SkillPackageValidator packageValidator;
     private final SkillResourceVersionRepository versionRepository;
     private final SkillGlobalReferenceService globalReferenceService;
+    private final PersonalSkillVersionService personalSkillVersionService;
 
     /**
      * 创建 Skill 资源领域服务。
@@ -55,7 +56,7 @@ public class SkillResourceService {
      * @param repository Skill 资源持久化端口
      */
     public SkillResourceService(SkillResourceRepository repository) {
-        this(repository, null, null, null, null);
+        this(repository, null, null, null, null, null);
     }
 
     /**
@@ -69,7 +70,7 @@ public class SkillResourceService {
     public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
                                 SkillPackageValidator packageValidator,
                                 SkillResourceVersionRepository versionRepository) {
-        this(repository, storage, packageValidator, versionRepository, null);
+        this(repository, storage, packageValidator, versionRepository, null, null);
     }
 
     /**
@@ -80,11 +81,21 @@ public class SkillResourceService {
                                 SkillPackageValidator packageValidator,
                                 SkillResourceVersionRepository versionRepository,
                                 SkillGlobalReferenceService globalReferenceService) {
+        this(repository, storage, packageValidator, versionRepository, globalReferenceService, null);
+    }
+
+    /** 创建完整的 Skill 资源服务。 */
+    public SkillResourceService(SkillResourceRepository repository, SkillFileStorage storage,
+                                SkillPackageValidator packageValidator,
+                                SkillResourceVersionRepository versionRepository,
+                                SkillGlobalReferenceService globalReferenceService,
+                                PersonalSkillVersionService personalSkillVersionService) {
         this.repository = repository;
         this.storage = storage;
         this.packageValidator = packageValidator;
         this.versionRepository = versionRepository;
         this.globalReferenceService = globalReferenceService;
+        this.personalSkillVersionService = personalSkillVersionService;
     }
 
     /**
@@ -135,9 +146,13 @@ public class SkillResourceService {
         try {
             storePlans(upload, plans, storedKeys);
             plans.forEach(plan -> plan.existing().ifPresent(this::cancelGlobalIfReferenced));
-            return plans.stream().map(plan -> persistUploadedResource(
+            List<SkillResource> saved = plans.stream().map(plan -> persistUploadedResource(
                     platformId, ownerId, plan.existing(), upload, plan.skillPackage(),
                     plan.stored(), plan.version())).toList();
+            if (ownerId != null && !saved.isEmpty() && personalSkillVersionService != null) {
+                personalSkillVersionService.increment(platformId, ownerId);
+            }
+            return saved;
         } catch (RuntimeException exception) {
             cleanupStoredObjects(storedKeys, exception);
             throw exception;
@@ -420,9 +435,14 @@ public class SkillResourceService {
         resource.ensureVersion(expectedVersion);
         SkillResourceVersion target = findVersionForUpdate(resource.getId(), version);
         target.ensureApproved();
+        boolean changed = resource.getVersion() != target.getVersion();
         cancelGlobalIfReferenced(resource);
         resource.switchToVersion(target);
-        return repository.saveAndFlush(resource);
+        SkillResource saved = repository.saveAndFlush(resource);
+        if (changed && !saved.isPersonal() && personalSkillVersionService != null) {
+            personalSkillVersionService.incrementForResourceUsers(platformId, id);
+        }
+        return saved;
     }
 
     /**

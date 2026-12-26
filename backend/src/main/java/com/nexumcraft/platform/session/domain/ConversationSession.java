@@ -40,6 +40,9 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "personal_skill_fingerprint", length = 128)
     private String personalSkillFingerprint;
 
+    @Column(name = "personal_skill_version")
+    private Long personalSkillVersion;
+
     @Convert(converter = PersonalSkillNamesConverter.class)
     @Column(name = "personal_skill_names", nullable = false, columnDefinition = "TEXT")
     private List<String> personalSkillNames = List.of();
@@ -217,8 +220,15 @@ public class ConversationSession extends BasePlatformEntity {
     public String getIdempotencyScope() { return idempotencyScope; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public String getPersonalSkillFingerprint() { return personalSkillFingerprint; }
+    public Long getPersonalSkillVersion() { return personalSkillVersion; }
     public List<String> getPersonalSkillNames() {
         return personalSkillNames == null ? List.of() : personalSkillNames;
+    }
+
+    /** 记录最近一次成功同步的用户个人 Skill 版本。 */
+    public void recordPersonalSkillVersion(long skillVersion) {
+        if (skillVersion < 1) throw new IllegalArgumentException("personal skill version is invalid");
+        personalSkillVersion = skillVersion;
     }
     public String getTitle() { return title; }
     public ConversationSessionTitleSource getTitleSource() { return titleSource; }

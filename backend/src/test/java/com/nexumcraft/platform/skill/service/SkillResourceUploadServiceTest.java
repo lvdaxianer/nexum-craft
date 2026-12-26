@@ -53,6 +53,8 @@ class SkillResourceUploadServiceTest {
 
     @Mock
     private SkillGlobalReferenceService globalReferenceService;
+    @Mock
+    private PersonalSkillVersionService personalSkillVersionService;
 
     private SkillResourceService service;
 
@@ -134,6 +136,25 @@ class SkillResourceUploadServiceTest {
         assertThat(resource.getReviewStatus()).isEqualTo(com.nexumcraft.platform.skill.domain.SkillReviewStatus.APPROVED);
         assertThat(resource.isEnabled()).isTrue();
         verify(versionRepository).saveAndFlush(any(SkillResourceVersion.class));
+    }
+
+    @Test
+    void shouldAdvanceOwnerVersionAfterPersonalUploadCommits() {
+        UUID ownerId = TestIds.id(38L);
+        service = new SkillResourceService(
+                repository, storage, validator, versionRepository,
+                globalReferenceService, personalSkillVersionService);
+        when(repository.findByPlatformIdAndOwnerIdAndNormalizedNameForUpdate(
+                "platform-a", ownerId, "skill")).thenReturn(Optional.empty());
+        when(storage.store(anyString(), any(), anyLong(), eq("application/zip")))
+                .thenReturn(new StoredSkillFile("skills/personal/package.zip", 32L, "sha-personal"));
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(versionRepository.saveAndFlush(any(SkillResourceVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.uploadPersonal("platform-a", ownerId, upload("skill.zip"));
+
+        verify(personalSkillVersionService).increment("platform-a", ownerId);
     }
 
     /** 个人多 Skill 批次必须保留全部资源并让每个资源直接可用。 */

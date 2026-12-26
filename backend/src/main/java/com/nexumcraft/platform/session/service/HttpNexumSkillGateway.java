@@ -34,6 +34,7 @@ import org.springframework.stereotype.Service;
 public class HttpNexumSkillGateway implements NexumSkillGateway {
     private static final Logger LOG = LoggerFactory.getLogger(HttpNexumSkillGateway.class);
     private static final String SKILL_REGISTER_PATH = "/api/nexum/skills/register";
+    private static final Duration SKILL_REQUEST_TIMEOUT = Duration.ofSeconds(8);
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -90,18 +91,19 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
             String sessionId, List<String> previousSkillNames,
             List<NexumSkillGateway.SessionSkillSource> skills)
             throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + SKILL_REQUEST_TIMEOUT.toNanos();
         Set<String> currentNames = skills == null ? Set.of()
                 : skills.stream().map(NexumSkillGateway.SessionSkillSource::name)
                         .collect(java.util.stream.Collectors.toSet());
         for (String previousName : previousSkillNames == null ? List.<String>of() : previousSkillNames) {
             if (previousName != null && !previousName.isBlank() && !currentNames.contains(previousName)) {
                 send("DELETE", "/api/nexum/session/" + encode(sessionId)
-                        + "/skills/" + encode(previousName), null);
+                        + "/skills/" + encode(previousName), null, remaining(deadline));
             }
         }
         if (skills == null || skills.isEmpty()) return objectMapper.createObjectNode();
         return send("POST", "/api/nexum/session/" + encode(sessionId) + "/skills",
-                sessionBody(skills));
+                sessionBody(skills), remaining(deadline));
     }
 
     private ObjectNode globalBody(String skillName, Path skillDirectory) {
@@ -195,8 +197,13 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
 
     private JsonNode send(String method, String path, JsonNode body)
             throws IOException, InterruptedException {
+        return send(method, path, body, SKILL_REQUEST_TIMEOUT);
+    }
+
+    private JsonNode send(String method, String path, JsonNode body, Duration timeout)
+            throws IOException, InterruptedException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(runtimeUrl + path))
-                .timeout(Duration.ofSeconds(30))
+                .timeout(timeout)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json");
         if (!runtimeToken.isEmpty()) builder.header("Authorization", "Bearer " + runtimeToken);
@@ -210,6 +217,12 @@ public class HttpNexumSkillGateway implements NexumSkillGateway {
         }
         return response.body().length == 0 ? objectMapper.createObjectNode()
                 : objectMapper.readTree(response.body());
+    }
+
+    private Duration remaining(long deadline) throws IOException {
+        long remainingNanos = deadline - System.nanoTime();
+        if (remainingNanos <= 0) throw new IOException("Runtime Skill request deadline exceeded");
+        return Duration.ofNanos(remainingNanos);
     }
 
     private ProjectException unavailable(String reason) {

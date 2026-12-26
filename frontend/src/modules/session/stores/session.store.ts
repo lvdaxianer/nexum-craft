@@ -22,6 +22,7 @@ export interface SessionListState extends QuickSessionPage {
 export interface PersonalSkillSyncState {
   status: 'idle' | 'pending' | 'success' | 'error'
   fingerprint: string
+  skillVersion: number
   error: string
 }
 
@@ -61,7 +62,7 @@ export const useSessionStore = defineStore('quick-session', () => {
   const tagLoading = computed(() => tagStore.tagLoading)
 
   function personalSkillSyncStateFor(id: string): PersonalSkillSyncState {
-    return personalSkillSync.value[id] ?? { status: 'idle', fingerprint: '', error: '' }
+    return personalSkillSync.value[id] ?? { status: 'idle', fingerprint: '', skillVersion: 0, error: '' }
   }
 
   async function syncPersonalSkills(sessionId: string): Promise<boolean> {
@@ -71,7 +72,9 @@ export const useSessionStore = defineStore('quick-session', () => {
       .then((result) => {
         personalSkillSync.value = {
           ...personalSkillSync.value,
-          [sessionId]: { status: 'success', fingerprint: result.fingerprint, error: '' },
+          [sessionId]: {
+            status: 'success', fingerprint: result.fingerprint, skillVersion: result.skillVersion, error: '',
+          },
         }
         useMarketplaceStore().markPersonalSkillsSynced()
         return true
@@ -80,7 +83,8 @@ export const useSessionStore = defineStore('quick-session', () => {
         personalSkillSync.value = {
           ...personalSkillSync.value,
           [sessionId]: {
-            status: 'error', fingerprint: '', error: error instanceof Error ? error.message : translate('session.personalSkillSyncFailed'),
+            status: 'error', fingerprint: '', skillVersion: 0,
+            error: error instanceof Error ? error.message : translate('session.personalSkillSyncFailed'),
           },
         }
         return false
@@ -88,7 +92,7 @@ export const useSessionStore = defineStore('quick-session', () => {
       .finally(() => personalSkillSyncPromises.delete(sessionId))
     personalSkillSync.value = {
       ...personalSkillSync.value,
-      [sessionId]: { status: 'pending', fingerprint: '', error: '' },
+      [sessionId]: { status: 'pending', fingerprint: '', skillVersion: 0, error: '' },
     }
     personalSkillSyncPromises.set(sessionId, promise)
     return promise

@@ -165,9 +165,9 @@ Fork 只允许活动会话。服务端复制临时工作区内容，调用 Runti
 
 `POST /api/v1/sessions/{id}/personal-skills/sync`
 
-将当前用户“我的 Skill”集合同步到指定的活动快速会话。服务端按用户和平台范围锁定会话，计算个人 Skill 集合指纹；若与会话最近一次成功同步的指纹一致，直接短路返回，不重复下载、物化或调用 Runtime。
+将当前用户“我的 Skill”集合同步到指定的活动快速会话。服务端按平台和用户维护单调递增的 `skillVersion`；个人 Skill 添加、删除或修改成功后递增。会话保存最近一次成功同步的 `skillVersion`，两者相同时直接短路返回，不重复下载、物化或调用 Runtime；fingerprint 仍作为兼容诊断字段返回。
 
-指纹变化时，服务端先把个人 Skill 包物化到会话工作区的 `.nexum/skills/personal/<resource-id>/v<version>/`，再使用 Runtime 支持的 Session Skill 批量 `POST` 添加当前集合，并按会话保存的个人 Skill 名称快照发送 `DELETE` 停用已删除的个人 Skill，最后清理旧个人目录并保存新指纹和名称快照。项目模板目录（例如 `.nexum/skills/template`）不属于个人来源，永远不会被该接口清理。空集合会停用上一轮登记的个人 Skill。
+版本变化时，服务端先在短读事务中读取版本和个人 Skill 快照，再在事务外把个人 Skill 包物化到会话工作区的 `.nexum/skills/personal/<resource-id>/v<version>/`，使用 Runtime 支持的 Session Skill 批量 `POST` 添加当前集合，并按会话保存的个人 Skill 名称快照发送 `DELETE` 停用已删除的个人 Skill，最后清理旧个人目录并在短写事务中保存新版本、指纹和名称快照。Runtime 调用期间不持有会话数据库锁；项目模板目录（例如 `.nexum/skills/template`）不属于个人来源，永远不会被该接口清理。空集合会停用上一轮登记的个人 Skill。
 
 ```http
 POST /api/v1/sessions/<SESSION_ID>/personal-skills/sync HTTP/1.1
@@ -184,12 +184,13 @@ Accept: application/json
   "data": {
     "sessionId": "<SESSION_ID>",
     "fingerprint": "<SHA256>",
-    "changed": true
+    "changed": true,
+    "skillVersion": 4
   }
 }
 ```
 
-`changed=false` 表示本次请求命中指纹短路；不是本人会话返回 `404 NOT_FOUND`，归档会话返回 `409 WORKSPACE_ARCHIVED`，工作区路径越界返回 `403 PATH_OUT_OF_BOUND`，个人 Skill 物化失败返回 `503 SKILL_PROVISION_FAILED`，Runtime 不可用返回 `503 DELIVERY_NEXUM_UNAVAILABLE`。上述失败不会保存新指纹，客户端可以安全重试。
+`changed=false` 表示本次请求命中用户 Skill 版本短路；不是本人会话返回 `404 NOT_FOUND`，归档会话返回 `409 WORKSPACE_ARCHIVED`，工作区路径越界返回 `403 PATH_OUT_OF_BOUND`，个人 Skill 物化失败返回 `503 SKILL_PROVISION_FAILED`，Runtime 不可用返回 `503 DELIVERY_NEXUM_UNAVAILABLE`，同步期间用户版本发生变化返回 `409 CONFLICT`。上述失败不会保存新版本、指纹或名称快照，客户端可以安全重试。Runtime 单次同步有界在约 8 秒内结束，不会无限等待。
 
 ### 3.9 同步工作区会话个人 Skill
 
@@ -201,7 +202,7 @@ Accept: application/json
 | 接口用途 | 将当前用户“我的 Skill”集合注入项目工作区对应的 Runtime 会话 |
 | 业务场景 | 工作区会话首次打开、刷新或同步失败后重试；聊天代理在同步成功前不开放 |
 | 权限要求 | Bearer Access Token；当前用户必须拥有该工作区，且项目与工作区均未归档 |
-| 幂等性 | 指纹幂等；相同个人 Skill 集合只返回 `changed=false`，不重复物化或替换 Runtime 来源 |
+| 幂等性 | 用户 `skillVersion` 幂等；相同版本只返回 `changed=false`，不重复物化或替换 Runtime 来源 |
 | 版本 | `/api/v1` |
 
 #### 3.9.2 请求定义
@@ -240,7 +241,8 @@ Accept: application/json
   "data": {
     "workspaceId": "<WORKSPACE_ID>",
     "fingerprint": "<PERSONAL_SKILL_FINGERPRINT>",
-    "changed": true
+    "changed": true,
+    "skillVersion": 4
   }
 }
 ```
@@ -252,6 +254,7 @@ Accept: application/json
 | `data.workspaceId` | UUID string | 必有 | 否 | `<WORKSPACE_ID>` | 已同步的工作区 |
 | `data.fingerprint` | string | 必有 | 否 | `<PERSONAL_SKILL_FINGERPRINT>` | 服务端计算的个人 Skill 集合指纹 |
 | `data.changed` | boolean | 必有 | 否 | `true` | 是否实际替换了 Runtime Skill 来源 |
+| `data.skillVersion` | number | 必有 | 否 | `4` | 当前用户个人 Skill 集合版本；会话成功确认的版本 |
 
 失败响应使用统一错误 envelope，包含稳定 `errorCode`、安全 `message`、可选 `details` 和 `traceId`；不返回 Access Token、私钥、Skill 内容或服务器绝对路径。响应 Cookie：不适用。
 
@@ -270,7 +273,8 @@ curl --request POST 'https://api.example.com/api/v1/workspaces/<WORKSPACE_ID>/se
   "data": {
     "workspaceId": "<WORKSPACE_ID>",
     "fingerprint": "<PERSONAL_SKILL_FINGERPRINT>",
-    "changed": false
+    "changed": false,
+    "skillVersion": 4
   }
 }
 ```
