@@ -2,6 +2,9 @@ package com.nexumcraft.platform.session.repository;
 
 import com.nexumcraft.platform.session.domain.ConversationSession;
 import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
+import com.nexumcraft.platform.session.monitor.QuickMonitorCandidate;
+import com.nexumcraft.platform.session.monitor.SessionMonitorCandidateQuery;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -14,6 +17,25 @@ import org.springframework.data.repository.query.Param;
 
 /** 快速会话元数据持久化接口，所有查询都绑定平台和用户范围。 */
 public interface ConversationSessionRepository extends JpaRepository<ConversationSession, UUID> {
+    /**
+     * 批量查询当前平台与归属范围内的未归档快速会话监控候选。
+     *
+     * @param filter 平台、主体与管理员范围过滤参数
+     * @param pageable 分页与 LIMIT 约束
+     * @return 快速会话候选投影列表
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Query("select new com.nexumcraft.platform.session.monitor.QuickMonitorCandidate("
+            + "s.id, s.title, s.runtimeSessionId, s.lastMessageAt, s.updatedAt) "
+            + "from ConversationSession s "
+            + "where s.platformId = :#{#filter.platformId} "
+            + "and s.status = com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE "
+            + "and (:#{#filter.platformWide} = true or s.ownerId = :#{#filter.actorId}) "
+            + "order by coalesce(s.lastMessageAt, s.updatedAt) desc, s.id desc")
+    List<QuickMonitorCandidate> findMonitorCandidates(
+            @Param("filter") SessionMonitorCandidateQuery filter, Pageable pageable);
+
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
 

@@ -22,6 +22,8 @@ public class ApiAuthorizationPolicyRegistry {
             policy(null, "/api/v1/projects/**", MenuPermissionCatalog.PROJECTS),
             policy(null, "/api/v1/sessions/**", MenuPermissionCatalog.SESSIONS),
             policy(null, "/api/v1/session-tags/**", MenuPermissionCatalog.SESSIONS),
+            new ApiAuthorizationPolicy(HttpMethod.GET, "/api/v1/session-monitors",
+                    Set.of(MenuPermissionCatalog.SESSIONS, MenuPermissionCatalog.PROJECTS), Set.of()),
             policy(null, "/api/v1/workspaces/**", MenuPermissionCatalog.PROJECTS),
             policy(null, "/api/v1/organization/departments", MenuPermissionCatalog.DEPARTMENTS,
                     "platform:user:manage"),
