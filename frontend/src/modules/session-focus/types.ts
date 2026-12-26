@@ -1,7 +1,7 @@
 import {
   MONITOR_STATUS,
   QUICK_TARGET_PREFIX,
-  UUID_PATTERN,
+  TARGET_ID_PATTERN,
   WORKSPACE_TARGET_PREFIX,
 } from './constants'
 
@@ -50,7 +50,7 @@ export function formatFocusTarget(target: MonitorTarget): string {
 }
 
 /**
- * 严格解析 URL focusSession 参数；非法前缀或非 UUID 一律返回 undefined 而不抛出。
+ * 严格解析 URL focusSession 参数；ID 段只允许字母数字开头加字母数字/下划线/短横线（兼容 UUID 与 mock slug），拒绝斜杠、空格与尖括号。
  *
  * @param raw 地址栏原始参数值
  * @returns 校验通过的会话目标或 undefined
@@ -74,13 +74,13 @@ export function parseFocusTarget(raw: string | null | undefined): MonitorTarget 
  */
 export function targetFromMonitorItem(item: SessionMonitorItem): MonitorTarget | undefined {
   // 工作区会话必须使用真实 workspaceId，不混入快速会话字段。
-  if (item.kind === 'WORKSPACE' && item.workspaceId && UUID_PATTERN.test(item.workspaceId)) {
+  if (item.kind === 'WORKSPACE' && item.workspaceId && TARGET_ID_PATTERN.test(item.workspaceId)) {
     return item.projectId
       ? { kind: 'WORKSPACE', workspaceId: item.workspaceId, projectId: item.projectId }
       : { kind: 'WORKSPACE', workspaceId: item.workspaceId }
   }
   // 快速会话使用平台 conversationSessionId，由快速桥接映射 Runtime ID。
-  if (item.kind === 'QUICK' && item.conversationSessionId && UUID_PATTERN.test(item.conversationSessionId)) {
+  if (item.kind === 'QUICK' && item.conversationSessionId && TARGET_ID_PATTERN.test(item.conversationSessionId)) {
     return { kind: 'QUICK', conversationSessionId: item.conversationSessionId }
   }
   return undefined
@@ -95,7 +95,7 @@ export function targetFromMonitorItem(item: SessionMonitorItem): MonitorTarget |
  * @date 2026-12-26
  */
 function parseWorkspacePart(id: string): MonitorTarget | undefined {
-  return UUID_PATTERN.test(id) ? { kind: 'WORKSPACE', workspaceId: id } : undefined
+  return TARGET_ID_PATTERN.test(id) ? { kind: 'WORKSPACE', workspaceId: id } : undefined
 }
 
 /**
@@ -107,5 +107,5 @@ function parseWorkspacePart(id: string): MonitorTarget | undefined {
  * @date 2026-12-26
  */
 function parseQuickPart(id: string): MonitorTarget | undefined {
-  return UUID_PATTERN.test(id) ? { kind: 'QUICK', conversationSessionId: id } : undefined
+  return TARGET_ID_PATTERN.test(id) ? { kind: 'QUICK', conversationSessionId: id } : undefined
 }

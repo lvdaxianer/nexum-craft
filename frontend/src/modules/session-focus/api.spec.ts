@@ -24,6 +24,7 @@ describe('session monitor api', () => {
     expect(result).toBe(page)
     expect(apiClient.get).toHaveBeenCalledWith('/session-monitors', {
       query: { page: 0, size: 10 },
+      skipGlobalLoading: true,
       signal: controller.signal,
     })
   })
@@ -33,6 +34,7 @@ describe('session monitor api', () => {
     await listSessionMonitors(-3, 99)
     expect(apiClient.get).toHaveBeenCalledWith('/session-monitors', {
       query: { page: 0, size: 10 },
+      skipGlobalLoading: true,
     })
   })
 })

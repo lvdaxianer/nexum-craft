@@ -17,11 +17,19 @@ describe('session-focus target key helpers', () => {
     expect(parseFocusTarget(`quick:${Q_ID}`)).toEqual({ kind: 'QUICK', conversationSessionId: Q_ID })
   })
 
+  it('accepts safe slug IDs from mock fixtures as well as UUIDs while rejecting unsafe path characters', () => {
+    expect(parseFocusTarget('workspace:workspace-main')).toEqual({ kind: 'WORKSPACE', workspaceId: 'workspace-main' })
+    expect(parseFocusTarget('quick:quick-session-123')).toEqual({ kind: 'QUICK', conversationSessionId: 'quick-session-123' })
+    expect(parseFocusTarget('workspace:bad id')).toBeUndefined()
+    expect(parseFocusTarget('workspace:a<b')).toBeUndefined()
+  })
+
   it('rejects malformed or unsupported focusSession values safely', () => {
     expect(parseFocusTarget(null)).toBeUndefined()
     expect(parseFocusTarget('')).toBeUndefined()
     expect(parseFocusTarget('drawer:abc')).toBeUndefined()
-    expect(parseFocusTarget('workspace:not-a-uuid')).toBeUndefined()
+    expect(parseFocusTarget('workspace:bad/id')).toBeUndefined()
+    expect(parseFocusTarget('workspace:')).toBeUndefined()
     expect(parseFocusTarget(`workspace:${WS_ID}/extra`)).toBeUndefined()
     expect(parseFocusTarget(`quick:${Q_ID}?x=1`)).toBeUndefined()
   })

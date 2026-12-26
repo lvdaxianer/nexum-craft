@@ -16,7 +16,7 @@ export const CARD_COLLAPSED_STORAGE_KEY = 'nexum.sessionFocus.cardCollapsed'
 export const FOCUS_QUERY_PARAM = 'focusSession'
 export const WORKSPACE_TARGET_PREFIX = 'workspace:'
 export const QUICK_TARGET_PREFIX = 'quick:'
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const TARGET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 export const MONITOR_STATUS = {
   WAITING_APPROVAL: 'WAITING_APPROVAL',

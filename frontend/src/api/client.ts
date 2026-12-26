@@ -11,6 +11,7 @@ export interface ApiRequest<TBody = unknown> {
   skipAuth?: boolean
   skipRefresh?: boolean
   signal?: AbortSignal
+  skipGlobalLoading?: boolean
 }
 
 export interface ApiTransport {
@@ -41,6 +42,8 @@ export class ApiError extends Error {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
+const NOOP_STOP: () => void = () => {}
+
 export class ApiClient {
   private accessToken: string | null = null
   private refreshHandler: (() => Promise<string | null>) | null = null
@@ -145,7 +148,8 @@ export class ApiClient {
    * @date 2026-12-02
    */
   async request<TResponse>(request: ApiRequest, hasRetried = false): Promise<TResponse> {
-    const stopGlobalLoading = beginGlobalLoading()
+    // 后台静默轮询可显式跳过全局 Loading 条，避免周期性闪烁打断用户视线。
+    const stopGlobalLoading = request.skipGlobalLoading ? NOOP_STOP : beginGlobalLoading()
     const headers = { ...request.headers }
     if (this.accessToken && !request.skipAuth) {
       headers.Authorization = `Bearer ${this.accessToken}`
@@ -193,7 +197,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>) {
+  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'skipGlobalLoading'>) {
     return this.request<TResponse>({ method: 'GET', path, ...options })
   }
 
