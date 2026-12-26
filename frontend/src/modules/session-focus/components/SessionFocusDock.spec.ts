@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ElMessage } from 'element-plus'
 import type { SessionMonitorItem } from '../types'
 import { useSessionMonitorStore } from '../monitor.store'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import SessionFocusDock from './SessionFocusDock.vue'
 
 const fakeHub = {
@@ -37,6 +38,11 @@ async function mountDock(initialPath = '/projects?foo=bar', items?: SessionMonit
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useSessionMonitorStore(pinia)
+  const auth = useAuthStore(pinia)
+  auth.currentUser = {
+    id: 'dock-test-user', name: '测试用户', username: 'tester', roleName: '操作员',
+    departmentName: '研发', permissionCodes: [],
+  }
   store.items = items ?? [
     row(`workspace:${WS_ID}`, 'WORKSPACE', WS_ID, null, '工作区权限会话'),
     row(`quick:${Q_ID}`, 'QUICK', null, Q_ID, '快速 SQL 会话'),
@@ -141,6 +147,43 @@ describe('SessionFocusDock linked position, native drawer shell and URL sync', (
 
     expect(wrapper.get('[data-testid="session-mini-card"]').classes()).toContain('is-collapsed')
     expect(window.localStorage.getItem('nexum.sessionFocus.cardCollapsed')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('records drawer clicks, workspace workbench route and quick session route into recent storage', async () => {
+    const { wrapper, router } = await mountDock(`/workspaces/${WS_ID}/session`)
+    await flushPromises()
+    const readSaved = () => Object.entries(window.localStorage)
+      .filter(([key]) => key.startsWith('nexum.sessionFocus.recentOpened'))
+      .flatMap(([, value]) => JSON.parse(value) as Array<{ key: string }>)
+      .map((entry) => entry.key)
+
+    expect(readSaved()).toContain(`workspace:${WS_ID}`)
+    await router.push({ path: '/sessions', query: { session: Q_ID } })
+    await flushPromises()
+    expect(readSaved()[0]).toBe(`quick:${Q_ID}`)
+
+    await router.push({ path: '/projects' })
+    await flushPromises()
+    await wrapper.get(`[data-session-key="workspace:${WS_ID}"]`).trigger('click')
+    await flushPromises()
+    expect(readSaved()[0]).toBe(`workspace:${WS_ID}`)
+    wrapper.unmount()
+  })
+
+  it('opens drawer with title from recent-only item that is absent from main items', async () => {
+    const recentOnly = row(`quick:recent-only`, 'QUICK', null, 'recent-only', '仅最近分组会话')
+    recentOnly.status = 'COMPLETED'
+    const { wrapper, store } = await mountDock('/projects', [row(`quick:${Q_ID}`, 'QUICK', null, Q_ID, '主列表快速会话')])
+    store.recentItems = [recentOnly]
+    await flushPromises()
+
+    const recentRowButton = wrapper.get(`[data-testid="mini-card-group-recent"] [data-session-key="quick:recent-only"]`)
+    await recentRowButton.trigger('click')
+    await flushPromises()
+
+    expect(store.cacheState.drawerOpen).toBe(true)
+    expect(wrapper.get('.session-focus-drawer__title').text()).toContain('仅最近分组会话')
     wrapper.unmount()
   })
 })

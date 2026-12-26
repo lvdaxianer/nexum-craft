@@ -594,6 +594,8 @@ export const en: Record<string, string> = {
   'sessionFocus.toolFallback': 'tool',
   'sessionFocus.refreshFailed': 'Progress refresh failed; retrying automatically',
   'sessionFocus.title': 'Session progress',
+  'sessionFocus.groupActive': 'In progress',
+  'sessionFocus.groupRecent': 'Recently opened',
   'sessionFocus.defaultTitle': 'Session',
   'sessionFocus.defaultWorkspaceTitle': 'Cloud session',
   'sessionFocus.statusWaitingApproval': 'Approval needed',

@@ -5,10 +5,11 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n } from '@/i18n'
 import { useSessionCachePreference } from '../cache-preference'
-import { useSessionMonitorStore } from '../monitor.store'
+import { setMonitorRecentKeysProvider, useSessionMonitorStore } from '../monitor.store'
+import { useRecentOpenedTracker } from '../recent-opened'
 import { getSessionProgressHub, resetSessionProgressHub } from '../progress-hub-runtime'
 import { monitorStatusLabel, monitorStatusTone } from '../labels'
-import { FOCUS_QUERY_PARAM } from '../constants'
+import { FOCUS_QUERY_PARAM, MONITOR_RECENT_QUERY_LIMIT, TARGET_ID_PATTERN } from '../constants'
 import { formatFocusTarget, parseFocusTarget, targetFromMonitorItem, type MonitorTarget } from '../types'
 import SessionFocusChatHost from './SessionFocusChatHost.vue'
 import SessionFocusDrawer from './SessionFocusDrawer.vue'
@@ -24,13 +25,16 @@ const router = useRouter()
 const store = useSessionMonitorStore()
 useSessionCachePreference()
 const authStore = useAuthStore()
+const recentOpened = useRecentOpenedTracker(() => authStore.currentUser?.id)
+setMonitorRecentKeysProvider(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIMIT))
 
 const isNarrow = shallowRef(window.innerWidth < FOCUS_NARROW_BREAKPOINT_PX)
 const resolvedTitle = shallowRef('')
 const lastSelectedKey = shallowRef('')
 
 const activeKey = computed(() => store.cacheState.activeTargetKey)
-const activeItem = computed(() => store.items.find((item) => item.key === activeKey.value))
+const activeItem = computed(() => (activeKey.value ? store.findMonitorItem(activeKey.value) : undefined))
+const recentKeysSignature = computed(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIMIT).join(','))
 const activeTarget = computed(() => (activeKey.value ? parseFocusTarget(activeKey.value) : undefined))
 const forceCardCollapsed = computed(() => isNarrow.value && store.cacheState.drawerOpen)
 const drawerTitle = computed(() => resolvedTitle.value || activeItem.value?.title || t('sessionFocus.defaultTitle'))
@@ -49,6 +53,11 @@ watch(
   { deep: true },
 )
 watch(() => route.query[FOCUS_QUERY_PARAM], (raw) => { handleFocusRouteQuery(raw) }, { immediate: true })
+watch(() => [route.path, route.query.session], () => recordFullPageOpen(), { immediate: true })
+watch(recentKeysSignature, (next, previous) => {
+  // 最近打开键顺序变化且已登录监控开启时立即刷新以拉取最新 recentItems
+  if (props.enableMonitor && authStore.isAuthenticated && next !== previous) void store.refreshNow()
+})
 watch(() => authStore.isAuthenticated, (authenticated) => {
   if (authenticated && props.enableMonitor) store.start()
   if (!authenticated) {
@@ -78,9 +87,10 @@ onBeforeUnmount(() => {
  * @date 2026-12-26
  */
 function handleSelectRow(itemKey: string): void {
-  const item = store.items.find((entry) => entry.key === itemKey)
+  const item = store.findMonitorItem(itemKey)
   const target = item ? targetFromMonitorItem(item) : undefined
   if (!item || !target) return
+  recentOpened.recordOpen(formatFocusTarget(target))
   lastSelectedKey.value = itemKey
   if (isTargetDisplayedInFullPage(target)) {
     void focusExistingPageChat()
@@ -112,7 +122,28 @@ function handleFocusRouteQuery(raw: unknown): void {
     return
   }
   const targetKey = formatFocusTarget(target)
+  recentOpened.recordOpen(targetKey)
   if (activeKey.value !== targetKey || !store.cacheState.drawerOpen) store.openCacheTarget(targetKey)
+}
+
+/**
+ * 记录完整会话页当前正在展示的会话目标（工作区会话页与快速会话页），用于「最近打开」分组。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function recordFullPageOpen(): void {
+  const workspaceMatch = route.path.match(/\/workspaces\/([^/]+)\/session$/)
+  // 项目内工作区完整会话页（含 projects/:id/workspaces/:id/session 别名路径）
+  if (workspaceMatch?.[1] && TARGET_ID_PATTERN.test(workspaceMatch[1])) {
+    recentOpened.recordOpen(formatFocusTarget({ kind: 'WORKSPACE', workspaceId: workspaceMatch[1] }))
+    return
+  }
+  const quickId = route.name === 'sessions' && typeof route.query.session === 'string' ? route.query.session : ''
+  // 独立快速会话页显式选中会话
+  if (quickId && TARGET_ID_PATTERN.test(quickId)) {
+    recentOpened.recordOpen(formatFocusTarget({ kind: 'QUICK', conversationSessionId: quickId }))
+  }
 }
 
 /**

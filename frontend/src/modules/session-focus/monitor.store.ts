@@ -8,6 +8,7 @@ import {
   MONITOR_MAX_ITEMS,
   MONITOR_PAGE_SIZE,
   MONITOR_POLL_INTERVAL_MS,
+  MONITOR_RECENT_QUERY_LIMIT,
 } from './constants'
 import {
   closeSessionDrawer,
@@ -31,13 +32,15 @@ export interface MonitorVisibilitySource {
 }
 
 export interface MonitorLogicDeps {
-  fetchMonitors: (page: number, size: number, signal?: AbortSignal) => Promise<SessionMonitorPage>
+  fetchMonitors: (page: number, size: number, signal?: AbortSignal, recentKeys?: readonly string[]) => Promise<SessionMonitorPage>
+  getRecentKeys?: () => readonly string[]
   scheduler?: MonitorScheduler
   visibility?: MonitorVisibilitySource
 }
 
 export interface SessionMonitorLogic {
   items: ShallowRef<SessionMonitorItem[]>
+  recentItems: ShallowRef<SessionMonitorItem[]>
   refreshing: Ref<boolean>
   errorMessage: Ref<string>
   lastSyncedAt: Ref<string | null>
@@ -47,6 +50,7 @@ export interface SessionMonitorLogic {
   reset: () => void
   refreshNow: () => Promise<boolean>
   applyProgressPatch: (key: string, patch: ProgressRowPatch) => void
+  findMonitorItem: (targetKey: string) => SessionMonitorItem | undefined
   openCacheTarget: (targetKey: string) => void
   closeCacheDrawer: () => void
   pinCacheTarget: (targetKey: string) => void
@@ -61,15 +65,16 @@ const MAX_EXPONENT_GUARD = 16
  *
  * @param current 当前列表
  * @param incoming 新接口返回列表
+ * @param maxItems 合并后保留的最大条数（默认 MONITOR_MAX_ITEMS）
  * @returns 合并后的新数组（元素引用在未变化时保持不变）
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
 export function mergeMonitorItems(
-  current: SessionMonitorItem[], incoming: SessionMonitorItem[],
+  current: SessionMonitorItem[], incoming: SessionMonitorItem[], maxItems: number = MONITOR_MAX_ITEMS,
 ): SessionMonitorItem[] {
   const byKey = new Map(current.map((item) => [item.key, item]))
-  return incoming.slice(0, MONITOR_MAX_ITEMS).map((next) => {
+  return incoming.slice(0, maxItems).map((next) => {
     const previous = byKey.get(next.key)
     return previous && isSameMonitorItem(previous, next) ? previous : next
   })
@@ -87,6 +92,7 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
   const scheduler = deps.scheduler ?? createBrowserScheduler()
   const visibility = deps.visibility ?? createBrowserVisibility()
   const items = shallowRef<SessionMonitorItem[]>([])
+  const recentItems = shallowRef<SessionMonitorItem[]>([])
   const refreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const lastSyncedAt = shallowRef<string | null>(null)
@@ -124,7 +130,7 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
     controllers.add(controller)
     refreshing.value = true
     try {
-      const page = await deps.fetchMonitors(MONITOR_DEFAULT_PAGE, MONITOR_PAGE_SIZE, controller.signal)
+      const page = await requestPage(deps, controller.signal)
       return commitSuccess(requestId, page)
     } catch (error) {
       return commitFailure(requestId)
@@ -139,7 +145,9 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
     // 过期响应序号落后于当前最新请求时直接丢弃，不覆盖新数据。
     if (requestId !== requestSerial) return false
     const rawItems = Array.isArray(page?.items) ? page.items : []
+    const rawRecentItems = Array.isArray(page?.recentItems) ? page.recentItems : []
     items.value = mergeMonitorItems(items.value, rawItems)
+    recentItems.value = mergeMonitorItems(recentItems.value, rawRecentItems, MONITOR_RECENT_QUERY_LIMIT)
     failures = 0
     errorMessage.value = ''
     lastSyncedAt.value = new Date().toISOString()
@@ -187,6 +195,7 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
   function reset(): void {
     stop()
     items.value = []
+    recentItems.value = []
     cacheState.value = createSessionCacheState()
     errorMessage.value = ''
     lastSyncedAt.value = null
@@ -219,20 +228,67 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
     cacheState.value = unpinSessionFromHot(cacheState.value, targetKey)
   }
 
+  /**
+   * 在主列表与最近目标列表中按稳定键查找监控项。
+   *
+   * @param targetKey 监控稳定键
+   * @returns 命中的监控项或 undefined
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-26
+   */
+  function findMonitorItem(targetKey: string): SessionMonitorItem | undefined {
+    return items.value.find((row) => row.key === targetKey) ?? recentItems.value.find((row) => row.key === targetKey)
+  }
+
   return {
-    items, refreshing, errorMessage, lastSyncedAt, cacheState,
-    start, stop, reset, refreshNow, applyProgressPatch,
+    items, recentItems, refreshing, errorMessage, lastSyncedAt, cacheState,
+    start, stop, reset, refreshNow, applyProgressPatch, findMonitorItem,
     openCacheTarget, closeCacheDrawer, pinCacheTarget, unpinCacheTarget,
   }
+}
+
+let defaultRecentKeysProvider: () => readonly string[] = () => []
+
+/**
+ * 注册全局监控 Store 默认的最近键提供者（由常驻 Dock 注入按用户隔离的最近打开记录）。
+ *
+ * @param provider 返回当前最近目标键列表的函数
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+export function setMonitorRecentKeysProvider(provider: () => readonly string[]): void {
+  defaultRecentKeysProvider = provider
 }
 
 /**
  * Pinia 会话监控 Store：供 PlatformLayout 级组件跨路由共享。
  */
 export const useSessionMonitorStore = defineStore('session-monitor', () => {
-  const logic = createSessionMonitorLogic({ fetchMonitors: listSessionMonitors })
+  const logic = createSessionMonitorLogic({
+    fetchMonitors: (page, size, signal, recentKeys) => listSessionMonitors(page, size, signal, recentKeys),
+    getRecentKeys: () => defaultRecentKeysProvider(),
+  })
   return { ...logic }
 })
+
+/**
+ * 执行单页监控请求：有最近键时追加第四参数，无最近键时保持三参数调用兼容既有调用方。
+ *
+ * @param deps 请求依赖与最近键提供者
+ * @param signal 本次请求取消信号
+ * @returns 监控分页响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-26
+ */
+function requestPage(deps: MonitorLogicDeps, signal: AbortSignal): Promise<SessionMonitorPage> {
+  const recentKeys = (deps.getRecentKeys?.() ?? []).slice(0, MONITOR_RECENT_QUERY_LIMIT)
+  // 非空最近键通过第四参数传给请求层，空列表保持原有 3 参数签名行为
+  if (recentKeys.length > 0) {
+    return deps.fetchMonitors(MONITOR_DEFAULT_PAGE, MONITOR_PAGE_SIZE, signal, recentKeys)
+  }
+  return deps.fetchMonitors(MONITOR_DEFAULT_PAGE, MONITOR_PAGE_SIZE, signal)
+}
 
 /**
  * 计算下一次轮询延迟：正常 5 秒，失败后按 10/20/30 秒封顶指数退避。

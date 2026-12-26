@@ -135,6 +135,10 @@ test.describe('并行会话监控小卡片与原生聊天抽屉', () => {
     const rowCount = await rows.count()
     expect(rowCount).toBeGreaterThan(0)
     expect(rowCount).toBeLessThanOrEqual(10)
+    await expect(card.locator('[data-testid="mini-card-group-active"]')).toBeVisible()
+    expect(await card.locator('[data-testid="mini-card-group-active"] .mini-session').count()).toBeLessThanOrEqual(5)
+    const listOverflow = await card.locator('.session-mini-card__list').evaluate((el) => window.getComputedStyle(el).overflowY)
+    expect(['auto', 'scroll']).toContain(listOverflow)
 
     await page.waitForTimeout(400)
     await rows.first().click()
@@ -222,5 +226,55 @@ test.describe('并行会话监控小卡片与原生聊天抽屉', () => {
     await input.fill('5')
     await input.press('Enter')
     await expect.poll(() => page.evaluate(() => window.localStorage.getItem('nexum.sessionFocus.cacheLimit'))).toBe('5')
+  })
+
+  test('小卡片同时展示进行中最多 5 条与最近打开、跨组不重复且列表内部可滚动', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await login(page)
+    const card = page.getByTestId('session-mini-card')
+    await expect(card.locator('[data-testid="mini-card-group-active"]')).toBeVisible({ timeout: 15_000 })
+
+    const allCandidateKeys = [
+      'workspace:workspace-main',
+      'workspace:workspace-auth',
+      'workspace:workspace-payment',
+      'workspace:workspace-payment-retry',
+      'workspace:workspace-queue',
+      'quick:quick-session-1',
+    ]
+    const activeKeys = await card.locator('[data-testid="mini-card-group-active"] .mini-session')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-session-key') ?? ''))
+    expect(activeKeys.length).toBeLessThanOrEqual(5)
+    const outsideKey = allCandidateKeys.find((key) => !activeKeys.includes(key))
+    expect(outsideKey).toBeTruthy()
+
+    await page.goto(`/?focusSession=${encodeURIComponent(outsideKey ?? '')}`)
+    await expect(page.locator('aside.session-focus-drawer')).toHaveClass(/is-open/)
+    await page.getByTestId('close-focus-drawer').click()
+    await expect(page.locator('aside.session-focus-drawer')).not.toHaveClass(/is-open/)
+
+    const activeGroup = card.locator('[data-testid="mini-card-group-active"]')
+    const recentGroup = card.locator('[data-testid="mini-card-group-recent"]')
+    await expect(recentGroup).toBeVisible()
+    await expect(recentGroup.locator('.mini-session')).toHaveCount(1)
+    await expect(recentGroup).toContainText(outsideKey?.startsWith('quick:') ? '快速会话：接口梳理' : '')
+    await expect.poll(() => activeGroup.locator('.mini-session').count()).toBeLessThanOrEqual(5)
+
+    const renderedKeys = await card.locator('.mini-session')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-session-key') ?? ''))
+    expect(new Set(renderedKeys).size).toBe(renderedKeys.length)
+    expect(renderedKeys).toHaveLength(6)
+    await expect(card.locator('.session-mini-card__count')).toHaveText('6')
+
+    const metrics = await card.locator('.session-mini-card__list').evaluate((el) => ({
+      overflowY: window.getComputedStyle(el).overflowY,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    }))
+    expect(['auto', 'scroll']).toContain(metrics.overflowY)
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/session-focus-e2e-groups-before-scroll.png` })
+    await card.locator('.session-mini-card__list').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await expect.poll(() => card.locator('.session-mini-card__list').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   })
 })

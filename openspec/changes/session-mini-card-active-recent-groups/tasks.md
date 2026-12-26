@@ -6,7 +6,7 @@
 
 ## 2. Frontend recent tracking and dual groups
 
-- [ ] 2.1 Add per-user localStorage recent-opened tracking, pass top 5 recent keys through monitor store/api polling, add pure 5+5 deduplicated group selector, render two labelled groups in `SessionFocusMiniCard.vue` with internal scrollbar and unified item lookup for drawer open, record opens from drawer and full-page routes in `SessionFocusDock.vue`, update i18n, mock handler, unit tests and `session-focus-dock` Playwright E2E, and pass full frontend unit tests, typecheck and build
+- [x] 2.1 Add per-user localStorage recent-opened tracking, pass top 5 recent keys through monitor store/api polling, add pure 5+5 deduplicated group selector, render two labelled groups in `SessionFocusMiniCard.vue` with internal scrollbar and unified item lookup for drawer open, record opens from drawer and full-page routes in `SessionFocusDock.vue`, update i18n, mock handler, unit tests and `session-focus-dock` Playwright E2E, and pass full frontend unit tests, typecheck and build
 
 ## Workflow follow-up
 

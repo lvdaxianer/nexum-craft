@@ -29,6 +29,7 @@ export interface SessionMonitorPage {
   page: number
   pageSize: number
   hasNext: boolean
+  recentItems?: SessionMonitorItem[]
 }
 
 export type MonitorTarget =

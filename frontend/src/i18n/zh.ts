@@ -594,6 +594,8 @@ export const zh: Record<string, string> = {
   'sessionFocus.toolFallback': '工具调用',
   'sessionFocus.refreshFailed': '进度刷新暂时失败，稍后自动重试',
   'sessionFocus.title': '会话进度',
+  'sessionFocus.groupActive': '进行中',
+  'sessionFocus.groupRecent': '最近打开',
   'sessionFocus.defaultTitle': '会话',
   'sessionFocus.defaultWorkspaceTitle': '云端会话',
   'sessionFocus.statusWaitingApproval': '待审批',

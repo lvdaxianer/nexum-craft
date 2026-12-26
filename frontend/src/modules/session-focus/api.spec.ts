@@ -37,4 +37,19 @@ describe('session monitor api', () => {
       skipGlobalLoading: true,
     })
   })
+
+  it('sends comma-separated recentKeys only when non-empty', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ items: [], page: 0, pageSize: 10, hasNext: false, recentItems: [] })
+    await listSessionMonitors(0, 10, undefined, ['workspace:w1', 'quick:q2'])
+    expect(apiClient.get).toHaveBeenCalledWith('/session-monitors', {
+      query: { page: 0, size: 10, recentKeys: 'workspace:w1,quick:q2' },
+      skipGlobalLoading: true,
+    })
+
+    await listSessionMonitors(0, 10, undefined, [])
+    expect(apiClient.get).toHaveBeenLastCalledWith('/session-monitors', {
+      query: { page: 0, size: 10 },
+      skipGlobalLoading: true,
+    })
+  })
 })

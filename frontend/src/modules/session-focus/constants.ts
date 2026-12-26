@@ -1,6 +1,12 @@
 export const MONITOR_DEFAULT_PAGE = 0
 export const MONITOR_PAGE_SIZE = 10
 export const MONITOR_MAX_ITEMS = 10
+export const MONITOR_GROUP_ACTIVE_LIMIT = 5
+export const MONITOR_GROUP_RECENT_LIMIT = 5
+export const MONITOR_RECENT_QUERY_LIMIT = 10
+export const MONITOR_ACTIVE_STATUSES = ['WAITING_APPROVAL', 'WAITING_QUESTION', 'RUNNING'] as const
+export const RECENT_OPENED_MAX_STORED = 20
+export const RECENT_OPENED_STORAGE_PREFIX = 'nexum.sessionFocus.recentOpened'
 export const MONITOR_POLL_INTERVAL_MS = 5000
 export const MONITOR_MAX_BACKOFF_MS = 30000
 
