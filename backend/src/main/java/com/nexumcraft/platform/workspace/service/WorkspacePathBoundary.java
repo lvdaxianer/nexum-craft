@@ -57,6 +57,11 @@ public final class WorkspacePathBoundary {
         return workspaceDirectory(projectId, workspaceId).resolve("other").normalize();
     }
 
+    /** 返回工作区私有运行时目录；该目录不属于源码文件视图。 */
+    public Path runtimeDirectory(String projectId, String workspaceId) {
+        return workspaceDirectory(projectId, workspaceId).resolve(".nexum-runtime").normalize();
+    }
+
     private Path resolveIdentifier(String identifier) {
         return platformRoot.resolve(safeIdentifier(identifier)).normalize();
     }

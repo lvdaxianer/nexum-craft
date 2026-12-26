@@ -54,6 +54,7 @@ public class CodingWorkspaceService {
     private final PlatformUserRepository userRepository;
     private final GitCommitIdentityResolver identityResolver;
     private final WorkspaceCopyOnWriteStorage copyOnWriteStorage;
+    private final WorkspaceRuntimeIsolationService runtimeIsolation;
 
     /** 保留无 outbox 依赖的测试构造方式。 */
     public CodingWorkspaceService(
@@ -61,7 +62,7 @@ public class CodingWorkspaceService {
             WorkspaceRepository workspaceRepository,
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy) {
-        this(platformProperties, workspaceRepository, auditService, accessPolicy, null, null, null, null);
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, null, null, null, null, null);
     }
 
     /**
@@ -79,7 +80,7 @@ public class CodingWorkspaceService {
             WorkspaceAuditService auditService,
             WorkspaceAccessPolicy accessPolicy,
             WorkspaceSyncService syncService) {
-        this(platformProperties, workspaceRepository, auditService, accessPolicy, syncService, null, null, null);
+        this(platformProperties, workspaceRepository, auditService, accessPolicy, syncService, null, null, null, null);
     }
 
     /** 创建带提交人身份解析能力的 Coding 工作区服务。 */
@@ -92,7 +93,8 @@ public class CodingWorkspaceService {
             WorkspaceSyncService syncService,
             PlatformUserRepository userRepository,
             GitCommitIdentityResolver identityResolver,
-            WorkspaceCopyOnWriteStorage copyOnWriteStorage) {
+            WorkspaceCopyOnWriteStorage copyOnWriteStorage,
+            WorkspaceRuntimeIsolationService runtimeIsolation) {
         this.platformProperties = platformProperties;
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
@@ -101,6 +103,7 @@ public class CodingWorkspaceService {
         this.userRepository = userRepository;
         this.identityResolver = identityResolver;
         this.copyOnWriteStorage = copyOnWriteStorage;
+        this.runtimeIsolation = runtimeIsolation;
     }
 
     @Transactional(readOnly = true)
@@ -190,17 +193,25 @@ public class CodingWorkspaceService {
             throw new WorkspaceException(ApiErrorCode.FORBIDDEN, java.util.Map.of("reason", "终端命令不在允许列表中"));
         }
         tokens = decorateCommitCommand(actor, tokens);
+        WorkspaceRuntimeIsolationService.RuntimeContext runtime = runtimeIsolation == null
+                ? null : runtimeIsolation.prepare(workspaceId, root);
+        Process process = null;
         try {
-            Process process = new ProcessBuilder(tokens)
+            ProcessBuilder processBuilder = new ProcessBuilder(tokens)
                     .directory(root.toFile())
-                    .redirectErrorStream(true)
-                    .start();
+                    .redirectErrorStream(true);
+            if (runtime != null) {
+                processBuilder.environment().putAll(runtime.environment());
+            }
+            process = processBuilder.start();
+            if (runtimeIsolation != null) runtimeIsolation.registerProcess(workspaceId, process);
             boolean finished = process.waitFor(10, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
                 throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("reason", "终端命令执行超时"));
             }
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (runtimeIsolation != null) runtimeIsolation.appendLog(workspaceId, "terminal", output);
             List<CodingTerminalLineResponse> lines = terminalLines(output, process.exitValue());
             auditService.record(actor, "CODING_TERMINAL_EXECUTED", workspaceId,
                     "command=" + tokens.getFirst() + ",exitCode=" + process.exitValue());
@@ -210,6 +221,8 @@ public class CodingWorkspaceService {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new WorkspaceException(ApiErrorCode.CONFLICT, java.util.Map.of("reason", "终端命令被中断"));
+        } finally {
+            if (runtimeIsolation != null && process != null) runtimeIsolation.unregisterProcess(workspaceId, process);
         }
     }
 
@@ -392,7 +405,7 @@ public class CodingWorkspaceService {
     private boolean isHiddenRepositoryPath(Path root, Path path) {
         Path relative = root.relativize(path);
         for (Path segment : relative) {
-            if (segment.toString().equals(".git")) {
+            if (segment.toString().equals(".git") || segment.toString().equals(".nexum-runtime")) {
                 return true;
             }
         }
