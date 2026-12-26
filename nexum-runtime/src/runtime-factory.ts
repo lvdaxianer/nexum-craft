@@ -95,6 +95,7 @@ export async function createDeliveryRuntime(
       const runtime = createLocalRuntime({
         persistence,
         dataDirectory: runtimeDataDirectory(),
+        skillRoot: skillStorageRoot(),
         model: modelPort,
         modelConfig: persistence.modelConfig,
         pluginRegistry: createDeliveryPluginRegistry(),
@@ -106,6 +107,7 @@ export async function createDeliveryRuntime(
     const runtime = createLocalRuntime({
       persistence,
       dataDirectory: runtimeDataDirectory(),
+      skillRoot: skillStorageRoot(),
       modelConfig: persistence.modelConfig,
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
@@ -119,5 +121,10 @@ export async function createDeliveryRuntime(
 
 function runtimeDataDirectory(): string | undefined {
   const value = process.env.NEXUM_RUNTIME_ROOT?.trim()
+  return value || undefined
+}
+
+function skillStorageRoot(): string | undefined {
+  const value = process.env.NEXUM_SKILL_STORAGE_ROOT?.trim()
   return value || undefined
 }
