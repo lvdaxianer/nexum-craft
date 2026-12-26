@@ -65,6 +65,7 @@ describe('SessionWorkbenchPage', () => {
       workspaceId: 'workspace-main',
       fingerprint: 'fingerprint-1',
       changed: true,
+      skillVersion: 1,
     })
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
@@ -98,7 +99,7 @@ describe('SessionWorkbenchPage', () => {
   it('retries personal Skill sync and clears the blocking state', async () => {
     const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
       .mockRejectedValueOnce(new Error('首次同步失败'))
-      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-2', changed: true })
+      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
         plugins: [createPinia()],

@@ -42,6 +42,7 @@ export interface WorkspacePersonalSkillSyncRecord {
   workspaceId: string
   fingerprint: string
   changed: boolean
+  skillVersion: number
 }
 
 /**
@@ -53,9 +54,9 @@ export interface WorkspacePersonalSkillSyncRecord {
  * @date 2026-12-26
  */
 export function syncWorkspacePersonalSkillsRequest(workspaceId: string): Promise<WorkspacePersonalSkillSyncRecord> {
-  return apiClient.post<{ workspaceId: string | number; fingerprint: string; changed: boolean }>(
+  return apiClient.post<{ workspaceId: string | number; fingerprint: string; changed: boolean; skillVersion?: number }>(
     `/workspaces/${encodeURIComponent(workspaceId)}/session/personal-skills/sync`,
-  ).then((result) => ({ ...result, workspaceId: String(result.workspaceId) }))
+  ).then((result) => ({ ...result, workspaceId: String(result.workspaceId), skillVersion: Number(result.skillVersion ?? 1) }))
 }
 
 export interface TerminalExecResult {

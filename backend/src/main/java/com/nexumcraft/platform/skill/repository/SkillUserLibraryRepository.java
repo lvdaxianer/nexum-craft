@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 /** 用户个人 Skill 库绑定的持久化端口。 */
 public interface SkillUserLibraryRepository extends JpaRepository<SkillUserLibraryEntry, UUID> {
@@ -19,4 +20,10 @@ public interface SkillUserLibraryRepository extends JpaRepository<SkillUserLibra
     /** 删除用户与指定公共 Skill 的绑定。 */
     void deleteByPlatformIdAndUserIdAndSkillResourceId(
             String platformId, UUID userId, UUID skillResourceId);
+
+    /** 查询绑定指定公共 Skill 的用户，供公共当前版本变化时失效其同步版本。 */
+    @Query("select entry.userId from SkillUserLibraryEntry entry "
+            + "where entry.platformId = :platformId and entry.skillResource.id = :skillResourceId")
+    List<UUID> findUserIdsByPlatformIdAndSkillResourceId(
+            String platformId, UUID skillResourceId);
 }

@@ -8,5 +8,9 @@ import java.util.UUID;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
-public record WorkspacePersonalSkillSyncResponse(UUID workspaceId, String fingerprint, boolean changed) {
+public record WorkspacePersonalSkillSyncResponse(
+        UUID workspaceId, String fingerprint, boolean changed, long skillVersion) {
+    public WorkspacePersonalSkillSyncResponse(UUID workspaceId, String fingerprint, boolean changed) {
+        this(workspaceId, fingerprint, changed, 1L);
+    }
 }

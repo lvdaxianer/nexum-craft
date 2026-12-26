@@ -52,6 +52,9 @@ public class PlatformUser extends BasePlatformEntity {
     @Column(nullable = false)
     private boolean deleted;
 
+    @Column(name = "personal_skill_version", nullable = false)
+    private long personalSkillVersion;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -97,6 +100,7 @@ public class PlatformUser extends BasePlatformEntity {
         this.status = status;
         this.version = 0L;
         this.deleted = false;
+        this.personalSkillVersion = 1L;
     }
 
     /**
@@ -258,5 +262,15 @@ public class PlatformUser extends BasePlatformEntity {
      */
     public boolean isDeleted() {
         return deleted;
+    }
+
+    /** 返回当前用户个人 Skill 集合版本。 */
+    public long getPersonalSkillVersion() {
+        return personalSkillVersion;
+    }
+
+    /** 在个人 Skill 事务内递增集合版本。 */
+    public long advancePersonalSkillVersion() {
+        return ++personalSkillVersion;
     }
 }

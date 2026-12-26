@@ -7,13 +7,18 @@ import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.domain.SessionBindingStatus;
 import com.nexumcraft.platform.session.repository.SessionBindingRepository;
 import com.nexumcraft.platform.session.web.WorkspacePersonalSkillSyncResponse;
+import com.nexumcraft.platform.skill.domain.SkillResource;
+import com.nexumcraft.platform.skill.service.PersonalSkillLibraryService;
+import com.nexumcraft.platform.skill.service.PersonalSkillVersionService;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
 import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 将当前用户个人 Skill 集合同步到项目工作区会话。
@@ -27,16 +32,45 @@ public class WorkspacePersonalSkillSyncService {
     private final WorkspaceAccessPolicy accessPolicy;
     private final PlatformProperties platformProperties;
     private final PersonalSkillRuntimeSynchronizer synchronizer;
+    private final PersonalSkillLibraryService libraryService;
+    private final PersonalSkillVersionService versionService;
+    private final PersonalSkillSyncStateService stateService;
 
     public WorkspacePersonalSkillSyncService(
             SessionBindingRepository bindingRepository,
             WorkspaceAccessPolicy accessPolicy,
             PlatformProperties platformProperties,
             PersonalSkillRuntimeSynchronizer synchronizer) {
+        this(bindingRepository, accessPolicy, platformProperties, synchronizer, null, null, null);
+    }
+
+    public WorkspacePersonalSkillSyncService(
+            SessionBindingRepository bindingRepository,
+            WorkspaceAccessPolicy accessPolicy,
+            PlatformProperties platformProperties,
+            PersonalSkillRuntimeSynchronizer synchronizer,
+            PersonalSkillLibraryService libraryService,
+            PersonalSkillVersionService versionService) {
+        this(bindingRepository, accessPolicy, platformProperties, synchronizer,
+                libraryService, versionService, null);
+    }
+
+    @Autowired
+    public WorkspacePersonalSkillSyncService(
+            SessionBindingRepository bindingRepository,
+            WorkspaceAccessPolicy accessPolicy,
+            PlatformProperties platformProperties,
+            PersonalSkillRuntimeSynchronizer synchronizer,
+            PersonalSkillLibraryService libraryService,
+            PersonalSkillVersionService versionService,
+            PersonalSkillSyncStateService stateService) {
         this.bindingRepository = bindingRepository;
         this.accessPolicy = accessPolicy;
         this.platformProperties = platformProperties;
         this.synchronizer = synchronizer;
+        this.libraryService = libraryService;
+        this.versionService = versionService;
+        this.stateService = stateService;
     }
 
     /**
@@ -48,19 +82,39 @@ public class WorkspacePersonalSkillSyncService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-26
      */
-    @Transactional
     public WorkspacePersonalSkillSyncResponse sync(AuthenticatedUser actor, UUID workspaceId) {
         accessPolicy.requireActiveWorkspace(actor, workspaceId);
         SessionBinding binding = bindingRepository
                 .findByPlatformIdAndWorkspaceIdForUpdate(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
         ensureActive(binding);
+        if (versionService == null) return legacySync(actor, workspaceId, binding);
+        long currentVersion = versionService.currentVersion(actor.platformId(), actor.id());
+        if (Objects.equals(binding.getPersonalSkillVersion(), currentVersion)) {
+            return new WorkspacePersonalSkillSyncResponse(
+                    workspaceId, binding.getPersonalSkillFingerprint(), false, currentVersion);
+        }
+        List<SkillResource> resources = libraryService.list(actor.platformId(), actor.id());
+        PersonalSkillRuntimeSynchronizer.SyncResult result = synchronizer.synchronize(
+                new PersonalSkillRuntimeSynchronizer.SyncTarget(
+                        actor, binding.getSessionId(), binding.getPersonalSkillFingerprint(),
+                        binding.getPersonalSkillNames(), workspacePath(binding), currentVersion), resources);
+        if (!stateService.saveWorkspaceSession(actor, workspaceId, currentVersion, result)) {
+            throw new WorkspaceException(ApiErrorCode.CONFLICT);
+        }
+        return new WorkspacePersonalSkillSyncResponse(
+                workspaceId, result.fingerprint(), result.changed(), currentVersion);
+    }
+
+    /** 保持旧测试构造器和未启用版本迁移时的指纹兼容路径。 */
+    private WorkspacePersonalSkillSyncResponse legacySync(
+            AuthenticatedUser actor, UUID workspaceId, SessionBinding binding) {
         PersonalSkillRuntimeSynchronizer.SyncResult result = synchronizer.synchronize(
                 new PersonalSkillRuntimeSynchronizer.SyncTarget(
                         actor, binding.getSessionId(), binding.getPersonalSkillFingerprint(),
                         binding.getPersonalSkillNames(), workspacePath(binding)));
-        if (result.changed()) recordSnapshot(binding, result);
-        return new WorkspacePersonalSkillSyncResponse(workspaceId, result.fingerprint(), result.changed());
+        if (result.changed()) recordSnapshot(binding, result, 1L);
+        return new WorkspacePersonalSkillSyncResponse(workspaceId, result.fingerprint(), result.changed(), 1L);
     }
 
     /** 拒绝已归档的工作区会话写操作。 */
@@ -76,11 +130,13 @@ public class WorkspacePersonalSkillSyncService {
                 .workspaceDirectory(binding.getProjectId().toString(), binding.getWorkspaceId().toString());
     }
 
-    /** 保存 Runtime 对账完成后的指纹和名称快照。 */
+    /** 兼容旧构造器路径，保存 Runtime 对账完成后的指纹和名称快照。 */
     private void recordSnapshot(
-            SessionBinding binding, PersonalSkillRuntimeSynchronizer.SyncResult result) {
+            SessionBinding binding, PersonalSkillRuntimeSynchronizer.SyncResult result, long skillVersion) {
         binding.recordPersonalSkillFingerprint(result.fingerprint());
         binding.recordPersonalSkillNames(result.skillNames());
+        binding.recordPersonalSkillVersion(skillVersion);
         bindingRepository.saveAndFlush(binding);
     }
+
 }

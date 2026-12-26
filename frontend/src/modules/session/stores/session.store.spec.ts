@@ -112,6 +112,7 @@ describe('quick session store', () => {
       sessionId: 'session-1',
       fingerprint: 'fingerprint-1',
       changed: false,
+      skillVersion: 4,
     })
     const store = useSessionStore()
 

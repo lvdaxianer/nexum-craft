@@ -37,12 +37,14 @@ class PersonalSkillLibraryServiceTest {
 
     @Mock
     private SkillUserLibraryRepository libraryRepository;
+    @Mock
+    private PersonalSkillVersionService versionService;
 
     private PersonalSkillLibraryService service;
 
     @BeforeEach
     void setUp() {
-        service = new PersonalSkillLibraryService(skillRepository, libraryRepository);
+        service = new PersonalSkillLibraryService(skillRepository, libraryRepository, versionService);
     }
 
     @Test
@@ -71,6 +73,23 @@ class PersonalSkillLibraryServiceTest {
         service.add(PLATFORM_ID, USER_ID, marketplace.getId());
 
         verify(libraryRepository).save(any(SkillUserLibraryEntry.class));
+        verify(versionService).increment(PLATFORM_ID, USER_ID);
+    }
+
+    @Test
+    void shouldAdvanceVersionWhenRemovingAnExistingMarketplaceBinding() {
+        SkillResource marketplace = publicSkill(TestIds.id(6L), "marketplace");
+        when(skillRepository.findByPlatformIdAndIdAndDeletedFalse(PLATFORM_ID, marketplace.getId()))
+                .thenReturn(Optional.of(marketplace));
+        when(libraryRepository.findByPlatformIdAndUserIdAndSkillResourceId(
+                PLATFORM_ID, USER_ID, marketplace.getId()))
+                .thenReturn(Optional.of(new SkillUserLibraryEntry(PLATFORM_ID, USER_ID, marketplace)));
+
+        service.remove(PLATFORM_ID, USER_ID, marketplace.getId());
+
+        verify(libraryRepository).deleteByPlatformIdAndUserIdAndSkillResourceId(
+                PLATFORM_ID, USER_ID, marketplace.getId());
+        verify(versionService).increment(PLATFORM_ID, USER_ID);
     }
 
     @Test

@@ -67,6 +67,7 @@ describe('SessionModePage', () => {
       sessionId: 'quick-session-1',
       fingerprint: 'fingerprint-1',
       changed: false,
+      skillVersion: 1,
     })
   })
 
@@ -158,7 +159,7 @@ describe('SessionModePage', () => {
     await router.isReady()
     const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
       .mockRejectedValueOnce(new Error('同步服务暂不可用'))
-      .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true })
+      .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
 
     const wrapper = mountPage(router)
     await flushPromises()

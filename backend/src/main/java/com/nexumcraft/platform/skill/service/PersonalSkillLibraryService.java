@@ -9,6 +9,7 @@ import com.nexumcraft.platform.skill.repository.SkillUserLibraryRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonalSkillLibraryService {
     private final SkillResourceRepository skillRepository;
     private final SkillUserLibraryRepository libraryRepository;
+    private final PersonalSkillVersionService versionService;
 
     /**
      * 创建个人 Skill 库服务。
@@ -27,8 +29,17 @@ public class PersonalSkillLibraryService {
     public PersonalSkillLibraryService(
             SkillResourceRepository skillRepository,
             SkillUserLibraryRepository libraryRepository) {
+        this(skillRepository, libraryRepository, null);
+    }
+
+    @Autowired
+    public PersonalSkillLibraryService(
+            SkillResourceRepository skillRepository,
+            SkillUserLibraryRepository libraryRepository,
+            PersonalSkillVersionService versionService) {
         this.skillRepository = skillRepository;
         this.libraryRepository = libraryRepository;
+        this.versionService = versionService;
     }
 
     /** 查询用户拥有和绑定的个人 Skill，按资源 ID 去重。 */
@@ -55,6 +66,7 @@ public class PersonalSkillLibraryService {
         if (libraryRepository.findByPlatformIdAndUserIdAndSkillResourceId(
                 platformId, userId, skillId).isEmpty()) {
             libraryRepository.save(new SkillUserLibraryEntry(platformId, userId, skill));
+            incrementVersion(platformId, userId);
         }
     }
 
@@ -66,8 +78,12 @@ public class PersonalSkillLibraryService {
             if (!userId.equals(skill.getOwnerId())) throw notFound();
             throw new SkillDomainException(SkillErrorCode.INVALID_STATE);
         }
-        libraryRepository.deleteByPlatformIdAndUserIdAndSkillResourceId(
-                platformId, userId, skillId);
+        if (libraryRepository.findByPlatformIdAndUserIdAndSkillResourceId(
+                platformId, userId, skillId).isPresent()) {
+            libraryRepository.deleteByPlatformIdAndUserIdAndSkillResourceId(
+                    platformId, userId, skillId);
+            incrementVersion(platformId, userId);
+        }
     }
 
     private void addResources(LinkedHashMap<UUID, SkillResource> resources,
@@ -89,5 +105,9 @@ public class PersonalSkillLibraryService {
 
     private SkillDomainException notFound() {
         return new SkillDomainException(SkillErrorCode.NOT_FOUND);
+    }
+
+    private void incrementVersion(String platformId, UUID userId) {
+        if (versionService != null) versionService.increment(platformId, userId);
     }
 }

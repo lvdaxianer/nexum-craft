@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -56,6 +58,13 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, UUID
     @Query("select u from PlatformUser u where u.platformId = :platformId "
             + "and u.id = :id and u.deleted = false")
     Optional<PlatformUser> findByPlatformIdAndId(
+            @Param("platformId") String platformId, @Param("id") UUID id);
+
+    /** 在个人 Skill 变更或同步确认的短事务内锁定用户记录。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from PlatformUser u where u.platformId = :platformId "
+            + "and u.id = :id and u.deleted = false")
+    Optional<PlatformUser> findByPlatformIdAndIdForUpdate(
             @Param("platformId") String platformId, @Param("id") UUID id);
 
     /**

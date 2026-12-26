@@ -63,12 +63,13 @@ describe('quick session API', () => {
   })
 
   it('normalizes the session id returned by the personal Skill sync endpoint', async () => {
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ sessionId: 42, fingerprint: 'fp-42', changed: true })
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ sessionId: 42, fingerprint: 'fp-42', changed: true, skillVersion: 3 })
 
     await expect(syncPersonalSkillsRequest('session/42')).resolves.toEqual({
       sessionId: '42',
       fingerprint: 'fp-42',
       changed: true,
+      skillVersion: 3,
     })
     expect(post).toHaveBeenCalledWith('/sessions/session%2F42/personal-skills/sync')
   })

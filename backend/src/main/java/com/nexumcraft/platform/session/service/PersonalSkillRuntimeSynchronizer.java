@@ -45,13 +45,25 @@ public class PersonalSkillRuntimeSynchronizer {
                 target.actor().platformId(), target.actor().id());
         String fingerprint = fingerprintService.calculate(resources);
         if (Objects.equals(target.storedFingerprint(), fingerprint)) {
-            return new SyncResult(fingerprint, target.previousSkillNames(), false);
+            return new SyncResult(fingerprint, target.previousSkillNames(), false,
+                    target.skillVersion());
         }
+        return synchronizeChanged(target, resources, fingerprint);
+    }
+
+    /** 使用短读事务 materialize 的资源快照执行事务外对账；版本变化时不再重复依赖 fingerprint 短路。 */
+    public SyncResult synchronize(SyncTarget target, List<SkillResource> resources) {
+        String fingerprint = fingerprintService.calculate(resources);
+        return synchronizeChanged(target, resources, fingerprint);
+    }
+
+    private SyncResult synchronizeChanged(
+            SyncTarget target, List<SkillResource> resources, String fingerprint) {
         List<PersonalSkillWorkspaceProvisioner.ProvisionedPersonalSkill> provisioned =
                 provision(resources, target.workspaceDirectory());
         replaceRuntimeSkills(target, provisioned);
         provisioner.cleanupStale(target.workspaceDirectory(), provisioned);
-        return new SyncResult(fingerprint, skillNames(provisioned), true);
+        return new SyncResult(fingerprint, skillNames(provisioned), true, target.skillVersion());
     }
 
     /**
@@ -101,9 +113,23 @@ public class PersonalSkillRuntimeSynchronizer {
             String runtimeSessionId,
             String storedFingerprint,
             List<String> previousSkillNames,
-            Path workspaceDirectory) {
+            Path workspaceDirectory,
+            Long skillVersion) {
+        public SyncTarget(
+                AuthenticatedUser actor,
+                String runtimeSessionId,
+                String storedFingerprint,
+                List<String> previousSkillNames,
+                Path workspaceDirectory) {
+            this(actor, runtimeSessionId, storedFingerprint, previousSkillNames,
+                    workspaceDirectory, null);
+        }
     }
 
-    public record SyncResult(String fingerprint, List<String> skillNames, boolean changed) {
+    public record SyncResult(
+            String fingerprint, List<String> skillNames, boolean changed, Long skillVersion) {
+        public SyncResult(String fingerprint, List<String> skillNames, boolean changed) {
+            this(fingerprint, skillNames, changed, null);
+        }
     }
 }

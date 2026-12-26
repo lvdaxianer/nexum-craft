@@ -48,6 +48,7 @@ export interface PersonalSkillSyncResult {
   sessionId: string
   fingerprint: string
   changed: boolean
+  skillVersion: number
 }
 
 export interface QuickSessionCreateInput {
@@ -236,9 +237,9 @@ export function forkQuickSessionRequest(sessionId: string, idempotencyKey = crea
 
 /** 在进入聊天前同步当前用户个人 Skill，并返回服务端版本指纹。 */
 export function syncPersonalSkillsRequest(sessionId: string): Promise<PersonalSkillSyncResult> {
-  return apiClient.post<{ sessionId: string; fingerprint: string; changed: boolean }>(
+  return apiClient.post<{ sessionId: string; fingerprint: string; changed: boolean; skillVersion?: number }>(
     `/sessions/${encodeURIComponent(sessionId)}/personal-skills/sync`,
-  ).then((result) => ({ ...result, sessionId: String(result.sessionId) }))
+  ).then((result) => ({ ...result, sessionId: String(result.sessionId), skillVersion: Number(result.skillVersion ?? 1) }))
 }
 
 /**
