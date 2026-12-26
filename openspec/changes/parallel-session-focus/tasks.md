@@ -10,7 +10,7 @@
 
 ## 3. 会话监控 Store、订阅调度与缓存模型（任务分支 T3）
 
-- [ ] 3.1 新建 `frontend/src/modules/session-focus/` 基础模块：`types.ts`（目标键严格校验解析与格式化）、`api.ts`（调用 `/session-monitors`）、`cache-preference.ts`（`chatCacheLimit` 默认 10、范围 2–20 本机持久化与小卡片收起偏好）、`monitor.store.ts`（固定 `page=0,size=10` 轮询、页面可见性暂停/恢复、稳定键增量合并保留未变行引用、过期请求序号忽略、失败保留旧列表与 ≤30s 指数退避、`reset` 全量清理）、`progress-hub.ts`（`MAX_LIVE_SSE = 4` 预算、当前聊天 adapter 事件 tap 转发不重复开流、后台高优流分配与超额 abort、`afterSequence` 游标与 `onGap` 快照对齐、事件到状态/进展文本映射、AbortError 正常忽略）；先写 Vitest 假时钟与流测试确认 RED，实现 GREEN 后运行对应单测与 `npm run typecheck` 通过。
+- [x] 3.1 新建 `frontend/src/modules/session-focus/` 基础模块：`types.ts`（目标键严格校验解析与格式化）、`api.ts`（调用 `/session-monitors`）、`cache-preference.ts`（`chatCacheLimit` 默认 10、范围 2–20 本机持久化与小卡片收起偏好）、`monitor.store.ts`（固定 `page=0,size=10` 轮询、页面可见性暂停/恢复、稳定键增量合并保留未变行引用、过期请求序号忽略、失败保留旧列表与 ≤30s 指数退避、`reset` 全量清理）、`progress-hub.ts`（`MAX_LIVE_SSE = 4` 预算、当前聊天 adapter 事件 tap 转发不重复开流、后台高优流分配与超额 abort、`afterSequence` 游标与 `onGap` 快照对齐、事件到状态/进展文本映射、AbortError 正常忽略）；先写 Vitest 假时钟与流测试确认 RED，实现 GREEN 后运行对应单测与 `npm run typecheck` 通过。
 
 ## 4. 联动小卡片、原生聊天抽屉与缓存接入（任务分支 T4）
 
