@@ -104,4 +104,29 @@ class WorkspaceRuntimeIsolationServiceTest {
             service.cleanup(second);
         }
     }
+
+    @Test
+    void preparingAWorkspaceStartsOnlyItsOwnFileChangeQueue() throws Exception {
+        Path firstRoot = Files.createDirectory(temp.resolve("workspace-a"));
+        Path secondRoot = Files.createDirectory(temp.resolve("workspace-b"));
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        service.prepare(first, firstRoot);
+        service.prepare(second, secondRoot);
+
+        Files.createDirectories(firstRoot.resolve("src"));
+        Files.writeString(firstRoot.resolve("src/App.vue"), "AI change");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        List<WorkspaceFileChangeMonitor.FileChange> firstChanges;
+        do {
+            firstChanges = service.drainFileChanges(first);
+            if (firstChanges.isEmpty()) Thread.sleep(50);
+        } while (firstChanges.isEmpty() && System.nanoTime() < deadline);
+
+        assertThat(firstChanges).extracting(WorkspaceFileChangeMonitor.FileChange::workspaceId)
+                .containsOnly(first);
+        assertThat(firstChanges).extracting(WorkspaceFileChangeMonitor.FileChange::path)
+                .contains("src/App.vue");
+        assertThat(service.drainFileChanges(second)).isEmpty();
+    }
 }

@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +27,9 @@ public class WorkspaceRuntimeIsolationService {
     private final WorkspaceFileChangeMonitor fileChangeMonitor;
     private final Map<UUID, RuntimeContext> contexts = new ConcurrentHashMap<>();
     private final Map<UUID, Set<Process>> processes = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<Consumer<WorkspaceFileChangeMonitor.FileChange>>> listeners = new ConcurrentHashMap<>();
+    private final Map<UUID, Queue<WorkspaceFileChangeMonitor.FileChange>> changeQueues = new ConcurrentHashMap<>();
+    private final Set<UUID> monitoringStarted = ConcurrentHashMap.newKeySet();
     private final Set<Integer> allocatedPorts = ConcurrentHashMap.newKeySet();
 
     public WorkspaceRuntimeIsolationService(WorkspaceFileChangeMonitor fileChangeMonitor) {
@@ -37,7 +42,9 @@ public class WorkspaceRuntimeIsolationService {
             throw new WorkspaceStorageException("工作区运行根目录不可用");
         }
         Path root = workspaceRoot.toAbsolutePath().normalize();
-        return contexts.computeIfAbsent(workspaceId, ignored -> createContext(workspaceId, root));
+        RuntimeContext context = contexts.computeIfAbsent(workspaceId, ignored -> createContext(workspaceId, root));
+        ensureMonitoring(context);
+        return context;
     }
 
     public void registerProcess(UUID workspaceId, Process process) {
@@ -59,6 +66,9 @@ public class WorkspaceRuntimeIsolationService {
             if (process.isAlive()) process.destroyForcibly();
         });
         fileChangeMonitor.stop(workspaceId);
+        monitoringStarted.remove(workspaceId);
+        listeners.remove(workspaceId);
+        changeQueues.remove(workspaceId);
         RuntimeContext context = contexts.remove(workspaceId);
         if (context != null) allocatedPorts.remove(context.port());
     }
@@ -66,13 +76,23 @@ public class WorkspaceRuntimeIsolationService {
     public void startFileChangeMonitoring(UUID workspaceId, Path workspaceRoot,
             Consumer<WorkspaceFileChangeMonitor.FileChange> listener) {
         prepare(workspaceId, workspaceRoot);
-        fileChangeMonitor.start(workspaceId, workspaceRoot, listener);
+        listeners.computeIfAbsent(workspaceId, ignored -> ConcurrentHashMap.newKeySet()).add(listener);
     }
 
     public java.util.List<WorkspaceFileChangeMonitor.FileChange> scanFileChanges(UUID workspaceId,
             Path workspaceRoot) {
         prepare(workspaceId, workspaceRoot);
         return fileChangeMonitor.scan(workspaceId, workspaceRoot);
+    }
+
+    /** 取出 AI、编辑器或终端在该工作区产生的文件变化；不会读取其它工作区的队列。 */
+    public List<WorkspaceFileChangeMonitor.FileChange> drainFileChanges(UUID workspaceId) {
+        Queue<WorkspaceFileChangeMonitor.FileChange> queue = changeQueues.get(workspaceId);
+        if (queue == null) return List.of();
+        List<WorkspaceFileChangeMonitor.FileChange> changes = new ArrayList<>();
+        WorkspaceFileChangeMonitor.FileChange change;
+        while ((change = queue.poll()) != null) changes.add(change);
+        return List.copyOf(changes);
     }
 
     public void appendLog(UUID workspaceId, String stream, String content) {
@@ -112,6 +132,23 @@ public class WorkspaceRuntimeIsolationService {
             }
         }
         throw new WorkspaceStorageException("没有可用的工作区运行端口");
+    }
+
+    private void ensureMonitoring(RuntimeContext context) {
+        UUID workspaceId = context.workspaceId();
+        changeQueues.computeIfAbsent(workspaceId, ignored -> new java.util.concurrent.ConcurrentLinkedQueue<>());
+        if (!monitoringStarted.add(workspaceId)) return;
+        try {
+            fileChangeMonitor.start(workspaceId, context.workspaceRoot(), change -> {
+                changeQueues.get(workspaceId).add(change);
+                Set<Consumer<WorkspaceFileChangeMonitor.FileChange>> workspaceListeners = listeners.get(workspaceId);
+                if (workspaceListeners != null) workspaceListeners.forEach(listener -> listener.accept(change));
+            });
+        } catch (RuntimeException exception) {
+            monitoringStarted.remove(workspaceId);
+            changeQueues.remove(workspaceId);
+            throw exception;
+        }
     }
 
     public record RuntimeContext(UUID workspaceId, Path workspaceRoot, Path buildDirectory,
