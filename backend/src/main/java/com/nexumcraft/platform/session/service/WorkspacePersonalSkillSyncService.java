@@ -84,6 +84,12 @@ public class WorkspacePersonalSkillSyncService {
      */
     public WorkspacePersonalSkillSyncResponse sync(AuthenticatedUser actor, UUID workspaceId) {
         accessPolicy.requireActiveWorkspace(actor, workspaceId);
+        if (versionService != null && stateService != null) {
+            PersonalSkillSyncStateService.WorkspaceSessionSnapshot snapshot =
+                    stateService.loadWorkspaceSession(actor, workspaceId);
+            ensureActive(snapshot.status());
+            return syncVersioned(actor, workspaceId, snapshot);
+        }
         SessionBinding binding = bindingRepository
                 .findByPlatformIdAndWorkspaceIdForUpdate(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
@@ -99,6 +105,28 @@ public class WorkspacePersonalSkillSyncService {
                 new PersonalSkillRuntimeSynchronizer.SyncTarget(
                         actor, binding.getSessionId(), binding.getPersonalSkillFingerprint(),
                         binding.getPersonalSkillNames(), workspacePath(binding), currentVersion), resources);
+        if (!stateService.saveWorkspaceSession(actor, workspaceId, currentVersion, result)) {
+            throw new WorkspaceException(ApiErrorCode.CONFLICT);
+        }
+        return new WorkspacePersonalSkillSyncResponse(
+                workspaceId, result.fingerprint(), result.changed(), currentVersion);
+    }
+
+    /** 使用短读事务产生的快照执行版本判断和事务外 Runtime 同步。 */
+    private WorkspacePersonalSkillSyncResponse syncVersioned(
+            AuthenticatedUser actor, UUID workspaceId,
+            PersonalSkillSyncStateService.WorkspaceSessionSnapshot snapshot) {
+        long currentVersion = versionService.currentVersion(actor.platformId(), actor.id());
+        if (Objects.equals(snapshot.personalSkillVersion(), currentVersion)) {
+            return new WorkspacePersonalSkillSyncResponse(
+                    workspaceId, snapshot.personalSkillFingerprint(), false, currentVersion);
+        }
+        List<SkillResource> resources = libraryService.list(actor.platformId(), actor.id());
+        PersonalSkillRuntimeSynchronizer.SyncResult result = synchronizer.synchronize(
+                new PersonalSkillRuntimeSynchronizer.SyncTarget(
+                        actor, snapshot.runtimeSessionId(), snapshot.personalSkillFingerprint(),
+                        snapshot.personalSkillNames(), workspacePath(snapshot.projectId(), workspaceId),
+                        currentVersion), resources);
         if (!stateService.saveWorkspaceSession(actor, workspaceId, currentVersion, result)) {
             throw new WorkspaceException(ApiErrorCode.CONFLICT);
         }
@@ -124,10 +152,20 @@ public class WorkspacePersonalSkillSyncService {
         }
     }
 
+    private void ensureActive(SessionBindingStatus status) {
+        if (status == SessionBindingStatus.ARCHIVED) {
+            throw new WorkspaceException(ApiErrorCode.WORKSPACE_ARCHIVED);
+        }
+    }
+
     /** 仅根据服务端绑定解析工作区物理路径。 */
     private Path workspacePath(SessionBinding binding) {
+        return workspacePath(binding.getProjectId(), binding.getWorkspaceId());
+    }
+
+    private Path workspacePath(UUID projectId, UUID workspaceId) {
         return new WorkspacePathBoundary(platformProperties.getRootDirectory())
-                .workspaceDirectory(binding.getProjectId().toString(), binding.getWorkspaceId().toString());
+                .workspaceDirectory(projectId.toString(), workspaceId.toString());
     }
 
     /** 兼容旧构造器路径，保存 Runtime 对账完成后的指纹和名称快照。 */

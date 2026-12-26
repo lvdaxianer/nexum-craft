@@ -70,6 +70,11 @@ public class PersonalSkillSessionSyncService {
 
     /** 比较用户 Skill 版本；Runtime 和文件操作不在数据库事务或锁内执行。 */
     public PersonalSkillSyncResponse sync(AuthenticatedUser actor, UUID sessionId) {
+        if (versionService != null && stateService != null) {
+            PersonalSkillSyncStateService.QuickSessionSnapshot snapshot =
+                    stateService.loadQuickSession(actor, sessionId);
+            return syncVersioned(actor, sessionId, snapshot);
+        }
         ConversationSession session = sessionRepository
                 .findByPlatformIdAndOwnerIdAndIdForUpdate(actor.platformId(), actor.id(), sessionId)
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
@@ -99,6 +104,28 @@ public class PersonalSkillSessionSyncService {
         return new PersonalSkillSyncResponse(sessionId, result.fingerprint(), result.changed(), currentVersion);
     }
 
+    /** 使用短读事务产生的快照执行版本判断和事务外 Runtime 同步。 */
+    private PersonalSkillSyncResponse syncVersioned(
+            AuthenticatedUser actor, UUID sessionId,
+            PersonalSkillSyncStateService.QuickSessionSnapshot snapshot) {
+        Path workspacePath = validateWorkspacePath(
+                snapshot.workspacePath(), snapshot.workspaceId());
+        long currentVersion = versionService.currentVersion(actor.platformId(), actor.id());
+        if (Objects.equals(snapshot.personalSkillVersion(), currentVersion)) {
+            return new PersonalSkillSyncResponse(
+                    sessionId, snapshot.personalSkillFingerprint(), false, currentVersion);
+        }
+        List<SkillResource> resources = libraryService.list(actor.platformId(), actor.id());
+        PersonalSkillRuntimeSynchronizer.SyncResult result = synchronizer.synchronize(
+                new PersonalSkillRuntimeSynchronizer.SyncTarget(
+                        actor, snapshot.runtimeSessionId(), snapshot.personalSkillFingerprint(),
+                        snapshot.personalSkillNames(), workspacePath, currentVersion), resources);
+        if (!stateService.saveQuickSession(actor, sessionId, currentVersion, result)) {
+            throw new ConversationSessionException(ApiErrorCode.CONFLICT);
+        }
+        return new PersonalSkillSyncResponse(sessionId, result.fingerprint(), result.changed(), currentVersion);
+    }
+
     /** 保持旧测试构造器和未启用版本迁移时的指纹兼容路径。 */
     private PersonalSkillSyncResponse legacySync(
             AuthenticatedUser actor, UUID sessionId, ConversationSession session, Path workspacePath) {
@@ -120,10 +147,14 @@ public class PersonalSkillSessionSyncService {
     }
 
     private Path validateWorkspacePath(ConversationSessionWorkspace workspace, UUID workspaceId) {
+        return validateWorkspacePath(workspace.getPath(), workspaceId);
+    }
+
+    private Path validateWorkspacePath(String workspacePath, UUID workspaceId) {
         try {
             Path expected = new WorkspacePathBoundary(platformProperties.getRootDirectory())
                     .sessionDirectory(workspaceId.toString());
-            Path actual = Path.of(workspace.getPath()).toAbsolutePath().normalize();
+            Path actual = Path.of(workspacePath).toAbsolutePath().normalize();
             if (!actual.equals(expected) || Files.isSymbolicLink(actual)) throw pathFailure();
             return actual;
         } catch (RuntimeException exception) {
