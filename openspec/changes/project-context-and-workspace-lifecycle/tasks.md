@@ -12,8 +12,8 @@
 
 ## 3. Workspace Deletion Lifecycle
 
-- [ ] 3.1 Add explicit deletion confirmation validation, deletion-in-progress protection and idempotent cleanup of workspace sessions/messages, tags, tasks, snapshots, versions, materials, physical directories and Runtime bindings; verify authorization, cancellation, retry and path-boundary tests.
-- [ ] 3.2 Update `apis/workspace-management.md` and affected response/error contracts, and verify confirmed deletion preserves the project and all sibling workspaces while releasing the target resources.
+- [x] 3.1 Add explicit deletion confirmation validation, deletion-in-progress protection and idempotent cleanup of workspace sessions/messages, tags, tasks, snapshots, versions, materials, physical directories and Runtime bindings; verify authorization, cancellation, retry and path-boundary tests.
+- [x] 3.2 Update `apis/workspace-management.md` and affected response/error contracts, and verify confirmed deletion preserves the project and all sibling workspaces while releasing the target resources.
 
 ## 4. Frontend Context and Deletion Interaction
 

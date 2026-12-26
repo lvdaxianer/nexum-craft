@@ -8,7 +8,8 @@ public enum WorkspaceStatus {
     READY("ready"),
     RUNNING("running"),
     PAUSED("paused"),
-    RECOVERING("recovering");
+    RECOVERING("recovering"),
+    DELETING("deleting");
 
     private final String value;
 

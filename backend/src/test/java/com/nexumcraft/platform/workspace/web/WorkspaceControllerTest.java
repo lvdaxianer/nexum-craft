@@ -45,8 +45,13 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.WorkspaceCheckpointService;
+import com.nexumcraft.platform.session.domain.SessionBinding;
+import com.nexumcraft.platform.session.repository.SessionBindingRepository;
+import com.nexumcraft.platform.session.service.NexumSessionGateway;
+import com.nexumcraft.platform.project.domain.ProjectScenario;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncEntry;
 import com.nexumcraft.platform.workspace.domain.WorkspaceSyncOperation;
+import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -135,6 +140,9 @@ class WorkspaceControllerTest {
     private WorkspaceCheckpointService checkpointService;
 
     @Autowired
+    private SessionBindingRepository sessionBindingRepository;
+
+    @Autowired
     private RoleRepository roleRepository;
 
     @Autowired
@@ -149,10 +157,14 @@ class WorkspaceControllerTest {
     @MockBean
     private CaptchaCodeGenerator captchaCodeGenerator;
 
+    @MockBean
+    private NexumSessionGateway nexumSessionGateway;
+
     @BeforeEach
     void prepareData() {
         org.mockito.Mockito.when(captchaCodeGenerator.generate()).thenReturn("ABCD");
         sessionRepository.deleteAll();
+        sessionBindingRepository.deleteAll();
         snapshotRepository.deleteAll();
         taskRepository.deleteAll();
         versionRepository.deleteAll();
@@ -207,6 +219,10 @@ class WorkspaceControllerTest {
         String workspaceId = workspace.path("data").path("id").asText();
         Path workspacePath = Path.of(workspace.path("data").path("path").asText());
         org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(workspacePath));
+        UUID workspaceUuid = UUID.fromString(workspaceId);
+        sessionBindingRepository.saveAndFlush(new SessionBinding(
+                PLATFORM_ID, projectId, workspaceUuid, ProjectScenario.DELIVERY,
+                "runtime-workspace-session", TestIds.id(3L), TestIds.id(4L), "{}", 0L));
 
         mockMvc.perform(get("/api/v1/workspaces").param("projectId", projectId.toString())
                         .header("Authorization", bearer(token)))
@@ -227,11 +243,49 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.data.branch").value("无 Git 分支"));
 
         mockMvc.perform(delete("/api/v1/workspaces/{id}", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmation\":\"DELETE_WORKSPACE\"}")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
+        org.mockito.Mockito.verify(nexumSessionGateway).delete("runtime-workspace-session");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                sessionBindingRepository.findByPlatformIdAndWorkspaceId(PLATFORM_ID, workspaceUuid).isEmpty());
         mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldRequireExplicitConfirmationBeforeDeletingWorkspace() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "删除确认工作区");
+        Path workspacePath = Path.of(workspaceRepository.findById(UUID.fromString(workspaceId)).orElseThrow().getPath());
+
+        mockMvc.perform(delete("/api/v1/workspaces/{id}", workspaceId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmation\":\"DELETE_PROJECT\"}")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        org.junit.jupiter.api.Assertions.assertTrue(workspaceRepository.findById(UUID.fromString(workspaceId)).isPresent());
+        org.junit.jupiter.api.Assertions.assertTrue(Files.isDirectory(workspacePath));
+    }
+
+    @Test
+    void shouldProtectWorkspaceWhileDeletionIsInProgress() throws Exception {
+        String token = login("admin");
+        UUID projectId = projectRepository.findAll().getFirst().getId();
+        String workspaceId = createWorkspaceId(token, projectId, "删除中工作区");
+        WorkspaceConfiguration workspace = workspaceRepository.findById(UUID.fromString(workspaceId)).orElseThrow();
+        workspace.markDeleting();
+        workspaceRepository.saveAndFlush(workspace);
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/branches", workspaceId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("WORKSPACE_DELETING"));
     }
 
     /**

@@ -34,7 +34,7 @@
 | GET | `/api/v1/workspaces/{id}/branches` | Git 工作区查询远程分支 |
 | POST | `/api/v1/workspaces` | 创建工作区并创建初始化任务 |
 | POST | `/api/v1/workspaces/{id}/clone` | 按分支 Fork 工作区配置 |
-| DELETE | `/api/v1/workspaces/{id}` | 删除工作区、任务、快照和目录 |
+| DELETE | `/api/v1/workspaces/{id}` | 显式确认后删除工作区全部受控资源 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` | 取消排队或执行中任务 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/retry` | 重试失败或已取消任务 |
 | GET | `/api/v1/workspaces/{id}/snapshots` | 查询快照 |
@@ -62,6 +62,22 @@
 | POST | `/api/v1/workspaces/{workspaceId}/session/restore` | 恢复已归档会话绑定并重新允许会话写入 |
 
 项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
+
+### 3.1 删除工作区
+
+`DELETE /api/v1/workspaces/{id}` 是不可恢复操作，必须提交显式确认标记：
+
+```http
+DELETE /api/v1/workspaces/<WORKSPACE_ID>
+Authorization: Bearer <ACCESS_TOKEN>
+Content-Type: application/json
+
+{"confirmation":"DELETE_WORKSPACE"}
+```
+
+服务端先将工作区状态置为 `deleting`，再停止并删除对应 Runtime Session，清理工作区会话绑定、任务、快照、同步 outbox、版本 manifest/blob 引用、快照目录和工作区物理目录，最后删除工作区元数据。项目、项目资料和同一项目下的其它工作区不受影响。版本 blob 只有在没有其它版本引用时才会由 blob GC 回收。
+
+缺少请求体、确认字段不是 `DELETE_WORKSPACE` 或确认字段为空返回 `400 VALIDATION_ERROR`，不会开始删除。删除过程中的工作区禁止其它读写操作，返回 `409 WORKSPACE_DELETING`；Runtime、路径或 IO 清理失败时保留 `deleting` 状态，使用相同确认请求重试即可。清理成功返回 `204 No Content`，重复访问已删除工作区返回 `404 NOT_FOUND`。
 
 ### 2.1 会话绑定与多仓库来源上下文
 
@@ -361,7 +377,7 @@ PATCH /api/v1/workspaces/{id}/name
 | `data.type` | string | 必有 | 否 | `git` | 工作区类型 |
 | `data.branch` | string | 必有 | 否 | `develop` | 当前分支摘要 |
 | `data.path` | string | 必有 | 否 | `/data/...` | 服务端工作区路径 |
-| `data.status` | string | 必有 | 否 | `ready` | 工作区状态 |
+| `data.status` | string | 必有 | 否 | `ready` | 工作区状态；删除过程中为 `deleting` |
 | `data.tags` | array<string> | 必有 | 否 | `["开发"]` | 工作区标签 |
 | `data.updatedAt` | string | 必有 | 否 | ISO 8601 | 最后更新时间 |
 | `data.agentTask` | object/null | 必有 | 是 | `null` | 初始化任务摘要 |
@@ -624,6 +640,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | 404 | `NOT_FOUND` | 工作区、项目、任务或快照不存在/不属于当前平台 |
 | 409 | `CONFLICT` | 同项目工作区名称冲突、路径边界或乐观锁冲突 |
 | 409 | `WORKSPACE_TASK_INVALID` | 任务当前状态不允许取消/重试 |
+| 409 | `WORKSPACE_DELETING` | 工作区正在删除，禁止继续访问或写入 |
 | 409 | `NO_CHANGES` | 当前工作副本与最近版本内容一致 |
 | 409 | `VERSION_LIMIT_REACHED` | baseline+manual 达到版本数量上限 |
 | 400 | `BASELINE_IMMUTABLE` | baseline 或内部 checkpoint 不允许删除 |
