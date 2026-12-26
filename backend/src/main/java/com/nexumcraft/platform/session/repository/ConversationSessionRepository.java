@@ -9,11 +9,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 快速会话元数据持久化接口，所有查询都绑定平台和用户范围。 */
 public interface ConversationSessionRepository extends JpaRepository<ConversationSession, UUID> {
@@ -61,18 +61,64 @@ public interface ConversationSessionRepository extends JpaRepository<Conversatio
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
 
-    /** 锁定当前用户会话，防止个人 Skill 同步并发覆盖指纹。 */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select session from ConversationSession session
-            where session.platformId = :platformId
-              and session.ownerId = :ownerId
-              and session.id = :id
-            """)
-    Optional<ConversationSession> findByPlatformIdAndOwnerIdAndIdForUpdate(
-            String platformId, UUID ownerId, UUID id);
-
     Optional<ConversationSession> findByPlatformIdAndId(String platformId, UUID id);
+
+    /**
+     * 以条件更新推进 SSE 检查点，避免使用过期实体触发乐观锁冲突。
+     * 每次调用只开启一个短写事务，并且只接受更大的序号。
+     *
+     * @param platformId 平台标识
+     * @param sessionId 会话标识
+     * @param sequence Runtime 事件序号
+     * @return 实际更新的行数
+     */
+    @Transactional
+    @Modifying
+    @Query(value = """
+            UPDATE conversation_sessions
+               SET last_event_sequence = :sequence,
+                   version = version + 1,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE platform_id = :platformId
+               AND id = :sessionId
+               AND status = 'ACTIVE'
+               AND last_event_sequence < :sequence
+            """, nativeQuery = true)
+    int advanceEventSequence(String platformId, UUID sessionId, long sequence);
+
+    /**
+     * 以用户版本条件写入快速会话的个人 Skill 快照，不使用悲观写锁。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 会话拥有者
+     * @param sessionId 会话标识
+     * @param skillVersion 当前用户 Skill 版本
+     * @param fingerprint Runtime 同步后的指纹
+     * @param skillNames 已同步的 Skill 名称快照
+     * @return 实际更新的行数
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE conversation_sessions
+               SET personal_skill_fingerprint = :fingerprint,
+                   personal_skill_names = :skillNames,
+                   personal_skill_version = :skillVersion,
+                   version = version + 1,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE platform_id = :platformId
+               AND owner_id = :ownerId
+               AND id = :sessionId
+               AND status = 'ACTIVE'
+               AND (personal_skill_version IS NULL
+                    OR personal_skill_version <= :skillVersion)
+            """, nativeQuery = true)
+    int updatePersonalSkillSnapshot(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            @Param("sessionId") UUID sessionId,
+            @Param("skillVersion") long skillVersion,
+            @Param("fingerprint") String fingerprint,
+            @Param("skillNames") String skillNames);
 
     Optional<ConversationSession> findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
             String platformId, UUID ownerId, String idempotencyScope, String idempotencyKey);

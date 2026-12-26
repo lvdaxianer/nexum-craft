@@ -74,7 +74,7 @@ public class WorkspacePersonalSkillSyncService {
     }
 
     /**
-     * 在绑定级写锁下同步个人 Skill，并只在完整成功后保存快照。
+     * 先读取不可变绑定快照，在事务外执行 Runtime 同步，最后在短写事务中复核版本并保存快照。
      *
      * @param actor 当前认证主体
      * @param workspaceId 工作区标识
@@ -91,7 +91,7 @@ public class WorkspacePersonalSkillSyncService {
             return syncVersioned(actor, workspaceId, snapshot);
         }
         SessionBinding binding = bindingRepository
-                .findByPlatformIdAndWorkspaceIdForUpdate(actor.platformId(), workspaceId)
+                .findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
         ensureActive(binding);
         if (versionService == null) return legacySync(actor, workspaceId, binding);

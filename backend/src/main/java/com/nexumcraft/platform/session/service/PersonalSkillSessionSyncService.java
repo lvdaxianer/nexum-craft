@@ -76,7 +76,7 @@ public class PersonalSkillSessionSyncService {
             return syncVersioned(actor, sessionId, snapshot);
         }
         ConversationSession session = sessionRepository
-                .findByPlatformIdAndOwnerIdAndIdForUpdate(actor.platformId(), actor.id(), sessionId)
+                .findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId)
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
         if (session.isArchived()) {
             throw new ConversationSessionException(ApiErrorCode.WORKSPACE_ARCHIVED);

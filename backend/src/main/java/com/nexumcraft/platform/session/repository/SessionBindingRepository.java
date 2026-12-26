@@ -7,8 +7,6 @@ import java.util.UUID;
 import com.nexumcraft.platform.session.domain.SessionBinding;
 import com.nexumcraft.platform.session.monitor.SessionMonitorCandidateQuery;
 import com.nexumcraft.platform.session.monitor.WorkspaceMonitorCandidate;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.domain.Pageable;
@@ -66,22 +64,6 @@ public interface SessionBindingRepository extends JpaRepository<SessionBinding, 
             @Param("workspaceIds") List<UUID> workspaceIds,
             Pageable pageable);
 
-    /**
-     * 锁定工作区绑定，防止个人 Skill 对账并发覆盖快照。
-     *
-     * @param platformId 平台标识
-     * @param workspaceId 工作区标识
-     * @return 当前平台工作区绑定
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select binding from SessionBinding binding
-            where binding.platformId = :platformId
-              and binding.workspaceId = :workspaceId
-            """)
-    Optional<SessionBinding> findByPlatformIdAndWorkspaceIdForUpdate(
-            String platformId, UUID workspaceId);
-
     @Modifying
     @Query(value = """
             UPDATE nexum_session_bindings
@@ -94,4 +76,35 @@ public interface SessionBindingRepository extends JpaRepository<SessionBinding, 
                AND last_event_sequence < :sequence
             """, nativeQuery = true)
     int advanceEventSequence(String platformId, UUID workspaceId, long sequence);
+
+    /**
+     * 以用户版本条件写入工作区的个人 Skill 快照，不使用悲观写锁。
+     *
+     * @param platformId 平台标识
+     * @param workspaceId 工作区标识
+     * @param skillVersion 当前用户 Skill 版本
+     * @param fingerprint Runtime 同步后的指纹
+     * @param skillNames 已同步的 Skill 名称快照
+     * @return 实际更新的行数
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE nexum_session_bindings
+               SET personal_skill_fingerprint = :fingerprint,
+                   personal_skill_names = :skillNames,
+                   personal_skill_version = :skillVersion,
+                   version = version + 1,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE platform_id = :platformId
+               AND workspace_id = :workspaceId
+               AND status = 'ACTIVE'
+               AND (personal_skill_version IS NULL
+                    OR personal_skill_version <= :skillVersion)
+            """, nativeQuery = true)
+    int updatePersonalSkillSnapshot(
+            @Param("platformId") String platformId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("skillVersion") long skillVersion,
+            @Param("fingerprint") String fingerprint,
+            @Param("skillNames") String skillNames);
 }

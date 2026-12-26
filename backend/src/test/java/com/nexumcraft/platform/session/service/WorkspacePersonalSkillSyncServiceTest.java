@@ -56,7 +56,7 @@ class WorkspacePersonalSkillSyncServiceTest {
         binding = new SessionBinding(
                 PLATFORM_ID, TestIds.id(11L), WORKSPACE_ID, ProjectScenario.QA,
                 "runtime-session", TestIds.id(12L), TestIds.id(13L), "{}", 0L);
-        lenient().when(bindingRepository.findByPlatformIdAndWorkspaceIdForUpdate(PLATFORM_ID, WORKSPACE_ID))
+        lenient().when(bindingRepository.findByPlatformIdAndWorkspaceId(PLATFORM_ID, WORKSPACE_ID))
                 .thenReturn(Optional.of(binding));
         lenient().when(platformProperties.getRootDirectory()).thenReturn("/srv/nexum");
     }
@@ -96,7 +96,7 @@ class WorkspacePersonalSkillSyncServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 WorkspaceException.class, () -> service.sync(actor, WORKSPACE_ID));
 
-        verify(bindingRepository, never()).findByPlatformIdAndWorkspaceIdForUpdate(any(), any());
+        verify(bindingRepository, never()).findByPlatformIdAndWorkspaceId(any(), any());
         verify(synchronizer, never()).synchronize(any());
     }
 }

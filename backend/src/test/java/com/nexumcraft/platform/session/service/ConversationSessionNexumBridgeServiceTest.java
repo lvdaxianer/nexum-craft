@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +53,7 @@ class ConversationSessionNexumBridgeServiceTest {
         });
         runtime.start();
         when(session.getId()).thenReturn(TestIds.id(41L));
+        when(session.getPlatformId()).thenReturn(actor.platformId());
         when(session.getRuntimeSessionId()).thenReturn("runtime-1");
         when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
         when(repository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), TestIds.id(41L)))
@@ -141,8 +143,8 @@ class ConversationSessionNexumBridgeServiceTest {
 
         service.proxy(actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
 
-        verify(session).recordEventSequence(7L);
-        verify(repository).saveAndFlush(session);
+        verify(repository).advanceEventSequence(actor.platformId(), TestIds.id(41L), 7L);
+        verify(repository, never()).saveAndFlush(any());
         assertThat(response.getContentAsString()).contains("sequence");
     }
 

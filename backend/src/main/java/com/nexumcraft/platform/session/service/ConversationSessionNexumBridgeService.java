@@ -216,8 +216,8 @@ public class ConversationSessionNexumBridgeService {
                 JsonNode event = objectMapper.readTree(line.substring(5).trim());
                 JsonNode sequence = event == null ? null : event.get("sequence");
                 if (sequence != null && sequence.canConvertToLong()) {
-                    session.recordEventSequence(sequence.longValue());
-                    sessionRepository.saveAndFlush(session);
+                    sessionRepository.advanceEventSequence(
+                            session.getPlatformId(), session.getId(), sequence.longValue());
                 }
             } catch (IOException ignored) {
                 // 单个无法解析的 data 事件不应中断已经建立的 SSE 连接。

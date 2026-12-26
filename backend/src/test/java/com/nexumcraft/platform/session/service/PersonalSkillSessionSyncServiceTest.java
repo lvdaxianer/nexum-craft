@@ -60,7 +60,7 @@ class PersonalSkillSessionSyncServiceTest {
         service = new PersonalSkillSessionSyncService(
                 sessionRepository, workspaceRepository, platformProperties, synchronizer);
         actor = new AuthenticatedUser(USER_ID, PLATFORM_ID, "alice", Set.of(), Set.of());
-        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdForUpdate(
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(
                 PLATFORM_ID, USER_ID, SESSION_ID)).thenReturn(Optional.of(session));
         when(session.getWorkspaceId()).thenReturn(WORKSPACE_ID);
         when(session.isArchived()).thenReturn(false);
