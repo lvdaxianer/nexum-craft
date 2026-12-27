@@ -12,8 +12,8 @@
 
 ## 3. Quick session and workspace route integration
 
-- [ ] 3.1 Change the quick session page/pane to register its loaded session metadata and wrapped adapter with the runtime registry instead of rendering a page-owned Chat Surface; verify quick-session tests cover route switching, archived/read-only state, and history recovery.
-- [ ] 3.2 Change the workspace session page to register its binding immediately after it resolves, keep source preparation behavior intact, and render the shared runtime slot; verify workspace tests cover binding changes, stale binding responses, archived state, and task continuation after leaving.
+- [x] 3.1 Change the quick session page/pane to register its loaded session metadata and wrapped adapter with the runtime registry instead of rendering a page-owned Chat Surface; verify quick-session tests cover route switching, archived/read-only state, and history recovery.
+- [x] 3.2 Change the workspace session page to register its binding immediately after it resolves, keep source preparation behavior intact, and render the shared runtime slot; verify workspace tests cover binding changes, stale binding responses, archived state, and task continuation after leaving.
 
 ## 4. Skill synchronization decoupling
 

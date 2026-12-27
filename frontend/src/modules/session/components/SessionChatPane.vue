@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
-import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import { createQuickSessionNexumAdapter } from '../api'
 import { getQuickSessionRequest, type QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import { useI18n } from '@/i18n'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
 import { withQuickSessionAutoTitle } from '../quick-session-adapter'
+import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const { t } = useI18n()
 
@@ -24,8 +24,42 @@ const adapter = shallowRef<ChatProtocolAdapter | null>(null)
 const loading = shallowRef(false)
 const errorMessage = shallowRef('')
 let requestSerial = 0
+let runtimeKey = ''
 
 const title = computed(() => sessionStore.getSessionById(props.sessionId)?.title ?? session.value?.title ?? t('session.fallbackTitle'))
+
+/**
+ * 仅清理本组件注册的前台目标，避免旧路由的异步收尾覆盖新页面。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function clearRuntimeTarget(): void {
+  if (runtimeKey && sessionRuntime.activeTarget.value?.key === runtimeKey) sessionRuntime.deactivate()
+  runtimeKey = ''
+}
+
+/**
+ * 将已加载的快速会话注册到共享聊天运行时。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function activateRuntimeTarget(): void {
+  if (!session.value || !adapter.value || props.readOnly || session.value.status === 'ARCHIVED') return
+  runtimeKey = `quick:${session.value.id}`
+  sessionRuntime.activate({
+    key: runtimeKey,
+    sessionId: session.value.id,
+    adapter: adapter.value,
+    slotSelector: '#session-runtime-slot',
+    title: session.value.title,
+    readOnly: false,
+    composerDisabledHint: props.composerDisabledHint,
+  })
+}
 
 /**
  * 加载当前会话并建立同源聊天连接。
@@ -36,6 +70,7 @@ const title = computed(() => sessionStore.getSessionById(props.sessionId)?.title
 async function loadSession(): Promise<void> {
   const sessionId = props.sessionId
   const serial = ++requestSerial
+  clearRuntimeTarget()
   adapter.value = null
   errorMessage.value = ''
   session.value = null
@@ -50,6 +85,7 @@ async function loadSession(): Promise<void> {
         title: () => title.value,
       })
       adapter.value = withQuickSessionAutoTitle(sessionId, current, notifyingAdapter)
+      activateRuntimeTarget()
     }
   } catch (error) {
     if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : t('session.loadFailed')
@@ -69,7 +105,11 @@ function retry(): void {
 }
 
 watch(() => [props.sessionId, props.readOnly], loadSession, { immediate: true })
-onBeforeUnmount(() => { requestSerial += 1 })
+watch(() => props.composerDisabledHint, () => activateRuntimeTarget())
+onBeforeUnmount(() => {
+  requestSerial += 1
+  clearRuntimeTarget()
+})
 </script>
 
 <template>
@@ -95,7 +135,7 @@ onBeforeUnmount(() => { requestSerial += 1 })
         <strong>{{ t('session.archivedTitle') }}</strong>
         <span>{{ t('session.archivedDesc') }}</span>
       </div>
-      <AgentChatSurface v-else :session-id="session.id" :adapter="adapter ?? undefined" :title="session.title" :composer-disabled-hint="props.composerDisabledHint" />
+      <div v-else id="session-runtime-slot" class="session-chat-pane__runtime-slot" data-testid="session-runtime-slot"></div>
     </div>
   </section>
 </template>
@@ -131,6 +171,7 @@ h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); fo
   padding: 0.85rem;
 }
 .session-chat-pane__body :deep(.agent-chat-surface) { min-height: 0; flex: 1; }
+.session-chat-pane__runtime-slot { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 
 .session-chat-pane__state,
 .session-chat-pane__archived {
