@@ -37,6 +37,19 @@ describe("Nexum Runtime startup contract", () => {
     expect(result.code).not.toBe(0)
     expect(result.output).toContain("NEXUM_DATABASE_URL is required")
   })
+
+  test("fails fast when the Runtime database differs from the platform database", async () => {
+    const result = await startWith({
+      NEXUM_AUTH_TOKEN: "test-token",
+      NEXUM_PORT: "0",
+      NEXUM_DATABASE_URL: "postgresql://nexum:runtime-secret@127.0.0.1:5432/nexum_runtime",
+      NEXUM_PLATFORM_DATABASE_URL: "jdbc:postgresql://127.0.0.1:5432/nexum_craft_backend",
+    })
+
+    expect(result.code).not.toBe(0)
+    expect(result.output).toContain("NEXUM_DATABASE_URL 与平台数据库不一致")
+    expect(result.output).not.toContain("runtime-secret")
+  })
 })
 
 async function startWith(overrides: Record<string, string>): Promise<{ code: number; output: string }> {
@@ -45,6 +58,7 @@ async function startWith(overrides: Record<string, string>): Promise<{ code: num
     "NEXUM_AUTH_TOKEN",
     "NEXUM_PORT",
     "NEXUM_DATABASE_URL",
+    "NEXUM_PLATFORM_DATABASE_URL",
     "NEXUM_DB_MAX_CONNECTIONS",
     "NEXUM_DB_CONNECT_TIMEOUT_MS",
     "NEXUM_DB_QUERY_TIMEOUT_MS",
