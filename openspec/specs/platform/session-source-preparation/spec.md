@@ -8,7 +8,7 @@
 
 ### Requirement: Fork sessions receive a platform-generated source task
 
-系统 SHALL 在新工作区会话准备完成后发送平台生成的 AI 来源准备任务；已有工作区只有在用户发起同步时才发送增量任务。任务 SHALL 为每个仓库明确来源、目标相对目录 `git/<repo-name>` 和用户选择的分支，消息 SHALL 只发送一次。
+系统 SHALL 在新工作区会话准备完成后发送平台生成的 AI 来源准备任务；已有工作区只有在用户发起同步时才发送增量任务。任务 SHALL 为每个仓库明确来源、目标相对目录 `git/<repo-name>` 和用户选择的分支，消息 SHALL 只发送一次。会话刷新或恢复时，系统 SHALL 以工作区真实文件树中已存在的目标目录作为已完成依据，不得因服务端遗留的处理中状态重新展示或发送已完成仓库任务。
 
 #### Scenario: Start a multi-repository Git Fork session
 
@@ -23,7 +23,12 @@
 #### Scenario: Resume a Git Fork session
 
 - **WHEN** 用户刷新或再次进入已经消费过来源准备任务的会话
-- **THEN** 系统不重复发送已经完成的仓库任务，只保留失败或待同步仓库的重试入口
+- **THEN** 系统根据工作区真实文件树恢复已落地仓库为完成状态，不重复发送已经完成的仓库任务，只保留失败或待同步仓库的重试入口
+
+#### Scenario: Refresh after all repositories are cloned
+
+- **WHEN** A、B 仓库已经分别落地到 `git/A`、`git/B`，但会话绑定仍返回旧的 `PROCESSING` 状态，用户刷新会话页
+- **THEN** 页面不得再次显示 A、B 为“AI 处理中”，且不得重新发送 A、B 的 Clone/Checkout 指令
 
 #### Scenario: Start a Git Fork without a source address
 
