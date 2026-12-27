@@ -49,6 +49,26 @@ describe('SessionListPane', () => {
     expect(wrapper.findAll('.session-row')).toHaveLength(1)
   })
 
+  it('keeps the existing session rows usable when a background refresh times out', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: {
+      items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1,
+      hasNext: false, loading: false, error: '请求超时，请稍后重试。',
+    } })
+    const wrapper = mount(SessionListPane, {
+      props: { activeSessionId: 'session-1', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    expect(wrapper.findAll('.session-row')).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('[role="status"]').text()).toContain('请求超时')
+
+    await wrapper.get('[role="status"] button').trigger('click')
+    expect(store.loading).toBe(true)
+  })
+
   it('offers a clear-filters action when a filter returns no sessions', async () => {
     const pinia = createPinia()
     const store = useSessionStore(pinia)

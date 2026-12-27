@@ -32,7 +32,7 @@ describe('SessionRuntimeHost', () => {
     document.querySelector('#session-runtime-stash')?.remove()
   })
 
-  it('keeps each chat surface mounted while switching the active target', async () => {
+  it('mounts only the active chat surface while switching targets', async () => {
     const slot = document.createElement('div')
     slot.id = 'runtime-slot'
     document.body.append(slot)
@@ -42,22 +42,18 @@ describe('SessionRuntimeHost', () => {
 
     sessionRuntime.activate({ key: 'quick:q1', sessionId: 'runtime-1', adapter, slotSelector: '#runtime-slot' })
     await nextTick()
-    const firstElement = slot.querySelector('nexum-chat')
-
     sessionRuntime.activate({ key: 'quick:q2', sessionId: 'runtime-2', adapter, slotSelector: '#runtime-slot' })
     await nextTick()
 
     expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(true)
-    expect(slot.querySelector('nexum-chat')).toBe(firstElement)
-    expect(document.querySelectorAll('nexum-chat')).toHaveLength(2)
-    expect([...document.querySelectorAll('nexum-chat')].map((item) => item.getAttribute('session-id'))).toEqual(['runtime-1', 'runtime-2'])
+    expect(document.querySelectorAll('nexum-chat')).toHaveLength(1)
+    expect(document.querySelector('nexum-chat')?.getAttribute('session-id')).toBe('runtime-2')
 
     sessionRuntime.deactivate()
     await nextTick()
 
-    expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(true)
-    expect(document.querySelectorAll('nexum-chat')).toHaveLength(2)
-    expect([...document.querySelectorAll('nexum-chat')].map((item) => item.getAttribute('session-id'))).toEqual(['runtime-1', 'runtime-2'])
+    expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(false)
+    expect(document.querySelectorAll('nexum-chat')).toHaveLength(0)
   })
 
   it('moves the same chat surface to the persistent stash while the route slot is absent', async () => {

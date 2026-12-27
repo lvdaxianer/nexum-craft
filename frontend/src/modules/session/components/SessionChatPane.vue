@@ -59,7 +59,7 @@ async function loadSession(): Promise<void> {
   const sessionId = props.sessionId
   const serial = ++requestSerial
   // 先撤销旧的前台目标，避免新路由尚未完成加载时仍把输入发送到旧会话。
-  // 共享 Host 会保留旧 ChatSurface，因此这不会取消后台任务或销毁 SSE。
+  // 前台 ChatSurface 会被替换；后台任务由服务端独立运行，回来时通过 state/messages/events 恢复。
   sessionRuntime.deactivate()
   adapter.value = null
   errorMessage.value = ''

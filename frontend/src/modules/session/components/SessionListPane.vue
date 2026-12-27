@@ -329,7 +329,7 @@ async function renameSession(id: string, title: string): Promise<void> {
 
     <div class="session-list-pane__body">
       <ListSkeleton v-if="sessionStore.loading && !sessionStore.items.length" variant="row" :count="5" />
-      <div v-else-if="sessionStore.errorMessage" class="session-list-pane__error" role="alert">
+      <div v-else-if="!sessionStore.items.length && sessionStore.errorMessage" class="session-list-pane__error" role="alert">
         <strong>{{ t('session.listLoadFailed') }}</strong>
         <span>{{ sessionStore.errorMessage }}</span>
         <button type="button" @click="retryList">{{ t('session.reload') }}</button>
@@ -338,7 +338,12 @@ async function renameSession(id: string, title: string): Promise<void> {
         <button v-if="props.hasFilters" data-testid="clear-filters" type="button" @click="emit('clear-filters')">{{ t('common.clearFilters') }}</button>
         <button v-else-if="!props.archived" type="button" @click="emit('create')">{{ t('session.createFirst') }}</button>
       </ListEmpty>
-      <nav v-else class="session-list" :aria-label="t('session.navAria')">
+      <template v-else>
+        <div v-if="sessionStore.errorMessage" class="session-list-pane__stale-error" role="status" aria-live="polite">
+          <span>{{ sessionStore.errorMessage }}</span>
+          <button type="button" @click="retryList">{{ t('session.reload') }}</button>
+        </div>
+        <nav class="session-list" :aria-label="t('session.navAria')">
         <article
           v-for="session in sessionStore.items"
           :key="session.id"
@@ -410,7 +415,8 @@ async function renameSession(id: string, title: string): Promise<void> {
             <span v-if="!sessionStore.tags.length" class="session-tags-menu__empty">{{ t('session.createTagFirst') }}</span>
           </div>
         </article>
-      </nav>
+        </nav>
+      </template>
     </div>
 
     <div v-if="props.archived && selectionMode" class="session-batch-bar" data-testid="batch-delete-bar">
@@ -792,6 +798,23 @@ h1 {
 
 .session-list-pane__error span { color: var(--color-text-secondary); }
 .session-list-pane__error button { width: fit-content; padding: 0.4rem 0.6rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); cursor: pointer; font: inherit; }
+
+.session-list-pane__stale-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0 0.15rem 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 0.66rem;
+}
+
+.session-list-pane__stale-error span { overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.session-list-pane__stale-error button { flex: 0 0 auto; border: 0; background: transparent; color: var(--color-danger); cursor: pointer; font: inherit; font-weight: 750; }
 
 @media (max-width: 56rem) {
   .session-list-pane__header { padding-inline: 0.85rem; }

@@ -1,40 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
-import { sessionRuntime, type SessionRuntimeTarget } from './session-runtime'
+import { sessionRuntime } from './session-runtime'
 
 const target = computed(() => sessionRuntime.activeTarget.value)
 const slotAvailable = ref(false)
 const teleportTarget = ref('body')
 const STASH_SELECTOR = '#session-runtime-stash'
-const cachedTargets = shallowRef<SessionRuntimeTarget[]>([])
 const activeKey = computed(() => target.value?.key ?? '')
-
-/**
- * 为每个聊天目标保留一个独立的 ChatSurface 实例，切换时只改变可见性。
- *
- * @param nextTarget 当前激活目标
- * @return 无返回值
- */
-function rememberTarget(nextTarget: SessionRuntimeTarget | null): void {
-  if (!nextTarget) return
-  const existingIndex = cachedTargets.value.findIndex((item) => item.key === nextTarget.key)
-  if (existingIndex === -1) {
-    cachedTargets.value = [...cachedTargets.value, nextTarget]
-    return
-  }
-  if (cachedTargets.value[existingIndex] === nextTarget) return
-  const nextTargets = [...cachedTargets.value]
-  nextTargets[existingIndex] = nextTarget
-  cachedTargets.value = nextTargets
-}
 
 const targetSelector = computed(() => target.value?.slotSelector || STASH_SELECTOR)
 
 /**
  * 检查当前路由是否已经渲染出聊天挂载槽位。
  *
- * 槽位短暂不存在时保留聊天组件本身，避免切换路由时销毁并重新建立 SSE。
+ * 槽位短暂不存在时先把当前聊天组件放入 stash，避免路由切换过程中丢失当前界面。
+ * 会话切换会主动重建当前 ChatSurface；后端任务不依赖前端 SSE 存活，回来时由 state/messages/events 恢复。
  */
 async function refreshSlotAvailability(): Promise<void> {
   await nextTick()
@@ -44,13 +25,22 @@ async function refreshSlotAvailability(): Promise<void> {
   teleportTarget.value = routeSlot ? targetSelector.value : stash ? STASH_SELECTOR : ''
 }
 
+function slotTargetChanged(): boolean {
+  const routeSlot = document.querySelector(targetSelector.value)
+  const stash = document.querySelector(STASH_SELECTOR)
+  const nextAvailable = Boolean(routeSlot || stash)
+  const nextTarget = routeSlot ? targetSelector.value : stash ? STASH_SELECTOR : ''
+  return nextAvailable !== slotAvailable.value || nextTarget !== teleportTarget.value
+}
+
 watch([targetSelector, target], refreshSlotAvailability, { immediate: true })
-watch(target, rememberTarget, { immediate: true })
 
 let domObserver: MutationObserver | null = null
 
 onMounted(() => {
-  domObserver = new MutationObserver(() => void refreshSlotAvailability())
+  domObserver = new MutationObserver(() => {
+    if (slotTargetChanged()) void refreshSlotAvailability()
+  })
   domObserver.observe(document.body, { childList: true, subtree: true })
   void refreshSlotAvailability()
 })
@@ -64,17 +54,12 @@ onBeforeUnmount(() => {
 <template>
   <Teleport :to="teleportTarget" :disabled="!slotAvailable">
     <div v-show="Boolean(activeKey)" class="session-runtime-host">
-      <div
-        v-for="entry in cachedTargets"
-        :key="entry.key"
-        v-show="entry.key === activeKey"
-        class="session-runtime-host__entry"
-      >
+      <div v-if="target" :key="activeKey" class="session-runtime-host__entry">
         <AgentChatSurface
-          :session-id="entry.sessionId"
-          :adapter="entry.adapter"
-          :title="entry.title || ''"
-          :composer-disabled-hint="entry.composerDisabledHint"
+          :session-id="target.sessionId"
+          :adapter="target.adapter"
+          :title="target.title || ''"
+          :composer-disabled-hint="target.composerDisabledHint"
         />
       </div>
     </div>
