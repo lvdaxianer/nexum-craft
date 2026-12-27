@@ -97,6 +97,16 @@ describe('SessionChatPane', () => {
     })
   })
 
+  it('keeps the active runtime target when the route pane is unmounted', async () => {
+    const { wrapper } = mountChat(session())
+    await flushPromises()
+
+    expect(sessionRuntime.activeTarget.value?.key).toBe('quick:session-1')
+    wrapper.unmount()
+
+    expect(sessionRuntime.activeTarget.value?.key).toBe('quick:session-1')
+  })
+
   it('does not overwrite a title that was manually changed before sending', async () => {
     const { store, wrapper } = mountChat(session())
     const rename = vi.spyOn(store, 'renameSession').mockResolvedValue(session({ title: '人工标题', titleSource: 'MANUAL' }))

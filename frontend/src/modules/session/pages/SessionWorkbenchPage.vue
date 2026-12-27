@@ -235,7 +235,8 @@ async function loadSession(): Promise<void> {
     sessionBinding.value = binding
     sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
     if (binding.status === 'ARCHIVED') {
-      clearRuntimeTarget()
+      sessionRuntime.deactivate()
+      runtimeKey = ''
       sessionAdapter.value = null
     }
     if (binding.status !== 'ARCHIVED') {
