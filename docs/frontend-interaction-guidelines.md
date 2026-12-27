@@ -5,6 +5,9 @@
 - 所有 API 请求统一经过 `frontend/src/api/client.ts`，由 `beginGlobalLoading()` 维护全局请求计数。
 - 全局 Loading 使用 `GlobalLoadingIndicator.vue` 展示为 Element Plus 全屏居中 Loading 遮罩（`ElLoading.service`），不再使用顶部横幅。
 - 请求开始后约 180ms 才展示，避免短请求闪烁；所有请求结束后延迟关闭，避免并发请求造成状态抖动。后台轮询请求必须传 `skipGlobalLoading: true`。
+- 除 `ApiClient` 自动接入外，页面、store 或其他非请求异步操作统一复用 `frontend/src/components/feedback/global-loading.ts` 导出的方法，不要自行再写全屏遮罩：
+  - `beginGlobalLoading(text?): () => void`：手动开始，返回的停止函数必须放在 `finally` 中调用；支持传入自定义文案（如 `'导出中…'`）。
+  - `withGlobalLoading(task, text?): Promise<T>`：自动包裹异步操作，完成或抛错都会释放 Loading。并发调用共享同一计数与遮罩，不会互相提前关闭。
 - 发起请求的按钮仍需保留局部 Loading 和禁用状态，防止重复提交并明确反馈具体操作。
 - 失败、超时或取消后必须恢复可操作状态，并保留当前页面内容和用户输入。
 

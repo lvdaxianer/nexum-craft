@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { ElLoading, type LoadingInstance } from 'element-plus'
-import { globalLoadingVisible } from './global-loading'
+import { globalLoadingText, globalLoadingVisible } from './global-loading'
 import { useI18n } from '@/i18n'
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
+const displayText = computed(() => globalLoadingText.value || t('cp.loading'))
 let loadingInstance: LoadingInstance | null = null
 
 function syncFullscreenLoading(visible: boolean): void {
@@ -12,18 +13,27 @@ function syncFullscreenLoading(visible: boolean): void {
     loadingInstance = ElLoading.service({
       fullscreen: true,
       lock: true,
-      text: t('cp.loading'),
+      text: displayText.value,
       background: 'color-mix(in srgb, var(--color-surface) 80%, transparent)',
     })
     return
   }
-  if (!visible && loadingInstance) {
-    loadingInstance.close()
-    loadingInstance = null
+  if (loadingInstance) {
+    loadingInstance.setText(displayText.value)
+    if (!visible) {
+      loadingInstance.close()
+      loadingInstance = null
+    }
   }
 }
 
-watch(globalLoadingVisible, syncFullscreenLoading, { immediate: true })
+watch([globalLoadingVisible, displayText], ([visible]) => {
+  syncFullscreenLoading(visible)
+}, { immediate: true })
+
+watch(locale, () => {
+  if (loadingInstance) loadingInstance.setText(displayText.value)
+})
 
 onBeforeUnmount(() => {
   loadingInstance?.close()
@@ -36,7 +46,7 @@ onBeforeUnmount(() => {
     class="global-loading-live"
     role="status"
     aria-live="polite"
-  >{{ globalLoadingVisible ? t('cp.loading') : '' }}</div>
+  >{{ globalLoadingVisible ? displayText : '' }}</div>
 </template>
 
 <style lang="scss" scoped>
