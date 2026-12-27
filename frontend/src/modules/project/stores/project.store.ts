@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, updateProjectRepositoriesRequest, type ProjectInput, type ProjectMetadataInput, type ProjectProvisionInput, type ProjectRepositoryInput, type ProjectRepositoryRecord } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, updateProjectRepositoriesRequest, DEFAULT_PROJECT_PAGE, DEFAULT_PROJECT_PAGE_SIZE, MAX_PROJECT_PAGE_SIZE, type ProjectInput, type ProjectListQuery, type ProjectMetadataInput, type ProjectPage, type ProjectProvisionInput, type ProjectRepositoryInput, type ProjectRepositoryRecord } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 import { translate } from '@/i18n'
 
@@ -46,6 +46,14 @@ export interface ProjectDetailState {
   revision: number
 }
 
+const emptyProjectPage: ProjectPage = {
+  items: [],
+  page: DEFAULT_PROJECT_PAGE,
+  pageSize: DEFAULT_PROJECT_PAGE_SIZE,
+  total: 0,
+  totalPages: 0,
+}
+
 export const projectTypeLabels: Record<ProjectType, string> = {
   get git() { return translate('ws.projectTypeGit') },
   get folder() { return translate('ws.projectTypeFolder') },
@@ -60,15 +68,43 @@ export const projectScenarioLabels: Record<ProjectScenario, string> = {
 
 export const useProjectStore = defineStore('project', () => {
   const projectState = shallowRef<ProjectRecord[]>(isHttpApiMode ? [] : [...projectFixtures])
+  const projectPage = shallowRef<ProjectPage>(isHttpApiMode ? emptyProjectPage : {
+    ...emptyProjectPage,
+    items: [...projectFixtures],
+    total: projectFixtures.length,
+    totalPages: 1,
+  })
+  const activeTotal = shallowRef(projectFixtures.filter((project) => !project.archived).length)
+  const archivedTotal = shallowRef(projectFixtures.filter((project) => project.archived).length)
   const isRefreshing = shallowRef(false)
   const errorMessage = shallowRef('')
   const projectDetailStates = shallowRef<Record<string, ProjectDetailState>>({})
-  const projectCount = computed(() => projectState.value.length)
+  const projectCount = computed(() => projectPage.value.total)
+  const currentListQuery = shallowRef<ProjectListQuery>({ page: DEFAULT_PROJECT_PAGE, pageSize: DEFAULT_PROJECT_PAGE_SIZE, like: '', archived: false })
+  let listRequestRevision = 0
 
   function reset() {
     projectState.value = isHttpApiMode ? [] : [...projectFixtures]
+    projectPage.value = isHttpApiMode ? emptyProjectPage : { ...emptyProjectPage, items: [...projectFixtures], total: projectFixtures.length, totalPages: 1 }
+    activeTotal.value = projectFixtures.filter((project) => !project.archived).length
+    archivedTotal.value = projectFixtures.filter((project) => project.archived).length
+    currentListQuery.value = { page: DEFAULT_PROJECT_PAGE, pageSize: DEFAULT_PROJECT_PAGE_SIZE, like: '', archived: false }
+    listRequestRevision += 1
     projectDetailStates.value = {}
     errorMessage.value = ''
+  }
+
+  function normalizeListQuery(query: ProjectListQuery): Required<ProjectListQuery> {
+    return {
+      page: Math.max(DEFAULT_PROJECT_PAGE, Math.floor(query.page ?? DEFAULT_PROJECT_PAGE)),
+      pageSize: Math.min(MAX_PROJECT_PAGE_SIZE, Math.max(1, Math.floor(query.pageSize ?? DEFAULT_PROJECT_PAGE_SIZE))),
+      like: query.like?.trim() ?? '',
+      archived: query.archived ?? false,
+    }
+  }
+
+  async function reloadCurrentProjects() {
+    return loadProjects(currentListQuery.value)
   }
 
   function getProjectDetailState(id: string): ProjectDetailState {
@@ -94,14 +130,20 @@ export const useProjectStore = defineStore('project', () => {
   async function archiveProject(id: string) {
     const updated = await archiveProjectRequest(id)
     projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    activeTotal.value = Math.max(0, activeTotal.value - 1)
+    archivedTotal.value += 1
     if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
+    await reloadCurrentProjects()
     return updated
   }
 
   async function restoreProject(id: string) {
     const updated = await restoreProjectRequest(id)
     projectState.value = projectState.value.map((item) => item.id === id ? updated : item)
+    archivedTotal.value = Math.max(0, archivedTotal.value - 1)
+    activeTotal.value += 1
     if (getProjectDetailState(id).project) updateProjectDetailState(id, { project: updated })
+    await reloadCurrentProjects()
     return updated
   }
 
@@ -118,20 +160,29 @@ export const useProjectStore = defineStore('project', () => {
     const next = { ...projectDetailStates.value }
     delete next[id]
     projectDetailStates.value = next
+    archivedTotal.value = Math.max(0, archivedTotal.value - 1)
+    await reloadCurrentProjects()
   }
 
-  async function loadProjects() {
-    if (isRefreshing.value) return false
+  async function loadProjects(query: ProjectListQuery = currentListQuery.value) {
+    const normalizedQuery = normalizeListQuery(query)
+    currentListQuery.value = normalizedQuery
+    const revision = ++listRequestRevision
     isRefreshing.value = true
     errorMessage.value = ''
     try {
-      projectState.value = await listProjectsRequest()
+      const page = await listProjectsRequest(normalizedQuery)
+      if (revision !== listRequestRevision) return false
+      projectState.value = page.items
+      projectPage.value = page
+      if (normalizedQuery.archived) archivedTotal.value = page.total
+      else activeTotal.value = page.total
       return true
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : translate('pj.listLoadFailed')
+      if (revision === listRequestRevision) errorMessage.value = error instanceof Error ? error.message : translate('pj.listLoadFailed')
       return false
     } finally {
-      isRefreshing.value = false
+      if (revision === listRequestRevision) isRefreshing.value = false
     }
   }
 
@@ -165,7 +216,8 @@ export const useProjectStore = defineStore('project', () => {
    */
   async function createProject(input: ProjectInput) {
     const project = await createProjectRequest(input)
-    projectState.value = [project, ...projectState.value]
+    activeTotal.value += 1
+    await reloadCurrentProjects()
     return project
   }
 
@@ -213,9 +265,12 @@ export const useProjectStore = defineStore('project', () => {
 
   async function provisionProject(input: ProjectProvisionInput) {
     const provision = await provisionProjectRequest(input)
-    if (provision.project) projectState.value = [provision.project, ...projectState.value]
+    if (provision.project) {
+      activeTotal.value += 1
+      await reloadCurrentProjects()
+    }
     return provision
   }
 
-  return { archiveProject, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectState, provisionProject, reset, restoreProject, updateProject, updateProjectRepositories }
+  return { activeTotal, archiveProject, archivedTotal, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, loadProjectDetail, loadProjects, projectCount, projectPage, projectState, provisionProject, reset, restoreProject, updateProject, updateProjectRepositories }
 })

@@ -19,9 +19,15 @@ import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.nexumcraft.platform.common.api.PageResponse;
 
 /**
  * 项目管理事务服务。
@@ -66,10 +72,16 @@ public class ProjectManagementService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectResponse> list(AuthenticatedUser actor) {
-        return visibleProjects(actor).stream()
+    public PageResponse<ProjectResponse> list(
+            AuthenticatedUser actor, int page, int size, String keyword, boolean archived) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "id"));
+        Page<ProjectConfiguration> projects = visibleProjects(actor, archived, keyword, pageable);
+        List<ProjectResponse> responses = projects.getContent().stream()
                 .map(this::toResponse)
                 .toList();
+        return PageResponse.of(responses, safePage, safeSize, projects.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -226,11 +238,14 @@ public class ProjectManagementService {
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
     }
 
-    private List<ProjectConfiguration> visibleProjects(AuthenticatedUser actor) {
+    private Page<ProjectConfiguration> visibleProjects(
+            AuthenticatedUser actor, boolean archived, String keyword, Pageable pageable) {
+        String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         return actor.isPlatformAdmin()
-                ? projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId())
-                : projectRepository.findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
-                        platformId(), actor.id());
+                ? projectRepository.findPageByPlatformIdAndArchived(
+                        platformId(), archived, normalizedKeyword, pageable)
+                : projectRepository.findPageByPlatformIdAndOwnerIdAndArchived(
+                        platformId(), actor.id(), archived, normalizedKeyword, pageable);
     }
 
     private ModelConfiguration findModel(UUID id) {

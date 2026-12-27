@@ -73,6 +73,7 @@ import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
@@ -261,7 +262,8 @@ class ProjectControllerTest {
         mockMvc.perform(get("/api/v1/projects")
                         .header("Authorization", bearer(developerToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.total").value(0));
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(developerToken)))
                 .andExpect(status().isNotFound());
@@ -269,7 +271,57 @@ class ProjectControllerTest {
         mockMvc.perform(get("/api/v1/projects")
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(projectId.toString()));
+                .andExpect(jsonPath("$.data.items[0].id").value(projectId.toString()));
+    }
+
+    /**
+     * 验证项目列表按默认页大小返回筛选后的分页元数据。
+     *
+     * @throws Exception MockMvc 请求失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-27
+     */
+    @Test
+    void shouldReturnPagedProjectsWithDefaultSizeAndFilters() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("paged-text", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("paged-vision", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        List<ProjectConfiguration> projects = IntStream.range(0, 11)
+                .mapToObj(index -> new ProjectConfiguration(
+                        PLATFORM_ID, adminUserId, "压测默认项目-" + index, "分页测试",
+                        ProjectType.BLANK, "空白目录", textModel.getId(), multimodalModel.getId()))
+                .toList();
+        projectRepository.saveAllAndFlush(projects);
+        ProjectConfiguration archived = new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "压测默认项目-归档", "分页测试",
+                ProjectType.BLANK, "空白目录", textModel.getId(), multimodalModel.getId());
+        archived.archive();
+        projectRepository.saveAndFlush(archived);
+        projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "其它项目", "不应匹配",
+                ProjectType.BLANK, "空白目录", textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(get("/api/v1/projects")
+                        .param("like", "压测默认")
+                        .param("archived", "false")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.items.length()").value(10))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.pageSize").value(10))
+                .andExpect(jsonPath("$.data.total").value(11))
+                .andExpect(jsonPath("$.data.totalPages").value(2));
+    }
+
+    @Test
+    void shouldRejectProjectPageSizeAboveServerLimit() throws Exception {
+        String token = login("admin");
+
+        mockMvc.perform(get("/api/v1/projects")
+                        .param("size", "101")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -301,8 +353,8 @@ class ProjectControllerTest {
         mockMvc.perform(get("/api/v1/projects")
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(projectId))
-                .andExpect(jsonPath("$.data[0].textModel.id").value(textModel.getId().toString()));
+                .andExpect(jsonPath("$.data.items[0].id").value(projectId))
+                .andExpect(jsonPath("$.data.items[0].textModel.id").value(textModel.getId().toString()));
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())

@@ -551,6 +551,34 @@ function createProject(request: ApiRequest, database: MockDatabase) {
   return clone(project)
 }
 
+/**
+ * 处理项目分页列表请求，保持 Mock 与真实接口的分页契约一致。
+ * @param request 项目列表请求
+ * @param database Mock 数据库
+ * @return 当前项目页及分页元数据
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function handleListProjects(request: ApiRequest, database: MockDatabase) {
+  const page = Math.max(1, Number(request.query?.page ?? 1))
+  const pageSize = Math.min(100, Math.max(1, Number(request.query?.size ?? 10)))
+  const keyword = String(request.query?.like ?? '').trim().toLowerCase()
+  const archived = request.query?.archived === true || request.query?.archived === 'true'
+  const filtered = database.projects.filter((project) => {
+    const matchesArchive = Boolean(project.archived) === archived
+    const matchesKeyword = !keyword || project.name.toLowerCase().includes(keyword)
+    return matchesArchive && matchesKeyword
+  })
+  const start = (page - 1) * pageSize
+  return {
+    items: clone(filtered.slice(start, start + pageSize)),
+    page,
+    pageSize,
+    total: filtered.length,
+    totalPages: filtered.length === 0 ? 0 : Math.ceil(filtered.length / pageSize),
+  }
+}
+
 function handleProjectDetail(request: ApiRequest, database: MockDatabase) {
   const projectId = getPathMatch(request.path, PROJECT_ID_PATH)?.[1]
   const project = database.projects.find((item) => item.id === projectId)
@@ -1703,7 +1731,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'DELETE', pattern: SESSION_TAG_ID_PATH, handler: handleDeleteSessionTag },
     { method: 'PUT', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'DELETE', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
-    { method: 'GET', pattern: PROJECT_PATH, handler: (_request, database) => clone(database.projects) },
+    { method: 'GET', pattern: PROJECT_PATH, handler: handleListProjects },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },
     { method: 'PUT', pattern: PROJECT_ID_PATH, handler: handleProjectUpdate },

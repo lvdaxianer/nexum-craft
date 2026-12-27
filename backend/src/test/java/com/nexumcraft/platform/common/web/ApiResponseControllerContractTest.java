@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.common.web;
 
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.project.service.ProjectManagementService;
 import com.nexumcraft.platform.project.service.ProjectProvisioningService;
 import com.nexumcraft.platform.project.web.ProjectController;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.common.api.PageResponse;
+import com.nexumcraft.platform.project.web.ProjectResponse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,7 +37,8 @@ class ApiResponseControllerContractTest {
     @Test
     void shouldWrapProjectListInApiResponseEnvelope() throws Exception {
         ProjectManagementService service = mock(ProjectManagementService.class);
-        when(service.list(isNull())).thenReturn(List.of());
+        when(service.list(isNull(AuthenticatedUser.class), eq(1), eq(10), eq(""), eq(false)))
+                .thenReturn(PageResponse.of(List.<ProjectResponse>of(), 1, 10, 0));
         ProjectController controller = new ProjectController(
                 service, mock(ProjectProvisioningService.class));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
@@ -42,7 +47,8 @@ class ApiResponseControllerContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("OK"))
                 .andExpect(jsonPath("$.message").value("操作成功"))
-                .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(1));
     }
 }

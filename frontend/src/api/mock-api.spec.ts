@@ -6,6 +6,7 @@ import type { PageResult } from './pagination'
 import type { OrganizationUser } from '@/modules/organization/stores/organization.store'
 import type { DashboardProject } from '@/modules/dashboard/stores/dashboard.store'
 import type { ProjectRecord } from '@/modules/project/stores/project.store'
+import type { ProjectPage } from '@/modules/project/api'
 import type { WorkspaceRecord } from '@/modules/workspace/stores/workspace.store'
 import { listPersonalSkillsRequest, uploadPersonalSkillResourceRequest } from '@/modules/marketplace/api'
 import { syncPersonalSkillsRequest } from '@/modules/session/quick-session-api'
@@ -70,10 +71,10 @@ describe('mock api', () => {
       textModelId: 'model-nexum',
       multimodalModelId: 'model-local',
     })
-    const projects = await apiClient.get<ProjectRecord[]>('/projects')
+    const projects = await apiClient.get<ProjectPage>('/projects', { query: { page: 1, size: 10, archived: false } })
     const workspace = await apiClient.post<WorkspaceRecord>('/workspaces/workspace-main/clone', { name: '验收副本' })
 
-    expect(projects[0].id).toBe(project.id)
+    expect(projects.items[0].id).toBe(project.id)
     expect(workspace.name).toBe('验收副本')
     expect(workspace.id).not.toBe('workspace-main')
     expect(workspace.tags).toContain('克隆')

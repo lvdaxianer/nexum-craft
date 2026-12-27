@@ -85,6 +85,25 @@ export interface PlatformRootStatus {
   message: string
 }
 
+export const DEFAULT_PROJECT_PAGE = 1
+export const DEFAULT_PROJECT_PAGE_SIZE = 10
+export const MAX_PROJECT_PAGE_SIZE = 100
+
+export interface ProjectListQuery {
+  page?: number
+  pageSize?: number
+  like?: string
+  archived?: boolean
+}
+
+export interface ProjectPage {
+  items: ProjectRecord[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
   id: string
   textModelId?: string
@@ -94,6 +113,14 @@ interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'te
   templateName?: string
   textModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
   multimodalModel?: Omit<ProjectModelSummary, 'id'> & { id: string }
+}
+
+interface BackendProjectPage {
+  items: BackendProjectRecord[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
 }
 
 function accentForType(type: ProjectRecord['type']): string {
@@ -122,8 +149,23 @@ function normalizeProject(project: BackendProjectRecord): ProjectRecord {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-export function listProjectsRequest(): Promise<ProjectRecord[]> {
-  return apiClient.get<BackendProjectRecord[]>('/projects').then((projects) => projects.map(normalizeProject))
+export function listProjectsRequest(query: ProjectListQuery = {}): Promise<ProjectPage> {
+  const page = Math.max(DEFAULT_PROJECT_PAGE, query.page ?? DEFAULT_PROJECT_PAGE)
+  const pageSize = Math.min(MAX_PROJECT_PAGE_SIZE, Math.max(1, query.pageSize ?? DEFAULT_PROJECT_PAGE_SIZE))
+  return apiClient.get<BackendProjectPage>('/projects', {
+    query: {
+      page,
+      size: pageSize,
+      like: query.like?.trim() || undefined,
+      archived: query.archived ?? false,
+    },
+  }).then((result) => ({
+    items: result.items.map(normalizeProject),
+    page: result.page,
+    pageSize: result.pageSize,
+    total: result.total,
+    totalPages: result.totalPages,
+  }))
 }
 
 /**

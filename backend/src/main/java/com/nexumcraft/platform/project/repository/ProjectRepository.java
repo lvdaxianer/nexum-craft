@@ -5,6 +5,8 @@ import java.util.UUID;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,6 +19,36 @@ import org.springframework.data.repository.query.Param;
  * @date 2026-12-05
  */
 public interface ProjectRepository extends JpaRepository<ProjectConfiguration, UUID> {
+    @Query("""
+            select project from ProjectConfiguration project
+            where project.platformId = :platformId
+              and project.deleted = false
+              and project.archived = :archived
+              and (:keyword = '' or lower(project.name) like concat('%', :keyword, '%'))
+            order by project.id desc
+            """)
+    Page<ProjectConfiguration> findPageByPlatformIdAndArchived(
+            @Param("platformId") String platformId,
+            @Param("archived") boolean archived,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
+    @Query("""
+            select project from ProjectConfiguration project
+            where project.platformId = :platformId
+              and project.ownerId = :ownerId
+              and project.deleted = false
+              and project.archived = :archived
+              and (:keyword = '' or lower(project.name) like concat('%', :keyword, '%'))
+            order by project.id desc
+            """)
+    Page<ProjectConfiguration> findPageByPlatformIdAndOwnerIdAndArchived(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            @Param("archived") boolean archived,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
     List<ProjectConfiguration> findByPlatformIdAndDeletedFalseOrderByIdDesc(String platformId);
 
     List<ProjectConfiguration> findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(

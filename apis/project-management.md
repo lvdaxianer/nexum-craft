@@ -78,7 +78,34 @@
 
 `GET /api/v1/projects`
 
-成功返回 `200` 和当前平台项目数组。列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；使用场景模板创建的项目还返回只读的 `templateId`、`templateVersion`、`templateName`；归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。
+查询参数：
+
+| 参数 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `page` | integer | `1` | 从 1 开始的页码 |
+| `size` | integer | `10` | 每页条数，范围 `1..100` |
+| `like` | string | 空 | 仅按项目名称执行不区分大小写的包含匹配 |
+| `archived` | boolean | `false` | `false` 查询进行中项目，`true` 查询已归档项目 |
+
+成功返回 `200` 和分页项目数据。项目列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；使用场景模板创建的项目还返回只读的 `templateId`、`templateVersion`、`templateName`。分页响应的 `data` 内层结构如下：
+
+```json
+{
+  "items": [
+    {
+      "id": "01JPROJECT0000000000000001",
+      "name": "订单服务重构",
+      "archived": false
+    }
+  ],
+  "page": 1,
+  "pageSize": 10,
+  "total": 1,
+  "totalPages": 1
+}
+```
+
+归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。请求未提供参数时，服务端默认返回进行中项目的第 1 页，每页最多 10 条。
 
 ### 3.2 查询项目详情
 

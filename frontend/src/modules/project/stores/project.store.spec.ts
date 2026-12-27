@@ -37,6 +37,37 @@ describe('project store api lifecycle', () => {
     expect(store.errorMessage).toBe('')
   })
 
+  it('does not let an older page response overwrite the latest query', async () => {
+    const store = useProjectStore()
+    let resolveFirst!: (value: unknown) => void
+    const firstPage = new Promise<unknown>((resolve) => { resolveFirst = resolve })
+    const requestSpy = vi.spyOn(mockApiTransport, 'request').mockImplementation((request) => {
+      if (request.query?.page === 1) return firstPage
+      return Promise.resolve({
+        items: [store.projectState[0]],
+        page: 2,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      })
+    })
+
+    const first = store.loadProjects({ page: 1, pageSize: 10, archived: false })
+    const second = store.loadProjects({ page: 2, pageSize: 10, archived: false })
+    await expect(second).resolves.toBe(true)
+    resolveFirst({
+      items: [store.projectState[0]],
+      page: 1,
+      pageSize: 10,
+      total: 11,
+      totalPages: 2,
+    })
+
+    await expect(first).resolves.toBe(false)
+    expect(store.projectPage.page).toBe(2)
+    requestSpy.mockRestore()
+  })
+
   it('creates a project with both selected model ids', async () => {
     const store = useProjectStore()
 
