@@ -4,11 +4,12 @@ import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
+import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.project.service.ProjectManagementService;
 import com.nexumcraft.platform.project.service.ProjectProvisioningService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -44,8 +46,13 @@ public class ProjectController {
     }
 
     @GetMapping
-    public ApiResponse<List<ProjectResponse>> list(@AuthenticationPrincipal AuthenticatedUser actor) {
-        return ApiResponse.success(service.list(actor));
+    public ApiResponse<PageResponse<ProjectResponse>> list(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestParam(defaultValue = "1") @Positive int page,
+            @RequestParam(defaultValue = "10") @Positive @Max(100) int size,
+            @RequestParam(defaultValue = "") String like,
+            @RequestParam(defaultValue = "false") boolean archived) {
+        return ApiResponse.success(service.list(actor, page, size, like, archived));
     }
 
     @GetMapping("/{id}")

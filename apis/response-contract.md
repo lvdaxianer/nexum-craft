@@ -85,8 +85,8 @@
 `frontend/src/api/http-transport.ts` 与 `frontend/src/api/mock-api.ts` 在 transport 边界统一解包一次。业务 API、Pinia store 和页面直接接收 `data` 内层类型：
 
 ```ts
-const projects = await apiClient.get<ProjectRecord[]>('/projects')
-// projects 是 data，不是 { code, message, data }
+const projects = await apiClient.get<ProjectPage>('/projects')
+// projects 是 data 内层的分页对象，不是 { code, message, data }
 ```
 
 业务模块不得再次读取 `.data`，也不得在各自 API 方法中重复判断 `code`。错误仍通过 `ApiError` 暴露 HTTP 状态、错误码和用户提示；详见 [前端 API Transport 契约](./frontend-transport.md)。

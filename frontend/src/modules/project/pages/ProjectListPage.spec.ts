@@ -36,10 +36,28 @@ describe('ProjectListPage', () => {
 
     const keywordInput = wrapper.get('input[data-testid="project-keyword-input"]').element as HTMLInputElement
     expect(keywordInput.value).toBe('nexum')
-    expect(wrapper.findAll('.project-card')).toHaveLength(1)
+    await vi.waitFor(() => expect(wrapper.findAll('.project-card')).toHaveLength(1))
     expect(wrapper.text()).toContain('Nexum Craft 平台')
     expect(wrapper.text()).not.toContain('支付流程探索')
     expect(wrapper.get('[data-testid="project-materials-project-nexum"]').attributes('to')).toBe('/projects/project-nexum/materials')
+  })
+
+  it('requests the first active project page with the default page size', async () => {
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'GET',
+      path: '/projects',
+      query: expect.objectContaining({ page: 1, size: 10, archived: false }),
+    }))
   })
 
   it('updates the URL, matches names only, and clears the keyword filter', async () => {
@@ -77,7 +95,7 @@ describe('ProjectListPage', () => {
     await wrapper.get('input[data-testid="project-keyword-input"]').setValue('研发')
     await flushPromises()
 
-    expect(wrapper.findAll('.project-card')).toHaveLength(1)
+    await vi.waitFor(() => expect(wrapper.findAll('.project-card')).toHaveLength(1))
     expect(wrapper.text()).toContain('研发模板实验室')
   })
 
@@ -173,7 +191,7 @@ describe('ProjectListPage', () => {
     expect(wrapper.text()).not.toContain('研发模板实验室')
 
     await wrapper.get('[data-testid="project-filter-archived"]').trigger('click')
-    expect(wrapper.text()).toContain('研发模板实验室')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('研发模板实验室'))
     expect(wrapper.text()).toContain('已归档')
 
     await wrapper.get('[data-testid="project-restore-project-template"]').trigger('click')

@@ -7,14 +7,15 @@ import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDrawer from '../components/ProjectDrawer.vue'
 import { useProjectStore } from '../stores/project.store'
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput } from 'element-plus'
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElPagination } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { useI18n } from '@/i18n'
+import { DEFAULT_PROJECT_PAGE, DEFAULT_PROJECT_PAGE_SIZE } from '../api'
 
 const { t } = useI18n()
 
 const store = useProjectStore()
-const { projectState } = storeToRefs(store)
+const { activeTotal, archivedTotal, projectPage, projectState } = storeToRefs(store)
 const route = useRoute()
 const router = useRouter()
 
@@ -22,15 +23,10 @@ const drawerProjectId = shallowRef<string | null>(null)
 const drawerTab = shallowRef<'workspaces' | 'members' | 'settings'>('workspaces')
 const projectFilter = shallowRef<'active' | 'archived'>('active')
 const keyword = shallowRef(readKeyword(route.query.like))
+let requestedPage = readPage(route.query.page)
 
-const activeProjects = computed(() => projectState.value.filter((project) => !project.archived))
-const archivedProjects = computed(() => projectState.value.filter((project) => project.archived))
 const hasKeyword = computed(() => Boolean(keyword.value))
-const visibleProjects = computed(() => {
-  const projects = projectFilter.value === 'archived' ? archivedProjects.value : activeProjects.value
-  const normalizedKeyword = keyword.value.toLowerCase()
-  return normalizedKeyword ? projects.filter((project) => project.name.toLowerCase().includes(normalizedKeyword)) : projects
-})
+const visibleProjects = computed(() => projectState.value)
 
 /**
  * 从路由查询参数读取项目名称关键字。
@@ -41,6 +37,11 @@ const visibleProjects = computed(() => {
  */
 function readKeyword(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function readPage(value: unknown): number {
+  const page = Number(value)
+  return Number.isInteger(page) && page > 0 ? page : DEFAULT_PROJECT_PAGE
 }
 
 /**
@@ -61,8 +62,38 @@ function syncKeywordQuery(value: string | number | undefined): void {
   keyword.value = nextKeyword
   if (keywordSyncTimer) clearTimeout(keywordSyncTimer)
   keywordSyncTimer = setTimeout(() => {
-    void router.replace({ query: { ...route.query, like: nextKeyword || undefined } })
+    const nextQuery: Record<string, string | undefined> = { ...route.query, like: nextKeyword || undefined }
+    if (route.query.page) nextQuery.page = undefined
+    void router.replace({ query: nextQuery })
+    void loadCurrentPage(DEFAULT_PROJECT_PAGE)
   }, 300)
+}
+
+function loadCurrentPage(page: number): Promise<boolean> {
+  requestedPage = page
+  return store.loadProjects({
+    page,
+    pageSize: DEFAULT_PROJECT_PAGE_SIZE,
+    like: keyword.value,
+    archived: projectFilter.value === 'archived',
+  })
+}
+
+function switchProjectFilter(filter: 'active' | 'archived'): void {
+  if (projectFilter.value === filter) return
+  projectFilter.value = filter
+  if (route.query.page) void router.replace({ query: { ...route.query, page: undefined } })
+  void loadCurrentPage(DEFAULT_PROJECT_PAGE)
+}
+
+function handlePageChange(page: number): void {
+  requestedPage = page
+  void router.replace({ query: { ...route.query, page: page === DEFAULT_PROJECT_PAGE ? undefined : String(page) } })
+  void loadCurrentPage(page)
+}
+
+function refreshCurrentPage(): void {
+  void loadCurrentPage(projectPage.value.page || DEFAULT_PROJECT_PAGE)
 }
 
 onBeforeUnmount(() => {
@@ -81,11 +112,22 @@ function clearKeyword(): void {
 
 watch(() => route.query.like, (value) => {
   const nextKeyword = readKeyword(value)
-  if (nextKeyword !== keyword.value) keyword.value = nextKeyword
+  if (nextKeyword !== keyword.value) {
+    keyword.value = nextKeyword
+    void loadCurrentPage(DEFAULT_PROJECT_PAGE)
+  }
+})
+
+watch(() => route.query.page, (value) => {
+  const nextPage = readPage(value)
+  if (nextPage !== requestedPage) {
+    requestedPage = nextPage
+    void loadCurrentPage(nextPage)
+  }
 })
 
 onMounted(() => {
-  void store.loadProjects()
+  void loadCurrentPage(requestedPage)
   const drawerTarget = typeof route.query.drawer === 'string' ? route.query.drawer : ''
   if (drawerTarget) {
     drawerProjectId.value = drawerTarget
@@ -113,8 +155,8 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 
     <section class="project-toolbar" :aria-label="t('pj.toolbarAria')">
       <span class="project-filter" role="tablist" :aria-label="t('pj.filterAria')">
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="projectFilter = 'active'">{{ t('pj.activeFilter') }} <strong>{{ activeProjects.length }}</strong></button>
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="projectFilter = 'archived'">{{ t('pj.archivedFilter') }} <strong>{{ archivedProjects.length }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="switchProjectFilter('active')">{{ t('pj.activeFilter') }} <strong>{{ activeTotal }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="switchProjectFilter('archived')">{{ t('pj.archivedFilter') }} <strong>{{ archivedTotal }}</strong></button>
       </span>
       <ElInput
         class="project-search"
@@ -127,10 +169,10 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
         @update:model-value="syncKeywordQuery"
       />
       <span class="project-toolbar__note">{{ t('pj.dataNote') }}</span>
-      <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="store.loadProjects">{{ store.isRefreshing ? t('common.refreshing') : t('common.refresh') }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
+      <ElButton class="project-toolbar__refresh" data-testid="project-refresh" :disabled="store.isRefreshing" @click="refreshCurrentPage">{{ store.isRefreshing ? t('common.refreshing') : t('common.refresh') }}<span v-if="store.isRefreshing" class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></ElButton>
     </section>
 
-    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="store.loadProjects()">{{ t('common.retry') }}</ElButton></p>
+    <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="refreshCurrentPage">{{ t('common.retry') }}</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !projectState.length" variant="card" />
     <section v-else-if="visibleProjects.length" class="project-grid" :aria-label="t('pj.projectsAria')">
@@ -140,6 +182,18 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
       <ElButton v-if="hasKeyword" link data-testid="project-keyword-clear" @click="clearKeyword">{{ t('common.clearFilters') }}</ElButton>
       <RouterLink v-else-if="projectFilter === 'active'" to="/projects/new">新建项目 <span aria-hidden="true">＋</span></RouterLink>
     </ListEmpty>
+
+    <ElPagination
+      v-if="projectPage.totalPages > 1"
+      class="project-pagination"
+      background
+      hide-on-single-page
+      layout="total, prev, pager, next"
+      :current-page="projectPage.page"
+      :page-size="projectPage.pageSize"
+      :total="projectPage.total"
+      @current-change="handlePageChange"
+    />
 
     <ProjectDrawer
       v-if="drawerProjectId"
@@ -313,6 +367,11 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.33rem), 1fr));
   gap: 1rem;
+}
+
+.project-pagination {
+  justify-content: center;
+  margin-top: 0.25rem;
 }
 
 @media (max-width: 40rem) {

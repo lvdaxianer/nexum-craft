@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
-import { getProjectRequest, updateProjectRepositoriesRequest } from './api'
+import { getProjectRequest, listProjectsRequest, updateProjectRepositoriesRequest } from './api'
 import { listWorkspacesRequest } from '@/modules/workspace/api'
 
 describe('scoped overlay API requests', () => {
@@ -17,6 +17,17 @@ describe('scoped overlay API requests', () => {
 
     expect(project.id).toBe('project-nexum')
     expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET', path: '/projects/project-nexum' }))
+  })
+
+  it('sends the server-side project page query', async () => {
+    const page = await listProjectsRequest({ page: 2, pageSize: 10, like: '压测', archived: false })
+
+    expect(page.page).toBe(2)
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'GET',
+      path: '/projects',
+      query: { page: 2, size: 10, like: '压测', archived: false },
+    }))
   })
 
   it('sends the complete repository list through the project update contract', async () => {
