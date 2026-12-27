@@ -683,6 +683,7 @@ function getSessionBinding(request: ApiRequest, database: MockDatabase) {
     multimodalModelId: project?.multimodalModelId || '',
     modelSnapshot: '{}',
     lastEventSequence: 0,
+    personalSkillVersion: database.personalSkillVersion,
     status: database.sessionStatuses[workspaceId || ''] || 'ACTIVE',
     sessionRoute: `/projects/${workspace.projectId}/workspaces/${workspaceId}/session`,
     repositories: [],
