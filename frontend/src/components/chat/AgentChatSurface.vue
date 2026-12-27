@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watchEffect } from 'vue'
+import { computed, shallowRef, watchEffect } from 'vue'
 import { defineChatSurfaceElement, type ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import 'nexum-ai/chat-surface/styles.css'
 import { useI18n } from '@/i18n'
@@ -27,9 +27,7 @@ const chatLocale = computed(() => (locale.value === 'en' ? 'en-US' : 'zh-CN'))
 
 const elementRef = shallowRef<HTMLElement | null>(null)
 
-onMounted(() => {
-  defineChatSurfaceElement()
-})
+defineChatSurfaceElement()
 
 watchEffect(() => {
   const element = elementRef.value
@@ -42,7 +40,6 @@ watchEffect(() => {
 <template>
   <nexum-chat
     v-if="props.adapter"
-    :key="props.sessionId"
     ref="elementRef"
     :adapter.prop="props.adapter"
     class="agent-chat-surface"

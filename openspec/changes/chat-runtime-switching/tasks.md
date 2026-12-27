@@ -7,8 +7,8 @@
 
 ## 2. Stable Chat Surface lifecycle
 
-- [ ] 2.1 Register the chat custom element before its first render, remove session-key remounting, and make adapter/session changes drive the existing Chat Surface lifecycle; verify `AgentChatSurface` tests cover delayed adapter assignment, session changes, and inactive-to-active recovery.
-- [ ] 2.2 Add the persistent runtime host and route slot bridge, including target-aware Teleport behavior and explicit cleanup when no session route is active; verify component tests prove one Chat Surface instance survives target changes and no duplicate front-end stream is created.
+- [x] 2.1 Register the chat custom element before its first render, remove session-key remounting, and make adapter/session changes drive the existing Chat Surface lifecycle; verify `AgentChatSurface` tests cover delayed adapter assignment, session changes, and inactive-to-active recovery.
+- [x] 2.2 Add the persistent runtime host and route slot bridge, including target-aware Teleport behavior and explicit cleanup when no session route is active; verify component tests prove one Chat Surface instance survives target changes and no duplicate front-end stream is created.
 
 ## 3. Quick session and workspace route integration
 
