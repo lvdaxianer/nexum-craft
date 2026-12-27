@@ -124,6 +124,10 @@
 - **WHEN** Nexum Runtime 在 Agent 执行期间重启
 - **THEN** 系统保留已持久化消息、执行状态和事件，恢复后允许轮次继续或进入可诊断失败状态
 
+#### Scenario: Existing Session is missing from the Runtime persistence boundary
+- **WHEN** 平台恢复已绑定 Session 时，Runtime 返回 `NEXUM_SESSION_NOT_FOUND`
+- **THEN** 平台保留原绑定并返回可重试的 `DELIVERY_NEXUM_UNAVAILABLE`，details.reason 明确要求核对平台与 Runtime 的 PostgreSQL 配置，而不是创建新的 Session
+
 ### Requirement: Nexum bridge URLs are absolute
 
 系统 SHALL 将 Session 和 Delivery 的 Nexum bridge 地址解析为包含协议和 origin 的绝对 URL，再交给 Nexum client、Chat Protocol adapter 和 SSE 事件订阅器。
