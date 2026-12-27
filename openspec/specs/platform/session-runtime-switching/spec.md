@@ -1,0 +1,46 @@
+# platform/session-runtime-switching Specification
+
+## Purpose
+为项目工作区会话和独立快速会话提供跨路由可恢复的单一聊天运行时，使用户切换目标时不丢失持久化消息、不遗留旧 SSE，并能在返回时继续观察仍在后台运行的任务。
+
+## Requirements
+
+### Requirement: One active chat runtime is shared across session routes
+
+系统 SHALL 在项目工作区会话和独立快速会话之间复用一个活动 Chat Surface；路由切换不得同时挂载两份可交互聊天实例或为同一浏览器窗口保留多个前台会话 SSE。
+
+#### Scenario: Switch between a workspace and a quick session
+- **WHEN** 用户从项目工作区会话切换到快速会话，再切回项目工作区会话
+- **THEN** 前台始终只有一个聊天运行时，新目标显示在当前页面，旧目标的聊天连接被释放且后台任务不被取消
+
+### Requirement: Leaving a session releases only the browser stream
+
+系统 SHALL 在离开当前聊天目标或切换到另一个目标时取消旧目标的前台事件订阅和未完成读取；该操作不得取消 Runtime 中已经接受的 Agent 任务、消息持久化或执行状态。
+
+#### Scenario: Leave a running task
+- **WHEN** 用户离开一个仍处于运行中的会话
+- **THEN** 浏览器旧 SSE 被关闭，Runtime 任务继续运行，监控入口仍能显示其进度
+
+### Requirement: Re-entering a session hydrates persisted state
+
+系统 SHALL 使用目标 session ID 重新加载持久化状态、历史消息和当前交互信息，再建立目标事件订阅；恢复过程不得创建新的平台会话或 Runtime Session。
+
+#### Scenario: Return to a session after another route
+- **WHEN** 用户离开会话后再次打开同一个会话
+- **THEN** 页面显示已持久化的消息和最新任务状态，并从恢复位置继续接收后续事件
+
+### Requirement: Stale target results cannot overwrite the active target
+
+系统 SHALL 为每次聊天目标激活维护可校验的生命周期标识；旧目标的异步历史、状态、消息或事件结果到达时 SHALL 被丢弃，不得覆盖当前目标。
+
+#### Scenario: Old history request finishes after switching
+- **WHEN** 目标 A 的历史请求晚于目标 B 的激活完成
+- **THEN** 目标 A 的结果不出现在目标 B 的聊天区域，目标 B 保持自己的状态和消息
+
+### Requirement: Runtime switching has recoverable loading and error states
+
+系统 SHALL 将目标解析、状态/历史恢复、事件连接和 Skill 同步错误分别表达；单个同步或事件连接失败不得把页面永久留在无操作的加载状态，用户 SHALL 能够看到当前会话已有历史并触发重试。
+
+#### Scenario: Event reconnect temporarily fails
+- **WHEN** 目标会话的事件订阅失败但状态和历史已加载
+- **THEN** 页面保留已加载内容并显示可重试的连接状态，不清空消息、不创建新会话
