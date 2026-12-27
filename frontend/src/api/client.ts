@@ -149,7 +149,7 @@ export class ApiClient {
    * @date 2026-12-02
    */
   async request<TResponse>(request: ApiRequest, hasRetried = false): Promise<TResponse> {
-    // 后台静默轮询可显式跳过全局 Loading 条，避免周期性闪烁打断用户视线。
+    // 后台静默轮询可显式跳过全局 Loading，避免全屏遮罩周期性打断用户视线。
     const stopGlobalLoading = request.skipGlobalLoading ? NOOP_STOP : beginGlobalLoading()
     const headers = { ...request.headers }
     if (this.accessToken && !request.skipAuth) {

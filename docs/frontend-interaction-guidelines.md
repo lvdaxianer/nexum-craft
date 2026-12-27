@@ -3,8 +3,8 @@
 ## 全局 Loading
 
 - 所有 API 请求统一经过 `frontend/src/api/client.ts`，由 `beginGlobalLoading()` 维护全局请求计数。
-- 全局 Loading 使用 `GlobalLoadingIndicator.vue` 展示，不覆盖页面内容、不阻塞无关操作。
-- 请求开始后约 180ms 才展示，避免短请求闪烁；所有请求结束后延迟关闭，避免并发请求造成状态抖动。
+- 全局 Loading 使用 `GlobalLoadingIndicator.vue` 展示为 Element Plus 全屏居中 Loading 遮罩（`ElLoading.service`），不再使用顶部横幅。
+- 请求开始后约 180ms 才展示，避免短请求闪烁；所有请求结束后延迟关闭，避免并发请求造成状态抖动。后台轮询请求必须传 `skipGlobalLoading: true`。
 - 发起请求的按钮仍需保留局部 Loading 和禁用状态，防止重复提交并明确反馈具体操作。
 - 失败、超时或取消后必须恢复可操作状态，并保留当前页面内容和用户输入。
 
