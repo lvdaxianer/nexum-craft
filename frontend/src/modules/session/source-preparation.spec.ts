@@ -4,6 +4,7 @@ import { setLocale } from '@/i18n'
 import {
   buildSourcePreparationMessage,
   ensureSourcePreparation,
+  hasIncompleteSourcePreparation,
   markSourcePreparationSendFailure,
   readSourcePreparation,
   reconcileSourcePreparationFromFiles,
@@ -16,6 +17,15 @@ import {
 } from './source-preparation'
 
 describe('source preparation message', () => {
+  it('reports that all ready repositories no longer need a preparation banner', () => {
+    expect(hasIncompleteSourcePreparation({ repositories: [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'READY' },
+    ] })).toBe(false)
+    expect(hasIncompleteSourcePreparation({ repositories: [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PROCESSING' },
+    ] })).toBe(true)
+  })
+
   it('seeds a new workspace from SessionBinding repositories without overwriting a queued task', () => {
     expect(ensureSourcePreparation('workspace-binding', [
       { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PENDING' },
@@ -29,6 +39,19 @@ describe('source preparation message', () => {
     ])).toBe(false)
     expect(readSourcePreparation('workspace-binding')?.repositories?.[0]?.directoryName).toBe('app')
   })
+
+  it('preserves local processing status when the refreshed binding is older', () => {
+    saveSourcePreparation('workspace-processing', { repositories: [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PROCESSING' },
+    ] })
+
+    ensureSourcePreparation('workspace-processing', [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PENDING' },
+    ])
+
+    expect(readSourcePreparation('workspace-processing')?.repositories?.[0]?.status).toBe('PROCESSING')
+  })
+
   it('builds a branch-aware Git instruction for a new session', () => {
     expect(buildSourcePreparationMessage({ source: 'https://git.example.com/team/app.git', branch: 'origin/develop' })).toBe(
       '请将 Git 仓库 https://git.example.com/team/app.git 克隆到当前工作区，并切换到 origin/develop 分支。完成后报告执行结果。',
@@ -197,7 +220,7 @@ describe('source preparation status lifecycle', () => {
     expect(repositories?.[1]).toMatchObject({ status: 'READY' })
   })
 
-  it('reconciles preparation status against real workspace files and clears once all are ready', () => {
+  it('keeps completed preparation status across refresh when binding still reports processing', () => {
     saveSourcePreparation('workspace-reconcile', {
       repositories: [
         { source: 'https://git.example.com/team/a.git', branch: 'main', directoryName: 'a', status: 'PROCESSING' },
@@ -215,8 +238,13 @@ describe('source preparation status lifecycle', () => {
       { path: 'git/a/README.md', kind: 'file' },
       { path: 'git/b/package.json', kind: 'file' },
     ], { failMissingProcessing: true })
-    expect(afterDone).toBeNull()
-    expect(readSourcePreparation('workspace-reconcile')).toBeNull()
+    expect(afterDone?.repositories?.map((repo) => repo.status)).toEqual(['READY', 'READY'])
+
+    ensureSourcePreparation('workspace-reconcile', [
+      { source: 'https://git.example.com/team/a.git', branch: 'main', directoryName: 'a', status: 'PROCESSING' },
+      { source: 'https://git.example.com/team/b.git', branch: 'main', directoryName: 'b', status: 'PROCESSING' },
+    ])
+    expect(readSourcePreparation('workspace-reconcile')?.repositories?.map((repo) => repo.status)).toEqual(['READY', 'READY'])
   })
 
   it('invokes onRunSettled once per active run through the wrapped adapter event stream', async () => {

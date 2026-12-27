@@ -15,6 +15,7 @@ import { getCodingWorkspace } from '@/modules/coding/api'
 import { archiveSessionRequest, createSessionNexumAdapter, getSessionBindingRequest, restoreSessionRequest, syncWorkspacePersonalSkillsRequest, type SessionBindingRecord } from '../api'
 import {
   ensureSourcePreparation,
+  hasIncompleteSourcePreparation,
   markSourcePreparationSendFailure,
   readSourcePreparation,
   reconcileSourcePreparationFromFiles,
@@ -51,6 +52,7 @@ let runtimeKey = ''
 const useApiSession = isHttpApiMode
 const sourcePreparationRepositories = computed(() => sourcePreparation.value?.repositories ?? [])
 const sourcePreparationReadyCount = computed(() => sourcePreparationRepositories.value.filter((item) => item.status === 'READY').length)
+const sourcePreparationHasPending = computed(() => hasIncompleteSourcePreparation(sourcePreparation.value))
 const sourcePreparationRetryableCount = computed(() => sourcePreparationRepositories.value.filter(canRetrySourceRepository).length)
 const sourcePreparationCanRetry = computed(() => sourcePreparationRetryableCount.value > 0 && Boolean(sessionAdapter.value && sessionBinding.value?.status !== 'ARCHIVED'))
 const sourcePreparationSessionActive = computed(() => sessionBinding.value?.status !== 'ARCHIVED')
@@ -413,7 +415,7 @@ async function archiveSession(): Promise<void> {
     <p v-else-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">{{ t('sn.retryRestore') }}</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">{{ t('sn.archivedReadonly') }}</p>
-    <section v-if="sourcePreparationRepositories.length && sourcePreparationSessionActive" class="source-preparation" data-testid="source-preparation-status" aria-live="polite">
+    <section v-if="sourcePreparationRepositories.length && sourcePreparationSessionActive && sourcePreparationHasPending" class="source-preparation" data-testid="source-preparation-status" aria-live="polite">
       <div class="source-preparation__heading">
         <div class="source-preparation__lead">
           <span class="source-preparation__icon" aria-hidden="true">

@@ -7,6 +7,7 @@ import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
+import { saveSourcePreparation } from '../source-preparation'
 
 vi.mock('@/modules/coding/monaco-adapter', () => ({
   createCodeEditor: vi.fn(async (_container: HTMLElement, options: Record<string, unknown>) => ({
@@ -43,12 +44,43 @@ describe('SessionWorkbenchPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
     resetMockApi()
     mockApiControl.setDelay(0)
   })
 
   afterEach(() => {
     sessionRuntime.deactivate()
+    window.sessionStorage.clear()
+  })
+
+  it('does not restore a completed source preparation banner after refresh', async () => {
+    saveSourcePreparation('workspace-main', { repositories: [
+      { source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'READY' },
+    ] })
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
+      projectId: 'project-nexum',
+      workspaceId: 'workspace-main',
+      scenario: 'delivery',
+      sessionId: 'delivery-workspace-main',
+      textModelId: 'model-nexum',
+      multimodalModelId: 'model-local',
+      modelSnapshot: '{}',
+      lastEventSequence: 0,
+      status: 'ACTIVE',
+      sessionRoute: '/projects/project-nexum/workspaces/workspace-main/session',
+      repositories: [{ source: 'https://git.example.com/team/app.git', branch: 'main', directoryName: 'app', status: 'PROCESSING' }],
+    })
+
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="source-preparation-status"]').exists()).toBe(false)
   })
 
   it('opens a recoverable cloud session for the workspace', () => {
