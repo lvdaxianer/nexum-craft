@@ -93,11 +93,32 @@ export function ensureSourcePreparation(
   workspaceId: string,
   repositories: SourcePreparationRepository[],
 ): boolean {
-  if (readSourcePreparation(workspaceId) || !repositories.length) return false
-  const valid = repositories.filter((repository) => normalizeRepository(repository) !== null)
+  const valid = repositories
+    .map(normalizeRepository)
+    .filter((repository): repository is SourcePreparationRepository => repository !== null)
   if (!valid.length) return false
-  saveSourcePreparation(workspaceId, { repositories: valid })
-  return true
+  const existing = readSourcePreparation(workspaceId)
+  // 首次进入会话时，直接保存服务端提供的有效仓库上下文。
+  if (!existing?.repositories?.length) {
+    saveSourcePreparation(workspaceId, { repositories: valid })
+    return true
+  }
+  saveSourcePreparation(workspaceId, {
+    repositories: mergeSourcePreparationRepositories(existing.repositories, valid),
+  })
+  return false
+}
+
+/**
+ * 判断来源准备是否仍有未完成仓库。
+ *
+ * @param input 当前来源准备上下文
+ * @returns 是否需要继续展示来源准备提示
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+export function hasIncompleteSourcePreparation(input: SourcePreparationInput | null): boolean {
+  return Boolean(input?.repositories?.some((repository) => repository.status !== 'READY'))
 }
 
 /**
@@ -138,8 +159,7 @@ export async function sendStoredSourcePreparation(
       : buildSourcePreparationMessage(pending)
     : ''
   if (!message) {
-    if (pending && (!Array.isArray(pending.repositories)
-      || pending.repositories.every((repository) => repository.status === 'READY'))) {
+    if (pending && !Array.isArray(pending.repositories)) {
       clearSourcePreparation(workspaceId)
     }
     return false
@@ -177,10 +197,6 @@ export function updateSourcePreparationStatus(
   const repositories = pending.repositories.map((repository) => repository.directoryName === directoryName
     ? { ...repository, ...patch }
     : repository)
-  if (repositories.length > 0 && repositories.every((repository) => repository.status === 'READY')) {
-    clearSourcePreparation(workspaceId)
-    return
-  }
   saveSourcePreparation(workspaceId, { repositories })
 }
 
@@ -225,7 +241,7 @@ export function markSourcePreparationSendFailure(workspaceId: string): void {
 
 /**
  * 按工作区真实文件树校准来源准备状态：已落到 git/<dir> 的标记为 READY，
- * 运行结束后仍未落地的 PROCESSING 项标记为可重试 FAILED，全部 READY 后自动清理。
+ * 运行结束后仍未落地的 PROCESSING 项标记为可重试 FAILED，全部 READY 后保留完成状态。
  */
 export function reconcileSourcePreparationFromFiles(
   workspaceId: string,
@@ -338,6 +354,56 @@ function normalizeRepository(value: SourcePreparationRepository): SourcePreparat
   const directoryName = value.directoryName?.trim() ?? ''
   if (!source || !branch || branch === translate('ws.noGitBranch') || !isSafeDirectoryName(directoryName)) return null
   return { ...value, source, branch, directoryName }
+}
+
+/**
+ * 合并刷新时的仓库配置，并保留当前工作区已观察到的状态。
+ *
+ * @param repository 服务端返回的最新仓库配置
+ * @param previous 当前浏览器缓存中的仓库状态
+ * @returns 合并后的仓库状态
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function mergeRepositoryState(
+  repository: SourcePreparationRepository,
+  previous?: SourcePreparationRepository,
+): SourcePreparationRepository {
+  // 来源或分支变化代表新的准备任务，不能沿用旧状态。
+  if (!previous || previous.source !== repository.source || previous.branch !== repository.branch) return repository
+  // 服务端确认完成时采用完成状态，避免保留过期的处理中状态。
+  if (repository.status === 'READY') return repository
+  // 本地已观察到的状态优先于服务端较旧的非完成状态。
+  if (previous.status) {
+    return { ...repository, ...previous, source: repository.source, branch: repository.branch }
+  }
+  return repository
+}
+
+/**
+ * 合并现有上下文与服务端仓库列表，并保留本地未完成仓库。
+ *
+ * @param existing 当前浏览器缓存中的仓库列表
+ * @param latest 服务端返回的有效仓库列表
+ * @returns 合并后的仓库列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function mergeSourcePreparationRepositories(
+  existing: SourcePreparationRepository[],
+  latest: SourcePreparationRepository[],
+): SourcePreparationRepository[] {
+  const latestByDirectory = new Map(latest.map((repository) => [repository.directoryName, repository]))
+  const merged = existing.map((repository) => mergeRepositoryState(
+    latestByDirectory.get(repository.directoryName) ?? repository,
+    repository,
+  ))
+  const existingDirectories = new Set(existing.map((repository) => repository.directoryName))
+  latestByDirectory.forEach((repository, directoryName) => {
+    // 服务端新增的仓库需要进入当前工作区的准备上下文。
+    if (!existingDirectories.has(directoryName)) merged.push(repository)
+  })
+  return merged
 }
 
 function isRepository(value: unknown): value is SourcePreparationRepository {
