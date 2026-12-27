@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
-import { createAuthenticatedChatAdapter, createAuthenticatedFetch } from './nexum-adapter'
+import { CHAT_HISTORY_PAGE_SIZE, createAuthenticatedChatAdapter, createAuthenticatedFetch } from './nexum-adapter'
 
 describe('authenticated Nexum adapter', () => {
   afterEach(() => {
@@ -88,6 +88,36 @@ describe('authenticated Nexum adapter', () => {
 
     expect(response.status).toBe(401)
     expect(authenticationLost).toHaveBeenCalledOnce()
+  })
+
+  it('caps history page size at 15 while keeping cursors and smaller limits', async () => {
+    apiClient.setAccessToken('platform-access-token')
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({
+      data: { messages: [], hasMore: true, nextBefore: 42, lastSequence: 7 },
+      meta: { protocolVersion: 'nexum.runtime.v1' },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createAuthenticatedChatAdapter('http://localhost:4096', fetchMock)
+    expect(CHAT_HISTORY_PAGE_SIZE).toBe(15)
+
+    await adapter.loadHistory({ sessionID: 'session-1' })
+    const defaultUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    expect(defaultUrl.searchParams.get('limit')).toBe('15')
+
+    await adapter.loadHistory({ sessionID: 'session-1', limit: 100 })
+    const cappedUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+    expect(cappedUrl.searchParams.get('limit')).toBe('15')
+
+    const page = await adapter.loadHistory({ sessionID: 'session-1', limit: 5, before: 42 })
+    const smallUrl = new URL(String(fetchMock.mock.calls[2]?.[0]))
+    expect(smallUrl.searchParams.get('limit')).toBe('5')
+    expect(smallUrl.searchParams.get('before')).toBe('42')
+    expect(page.hasMore).toBe(true)
+    expect(page.nextBefore).toBe(42)
   })
 
   it('adds the platform access token to permission policy requests', async () => {

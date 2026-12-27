@@ -16,6 +16,9 @@ type PermissionPolicyPayload = {
   rules: PermissionRule[]
 }
 
+/** 主会话历史消息每页加载条数上限，降低首屏与终态刷新的传输和渲染开销。 */
+export const CHAT_HISTORY_PAGE_SIZE = 15
+
 const ANY_TOOL_ACTION = '*'
 const DANGEROUS_ASK_RESOURCES = ['rm *', 'sudo *', 'mv *', 'dd *', 'chmod *', 'chown *']
 
@@ -88,6 +91,12 @@ export function createAuthenticatedChatAdapter(
 
   return {
     ...adapter,
+    loadHistory: (input) => adapter.loadHistory({
+      ...input,
+      limit: input.limit === undefined
+        ? CHAT_HISTORY_PAGE_SIZE
+        : Math.min(input.limit, CHAT_HISTORY_PAGE_SIZE),
+    }),
     loadPermissionMode: (sessionID) => loadPermissionMode(normalizedBaseUrl, authenticatedFetch, sessionID),
     applyPermissionMode: (input) => applyPermissionMode(normalizedBaseUrl, authenticatedFetch, input.sessionID, input.mode),
   }
