@@ -11,6 +11,7 @@ interface Props {
   title?: string
   theme?: 'light' | 'dark'
   showHeader?: boolean
+  composerDisabledHint?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<Props>(), {
   title: '',
   theme: 'light',
   showHeader: false,
+  composerDisabledHint: '',
 })
 
 const { locale, t } = useI18n()
@@ -33,6 +35,7 @@ watchEffect(() => {
   const element = elementRef.value
   if (!element || !props.adapter) return
   ;(element as unknown as { adapter: ChatProtocolAdapter }).adapter = props.adapter
+  ;(element as unknown as { composerDisabledHint?: string }).composerDisabledHint = props.composerDisabledHint || undefined
 })
 </script>
 
@@ -47,6 +50,7 @@ watchEffect(() => {
     :title="props.title"
     :theme="props.theme"
     :show-header="props.showHeader ? 'true' : 'false'"
+    :composer-disabled-hint.prop="props.composerDisabledHint || undefined"
     :locale="chatLocale"
   ></nexum-chat>
   <div v-else class="agent-chat-surface__pending" role="status">{{ t('chat.connecting') }}</div>

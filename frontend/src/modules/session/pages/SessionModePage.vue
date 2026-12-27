@@ -26,6 +26,13 @@ const activeSessionId = computed(() => String(route.query.session ?? sessionStor
 const personalSkillSyncState = computed(() => activeSessionId.value
   ? sessionStore.personalSkillSyncStateFor(activeSessionId.value)
   : { status: 'idle' as const, fingerprint: '', error: '' })
+const personalSkillSyncNotice = computed(() => {
+  if (personalSkillSyncState.value.status === 'pending') return t('session.personalSkillSyncHint')
+  if (personalSkillSyncState.value.status === 'error') {
+    return `${t('session.personalSkillSyncFailed')} ${personalSkillSyncState.value.error}`
+  }
+  return undefined
+})
 const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
 
 /**
@@ -319,15 +326,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @fork="forkSession"
         @rename="renameSession"
       />
-      <SessionChatPane v-if="!activeSessionId || archived || personalSkillSyncState.status === 'success'" :class="{ 'is-mobile-visible': mobilePane === 'chat' }" :session-id="activeSessionId" :read-only="archived" />
-      <section v-else class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
-        <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
-        <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
-        <strong v-else>{{ t('session.personalSkillSyncFailed') }}</strong>
-        <p v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
-        <p v-else>{{ personalSkillSyncState.error }}</p>
-        <button v-if="personalSkillSyncState.status === 'error'" type="button" @click="prepareSession()">{{ t('session.personalSkillSyncRetry') }}</button>
-      </section>
+      <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
+        <SessionChatPane :session-id="activeSessionId" :read-only="archived" :composer-disabled-hint="personalSkillSyncNotice" />
+        <section v-if="activeSessionId && !archived && personalSkillSyncState.status !== 'idle' && personalSkillSyncState.status !== 'success'" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+          <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
+          <div>
+            <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+            <strong v-else>{{ t('session.personalSkillSyncFailed') }}</strong>
+            <p v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
+            <p v-else>{{ personalSkillSyncState.error }}</p>
+          </div>
+          <button v-if="personalSkillSyncState.status === 'error'" type="button" @click="prepareSession()">{{ t('session.personalSkillSyncRetry') }}</button>
+        </section>
+      </div>
     </div>
   </main>
 </template>
@@ -373,13 +384,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .session-mode-page__columns > * { min-height: 0; }
+.session-chat-column { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+.session-chat-column > :deep(.session-chat-pane) { min-height: 0; flex: 1; }
 
 .session-mobile-nav { display: none; }
 
-.session-skill-sync { display: grid; align-content: center; justify-items: center; gap: 0.6rem; min-width: 0; padding: 2rem; color: var(--color-text-secondary); text-align: center; }
-.session-skill-sync__icon { display: grid; width: 2.4rem; height: 2.4rem; place-items: center; border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); }
-.session-skill-sync strong { color: var(--color-text-primary); font-size: 0.88rem; }
-.session-skill-sync p { max-width: 22rem; margin: 0; color: var(--color-text-muted); font-size: 0.74rem; line-height: 1.5; }
+.session-skill-sync { display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 0.55rem 0.85rem; border-top: 1px solid var(--color-border); background: var(--color-fill-subtle); color: var(--color-text-secondary); }
+.session-skill-sync__icon { display: grid; width: 1.65rem; height: 1.65rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
+.session-skill-sync strong { color: var(--color-text-primary); font-size: 0.74rem; }
+.session-skill-sync p { margin: 0.12rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.35; }
 .session-skill-sync button { min-height: 2.2rem; padding: 0 0.85rem; border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 800; }
 
 @media (max-width: 72rem) {
@@ -395,5 +408,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   .session-mode-page__columns { display: flex; flex-direction: column; overflow: hidden; }
   .session-mode-page__columns > * { display: none; min-height: 0; flex: 1; }
   .session-mode-page__columns > *.is-mobile-visible { display: flex; }
+  .session-chat-column > :deep(.session-chat-pane) { min-height: 0; flex: 1; }
 }
 </style>

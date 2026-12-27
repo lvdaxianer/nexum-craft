@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from './AgentChatSurface.vue'
@@ -51,6 +52,30 @@ describe('AgentChatSurface', () => {
     expect(element.attributes('theme')).toBe('light')
     expect(element.attributes('show-header')).toBe('false')
     expect(customElements.get('nexum-chat')).toBeDefined()
+  })
+
+  it('forwards a composer disabled hint without hiding the loaded chat surface', async () => {
+    const adapter = {
+      loadHistory: async () => ({ messages: [], total: 0, hasMore: false }),
+      loadState: async () => ({ session: { id: 'session-1' }, canContinue: false, canCancel: false, pendingPermissions: [], pendingQuestions: [], lastSequence: 0 }),
+      subscribeEvents: async function* () {},
+      listSkills: async () => [],
+      sendMessage: async () => {},
+      replyPermission: async () => {},
+      replyQuestion: async () => {},
+      cancelQuestion: async () => {},
+      cancelRun: async () => {},
+      continueRun: async () => {},
+      loadPermissionMode: async () => ({ mode: 'ask', extraGrants: 0 }),
+      applyPermissionMode: async () => {},
+      loadModel: async () => undefined,
+    } as unknown as ChatProtocolAdapter
+    const wrapper = mount(AgentChatSurface, {
+      props: { sessionId: 'session-1', adapter, composerDisabledHint: 'Skill 正在同步' },
+    })
+    await nextTick()
+
+    expect((wrapper.get('nexum-chat').element as unknown as { composerDisabledHint?: string }).composerDisabledHint).toBe('Skill 正在同步')
   })
 })
 

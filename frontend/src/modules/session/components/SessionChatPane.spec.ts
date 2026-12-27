@@ -28,20 +28,20 @@ const session = (overrides: Partial<QuickSessionRecord> = {}): QuickSessionRecor
   ...overrides,
 })
 
-function mountChat(current: QuickSessionRecord, readOnly = false) {
+function mountChat(current: QuickSessionRecord, readOnly = false, composerDisabledHint?: string) {
   const pinia = createPinia()
   const store = useSessionStore(pinia)
   store.$patch({
     listState: { items: [current], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' },
   })
   return { store, wrapper: mount(SessionChatPane, {
-    props: { sessionId: current.id, readOnly },
+    props: { sessionId: current.id, readOnly, composerDisabledHint },
     global: {
       plugins: [pinia],
       stubs: {
         AgentChatSurface: {
-          props: ['adapter'],
-          template: '<button data-testid="send-message" @click="adapter.sendMessage({ sessionID: \'session-1\', text: \'整理接口\' })">发送</button>',
+          props: ['adapter', 'composerDisabledHint'],
+          template: '<div data-testid="agent-chat-surface" :data-disabled-hint="composerDisabledHint"><button data-testid="send-message" @click="adapter.sendMessage({ sessionID: \'session-1\', text: \'整理接口\' })">发送</button></div>',
         },
       },
     },
@@ -71,6 +71,14 @@ describe('SessionChatPane', () => {
 
     expect(wrapper.get('[data-testid="session-readonly"]').text()).toContain('会话已归档')
     expect(wrapper.find('[data-testid="send-message"]').exists()).toBe(false)
+  })
+
+  it('keeps the session pane mounted and forwards the sync lock to the composer', async () => {
+    const { wrapper } = mountChat(session(), false, '个人 Skill 正在同步')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="agent-chat-surface"]').attributes('data-disabled-hint')).toBe('个人 Skill 正在同步')
   })
 
   it('does not overwrite a title that was manually changed before sending', async () => {

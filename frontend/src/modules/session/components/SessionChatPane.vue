@@ -14,6 +14,7 @@ const { t } = useI18n()
 interface Props {
   sessionId: string
   readOnly: boolean
+  composerDisabledHint?: string
 }
 
 const props = defineProps<Props>()
@@ -94,7 +95,7 @@ onBeforeUnmount(() => { requestSerial += 1 })
         <strong>{{ t('session.archivedTitle') }}</strong>
         <span>{{ t('session.archivedDesc') }}</span>
       </div>
-      <AgentChatSurface v-else :session-id="session.id" :adapter="adapter ?? undefined" :title="session.title" />
+      <AgentChatSurface v-else :session-id="session.id" :adapter="adapter ?? undefined" :title="session.title" :composer-disabled-hint="props.composerDisabledHint" />
     </div>
   </section>
 </template>

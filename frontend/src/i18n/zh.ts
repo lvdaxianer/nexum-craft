@@ -134,7 +134,7 @@ export const zh: Record<string, string> = {
   'session.personalSkillSyncing': '正在同步个人 Skill…',
   'session.personalSkillSyncFailed': '个人 Skill 同步失败，请重试后再进入会话。',
   'session.personalSkillSyncRetry': '重试同步',
-  'session.personalSkillSyncHint': '进入会话前需要先同步你的个人 Skill。',
+  'session.personalSkillSyncHint': '同步完成前不能发送新消息，但你仍然可以查看历史消息。',
   'session.forkFailed': 'Fork 会话失败，请重试。',
   'session.archiveFailed': '归档会话失败，请重试。',
   'session.restoreFailed': '恢复会话失败，请重试。',

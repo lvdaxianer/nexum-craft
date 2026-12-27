@@ -50,7 +50,7 @@ function mountPage(router = createTestRouter()) {
         },
         SessionChatPane: {
           name: 'SessionChatPane',
-          props: ['sessionId', 'readOnly'],
+          props: ['sessionId', 'readOnly', 'composerDisabledHint'],
           template: '<main data-testid="session-chat-pane">聊天列</main>',
         },
       },
@@ -138,7 +138,7 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('readOnly')).toBe(true)
   })
 
-  it('blocks chat until personal Skills are synchronized', async () => {
+  it('keeps the chat history mounted while personal Skills are synchronizing', async () => {
     const router = createTestRouter()
     await router.push('/sessions?session=quick-session-1')
     await router.isReady()
@@ -150,7 +150,8 @@ describe('SessionModePage', () => {
 
     expect(sync).toHaveBeenCalledWith('quick-session-1')
     expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('composerDisabledHint')).toContain('同步')
   })
 
   it('shows a retry action when personal Skill synchronization fails', async () => {
@@ -165,6 +166,7 @@ describe('SessionModePage', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('同步服务暂不可用')
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
     await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
     await flushPromises()
 

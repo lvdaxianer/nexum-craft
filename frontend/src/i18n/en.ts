@@ -134,7 +134,7 @@ export const en: Record<string, string> = {
   'session.personalSkillSyncing': 'Syncing personal Skills…',
   'session.personalSkillSyncFailed': 'Personal Skill sync failed. Retry before entering the session.',
   'session.personalSkillSyncRetry': 'Retry sync',
-  'session.personalSkillSyncHint': 'Your personal Skills are synced before the session opens.',
+  'session.personalSkillSyncHint': 'New messages are disabled until sync finishes; your history remains available.',
   'session.forkFailed': 'Failed to fork session. Please try again.',
   'session.archiveFailed': 'Failed to archive session. Please try again.',
   'session.restoreFailed': 'Failed to restore session. Please try again.',
