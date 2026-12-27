@@ -55,8 +55,12 @@ public class ConversationSessionService {
         this.runtimeProvisioner = runtimeProvisioner;
     }
 
-    /** 创建会话并把 Runtime 失败转换为可重试的补偿路径。 */
-    @Transactional
+    /**
+     * 创建会话并把 Runtime 失败转换为可重试的补偿路径。
+     *
+     * Runtime 初始化是外部 I/O，不能和工作区/会话元数据写入共享一个长事务。
+     * Repository 的 saveAndFlush 会各自开启短事务，Runtime 调用发生在两次写入之间。
+     */
     public ConversationSessionResponse create(
             AuthenticatedUser actor, ConversationSessionCreateRequest request, String idempotencyKey) {
         String key = requireIdempotencyKey(idempotencyKey);
@@ -316,7 +320,7 @@ public class ConversationSessionService {
                 session.getTitleSource() == null ? null : session.getTitleSource().name(),
                 session.getStatus() == null ? null : session.getStatus().name(),
                 session.getWorkspaceId(), session.getForkedFromId(), session.getLastMessageAt(),
-                session.getUpdatedAt(), "", tags);
+                session.getUpdatedAt(), "", tags, session.getPersonalSkillVersion());
     }
 
     private void cleanupAfterFailure(

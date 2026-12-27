@@ -139,6 +139,7 @@ export const useSessionStore = defineStore('quick-session', () => {
       && previous.workspaceId === next.workspaceId && previous.forkedFromId === next.forkedFromId
       && previous.lastMessageAt === next.lastMessageAt && previous.updatedAt === next.updatedAt
       && previous.messageSummary === next.messageSummary
+      && previous.personalSkillVersion === next.personalSkillVersion
   }
 
   /**

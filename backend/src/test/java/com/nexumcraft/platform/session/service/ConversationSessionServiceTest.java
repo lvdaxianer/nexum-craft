@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,7 +28,9 @@ import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 
 class ConversationSessionServiceTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
@@ -63,6 +66,37 @@ class ConversationSessionServiceTest {
         assertThat(response.id()).isEqualTo(sessionId);
         verify(runtimeProvisioner, never()).provision(any(), any(), any());
         verify(workspaceRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void keepsRuntimeProvisioningOutsideTheCreateTransaction() throws NoSuchMethodException {
+        assertThat(ConversationSessionService.class
+                .getDeclaredMethod("create", AuthenticatedUser.class,
+                        ConversationSessionCreateRequest.class, String.class)
+                .isAnnotationPresent(Transactional.class))
+                .as("Runtime provisioning must not hold the create transaction open")
+                .isFalse();
+    }
+
+    @Test
+    void persistsWorkspaceBeforeRuntimeProvisioningAndSessionMetadataAfterIt() {
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndIdempotencyScopeAndIdempotencyKey(
+                actor.platformId(), actor.id(), "CREATE", "create-ordered")).thenReturn(Optional.empty());
+        when(workspaceRepository.saveAndFlush(any(ConversationSessionWorkspace.class)))
+                .thenReturn(workspace);
+        when(runtimeProvisioner.provision(any(), eq(workspace), any()))
+                .thenReturn(new ConversationSessionRuntimeProvisioner.ProvisionedSession("runtime-ordered"));
+        when(sessionRepository.saveAndFlush(any(ConversationSession.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(sessionTagRepository.findTagIdsBySessionId(any())).thenReturn(Set.of());
+
+        service.create(actor, new ConversationSessionCreateRequest(null, null, null), "create-ordered");
+
+        InOrder order = inOrder(workspaceRepository, runtimeProvisioner, sessionRepository);
+        order.verify(workspaceRepository).saveAndFlush(any(ConversationSessionWorkspace.class));
+        order.verify(runtimeProvisioner).provision(any(), eq(workspace), any());
+        order.verify(sessionRepository).saveAndFlush(any(ConversationSession.class));
     }
 
     @Test

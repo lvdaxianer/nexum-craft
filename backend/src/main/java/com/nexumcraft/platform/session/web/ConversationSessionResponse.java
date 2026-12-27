@@ -17,7 +17,16 @@ public record ConversationSessionResponse(
         Instant lastMessageAt,
         Instant updatedAt,
         String messageSummary,
-        List<ConversationTagResponse> tags) {
+        List<ConversationTagResponse> tags,
+        Long personalSkillVersion) {
+    public ConversationSessionResponse(
+            UUID id, String title, String titleSource, String status, UUID workspaceId,
+            UUID forkedFromId, Instant lastMessageAt, Instant updatedAt, String messageSummary,
+            List<ConversationTagResponse> tags) {
+        this(id, title, titleSource, status, workspaceId, forkedFromId, lastMessageAt,
+                updatedAt, messageSummary, tags, null);
+    }
+
     public static ConversationSessionResponse from(
             ConversationSession session, List<ConversationTag> tags) {
         return new ConversationSessionResponse(
@@ -26,6 +35,7 @@ public record ConversationSessionResponse(
                 session.getStatus() == null ? null : session.getStatus().name(),
                 session.getWorkspaceId(), session.getForkedFromId(),
                 session.getLastMessageAt(), session.getUpdatedAt(), "",
-                tags == null ? List.of() : tags.stream().map(ConversationTagResponse::from).toList());
+                tags == null ? List.of() : tags.stream().map(ConversationTagResponse::from).toList(),
+                session.getPersonalSkillVersion());
     }
 }

@@ -402,7 +402,8 @@ public class AuthService {
                         user.getPlatformId(), permissionIds(user.getPlatformId(), roleIds)).stream()
                 .map(Permission::getCode).sorted().toList();
         return new UserSummary(user.getId(), user.getUsername(), user.getDisplayName(),
-                user.getEmail(), departmentName, roleCodes, roleNames, permissionCodes);
+                user.getEmail(), departmentName, roleCodes, roleNames, permissionCodes,
+                user.getPersonalSkillVersion());
     }
 
     /**

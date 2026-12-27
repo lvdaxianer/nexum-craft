@@ -8,6 +8,7 @@ import * as quickSessionApi from '../quick-session-api'
 import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
 import { useSessionStore } from '../stores/session.store'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
 import * as notifyModule from '@/utils/notify'
 
 const sessionFixture: QuickSessionRecord = {
@@ -138,38 +139,62 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('readOnly')).toBe(true)
   })
 
-  it('keeps the chat history mounted while personal Skills are synchronizing', async () => {
+  it('does not synchronize personal Skills while switching sessions', async () => {
     const router = createTestRouter()
     await router.push('/sessions?session=quick-session-1')
     await router.isReady()
     const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
-      .mockImplementation(() => new Promise(() => undefined))
 
     const wrapper = mountPage(router)
     await flushPromises()
 
-    expect(sync).toHaveBeenCalledWith('quick-session-1')
-    expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(true)
+    expect(sync).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
-    expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('composerDisabledHint')).toContain('同步')
+    expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('composerDisabledHint')).toBeUndefined()
   })
 
-  it('shows a retry action when personal Skill synchronization fails', async () => {
+  it('shows a version warning and only synchronizes after a manual click', async () => {
     const router = createTestRouter()
     await router.push('/sessions?session=quick-session-1')
     await router.isReady()
+    const pinia = createPinia()
+    useMarketplaceStore(pinia).setPersonalSkillVersion(2)
     const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
-      .mockRejectedValueOnce(new Error('同步服务暂不可用'))
-      .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
+      .mockResolvedValue({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
 
-    const wrapper = mountPage(router)
+    const wrapper = mountPageWithPinia(router, pinia)
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('同步服务暂不可用')
+    await vi.waitFor(() => expect(useSessionStore(pinia).getSessionById('quick-session-1')).toMatchObject({ personalSkillVersion: 1 }))
+    expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('版本已变化')
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
     await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
     await flushPromises()
 
+    expect(sync).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(false)
+  })
+
+  it('keeps the chat available when manual Skill synchronization fails and can retry', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const pinia = createPinia()
+    useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
+      .mockRejectedValueOnce(new Error('同步服务暂不可用'))
+      .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
+
+    const wrapper = mountPageWithPinia(router, pinia)
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(true))
+    await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('同步服务暂不可用')
+    await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
+    await flushPromises()
     expect(sync).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
   })

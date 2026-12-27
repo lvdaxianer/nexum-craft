@@ -12,6 +12,7 @@ export interface ApiRequest<TBody = unknown> {
   skipRefresh?: boolean
   signal?: AbortSignal
   skipGlobalLoading?: boolean
+  timeoutMs?: number
 }
 
 export interface ApiTransport {
@@ -197,7 +198,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'skipGlobalLoading'>) {
+  get<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'skipGlobalLoading' | 'timeoutMs'>) {
     return this.request<TResponse>({ method: 'GET', path, ...options })
   }
 
@@ -213,7 +214,7 @@ export class ApiClient {
   post<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'timeoutMs'>,
   ) {
     return this.request<TResponse>({ method: 'POST', path, body, ...options })
   }
@@ -230,7 +231,7 @@ export class ApiClient {
   put<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'timeoutMs'>,
   ) {
     return this.request<TResponse>({ method: 'PUT', path, body, ...options })
   }
@@ -247,7 +248,7 @@ export class ApiClient {
   patch<TResponse, TBody = unknown>(
     path: string,
     body?: TBody,
-    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>,
+    options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'timeoutMs'>,
   ) {
     return this.request<TResponse>({ method: 'PATCH', path, body, ...options })
   }
@@ -260,7 +261,7 @@ export class ApiClient {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal'>) {
+  delete<TResponse>(path: string, options?: Pick<ApiRequest, 'query' | 'headers' | 'skipAuth' | 'skipRefresh' | 'signal' | 'timeoutMs'>) {
     return this.request<TResponse>({ method: 'DELETE', path, ...options })
   }
 }

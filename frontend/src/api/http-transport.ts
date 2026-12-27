@@ -67,7 +67,7 @@ export class HttpApiTransport implements ApiTransport {
     const isMultipart = typeof FormData !== 'undefined' && request.body instanceof FormData
     if (hasBody && !isMultipart && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
-    const abortContext = createAbortContext(request.signal)
+    const abortContext = createAbortContext(request.signal, request.timeoutMs ?? REQUEST_TIMEOUT_MS)
     try {
       return await this.executeRequest<TResponse>({
         request,
@@ -112,13 +112,13 @@ export class HttpApiTransport implements ApiTransport {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-14
  */
-function createAbortContext(signal?: AbortSignal) {
+function createAbortContext(signal: AbortSignal | undefined, timeoutMs: number) {
   const controller = new AbortController()
   let timedOut = false
   const timeoutId = setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, REQUEST_TIMEOUT_MS)
+  }, timeoutMs)
   const abortFromCaller = () => controller.abort(signal?.reason)
   if (signal?.aborted) {
     // 调用方已取消时立即同步底层请求。

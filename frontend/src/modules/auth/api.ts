@@ -24,6 +24,7 @@ export interface AuthUser {
   departmentName: string
   roleCodes?: string[]
   permissionCodes: string[]
+  personalSkillVersion?: number
 }
 
 export interface BackendUserSummary {
@@ -35,6 +36,7 @@ export interface BackendUserSummary {
   roleCodes?: string[]
   roleNames: string[]
   permissionCodes?: string[]
+  personalSkillVersion?: number
 }
 
 export interface BackendLoginResponse {
@@ -60,6 +62,7 @@ export function normalizeAuthUser(response: BackendLoginResponse): AuthUser {
     departmentName: response.user.departmentName,
     roleCodes: [...(response.user.roleCodes ?? [])],
     permissionCodes: [...(response.user.permissionCodes ?? [])],
+    personalSkillVersion: Number(response.user.personalSkillVersion ?? 1),
   }
 }
 

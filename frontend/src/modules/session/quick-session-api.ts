@@ -3,6 +3,7 @@ import { apiClient } from '@/api'
 export const DEFAULT_SESSION_PAGE = 1
 export const DEFAULT_SESSION_PAGE_SIZE = 20
 export const MAX_SESSION_PAGE_SIZE = 100
+export const SESSION_CREATE_TIMEOUT_MS = 60_000
 
 export type QuickSessionStatus = 'ACTIVE' | 'ARCHIVED'
 export type QuickSessionWorkspaceType = 'git' | 'folder' | 'blank'
@@ -24,6 +25,7 @@ export interface QuickSessionRecord {
   updatedAt: string
   messageSummary: string
   tags: SessionTagRecord[]
+  personalSkillVersion?: number | null
 }
 
 export interface QuickSessionListQuery {
@@ -78,6 +80,7 @@ type BackendQuickSessionRecord = Omit<QuickSessionRecord, 'id' | 'workspaceId' |
   workspaceId: string
   forkedFromId?: string | null
   tags?: SessionTagRecord[]
+  personalSkillVersion?: number | null
 }
 
 /**
@@ -94,6 +97,7 @@ function normalizeSession(session: BackendQuickSessionRecord): QuickSessionRecor
     workspaceId: String(session.workspaceId),
     forkedFromId: session.forkedFromId ? String(session.forkedFromId) : null,
     tags: session.tags ?? [],
+    personalSkillVersion: session.personalSkillVersion == null ? null : Number(session.personalSkillVersion),
   }
 }
 
@@ -162,6 +166,7 @@ export function createQuickSessionRequest(input: QuickSessionCreateInput = {}): 
   const { idempotencyKey = createIdempotencyKey('quick-session'), ...body } = input
   return apiClient.post<BackendQuickSessionRecord, QuickSessionCreateInput>('/sessions', body, {
     headers: { 'Idempotency-Key': idempotencyKey },
+    timeoutMs: SESSION_CREATE_TIMEOUT_MS,
   }).then(normalizeSession)
 }
 
