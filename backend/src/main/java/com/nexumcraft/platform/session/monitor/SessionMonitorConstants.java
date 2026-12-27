@@ -33,8 +33,8 @@ public final class SessionMonitorConstants {
     /** 服务层等待单飞结果在批次超时外预留的收尾毫秒。 */
     public static final long SERVICE_WAIT_BUFFER_MS = 200L;
 
-    /** 下游 Runtime 并发在途请求信号量上限。 */
-    public static final int MAX_CONCURRENT_RUNTIME_CALLS = 8;
+    /** 下游 Runtime 并发在途请求信号量上限（覆盖 15 个长任务并保留 1 个余量）。 */
+    public static final int MAX_CONCURRENT_RUNTIME_CALLS = 16;
     /** 慢响应告警阈值毫秒。 */
     public static final long SLOW_CALL_THRESHOLD_MS = 800L;
 

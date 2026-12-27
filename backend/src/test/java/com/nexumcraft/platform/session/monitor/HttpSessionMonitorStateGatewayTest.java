@@ -13,6 +13,9 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -133,6 +136,41 @@ class HttpSessionMonitorStateGatewayTest {
         assertThat(secondOutcome).isInstanceOf(RuntimeMonitorFetchException.class);
         release.countDown();
         assertThat(first.get(2, TimeUnit.SECONDS).sessionStatus()).isEqualTo("idle");
+    }
+
+    /**
+     * 生产监控容量至少允许 15 个长任务同时查询状态，不能因默认 bulkhead 过小而拒绝会话。
+     *
+     * @throws Exception 并发同步或异步等待异常
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void acceptsFifteenConcurrentMonitorRequestsAtProductionCapacity() throws Exception {
+        CountDownLatch entered = new CountDownLatch(15);
+        CountDownLatch release = new CountDownLatch(1);
+        HttpSessionMonitorStateGateway gateway = gateway(startServer(exchange -> {
+            entered.countDown();
+            awaitLatch(release);
+            respond(exchange, 200, "{\"data\":{\"session\":{\"status\":\"running\"},\"lastSequence\":1}}");
+        }), config(1200, 1500, SessionMonitorConstants.MAX_CONCURRENT_RUNTIME_CALLS));
+        List<CompletableFuture<RuntimeMonitorSnapshot>> calls = new ArrayList<>();
+
+        for (int index = 0; index < 15; index++) {
+            calls.add(gateway.fetchState("long-session-" + index));
+        }
+
+        try {
+            assertThat(entered.await(1, TimeUnit.SECONDS))
+                    .as("15 个长任务的监控状态查询都应进入下游，而不是被 bulkhead 拒绝")
+                    .isTrue();
+        } finally {
+            release.countDown();
+        }
+
+        for (CompletableFuture<RuntimeMonitorSnapshot> call : calls) {
+            assertThat(call.get(2, TimeUnit.SECONDS).sessionStatus()).isEqualTo("running");
+        }
     }
 
     /**
