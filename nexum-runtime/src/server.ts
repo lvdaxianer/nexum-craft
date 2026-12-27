@@ -4,6 +4,7 @@ import {
   resolveAttachmentRoot,
 } from "./attachment-resources"
 import { createFileAttachmentDataSource } from "./attachment-data-source"
+import { assertPersistenceBoundary } from "./persistence-boundary"
 import { createDeliveryRuntime, type RuntimeDatabaseConfig, type RuntimeModel } from "./runtime-factory"
 
 const model = optionalBootstrapModel()
@@ -11,6 +12,10 @@ const model = optionalBootstrapModel()
 const port = parsePort(required("NEXUM_PORT"))
 const authToken = required("NEXUM_AUTH_TOKEN")
 const database = databaseConfig()
+assertPersistenceBoundary({
+  runtimeDatabaseUrl: database.databaseUrl,
+  platformDatabaseUrl: process.env.NEXUM_PLATFORM_DATABASE_URL,
+})
 const attachmentRoot = resolveAttachmentRoot()
 const attachmentMaxResourceBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES")
 const attachmentMaxChunkBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_CHUNK_BYTES")

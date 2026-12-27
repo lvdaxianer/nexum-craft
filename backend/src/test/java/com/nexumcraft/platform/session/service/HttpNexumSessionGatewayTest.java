@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.model.service.ModelCredentialCipher;
@@ -39,6 +40,7 @@ class HttpNexumSessionGatewayTest {
     private final List<String> modelSyncRequestBodies = new CopyOnWriteArrayList<>();
     private final AtomicBoolean delayRuntimeResponse = new AtomicBoolean();
     private final AtomicBoolean deleteReturnsNotFound = new AtomicBoolean();
+    private final AtomicBoolean sessionReturnsNotFound = new AtomicBoolean();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -61,6 +63,15 @@ class HttpNexumSessionGatewayTest {
         });
         runtime.createContext("/api/nexum/session/session-1", exchange -> {
             sessionUpdateRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (sessionReturnsNotFound.get()) {
+                byte[] body = "{\"errorCode\":\"NEXUM_SESSION_NOT_FOUND\",\"message\":\"Session 不存在\"}"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(404, body.length);
+                try (var output = exchange.getResponseBody()) {
+                    output.write(body);
+                }
+                return;
+            }
             respond(exchange);
         });
         runtime.createContext("/api/nexum/session/session-1/fork", exchange -> {
@@ -174,6 +185,25 @@ class HttpNexumSessionGatewayTest {
         assertThat(sessionUpdateRequestBody.get()).contains("\"sessionPrompt\"");
         assertThat(sessionUpdateRequestBody.get()).contains("模板提示词");
         assertThat(sessionUpdateRequestBody.get()).doesNotContain("\"systemPrompt\"");
+    }
+
+    @Test
+    void explainsDatabaseAlignmentWhenBoundSessionIsMissingFromRuntime() {
+        sessionReturnsNotFound.set(true);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        assertThatThrownBy(() -> gateway.updatePrompt("session-1", new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"))))
+                .isInstanceOf(ProjectException.class)
+                .satisfies(error -> {
+                    ProjectException exception = (ProjectException) error;
+                    assertThat(exception.getErrorCode()).isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
+                    assertThat(exception.getDetails().get("reason").toString())
+                            .contains("NEXUM_DATABASE_URL")
+                            .contains("重启 Runtime");
+                });
     }
 
     @Test

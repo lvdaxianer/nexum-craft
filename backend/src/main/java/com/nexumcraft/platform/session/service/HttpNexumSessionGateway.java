@@ -405,7 +405,28 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                         objectMapper.writeValueAsBytes(body))).build();
         HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (isMissingRuntimeSession(path, response)) {
+                throw unavailable("Runtime Session 不存在，请检查 NEXUM_DATABASE_URL 与平台数据库配置一致后重启 Runtime");
+            }
             throw unavailable(failureReason);
+        }
+    }
+
+    /**
+     * 判断 Runtime 是否报告了绑定会话不存在。
+     *
+     * @param path Runtime 请求路径
+     * @param response Runtime HTTP 响应
+     * @return 是否为绑定会话缺失
+     * @author lvdaxianer@yeah.net
+     */
+    private boolean isMissingRuntimeSession(String path, HttpResponse<byte[]> response) {
+        if (response.statusCode() != 404 || !path.startsWith("/api/nexum/session/")) return false;
+        try {
+            return "NEXUM_SESSION_NOT_FOUND".equals(
+                    objectMapper.readTree(response.body()).path("errorCode").asText());
+        } catch (IOException exception) {
+            return false;
         }
     }
 

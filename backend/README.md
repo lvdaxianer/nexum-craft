@@ -15,6 +15,11 @@ export NEXUM_PLATFORM_ID='company-demo'
 mvn spring-boot:run
 ```
 
+本地 Runtime 必须使用同一套 PostgreSQL 数据库，才能读取平台保存的 Nexum Session 绑定。配置
+`NEXUM_DATABASE_URL` 后，推荐从仓库根目录执行 `./scripts/start-local-runtime.sh`；该入口会把
+`SPRING_DATASOURCE_URL` 传给 Runtime 做启动前的主机、端口和数据库名校验。数据库不一致时 Runtime
+不会监听端口，也不会创建替代 Session。
+
 生产 profile 会把 `/actuator/loggers` 绑定到独立的管理地址，默认仅监听
 `127.0.0.1:8081`；如需远程调试，必须通过受控运维代理暴露，并在完成诊断后恢复日志级别。
 生产日志默认写入 `LOG_DIRECTORY`，由归档任务按 `LOGGING_TIME_ZONE` 生成固定结构的日归档包。
