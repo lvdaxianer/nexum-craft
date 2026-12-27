@@ -169,6 +169,30 @@ describe('HttpApiTransport', () => {
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toHaveProperty('aborted', true)
   })
 
+  it('honors a per-request deadline for slow session creation', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const request = new HttpApiTransport().request({
+      method: 'POST',
+      path: '/sessions',
+      timeoutMs: 60_000,
+    })
+    const rejection = expect(request).rejects.toEqual(expect.objectContaining({
+      status: 408,
+      code: 'REQUEST_TIMEOUT',
+    } satisfies Partial<ApiError>))
+
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toHaveProperty('aborted', false)
+    await vi.advanceTimersByTimeAsync(1)
+    await rejection
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toHaveProperty('aborted', true)
+  })
+
   it('preserves a caller cancellation instead of misclassifying it as a timeout', async () => {
     const abortError = new DOMException('Aborted by caller', 'AbortError')
     const controller = new AbortController()

@@ -7,6 +7,8 @@ import SessionListPane from '../components/SessionListPane.vue'
 import SessionTagRail from '../components/SessionTagRail.vue'
 import type { QuickSessionListQuery } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
 
@@ -14,6 +16,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
+const marketplaceStore = useMarketplaceStore()
+const authStore = useAuthStore()
 const creating = shallowRef(false)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
@@ -26,13 +30,18 @@ const activeSessionId = computed(() => String(route.query.session ?? sessionStor
 const personalSkillSyncState = computed(() => activeSessionId.value
   ? sessionStore.personalSkillSyncStateFor(activeSessionId.value)
   : { status: 'idle' as const, fingerprint: '', error: '' })
-const personalSkillSyncNotice = computed(() => {
-  if (personalSkillSyncState.value.status === 'pending') return t('session.personalSkillSyncHint')
-  if (personalSkillSyncState.value.status === 'error') {
-    return `${t('session.personalSkillSyncFailed')} ${personalSkillSyncState.value.error}`
-  }
-  return undefined
-})
+const currentPersonalSkillVersion = computed(() => marketplaceStore.personalSkillVersion
+  || authStore.currentUser?.personalSkillVersion || 0)
+const activeSession = computed(() => activeSessionId.value
+  ? sessionStore.getSessionById(activeSessionId.value)
+  : undefined)
+const personalSkillVersionMismatch = computed(() => Boolean(
+  activeSession.value?.personalSkillVersion
+  && currentPersonalSkillVersion.value > 0
+  && activeSession.value.personalSkillVersion !== currentPersonalSkillVersion.value
+  && !(personalSkillSyncState.value.status === 'success'
+    && personalSkillSyncState.value.skillVersion === currentPersonalSkillVersion.value),
+))
 const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
 
 /**
@@ -75,9 +84,11 @@ async function loadPage(): Promise<void> {
   await Promise.all([sessionStore.loadTags(), sessionStore.loadSessions(currentListQuery())])
 }
 
-async function prepareSession(sessionId = activeSessionId.value): Promise<void> {
-  if (!sessionId || archived.value) return
-  await sessionStore.syncPersonalSkills(sessionId)
+async function syncActiveSessionSkills(): Promise<void> {
+  if (!activeSessionId.value || archived.value || personalSkillSyncState.value.status === 'pending') return
+  const synced = await sessionStore.syncPersonalSkills(activeSessionId.value)
+  if (synced) ElMessage.success(t('session.personalSkillSyncSuccess'))
+  else ElMessage.error(t('session.personalSkillSyncFailed'))
 }
 
 /**
@@ -278,7 +289,6 @@ watch(() => [route.name, route.query.tag, route.query.q, route.query.page], load
 watch(() => route.query.session, (sessionId) => {
   if (sessionId) mobilePane.value = 'chat'
 })
-watch(activeSessionId, (sessionId) => { void prepareSession(sessionId) }, { immediate: true })
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'
   window.addEventListener('keydown', handleKeydown)
@@ -327,16 +337,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @rename="renameSession"
       />
       <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
-        <SessionChatPane :session-id="activeSessionId" :read-only="archived" :composer-disabled-hint="personalSkillSyncNotice" />
-        <section v-if="activeSessionId && !archived && personalSkillSyncState.status !== 'idle' && personalSkillSyncState.status !== 'success'" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+        <SessionChatPane :session-id="activeSessionId" :read-only="archived" />
+        <section v-if="activeSessionId && !archived && (personalSkillVersionMismatch || personalSkillSyncState.status === 'pending' || personalSkillSyncState.status === 'error')" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
           <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
           <div>
             <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
-            <strong v-else>{{ t('session.personalSkillSyncFailed') }}</strong>
+            <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
+            <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
             <p v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
-            <p v-else>{{ personalSkillSyncState.error }}</p>
+            <p v-else-if="personalSkillSyncState.status === 'error'">{{ personalSkillSyncState.error }}</p>
+            <p v-else>{{ t('session.personalSkillVersionChangedHint') }}</p>
           </div>
-          <button v-if="personalSkillSyncState.status === 'error'" type="button" @click="prepareSession()">{{ t('session.personalSkillSyncRetry') }}</button>
+          <button v-if="personalSkillSyncState.status !== 'pending'" type="button" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
         </section>
       </div>
     </div>

@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-12-27
+goal: 将 Runtime 初始化移出会话创建数据库事务，避免长任务期间项目和会话切换被数据库连接/写锁阻塞
+affected_areas:
+  - backend/session-service
+  - frontend/http-transport
+skip_specs: true

@@ -12,7 +12,7 @@ const basePage = {
   hasNext: false,
 }
 
-const session = (id: string, title: string) => ({
+const session = (id: string, title: string, personalSkillVersion?: number) => ({
   id,
   title,
   titleSource: 'DEFAULT' as const,
@@ -23,6 +23,7 @@ const session = (id: string, title: string) => ({
   updatedAt: `2026-12-15T00:00:0${id}Z`,
   messageSummary: '',
   tags: [],
+  personalSkillVersion,
 })
 
 describe('quick session store', () => {
@@ -48,6 +49,20 @@ describe('quick session store', () => {
 
     expect(store.listState.items.find((item) => item.id === 'one')).toBe(unchanged)
     expect(store.items.find((item) => item.id === 'two')?.title).toBe('两个会话（已更新）')
+  })
+
+  it('refreshes a row when only the personal Skill version changes', async () => {
+    vi.spyOn(sessionApi, 'listSessionsRequest')
+      .mockResolvedValueOnce({ ...basePage, items: [session('one', '一个会话', 1)] })
+      .mockResolvedValueOnce({ ...basePage, items: [session('one', '一个会话', 2)] })
+    const store = useSessionStore()
+
+    await store.loadSessions({ page: 1 })
+    const previous = store.getSessionById('one')
+    await store.loadSessions({ page: 1 })
+
+    expect(store.getSessionById('one')).not.toBe(previous)
+    expect(store.getSessionById('one')?.personalSkillVersion).toBe(2)
   })
 
   it('ignores an older list response after the query changes', async () => {

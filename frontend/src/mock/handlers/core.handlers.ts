@@ -93,6 +93,7 @@ interface MockQuickSession {
   updatedAt: string
   messageSummary: string
   tags: MockSessionTag[]
+  personalSkillVersion?: number | null
 }
 
 export interface MockDatabase {
@@ -388,12 +389,13 @@ export function createMockDatabase(): MockDatabase {
         id: 'quick-session-1', title: '快速会话：接口梳理', titleSource: 'DEFAULT', status: 'ACTIVE',
         workspaceId: 'quick-workspace-1', forkedFromId: null, lastMessageAt: '2026-12-15T08:30:00Z',
         updatedAt: '2026-12-15T08:30:00Z', messageSummary: '整理会话模式的接口边界',
-        tags: [{ id: 'tag-product', name: '产品', color: '#18a058' }],
+        tags: [{ id: 'tag-product', name: '产品', color: '#18a058' }], personalSkillVersion: 1,
       },
       {
         id: 'quick-session-2', title: '归档的调研', titleSource: 'MANUAL', status: 'ARCHIVED',
         workspaceId: 'quick-workspace-2', forkedFromId: null, lastMessageAt: null,
         updatedAt: '2026-12-14T08:30:00Z', messageSummary: '', tags: [],
+        personalSkillVersion: 1,
       },
     ],
     sessionTags: [{ id: 'tag-product', name: '产品', color: '#18a058' }],

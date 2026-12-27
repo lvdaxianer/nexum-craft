@@ -15,6 +15,7 @@ import java.util.List;
  * @param roleCodes 角色编码
  * @param roleNames 角色名称
  * @param permissionCodes 权限编码
+ * @param personalSkillVersion 当前用户个人 Skill 集合版本
  * @author lvdaxianer@yeah.net
  * @date 2026-12-17
  */
@@ -26,7 +27,15 @@ public record UserSummary(
         String departmentName,
         List<String> roleCodes,
         List<String> roleNames,
-        List<String> permissionCodes) {
+        List<String> permissionCodes,
+        long personalSkillVersion) {
+    public UserSummary(
+            UUID id, String username, String displayName, String email, String departmentName,
+            List<String> roleCodes, List<String> roleNames, List<String> permissionCodes) {
+        this(id, username, displayName, email, departmentName, roleCodes, roleNames,
+                permissionCodes, 1L);
+    }
+
     /**
      * 规范化角色集合，避免响应暴露可变集合。
      *

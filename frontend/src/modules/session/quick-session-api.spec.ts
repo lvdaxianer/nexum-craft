@@ -57,6 +57,16 @@ describe('quick session API', () => {
     expect(forked.status).toBe('ACTIVE')
   })
 
+  it('gives Runtime-backed session creation a dedicated deadline', async () => {
+    await createQuickSessionRequest()
+
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'POST',
+      path: '/sessions',
+      timeoutMs: 60_000,
+    }))
+  })
+
   it('deletes an archived session through the real quick-session endpoint', async () => {
     await expect(deleteQuickSessionRequest('quick-session-2')).resolves.toBeUndefined()
     await expect(restoreQuickSessionRequest('quick-session-2')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
