@@ -76,9 +76,10 @@ public class ConversationSessionNexumBridgeService {
         String forwardedQuery = resolveForwardedQuery(session, request.getQueryString());
         byte[] body = request.getInputStream().readAllBytes();
         try {
+            boolean eventStream = isEventStream(path, request);
             HttpRequest downstream = buildRequest(new ForwardedRequest(
-                    forwardedPath, forwardedQuery, request, body));
-            if (isEventStream(path, request)) {
+                    forwardedPath, forwardedQuery, request, body), eventStream);
+            if (eventStream) {
                 return output -> proxyEventStream(session, downstream, response, output);
             } else {
                 HttpResponse<byte[]> result = httpClient.send(
@@ -309,17 +310,21 @@ public class ConversationSessionNexumBridgeService {
     /**
      * 构造转发到 Runtime 的 HTTP 请求。
      * @param forwardedRequest 已解析的转发请求
+     * @param eventStream 是否为长连接事件流
      * @return Runtime HTTP 请求
      * @author lvdaxianer@yeah.net
      * @date 2026-12-15
      */
-    private HttpRequest buildRequest(ForwardedRequest forwardedRequest) {
+    private HttpRequest buildRequest(ForwardedRequest forwardedRequest, boolean eventStream) {
         HttpServletRequest request = forwardedRequest.source();
         URI target = URI.create(runtimeUrl + forwardedRequest.path()
                 + (forwardedRequest.queryString() == null ? "" : "?" + forwardedRequest.queryString()));
         HttpRequest.Builder builder = HttpRequest.newBuilder(target)
-                .timeout(Duration.ofMinutes(10))
                 .header("Accept", valueOr(request.getHeader("Accept"), "application/json"));
+        if (!eventStream) {
+            // 普通请求保留总超时，SSE 只受连接建立超时约束，避免截断长任务事件流。
+            builder.timeout(Duration.ofMinutes(10));
+        }
         copyHeader(request, builder, "Content-Type");
         copyHeader(request, builder, "Last-Event-ID");
         copyHeader(request, builder, "Idempotency-Key");

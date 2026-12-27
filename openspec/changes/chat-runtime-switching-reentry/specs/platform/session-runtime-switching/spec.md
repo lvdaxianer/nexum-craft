@@ -27,5 +27,19 @@
 - **THEN** 页面显示已持久化的消息和最新任务状态，并从恢复位置继续接收后续事件
 
 #### Scenario: Switch among five running sessions
-- **WHEN** 5 个会话同时运行，用户在它们之间连续来回切换
+- **WHEN** 至少 15 个会话同时运行且每个任务保持至少 20 分钟，用户在它们之间连续来回切换
 - **THEN** 每次打开的会话都显示自己的历史消息和最新已持久化回复，不会停在无内容的加载态，且不会出现第二个前台聊天流
+
+## ADDED Requirements
+
+### Requirement: Long-running SSE proxy remains open without database lock coupling
+
+系统 SHALL 对 Runtime 事件流使用仅有连接建立边界的下游 HTTP 请求，不得设置会在长任务期间触发的固定总请求超时；SSE 代理不得把数据库事务或写锁保持在事件流生命周期内。客户端断开或下游结束时，系统 SHALL 关闭对应的下游响应流并释放连接资源。
+
+#### Scenario: A twenty-minute task continues emitting events
+- **WHEN** Runtime 任务持续至少 20 分钟并间歇性发送 SSE 事件
+- **THEN** 平台不会因为桥接层固定请求超时提前关闭事件流，已到达的事件持续写入客户端并推进会话检查点
+
+#### Scenario: Client leaves a long-running session
+- **WHEN** 用户切换到另一个会话导致当前浏览器 SSE 客户端断开
+- **THEN** 当前代理释放下游响应流，不持有数据库事务或写锁，后台任务继续运行并可由重新进入的页面恢复
