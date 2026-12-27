@@ -22,8 +22,8 @@
 
 ## 5. Integration verification
 
-- [ ] 5.1 Run the full frontend unit suite, typecheck, production build, formatting/diff checks, and OpenSpec strict validation; record results and fix any regressions before marking the change complete.
-- [ ] 5.2 Run browser-level switching verification with Network inspection for the path `workspace A → quick B → workspace C → quick B → workspace A`, proving at most one foreground chat SSE, no permanent loading state, persisted messages restored, and backend task progress retained.
+- [x] 5.1 Run the full frontend unit suite, typecheck, production build, formatting/diff checks, and OpenSpec strict validation; record results and fix any regressions before marking the change complete.
+- [x] 5.2 Run browser-level switching verification with Network inspection for the path `workspace A → quick B → workspace C → quick B → workspace A`, proving at most one foreground chat SSE, no permanent loading state, persisted messages restored, and backend task progress retained.
 
 ## Workflow follow-up
 
