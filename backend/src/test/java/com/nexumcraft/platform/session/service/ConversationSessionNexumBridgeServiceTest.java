@@ -2,6 +2,7 @@ package com.nexumcraft.platform.session.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,10 +16,16 @@ import com.nexumcraft.platform.session.domain.ConversationSession;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -149,6 +156,33 @@ class ConversationSessionNexumBridgeServiceTest {
         verify(repository).advanceEventSequence(actor.platformId(), TestIds.id(41L), 7L);
         verify(repository, never()).saveAndFlush(any());
         assertThat(response.getContentAsString()).contains("sequence");
+    }
+
+    @Test
+    void eventStreamRequestHasNoFixedOverallTimeout() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<java.io.InputStream> downstream = mock(HttpResponse.class);
+        when(downstream.statusCode()).thenReturn(200);
+        when(downstream.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Content-Type", List.of("text/event-stream")), (name, value) -> true));
+        when(downstream.body()).thenReturn(new ByteArrayInputStream(
+                "data: {\"sequence\":8}\n\n".getBytes(StandardCharsets.UTF_8)));
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(downstream);
+        service = new ConversationSessionNexumBridgeService(
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository, client,
+                "http://127.0.0.1:4317", "runtime-token");
+
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/events");
+        request.addHeader("Accept", "text/event-stream");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        StreamingResponseBody body = service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
+        body.writeTo(response.getOutputStream());
+
+        var requestCaptor = forClass(HttpRequest.class);
+        verify(client).send(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
+        assertThat(requestCaptor.getValue().timeout()).isEmpty();
     }
 
     @Test
