@@ -24,7 +24,7 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 运行时要求 Bun `>=1.4.4`。启动会校验模型变量、Runtime token、端口范围、PostgreSQL 连接和 Nexum schema migration；数据库不可用或配置错误会在监听业务端口前快速失败。Runtime 只管理自己的 `nexum_*` 表，不写入 Spring Boot 业务表。
 
-当前安装包为 `nexum-ai@1.3.0`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
+当前安装包为 `nexum-ai@1.3.1`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
 
 ### Goal 权限与业务验收（1.3.0）
 
@@ -42,7 +42,7 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 ## 升级依赖与 node_modules 缓存
 
-升级 `nexum-ai` 后在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。重装后用 `npm ls nexum-ai` 确认只有一个 `1.3.0` 实例，再重新执行构建或类型检查生成新的依赖产物。
+升级 `nexum-ai` 后在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。重装后用 `npm ls nexum-ai` 确认只有一个 `1.3.1` 实例，再重新执行构建或类型检查生成新的依赖产物。
 
 ## 校验
 

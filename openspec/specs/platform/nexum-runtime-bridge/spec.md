@@ -319,13 +319,13 @@ Runtime SHALL 在目标模式自动放行前优先执行明确 `deny` 策略；�
 - **WHEN** 非目标模式 Session 发起未命中 deny 或 allow 的权限请求
 - **THEN** Runtime 继续交给现有权限 Broker 处理，并保留待审批流程
 
-### Requirement: Runtime pins nexum-ai 1.3.0 and preserves explicit deny on goal activation
+### Requirement: Runtime pins nexum-ai 1.3.1 and preserves explicit deny on goal activation
 
-Runtime 与前端 SHALL 精确锁定 `nexum-ai` 版本为 `1.3.0`；目标模式权限 Broker 在评估请求及激活目标模式结算既有待审批请求时，SHALL 优先执行显式 `deny` 策略，仅对未命中 `deny` 的请求放行，并容忍并发已结算的重复回复。
+Runtime 与前端 SHALL 精确锁定 `nexum-ai` 版本为 `1.3.1`；目标模式权限 Broker 在评估请求及激活目标模式结算既有待审批请求时，SHALL 优先执行显式 `deny` 策略，仅对未命中 `deny` 的请求放行，并容忍并发已结算的重复回复。
 
-#### Scenario: Runtime and frontend lock nexum-ai 1.3.0
+#### Scenario: Runtime and frontend lock nexum-ai 1.3.1
 - **WHEN** 检查 `nexum-runtime/package.json` 与 `frontend/package.json` 的依赖声明
-- **THEN** 两者的 `nexum-ai` 均精确为 `1.3.0`
+- **THEN** 两者的 `nexum-ai` 均精确为 `1.3.1`
 
 #### Scenario: Activating goal mode denies explicitly denied pending requests
 - **WHEN** 目标模式激活且该 Session 存在命中显式 `deny` 策略与其他未命中 `deny` 策略的 pending 权限请求

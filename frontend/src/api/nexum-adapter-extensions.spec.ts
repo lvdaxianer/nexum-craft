@@ -49,17 +49,17 @@ function createExtensionAdapterStub() {
 }
 
 /**
- * 前端 nexum-ai 1.3.0 升级适配契约测试集合。
+ * 前端 nexum-ai 升级适配契约测试集合。
  *
  * 覆盖三个核心不变量：
- * 1. 依赖版本精确锁定 1.3.0，避免不同环境拉取到不同次版本；
- * 2. 默认适配器经认证 fetch 请求 1.3.0 扩展接口并正确解包 envelope；
+ * 1. 依赖版本精确锁定当前目标版本，避免不同环境拉取到不同次版本；
+ * 2. 默认适配器经认证 fetch 请求扩展接口并正确解包 envelope；
  * 3. 上层所有适配器包装器不遮蔽新增的可选协议方法。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
-describe('nexum-ai 1.3.0 frontend integration', () => {
+describe('nexum-ai 1.3.1 frontend integration', () => {
   // 每个用例结束后清理全局 token 与 mock，避免认证态串扰
   afterEach(() => {
     apiClient.setAccessToken(null)
@@ -67,17 +67,17 @@ describe('nexum-ai 1.3.0 frontend integration', () => {
   })
 
   /**
-   * 校验前端依赖声明精确锁定 nexum-ai 1.3.0。
+   * 校验前端依赖声明精确锁定 nexum-ai 1.3.1。
    *
    * @author lvdaxianer@yeah.net
    * @date 2026-12-26
    */
-  it('pins frontend nexum-ai to exact 1.3.0', () => {
+  it('pins frontend nexum-ai to exact 1.3.1', () => {
     // 必须精确锁版本，禁止 ^ 或 ~ 导致运行时与前端 minor 版本漂移
     const packageJson = JSON.parse(
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> }
-    expect(packageJson.dependencies?.['nexum-ai']).toBe('1.3.0')
+    expect(packageJson.dependencies?.['nexum-ai']).toBe('1.3.1')
   })
 
   /**
