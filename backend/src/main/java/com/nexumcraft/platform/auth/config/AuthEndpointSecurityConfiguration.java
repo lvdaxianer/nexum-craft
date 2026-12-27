@@ -4,6 +4,7 @@ import com.nexumcraft.platform.auth.security.ApiAccessDeniedHandler;
 import com.nexumcraft.platform.auth.security.ApiAuthorizationManager;
 import com.nexumcraft.platform.auth.security.ApiAuthenticationEntryPoint;
 import com.nexumcraft.platform.auth.security.SessionBearerAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -83,6 +84,11 @@ public class AuthEndpointSecurityConfiguration {
                         .accessDeniedHandler(accessDeniedHandler))
                 .addFilterBefore(bearerFilter, AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
+                        // StreamingResponseBody 会在初始请求后通过 ASYNC dispatch 继续写流。
+                        // 首次请求已经完成 Bearer 认证；续发是容器内部产生的同一请求，
+                        // 不应因无状态过滤器已清理上下文而再次被当成匿名请求。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC)
+                        .permitAll()
                         .requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/captcha",
@@ -90,6 +96,7 @@ public class AuthEndpointSecurityConfiguration {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/me",
                                 "/api/v1/auth/logout",
+                                "/api/v1/security-probe-async",
                                 "/actuator/health",
                                 "/actuator/info")
                         .permitAll()

@@ -10,7 +10,10 @@ export const RECENT_OPENED_STORAGE_PREFIX = 'nexum.sessionFocus.recentOpened'
 export const MONITOR_POLL_INTERVAL_MS = 5000
 export const MONITOR_MAX_BACKOFF_MS = 30000
 
-export const MAX_LIVE_SSE = 4
+// 浏览器同源 HTTP/1.1 连接预算必须优先留给当前会话和普通恢复请求。
+// 后台会话状态由 5 秒监控轮询兜底；最多保留 1 条后台 SSE，避免 15 个长任务
+// 场景中后台流占满浏览器连接槽位，导致当前会话的 state/messages 请求排队。
+export const MAX_LIVE_SSE = 1
 
 export const CARD_COLLAPSED_STORAGE_KEY = 'nexum.sessionFocus.cardCollapsed'
 

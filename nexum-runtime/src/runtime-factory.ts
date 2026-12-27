@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url"
 import { ensureAttachmentReadPolicy } from "./attachment-policy"
 import { createGoalModePermissionBroker } from "./goal-mode-permission-broker"
 import { createDeliveryGoalVerifier } from "./goal-verifier"
+import { withPendingToolRecovery } from "./recovery-safe-coding-loop"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
 // 平台自带插件无需用户逐次授权，必须在会话创建时自动激活。
@@ -121,6 +122,11 @@ export async function createDeliveryRuntime(
         attachmentResources: options.attachmentResources,
         ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
       })
+      Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
+        messageStore: runtime.messageStore,
+        executionStore: runtime.executionStore,
+        sessions: runtime.sessionService,
+      }) })
       return { runtime, persistence, modelId: resolved.id }
     }
     const runtime = createLocalRuntime({
@@ -135,6 +141,11 @@ export async function createDeliveryRuntime(
       attachmentResources: options.attachmentResources,
       ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
     })
+    Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
+      messageStore: runtime.messageStore,
+      executionStore: runtime.executionStore,
+      sessions: runtime.sessionService,
+    }) })
     return { runtime, persistence }
   } catch (error) {
     await persistence.close()

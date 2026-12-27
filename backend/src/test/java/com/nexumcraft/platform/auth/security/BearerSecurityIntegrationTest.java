@@ -2,7 +2,9 @@ package com.nexumcraft.platform.auth.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -30,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.concurrent.Callable;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.Mockito.when;
 
@@ -160,6 +163,27 @@ class BearerSecurityIntegrationTest {
     }
 
     /**
+     * 验证异步续发不会因为无状态 Bearer 上下文已清理而重新触发授权拒绝。
+     *
+     * @throws Exception MockMvc 执行失败
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-26
+     */
+    @Test
+    void shouldAllowAuthenticatedAsyncContinuation() throws Exception {
+        String token = login();
+
+        var initial = mockMvc.perform(get("/api/v1/security-probe-async")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(initial))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("async"));
+    }
+
+    /**
      * 执行登录并返回访问凭证。
      *
      * @return 访问凭证
@@ -211,6 +235,11 @@ class BearerSecurityIntegrationTest {
         public ProbeResponse probe() {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             return new ProbeResponse(authentication.getName());
+        }
+
+        @GetMapping("/api/v1/security-probe-async")
+        public Callable<ProbeResponse> probeAsync() {
+            return () -> new ProbeResponse("async");
         }
     }
 

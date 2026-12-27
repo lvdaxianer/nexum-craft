@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatProtocolAdapter, ChatEventSubscription, NexumEvent } from 'nexum-ai/chat-surface'
 import { createSessionProgressHub, mapProgressEventToPatch, type ProgressRowPatch } from './progress-hub'
+import { MAX_LIVE_SSE } from './constants'
 import type { SessionMonitorItem } from './types'
 
 interface FakeStream {
@@ -64,6 +65,20 @@ function runningItem(key: string, workspaceId: string): SessionMonitorItem {
 }
 
 describe('session progress hub', () => {
+  it('keeps the default background SSE budget within the browser connection budget', async () => {
+    const { adapter, streams } = pushableAdapter()
+    const hub = createSessionProgressHub({
+      resolveConnection: () => ({ adapter, sessionId: 'rt-shared' }),
+      onPatch: () => {},
+    })
+    const items = [runningItem('k1', 'ws1'), runningItem('k2', 'ws2'), runningItem('k3', 'ws3')]
+
+    hub.syncSubscriptions(items)
+    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(MAX_LIVE_SSE))
+    expect(streams.length).toBe(MAX_LIVE_SSE)
+    hub.dispose()
+  })
+
   it('maps tool, run settled and permission events to honest status/progress patches', () => {
     const toolPatch = mapProgressEventToPatch(event('tool.request', 's1', { toolName: 'bash' }))
     expect(toolPatch).toMatchObject({ status: 'RUNNING' })

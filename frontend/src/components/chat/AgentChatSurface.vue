@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { defineChatSurfaceElement, type ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import 'nexum-ai/chat-surface/styles.css'
 import { useI18n } from '@/i18n'
@@ -29,15 +29,15 @@ const elementRef = shallowRef<HTMLElement | null>(null)
 
 defineChatSurfaceElement()
 
-function syncElementProperties(): void {
+function syncComposerDisabledHint(): void {
   const element = elementRef.value
-  if (!element || !props.adapter) return
-  ;(element as unknown as { adapter: ChatProtocolAdapter }).adapter = props.adapter
+  if (!element) return
   ;(element as unknown as { composerDisabledHint?: string }).composerDisabledHint = props.composerDisabledHint || undefined
 }
 
-watch([elementRef, () => props.adapter, () => props.composerDisabledHint], syncElementProperties, { immediate: true })
-onMounted(syncElementProperties)
+// adapter 只通过 :adapter.prop 绑定一次。nexum-chat 的 adapter setter 会重新 mount，
+// 这里再次赋值会重复初始化 state/history/SSE，切换和并发页面下会迅速堆积连接。
+watch([elementRef, () => props.composerDisabledHint], syncComposerDisabledHint, { immediate: true })
 </script>
 
 <template>

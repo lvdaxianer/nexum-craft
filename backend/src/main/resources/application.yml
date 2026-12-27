@@ -51,6 +51,14 @@ logging:
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
   root-directory: ${NEXUM_ROOT_DIRECTORY:}
+  session:
+    streaming:
+      executor:
+        # 一个长连接占用一个异步 worker；容量必须独立于普通后台任务。
+        core-size: ${NEXUM_SESSION_STREAMING_CORE_SIZE:32}
+        max-size: ${NEXUM_SESSION_STREAMING_MAX_SIZE:64}
+        queue-capacity: ${NEXUM_SESSION_STREAMING_QUEUE_CAPACITY:256}
+        keep-alive-seconds: ${NEXUM_SESSION_STREAMING_KEEP_ALIVE_SECONDS:20}
   workspace:
     version:
       gc-grace-period: ${NEXUM_WORKSPACE_VERSION_GC_GRACE_PERIOD:7d}
