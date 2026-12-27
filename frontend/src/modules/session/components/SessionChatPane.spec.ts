@@ -6,6 +6,7 @@ import type { QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import SessionChatPane from './SessionChatPane.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
+import { getQuickSessionRequest } from '../quick-session-api'
 
 const adapterSend = vi.fn().mockResolvedValue(undefined)
 const adapter = { sendMessage: adapterSend } as unknown as ChatProtocolAdapter
@@ -14,6 +15,11 @@ vi.mock('../api', () => ({
   createQuickSessionNexumAdapter: vi.fn(() => adapter),
   getQuickSessionRequest: vi.fn(),
 }))
+
+vi.mock('../quick-session-api', async () => {
+  const actual = await vi.importActual<typeof import('../quick-session-api')>('../quick-session-api')
+  return { ...actual, getQuickSessionRequest: vi.fn() }
+})
 
 const session = (overrides: Partial<QuickSessionRecord> = {}): QuickSessionRecord => ({
   id: 'session-1',
@@ -105,6 +111,27 @@ describe('SessionChatPane', () => {
     wrapper.unmount()
 
     expect(sessionRuntime.activeTarget.value?.key).toBe('quick:session-1')
+  })
+
+  it('deactivates the previous foreground target while the next session is loading', async () => {
+    const first = session()
+    const second = session({ id: 'session-2', title: '第二个会话' })
+    let resolveSecond!: (value: QuickSessionRecord) => void
+    const deferred = new Promise<QuickSessionRecord>((resolve) => { resolveSecond = resolve })
+    vi.mocked(getQuickSessionRequest).mockImplementationOnce(() => deferred)
+    const { wrapper } = mountChat(first)
+    await flushPromises()
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe('session-1')
+
+    await wrapper.setProps({ sessionId: second.id })
+    await Promise.resolve()
+
+    expect(sessionRuntime.activeTarget.value).toBeNull()
+
+    // The next target is activated only after its session data is available.
+    resolveSecond(second)
+    await flushPromises()
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe('session-2')
   })
 
   it('does not overwrite a title that was manually changed before sending', async () => {

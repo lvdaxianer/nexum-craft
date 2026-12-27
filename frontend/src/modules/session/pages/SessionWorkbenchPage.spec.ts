@@ -118,6 +118,27 @@ describe('SessionWorkbenchPage', () => {
     expect(sessionRuntime.activeTarget.value?.key).toBe('workspace:workspace-main')
   })
 
+  it('clears a foreign foreground target before loading another workspace', async () => {
+    let resolveBinding!: (value: typeof archivedBinding) => void
+    const deferred = new Promise<typeof archivedBinding>((resolve) => { resolveBinding = resolve })
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockImplementationOnce(() => deferred)
+    sessionRuntime.activate({ key: 'workspace:workspace-old', sessionId: 'session-old', adapter: {} as ChatProtocolAdapter })
+
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await Promise.resolve()
+
+    expect(sessionRuntime.activeTarget.value).toBeNull()
+
+    resolveBinding({ ...archivedBinding, status: 'ARCHIVED' })
+    await flushPromises()
+    wrapper.unmount()
+  })
+
   it('synchronizes personal Skills before exposing the workspace session', async () => {
     const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest').mockResolvedValue({
       workspaceId: 'workspace-main',
