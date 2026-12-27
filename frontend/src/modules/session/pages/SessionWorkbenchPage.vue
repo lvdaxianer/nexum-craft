@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
-import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
@@ -27,6 +26,7 @@ import {
 } from '../source-preparation'
 import { useI18n } from '@/i18n'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
+import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const { t } = useI18n()
 
@@ -47,6 +47,7 @@ const sourcePreparationRetrying = shallowRef<string | 'batch' | null>(null)
 const sourcePreparationError = shallowRef('')
 const sourcePreparation = shallowRef<SourcePreparationInput | null>(null)
 let sessionRequestSerial = 0
+let runtimeKey = ''
 const useApiSession = isHttpApiMode
 const sourcePreparationRepositories = computed(() => sourcePreparation.value?.repositories ?? [])
 const sourcePreparationReadyCount = computed(() => sourcePreparationRepositories.value.filter((item) => item.status === 'READY').length)
@@ -144,6 +145,45 @@ function createNotifyingSessionAdapter(id: string): ChatProtocolAdapter {
   )
 }
 
+/**
+ * 仅清理本工作区页面注册的前台目标，避免旧请求覆盖新路由。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function clearRuntimeTarget(): void {
+  if (runtimeKey && sessionRuntime.activeTarget.value?.key === runtimeKey) sessionRuntime.deactivate()
+  runtimeKey = ''
+}
+
+/**
+ * 将已解析的工作区会话绑定到共享聊天运行时。
+ *
+ * @param binding 当前工作区的会话绑定
+ * @param adapter 当前工作区的聊天协议适配器
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+function activateRuntimeTarget(binding: SessionBindingRecord, adapter: ChatProtocolAdapter): void {
+  runtimeKey = `workspace:${binding.workspaceId}`
+  const composerDisabledHint = personalSkillSyncState.value.status === 'pending'
+    ? t('session.personalSkillSyncHint')
+    : personalSkillSyncState.value.status === 'error'
+      ? t('session.personalSkillSyncFailed')
+      : undefined
+  sessionRuntime.activate({
+    key: runtimeKey,
+    sessionId: binding.sessionId,
+    adapter,
+    slotSelector: '#session-runtime-slot',
+    title: t('sn.mainChat'),
+    readOnly: false,
+    composerDisabledHint,
+  })
+}
+
 function canRetrySourceRepository(repository: SourcePreparationRepository): boolean {
   return repository.status === 'FAILED' && repository.retryable !== false
 }
@@ -179,6 +219,8 @@ async function loadSession(): Promise<void> {
   const targetWorkspaceId = workspaceId.value
   if (!targetWorkspaceId) return
   const requestId = ++sessionRequestSerial
+  clearRuntimeTarget()
+  sessionAdapter.value = null
   sessionLoading.value = true
   sessionError.value = ''
   personalSkillSyncState.value = { status: 'idle', error: '' }
@@ -189,21 +231,24 @@ async function loadSession(): Promise<void> {
     sessionBinding.value = binding
     sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
     if (binding.status !== 'ARCHIVED') {
+      sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
       personalSkillSyncState.value = { status: 'pending', error: '' }
+      if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
       try {
         await syncWorkspacePersonalSkillsRequest(targetWorkspaceId)
         if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
         personalSkillSyncState.value = { status: 'success', error: '' }
+        if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
       } catch (error) {
         if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
           personalSkillSyncState.value = {
             status: 'error',
             error: error instanceof Error ? error.message : t('session.personalSkillSyncFailed'),
           }
+          if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
         }
         return
       }
-      sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
       ensureSourcePreparation(targetWorkspaceId, binding.repositories)
       await reconcileSourcePreparation(targetWorkspaceId, false)
       await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
@@ -275,6 +320,7 @@ async function restoreSession(): Promise<void> {
 watch(workspaceId, (id, previousId) => {
   if (!id) return
   if (id !== previousId) {
+    clearRuntimeTarget()
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
@@ -285,6 +331,11 @@ watch(workspaceId, (id, previousId) => {
   }
   void loadSession()
 }, { immediate: true })
+
+onBeforeUnmount(() => {
+  sessionRequestSerial += 1
+  clearRuntimeTarget()
+})
 
 async function archiveSession(): Promise<void> {
   if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || archiveLoading.value) return
@@ -414,13 +465,7 @@ async function archiveSession(): Promise<void> {
 
     <section class="session-layout" :aria-label="t('sn.layoutAria')">
       <div class="chat-column">
-        <AgentChatSurface
-          v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED' && personalSkillSyncState.status === 'success'"
-          :key="sessionBinding.sessionId"
-          :session-id="sessionBinding.sessionId"
-          :adapter="sessionAdapter || undefined"
-          :title="t('sn.mainChat')"
-        />
+        <div v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'" id="session-runtime-slot" class="session-runtime-slot" data-testid="session-runtime-slot"></div>
         <div v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-archived" data-testid="session-archived" role="status">
           <span class="session-archived__icon" aria-hidden="true">🗄</span>
           <strong>{{ t('session.archivedTitle') }}</strong>

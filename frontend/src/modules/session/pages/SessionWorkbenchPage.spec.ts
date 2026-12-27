@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ElMessageBox } from 'element-plus'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
+import { sessionRuntime } from '../session-runtime/session-runtime'
 
 vi.mock('@/modules/coding/monaco-adapter', () => ({
   createCodeEditor: vi.fn(async (_container: HTMLElement, options: Record<string, unknown>) => ({
@@ -44,6 +45,10 @@ describe('SessionWorkbenchPage', () => {
     window.localStorage.clear()
     resetMockApi()
     mockApiControl.setDelay(0)
+  })
+
+  afterEach(() => {
+    sessionRuntime.deactivate()
   })
 
   it('opens a recoverable cloud session for the workspace', () => {

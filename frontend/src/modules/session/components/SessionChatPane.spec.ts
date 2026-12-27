@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import type { QuickSessionRecord } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import SessionChatPane from './SessionChatPane.vue'
+import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const adapterSend = vi.fn().mockResolvedValue(undefined)
 const adapter = { sendMessage: adapterSend } as unknown as ChatProtocolAdapter
@@ -53,12 +54,16 @@ describe('SessionChatPane', () => {
     vi.clearAllMocks()
   })
 
+  afterEach(() => {
+    sessionRuntime.deactivate()
+  })
+
   it('auto-renames a default session after the first message', async () => {
     const { store, wrapper } = mountChat(session())
     const rename = vi.spyOn(store, 'renameSession').mockResolvedValue(session({ title: '整理接口', titleSource: 'AUTO' }))
     await flushPromises()
 
-    await wrapper.get('[data-testid="send-message"]').trigger('click')
+    await sessionRuntime.activeTarget.value?.adapter.sendMessage({ sessionID: 'session-1', text: '整理接口' } as never)
     await flushPromises()
 
     expect(adapterSend).toHaveBeenCalledWith({ sessionID: 'session-1', text: '整理接口' })
@@ -78,7 +83,18 @@ describe('SessionChatPane', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="agent-chat-surface"]').attributes('data-disabled-hint')).toBe('个人 Skill 正在同步')
+    expect(sessionRuntime.activeTarget.value?.composerDisabledHint).toBe('个人 Skill 正在同步')
+  })
+
+  it('registers the loaded quick session with the shared runtime slot', async () => {
+    mountChat(session())
+    await flushPromises()
+
+    expect(sessionRuntime.activeTarget.value).toMatchObject({
+      key: 'quick:session-1',
+      sessionId: 'session-1',
+      slotSelector: '#session-runtime-slot',
+    })
   })
 
   it('does not overwrite a title that was manually changed before sending', async () => {
@@ -89,7 +105,7 @@ describe('SessionChatPane', () => {
       listState: { items: [session({ title: '人工标题', titleSource: 'MANUAL' })], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' },
     })
 
-    await wrapper.get('[data-testid="send-message"]').trigger('click')
+    await sessionRuntime.activeTarget.value?.adapter.sendMessage({ sessionID: 'session-1', text: '整理接口' } as never)
     await flushPromises()
 
     expect(rename).not.toHaveBeenCalled()

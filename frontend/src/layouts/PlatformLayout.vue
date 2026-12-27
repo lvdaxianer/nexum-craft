@@ -3,6 +3,7 @@ import { shallowRef } from 'vue'
 import AppHeader from '@/components/navigation/AppHeader.vue'
 import AppSidebar from '@/components/navigation/AppSidebar.vue'
 import SessionFocusDock from '@/modules/session-focus/components/SessionFocusDock.vue'
+import SessionRuntimeHost from '@/modules/session/session-runtime/SessionRuntimeHost.vue'
 import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
@@ -34,6 +35,7 @@ function closeSidebar() {
         </RouterView>
       </main>
     </div>
+    <SessionRuntimeHost />
     <SessionFocusDock />
   </div>
 </template>
