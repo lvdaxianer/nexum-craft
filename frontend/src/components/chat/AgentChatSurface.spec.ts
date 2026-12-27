@@ -77,6 +77,30 @@ describe('AgentChatSurface', () => {
 
     expect((wrapper.get('nexum-chat').element as unknown as { composerDisabledHint?: string }).composerDisabledHint).toBe('Skill 正在同步')
   })
+
+  it('recreates the native chat surface when the session changes', async () => {
+    const adapter = {
+      loadHistory: async () => ({ messages: [], total: 0, hasMore: false }),
+      loadState: async () => ({ session: { id: 'session-1' }, canContinue: false, canCancel: false, pendingPermissions: [], pendingQuestions: [], lastSequence: 0 }),
+      subscribeEvents: async function* () {},
+      listSkills: async () => [],
+      sendMessage: async () => {},
+      replyPermission: async () => {},
+      replyQuestion: async () => {},
+      cancelQuestion: async () => {},
+      cancelRun: async () => {},
+      continueRun: async () => {},
+      loadPermissionMode: async () => ({ mode: 'ask', extraGrants: 0 }),
+      applyPermissionMode: async () => {},
+      loadModel: async () => undefined,
+    } as unknown as ChatProtocolAdapter
+    const wrapper = mount(AgentChatSurface, { props: { sessionId: 'session-1', adapter } })
+    const firstElement = wrapper.get('nexum-chat').element
+
+    await wrapper.setProps({ sessionId: 'session-2' })
+
+    expect(wrapper.get('nexum-chat').element).not.toBe(firstElement)
+  })
 })
 
 describe('AgentChatSurface native composer sizing', () => {

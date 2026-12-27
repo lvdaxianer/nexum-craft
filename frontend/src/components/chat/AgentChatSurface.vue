@@ -42,6 +42,7 @@ watchEffect(() => {
 <template>
   <nexum-chat
     v-if="props.adapter"
+    :key="props.sessionId"
     ref="elementRef"
     :adapter.prop="props.adapter"
     class="agent-chat-surface"
