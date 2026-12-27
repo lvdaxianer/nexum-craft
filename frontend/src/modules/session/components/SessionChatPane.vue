@@ -29,18 +29,6 @@ let runtimeKey = ''
 const title = computed(() => sessionStore.getSessionById(props.sessionId)?.title ?? session.value?.title ?? t('session.fallbackTitle'))
 
 /**
- * 仅清理本组件注册的前台目标，避免旧路由的异步收尾覆盖新页面。
- *
- * @return 无返回值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-27
- */
-function clearRuntimeTarget(): void {
-  if (runtimeKey && sessionRuntime.activeTarget.value?.key === runtimeKey) sessionRuntime.deactivate()
-  runtimeKey = ''
-}
-
-/**
  * 将已加载的快速会话注册到共享聊天运行时。
  *
  * @return 无返回值
@@ -70,7 +58,6 @@ function activateRuntimeTarget(): void {
 async function loadSession(): Promise<void> {
   const sessionId = props.sessionId
   const serial = ++requestSerial
-  clearRuntimeTarget()
   adapter.value = null
   errorMessage.value = ''
   session.value = null
@@ -80,7 +67,9 @@ async function loadSession(): Promise<void> {
     const current = sessionStore.getSessionById(sessionId) ?? await getQuickSessionRequest(sessionId)
     if (serial !== requestSerial) return
     session.value = current
-    if (!props.readOnly && current.status !== 'ARCHIVED') {
+    if (props.readOnly || current.status === 'ARCHIVED') {
+      sessionRuntime.deactivate()
+    } else {
       const notifyingAdapter = withChatCompletionNotification(createQuickSessionNexumAdapter(sessionId), {
         title: () => title.value,
       })
@@ -108,7 +97,6 @@ watch(() => [props.sessionId, props.readOnly], loadSession, { immediate: true })
 watch(() => props.composerDisabledHint, () => activateRuntimeTarget())
 onBeforeUnmount(() => {
   requestSerial += 1
-  clearRuntimeTarget()
 })
 </script>
 

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ElMessageBox } from 'element-plus'
+import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import * as sessionApi from '../api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
@@ -63,6 +64,26 @@ describe('SessionWorkbenchPage', () => {
     expect(wrapper.text()).toContain('服务端持久化')
     expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
     expect(wrapper.text()).toContain('workspace-main')
+  })
+
+  it('keeps the workspace runtime target when the route page is unmounted', async () => {
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    await flushPromises()
+
+    sessionRuntime.activate({
+      key: 'workspace:workspace-main',
+      sessionId: 'delivery-workspace-main',
+      adapter: {} as ChatProtocolAdapter,
+    })
+
+    wrapper.unmount()
+
+    expect(sessionRuntime.activeTarget.value?.key).toBe('workspace:workspace-main')
   })
 
   it('synchronizes personal Skills before exposing the workspace session', async () => {

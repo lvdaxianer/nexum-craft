@@ -221,7 +221,6 @@ async function loadSession(): Promise<void> {
   const requestId = ++sessionRequestSerial
   const canKeepChat = runtimeKey === `workspace:${targetWorkspaceId}` && Boolean(sessionAdapter.value)
   if (!canKeepChat) {
-    clearRuntimeTarget()
     sessionAdapter.value = null
   }
   sessionLoading.value = true
@@ -234,7 +233,8 @@ async function loadSession(): Promise<void> {
     sessionBinding.value = binding
     sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
     if (binding.status === 'ARCHIVED') {
-      clearRuntimeTarget()
+      sessionRuntime.deactivate()
+      runtimeKey = ''
       sessionAdapter.value = null
     }
     if (binding.status !== 'ARCHIVED') {
@@ -326,7 +326,6 @@ async function restoreSession(): Promise<void> {
 watch(workspaceId, (id, previousId) => {
   if (!id) return
   if (id !== previousId) {
-    clearRuntimeTarget()
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
@@ -340,7 +339,6 @@ watch(workspaceId, (id, previousId) => {
 
 onBeforeUnmount(() => {
   sessionRequestSerial += 1
-  clearRuntimeTarget()
 })
 
 async function archiveSession(): Promise<void> {

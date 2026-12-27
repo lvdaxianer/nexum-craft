@@ -22,16 +22,22 @@ function createAdapter(): ChatProtocolAdapter {
 }
 
 describe('SessionRuntimeHost', () => {
+  let activeWrapper: ReturnType<typeof mount> | null = null
+
   afterEach(() => {
+    activeWrapper?.unmount()
+    activeWrapper = null
     sessionRuntime.deactivate()
     document.querySelector('#runtime-slot')?.remove()
+    document.querySelector('#session-runtime-stash')?.remove()
   })
 
-  it('keeps one chat surface while switching the active target', async () => {
+  it('keeps each chat surface mounted while switching the active target', async () => {
     const slot = document.createElement('div')
     slot.id = 'runtime-slot'
     document.body.append(slot)
     const wrapper = mount(SessionRuntimeHost, { attachTo: document.body })
+    activeWrapper = wrapper
     const adapter = createAdapter()
 
     sessionRuntime.activate({ key: 'quick:q1', sessionId: 'runtime-1', adapter, slotSelector: '#runtime-slot' })
@@ -43,14 +49,40 @@ describe('SessionRuntimeHost', () => {
 
     expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(true)
     expect(slot.querySelector('nexum-chat')).toBe(firstElement)
-    expect(document.querySelectorAll('nexum-chat')).toHaveLength(1)
-    expect(slot.querySelector('nexum-chat')?.getAttribute('session-id')).toBe('runtime-2')
+    expect(document.querySelectorAll('nexum-chat')).toHaveLength(2)
+    expect([...document.querySelectorAll('nexum-chat')].map((item) => item.getAttribute('session-id'))).toEqual(['runtime-1', 'runtime-2'])
 
     sessionRuntime.deactivate()
     await nextTick()
 
     expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(true)
+    expect(document.querySelectorAll('nexum-chat')).toHaveLength(2)
+    expect([...document.querySelectorAll('nexum-chat')].map((item) => item.getAttribute('session-id'))).toEqual(['runtime-1', 'runtime-2'])
+  })
+
+  it('moves the same chat surface to the persistent stash while the route slot is absent', async () => {
+    const slot = document.createElement('div')
+    slot.id = 'runtime-slot'
+    const stash = document.createElement('div')
+    stash.id = 'session-runtime-stash'
+    document.body.append(slot, stash)
+    const wrapper = mount(SessionRuntimeHost, { attachTo: document.body })
+    activeWrapper = wrapper
+    const adapter = createAdapter()
+
+    sessionRuntime.activate({ key: 'quick:q1', sessionId: 'runtime-1', adapter, slotSelector: '#runtime-slot' })
+    await nextTick()
+
+    slot.remove()
+    await nextTick()
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(wrapper.findComponent(AgentChatSurface).exists()).toBe(true)
+    expect(stash.querySelector('nexum-chat')).not.toBeNull()
+    expect(wrapper.findAllComponents(AgentChatSurface)).toHaveLength(1)
     expect(document.querySelectorAll('nexum-chat')).toHaveLength(1)
-    expect(document.querySelector('nexum-chat')?.getAttribute('session-id')).toBe('')
+    expect(document.querySelector('nexum-chat')?.getAttribute('session-id')).toBe('runtime-1')
   })
 })

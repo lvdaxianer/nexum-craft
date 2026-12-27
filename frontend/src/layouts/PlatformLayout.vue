@@ -35,6 +35,7 @@ function closeSidebar() {
         </RouterView>
       </main>
     </div>
+    <div id="session-runtime-stash" class="session-runtime-stash" aria-hidden="true"></div>
     <SessionRuntimeHost />
     <SessionFocusDock />
   </div>
@@ -69,6 +70,16 @@ function closeSidebar() {
   inset: 0;
   border: 0;
   background: var(--color-overlay);
+}
+
+.session-runtime-stash {
+  position: fixed;
+  z-index: -1;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
 }
 
 /* 路由页面切换过渡 */
