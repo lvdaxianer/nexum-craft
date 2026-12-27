@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as sessionApi from '../quick-session-api'
 import { useSessionStore } from './session.store'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
 
 const basePage = {
   page: 1,
@@ -121,11 +122,27 @@ describe('quick session store', () => {
 
     await expect(first).resolves.toBe(true)
     await expect(second).resolves.toBe(true)
+    await expect(store.syncPersonalSkills('session-1')).resolves.toBe(true)
     expect(sync).toHaveBeenCalledOnce()
     expect(store.personalSkillSyncStateFor('session-1')).toMatchObject({ status: 'success', fingerprint: 'fingerprint-1' })
   })
 
-  it('keeps chat blocked state retryable after personal Skill synchronization fails', async () => {
+  it('synchronizes again after the user Skill version changes', async () => {
+    const sync = vi.spyOn(sessionApi, 'syncPersonalSkillsRequest')
+      .mockResolvedValueOnce({ sessionId: 'session-3', fingerprint: 'fingerprint-3a', changed: false, skillVersion: 4 })
+      .mockResolvedValueOnce({ sessionId: 'session-3', fingerprint: 'fingerprint-3b', changed: true, skillVersion: 5 })
+    const marketplaceStore = useMarketplaceStore()
+    const store = useSessionStore()
+
+    await expect(store.syncPersonalSkills('session-3')).resolves.toBe(true)
+    marketplaceStore.advancePersonalSkillVersion()
+    await expect(store.syncPersonalSkills('session-3')).resolves.toBe(true)
+
+    expect(sync).toHaveBeenCalledTimes(2)
+    expect(store.personalSkillSyncStateFor('session-3')).toMatchObject({ status: 'success', skillVersion: 5 })
+  })
+
+  it('keeps the Skill synchronization error retryable without a false success', async () => {
     vi.spyOn(sessionApi, 'syncPersonalSkillsRequest').mockRejectedValue(new Error('同步失败'))
     const store = useSessionStore()
 
