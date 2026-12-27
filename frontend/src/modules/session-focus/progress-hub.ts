@@ -110,9 +110,9 @@ export function mapProgressEventToPatch(event: NexumEvent): ProgressRowPatch | n
  */
 export function createSessionProgressHub(options: ProgressHubOptions): SessionProgressHub {
   const streams = new Map<string, BackgroundStreamTask>()
+  const pendingKeys = new Set<string>()
   const sequences = new Map<string, number>()
   let desiredKeys = new Set<string>()
-  let syncGeneration = 0
   let disposed = false
   const maxLiveSse = options.maxLiveSse ?? MAX_LIVE_SSE
 
@@ -131,12 +131,11 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
     // 已销毁实例忽略后续订阅同步调用；后台预算直接取配置上限 maxLiveSse
     if (disposed) return
     desiredKeys = computeDesiredKeys(items, Math.max(0, maxLiveSse))
-    syncGeneration += 1
     for (const key of Array.from(streams.keys())) {
       // 已超出预算或不再是高优目标的后台流立即停止并从计数中移除。
       if (!desiredKeys.has(key)) stopStream(key)
     }
-    startMissingStreams(items, syncGeneration)
+    startMissingStreams(items)
   }
 
   function activeBackgroundStreamCount(): number {
@@ -146,29 +145,33 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   function dispose(): void {
     if (disposed) return
     disposed = true
-    syncGeneration += 1
     desiredKeys = new Set()
     for (const key of Array.from(streams.keys())) stopStream(key)
   }
 
-  function startMissingStreams(items: SessionMonitorItem[], generation: number): void {
+  function startMissingStreams(items: SessionMonitorItem[]): void {
     for (const item of items) {
       // 只为当前期望集合中且尚未建立流的目标解析并建立新订阅。
-      if (desiredKeys.has(item.key) && !streams.has(item.key)) {
-        void openStream(item, generation)
+      if (desiredKeys.has(item.key) && !streams.has(item.key) && !pendingKeys.has(item.key)) {
+        void openStream(item)
       }
     }
   }
 
-  async function openStream(item: SessionMonitorItem, generation: number): Promise<void> {
-    const connection = await resolveSafely(options.resolveConnection, item)
-    if (!connection || disposed || generation !== syncGeneration || !desiredKeys.has(item.key) || streams.has(item.key)) {
-      // 异步解析期间预算已变化或实例已销毁时丢弃过期连接，不泄露流。
-      return
+  async function openStream(item: SessionMonitorItem): Promise<void> {
+    pendingKeys.add(item.key)
+    try {
+      const connection = await resolveSafely(options.resolveConnection, item)
+      if (!connection || disposed || !desiredKeys.has(item.key) || streams.has(item.key)) {
+        // 异步解析期间预算已变化或实例已销毁时丢弃过期连接，不泄露流。
+        return
+      }
+      const task: BackgroundStreamTask = { key: item.key, controller: new AbortController(), connection }
+      streams.set(task.key, task)
+      await consumeStream(task)
+    } finally {
+      pendingKeys.delete(item.key)
     }
-    const task: BackgroundStreamTask = { key: item.key, controller: new AbortController(), connection }
-    streams.set(task.key, task)
-    await consumeStream(task)
   }
 
   async function consumeStream(task: BackgroundStreamTask): Promise<void> {

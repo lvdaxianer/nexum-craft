@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 class ConversationSessionNexumBridgeServiceTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
@@ -141,7 +142,9 @@ class ConversationSessionNexumBridgeServiceTest {
         request.addHeader("Accept", "text/event-stream");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.proxy(actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
+        StreamingResponseBody body = service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
+        body.writeTo(response.getOutputStream());
 
         verify(repository).advanceEventSequence(actor.platformId(), TestIds.id(41L), 7L);
         verify(repository, never()).saveAndFlush(any());

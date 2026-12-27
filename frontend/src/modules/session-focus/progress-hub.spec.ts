@@ -93,6 +93,30 @@ describe('session progress hub', () => {
     hub.dispose()
   })
 
+  it('does not open duplicate streams while a connection resolver is pending', async () => {
+    const { adapter, streams } = pushableAdapter()
+    let resolveConnection: ((value: { adapter: ChatProtocolAdapter; sessionId: string }) => void) | undefined
+    const connection = new Promise<{ adapter: ChatProtocolAdapter; sessionId: string }>((resolve) => {
+      resolveConnection = resolve
+    })
+    const resolver = vi.fn(() => connection)
+    const hub = createSessionProgressHub({
+      resolveConnection: resolver,
+      onPatch: () => {},
+    })
+    const item = runningItem('pending-key', 'ws-pending')
+
+    hub.syncSubscriptions([item])
+    hub.syncSubscriptions([item])
+    hub.syncSubscriptions([item])
+    expect(resolver).toHaveBeenCalledOnce()
+
+    resolveConnection?.({ adapter, sessionId: 'rt-pending' })
+    await vi.waitFor(() => expect(streams).toHaveLength(1))
+    expect(hub.activeBackgroundStreamCount()).toBe(1)
+    hub.dispose()
+  })
+
   it('streams background events to patches and closes stream cleanly on run.settled terminal event', async () => {
     const { adapter, streams } = pushableAdapter()
     const patches: Array<{ key: string; patch: ProgressRowPatch }> = []

@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -30,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /** 将独立会话的 Chat Protocol 和 SSE 受控代理到 Nexum Runtime。 */
 @Service
@@ -65,7 +67,7 @@ public class ConversationSessionNexumBridgeService {
         this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
     }
 
-    public void proxy(
+    public StreamingResponseBody proxy(
             AuthenticatedUser actor, UUID sessionId, String nexumPath,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         ConversationSession session = required(actor, sessionId);
@@ -77,7 +79,7 @@ public class ConversationSessionNexumBridgeService {
             HttpRequest downstream = buildRequest(new ForwardedRequest(
                     forwardedPath, forwardedQuery, request, body));
             if (isEventStream(path, request)) {
-                proxyEventStream(session, downstream, response);
+                return output -> proxyEventStream(session, downstream, response, output);
             } else {
                 HttpResponse<byte[]> result = httpClient.send(
                         downstream, HttpResponse.BodyHandlers.ofByteArray());
@@ -88,9 +90,10 @@ public class ConversationSessionNexumBridgeService {
             Thread.currentThread().interrupt();
             throw unavailable("Nexum Runtime 请求被中断");
         } catch (IOException exception) {
-            if (response.isCommitted()) return;
+            if (response.isCommitted()) return null;
             throw unavailable("Nexum Runtime 连接失败");
         }
+        return null;
     }
 
     private ConversationSession required(AuthenticatedUser actor, UUID id) {
@@ -181,10 +184,19 @@ public class ConversationSessionNexumBridgeService {
     }
 
     private void proxyEventStream(
-            ConversationSession session, HttpRequest request, HttpServletResponse response)
-            throws IOException, InterruptedException {
-        HttpResponse<InputStream> result = httpClient.send(
-                request, HttpResponse.BodyHandlers.ofInputStream());
+            ConversationSession session, HttpRequest request, HttpServletResponse response,
+            OutputStream output)
+            throws IOException {
+        HttpResponse<InputStream> result;
+        try {
+            result = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw unavailable("Nexum Runtime 请求被中断");
+        } catch (IOException exception) {
+            if (response.isCommitted()) return;
+            throw unavailable("Nexum Runtime 连接失败");
+        }
         response.setStatus(result.statusCode());
         response.setContentType(result.headers().firstValue("content-type")
                 .orElse("text/event-stream; charset=utf-8"));
@@ -192,7 +204,7 @@ public class ConversationSessionNexumBridgeService {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("X-Accel-Buffering", "no");
         response.flushBuffer();
-        try (InputStream input = result.body(); var output = response.getOutputStream()) {
+        try (InputStream input = result.body()) {
             byte[] buffer = new byte[4096];
             StringBuilder lines = new StringBuilder();
             int read;
