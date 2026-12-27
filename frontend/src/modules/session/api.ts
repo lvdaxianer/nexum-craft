@@ -14,6 +14,7 @@ export interface SessionBindingRecord {
   multimodalModelId: string
   modelSnapshot: string
   lastEventSequence: number
+  personalSkillVersion?: number | null
   status: 'ACTIVE' | 'BROKEN' | 'ARCHIVED' | string
   sessionRoute: string
   repositories: SourcePreparationRepository[]

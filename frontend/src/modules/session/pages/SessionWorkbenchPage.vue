@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { isHttpApiMode } from '@/api'
 import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
@@ -33,6 +35,8 @@ const { t } = useI18n()
 
 const route = useRoute()
 const workspaceStore = useWorkspaceStore()
+const marketplaceStore = useMarketplaceStore()
+const authStore = useAuthStore()
 // 编辑器抽屉异步加载： Monaco 本体本就走动态 import，抽屉壳也不阻塞会话页首屏
 const WorkspaceEditorDrawer = defineAsyncComponent(() => import('@/modules/coding/components/WorkspaceEditorDrawer.vue'))
 const workspaceId = computed(() => String(route.params.id ?? ''))
@@ -56,6 +60,21 @@ const sourcePreparationHasPending = computed(() => hasIncompleteSourcePreparatio
 const sourcePreparationRetryableCount = computed(() => sourcePreparationRepositories.value.filter(canRetrySourceRepository).length)
 const sourcePreparationCanRetry = computed(() => sourcePreparationRetryableCount.value > 0 && Boolean(sessionAdapter.value && sessionBinding.value?.status !== 'ARCHIVED'))
 const sourcePreparationSessionActive = computed(() => sessionBinding.value?.status !== 'ARCHIVED')
+const currentPersonalSkillVersion = computed(() => marketplaceStore.personalSkillVersion
+  || authStore.currentUser?.personalSkillVersion || 0)
+const personalSkillVersionMismatch = computed(() => Boolean(
+  sessionBinding.value?.personalSkillVersion
+  && currentPersonalSkillVersion.value > 0
+  && sessionBinding.value.personalSkillVersion !== currentPersonalSkillVersion.value
+  && personalSkillSyncState.value.status !== 'success',
+))
+const shouldShowPersonalSkillSync = computed(() => Boolean(
+  sessionBinding.value
+  && sessionBinding.value.status !== 'ARCHIVED'
+  && (personalSkillVersionMismatch.value
+    || personalSkillSyncState.value.status === 'pending'
+    || personalSkillSyncState.value.status === 'error'),
+))
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
 const TERMINAL_WIDTH_KEY = 'nexum.session.terminalWidth'
@@ -170,11 +189,6 @@ function clearRuntimeTarget(): void {
  */
 function activateRuntimeTarget(binding: SessionBindingRecord, adapter: ChatProtocolAdapter): void {
   runtimeKey = `workspace:${binding.workspaceId}`
-  const composerDisabledHint = personalSkillSyncState.value.status === 'pending'
-    ? t('session.personalSkillSyncHint')
-    : personalSkillSyncState.value.status === 'error'
-      ? t('session.personalSkillSyncFailed')
-      : undefined
   sessionRuntime.activate({
     key: runtimeKey,
     sessionId: binding.sessionId,
@@ -182,8 +196,27 @@ function activateRuntimeTarget(binding: SessionBindingRecord, adapter: ChatProto
     slotSelector: '#session-runtime-slot',
     title: t('sn.mainChat'),
     readOnly: false,
-    composerDisabledHint,
   })
+}
+
+async function syncPersonalSkills(): Promise<void> {
+  if (!sessionBinding.value || sessionBinding.value.status === 'ARCHIVED' || personalSkillSyncState.value.status === 'pending') return
+  const targetWorkspaceId = workspaceId.value
+  personalSkillSyncState.value = { status: 'pending', error: '' }
+  try {
+    const result = await syncWorkspacePersonalSkillsRequest(targetWorkspaceId)
+    if (targetWorkspaceId !== workspaceId.value || !sessionBinding.value) return
+    sessionBinding.value = { ...sessionBinding.value, personalSkillVersion: result.skillVersion }
+    marketplaceStore.markPersonalSkillsSynced(result.skillVersion)
+    personalSkillSyncState.value = { status: 'success', error: '' }
+  } catch (error) {
+    if (targetWorkspaceId === workspaceId.value) {
+      personalSkillSyncState.value = {
+        status: 'error',
+        error: error instanceof Error ? error.message : t('session.personalSkillSyncFailed'),
+      }
+    }
+  }
 }
 
 function canRetrySourceRepository(repository: SourcePreparationRepository): boolean {
@@ -245,22 +278,7 @@ async function loadSession(): Promise<void> {
     }
     if (binding.status !== 'ARCHIVED') {
       if (!sessionAdapter.value && useApiSession) sessionAdapter.value = createNotifyingSessionAdapter(targetWorkspaceId)
-      personalSkillSyncState.value = { status: 'pending', error: '' }
       if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
-      try {
-        await syncWorkspacePersonalSkillsRequest(targetWorkspaceId)
-        if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
-        personalSkillSyncState.value = { status: 'success', error: '' }
-        if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
-      } catch (error) {
-        if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
-          personalSkillSyncState.value = {
-            status: 'error',
-            error: error instanceof Error ? error.message : t('session.personalSkillSyncFailed'),
-          }
-          if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
-        }
-      }
       ensureSourcePreparation(targetWorkspaceId, binding.repositories)
       await reconcileSourcePreparation(targetWorkspaceId, false)
       await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
@@ -415,8 +433,16 @@ async function archiveSession(): Promise<void> {
       </button>
     </header>
 
-    <p v-if="personalSkillSyncState.status === 'pending'" class="session-feedback" data-testid="workspace-skill-sync" role="status" aria-live="polite" aria-busy="true">{{ t('session.personalSkillSyncing') }} {{ t('session.personalSkillSyncHint') }}</p>
-    <p v-else-if="personalSkillSyncState.status === 'error'" class="session-feedback session-feedback--error" data-testid="workspace-skill-sync" role="alert">{{ t('session.personalSkillSyncFailed') }}：{{ personalSkillSyncState.error }} <button type="button" @click="loadSession">{{ t('session.personalSkillSyncRetry') }}</button></p>
+    <section v-if="shouldShowPersonalSkillSync" class="session-feedback session-feedback--skill" data-testid="workspace-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+      <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+      <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
+      <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
+      <span v-if="personalSkillSyncState.status === 'error'">：{{ personalSkillSyncState.error }}</span>
+      <span v-else>{{ t('session.personalSkillVersionChangedHint') }}</span>
+      <button type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="syncPersonalSkills">
+        {{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}
+      </button>
+    </section>
     <p v-else-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>
     <p v-else-if="sessionError" class="session-feedback session-feedback--error" role="alert">{{ sessionError }} <button type="button" @click="loadSession">{{ t('sn.retryRestore') }}</button></p>
     <p v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-feedback" role="status">{{ t('sn.archivedReadonly') }}</p>

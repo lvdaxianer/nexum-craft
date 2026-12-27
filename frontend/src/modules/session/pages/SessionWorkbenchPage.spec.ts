@@ -9,6 +9,7 @@ import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
 import { saveSourcePreparation } from '../source-preparation'
+import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
 
 vi.mock('@/modules/coding/monaco-adapter', () => ({
   createCodeEditor: vi.fn(async (_container: HTMLElement, options: Record<string, unknown>) => ({
@@ -139,13 +140,8 @@ describe('SessionWorkbenchPage', () => {
     wrapper.unmount()
   })
 
-  it('synchronizes personal Skills before exposing the workspace session', async () => {
-    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest').mockResolvedValue({
-      workspaceId: 'workspace-main',
-      fingerprint: 'fingerprint-1',
-      changed: true,
-      skillVersion: 1,
-    })
+  it('does not synchronize personal Skills while opening the workspace session', async () => {
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
         plugins: [createPinia()],
@@ -153,45 +149,86 @@ describe('SessionWorkbenchPage', () => {
       },
     })
 
+    await flushPromises()
+
+    expect(sync).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+  })
+
+  it('shows a non-blocking version mismatch and keeps chat available', async () => {
+    const pinia = createPinia()
+    useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
+      ...archivedBinding,
+      status: 'ACTIVE',
+      personalSkillVersion: 1,
+    })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('个人 Skill 版本已变化')
+    expect(wrapper.get('[data-testid="workspace-skill-sync"] button').text()).toContain('立即同步')
+    expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
+  })
+
+  it('syncs personal Skills only after clicking the button and clears the warning', async () => {
+    const pinia = createPinia()
+    useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
+      ...archivedBinding,
+      status: 'ACTIVE',
+      personalSkillVersion: 1,
+    })
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
+      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+    expect(sync).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
     await vi.waitFor(() => expect(sync).toHaveBeenCalledWith('workspace-main'))
     await flushPromises()
 
     expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
   })
 
-  it('keeps chat available with a retry state when personal Skill sync fails', async () => {
-    vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
-      .mockRejectedValue(new Error('同步服务暂不可用'))
+  it('keeps chat available when manual Skill sync fails and lets the user retry', async () => {
+    const pinia = createPinia()
+    useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
+      ...archivedBinding,
+      status: 'ACTIVE',
+      personalSkillVersion: 1,
+    })
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
+      .mockRejectedValueOnce(new Error('同步服务暂不可用'))
+      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-3', changed: true, skillVersion: 2 })
     const wrapper = mount(SessionWorkbenchPage, {
       global: {
-        plugins: [createPinia()],
+        plugins: [pinia],
         stubs: { RouterLink: true },
       },
     })
 
     await flushPromises()
-
-    expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('同步服务暂不可用')
-    expect(wrapper.get('[data-testid="workspace-skill-sync"] button').text()).toContain('重试同步')
+    await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('同步服务暂不可用'))
     expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
-  })
 
-  it('retries personal Skill sync and clears the blocking state', async () => {
-    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
-      .mockRejectedValueOnce(new Error('首次同步失败'))
-      .mockResolvedValue({ workspaceId: 'workspace-main', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
-    const wrapper = mount(SessionWorkbenchPage, {
-      global: {
-        plugins: [createPinia()],
-        stubs: { RouterLink: true },
-      },
-    })
-
-    await vi.waitFor(() => expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(true))
     await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
     await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2))
     await flushPromises()
-
     expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
   })
 

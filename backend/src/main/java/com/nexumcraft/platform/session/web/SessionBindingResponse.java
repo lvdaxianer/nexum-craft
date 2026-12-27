@@ -16,6 +16,7 @@ public record SessionBindingResponse(
         UUID multimodalModelId,
         String modelSnapshot,
         Long lastEventSequence,
+        Long personalSkillVersion,
         String status,
         String sessionRoute,
         List<ProjectRepositoryResponse> repositories) {
@@ -24,7 +25,7 @@ public record SessionBindingResponse(
             UUID textModelId, UUID multimodalModelId, String modelSnapshot,
             Long lastEventSequence, String status, String sessionRoute) {
         this(projectId, workspaceId, scenario, sessionId, textModelId, multimodalModelId,
-                modelSnapshot, lastEventSequence, status, sessionRoute, List.of());
+                modelSnapshot, lastEventSequence, null, status, sessionRoute, List.of());
     }
 
     public static SessionBindingResponse from(SessionBinding binding) {
@@ -36,7 +37,7 @@ public record SessionBindingResponse(
         return new SessionBindingResponse(
                 binding.getProjectId(), binding.getWorkspaceId(), binding.getScenario().value(),
                 binding.getSessionId(), binding.getTextModelId(), binding.getMultimodalModelId(),
-                binding.getModelSnapshot(), binding.getLastEventSequence(), binding.getStatus().name(),
+                binding.getModelSnapshot(), binding.getLastEventSequence(), binding.getPersonalSkillVersion(), binding.getStatus().name(),
                 "/projects/" + binding.getProjectId() + "/workspaces/"
                         + binding.getWorkspaceId() + "/session", repositories);
     }
