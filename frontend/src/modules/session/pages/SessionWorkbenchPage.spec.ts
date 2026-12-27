@@ -85,7 +85,7 @@ describe('SessionWorkbenchPage', () => {
     expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
   })
 
-  it('keeps chat blocked with a retry state when personal Skill sync fails', async () => {
+  it('keeps chat available with a retry state when personal Skill sync fails', async () => {
     vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
       .mockRejectedValue(new Error('同步服务暂不可用'))
     const wrapper = mount(SessionWorkbenchPage, {
@@ -99,6 +99,7 @@ describe('SessionWorkbenchPage', () => {
 
     expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('同步服务暂不可用')
     expect(wrapper.get('[data-testid="workspace-skill-sync"] button').text()).toContain('重试同步')
+    expect(wrapper.findComponent({ name: 'AgentPanel' }).exists()).toBe(true)
   })
 
   it('retries personal Skill sync and clears the blocking state', async () => {

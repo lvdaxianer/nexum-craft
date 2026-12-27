@@ -109,6 +109,7 @@ export interface MockDatabase {
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
   personalSkills: SkillResource[]
+  personalSkillVersion: number
   personalSkillFingerprints: Record<string, string>
   platformSettings: PlatformSettingsRecord
   quickSessions: MockQuickSession[]
@@ -373,6 +374,7 @@ export function createMockDatabase(): MockDatabase {
     codingFilesByWorkspace: clone(codingFilesByWorkspace),
     models: clone(modelFixtures),
     personalSkills: [],
+    personalSkillVersion: 1,
     personalSkillFingerprints: {},
     platformSettings: {
       rootDirectory: '/data/nexum',
@@ -706,7 +708,7 @@ function handleSyncWorkspacePersonalSkills(request: ApiRequest, database: MockDa
   const fingerprint = personalSkillFingerprint(database)
   const changed = database.personalSkillFingerprints[workspaceId] !== fingerprint
   database.personalSkillFingerprints[workspaceId] = fingerprint
-  return { workspaceId, fingerprint, changed }
+  return { workspaceId, fingerprint, changed, skillVersion: database.personalSkillVersion }
 }
 
 function getPlatformRootStatus(_request: ApiRequest, database: MockDatabase) {
@@ -1527,7 +1529,7 @@ function handleSyncPersonalSkills(request: ApiRequest, database: MockDatabase) {
   const fingerprint = personalSkillFingerprint(database)
   const changed = database.personalSkillFingerprints[sessionId] !== fingerprint
   database.personalSkillFingerprints[sessionId] = fingerprint
-  return { sessionId, fingerprint, changed }
+  return { sessionId, fingerprint, changed, skillVersion: database.personalSkillVersion }
 }
 
 function handleListPersonalSkills(_request: ApiRequest, database: MockDatabase) {
@@ -1560,6 +1562,7 @@ function handleUploadPersonalSkill(request: ApiRequest, database: MockDatabase) 
     personal: true,
   }
   database.personalSkills = [skill, ...database.personalSkills.filter((item) => item.name !== skill.name)]
+  database.personalSkillVersion += 1
   return { skills: [clone(skill)] }
 }
 
@@ -1569,6 +1572,7 @@ function handleRemovePersonalSkill(request: ApiRequest, database: MockDatabase) 
   if (!skill) throw new ApiError(404, 'NOT_FOUND', '个人 Skill 不存在')
   if (skill.personal) throw new ApiError(409, 'INVALID_STATE', '上传的个人 Skill 不支持移除')
   database.personalSkills = database.personalSkills.filter((item) => item.id !== id)
+  database.personalSkillVersion += 1
   return null
 }
 

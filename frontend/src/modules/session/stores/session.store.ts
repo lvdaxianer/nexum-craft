@@ -66,6 +66,14 @@ export const useSessionStore = defineStore('quick-session', () => {
   }
 
   async function syncPersonalSkills(sessionId: string): Promise<boolean> {
+    const marketplaceStore = useMarketplaceStore()
+    const existingState = personalSkillSyncStateFor(sessionId)
+    if (marketplaceStore.personalSyncState === 'synced'
+      && marketplaceStore.personalSkillVersion > 0
+      && existingState.status === 'success'
+      && existingState.skillVersion === marketplaceStore.personalSkillVersion) {
+      return true
+    }
     const existing = personalSkillSyncPromises.get(sessionId)
     if (existing) return existing
     const promise = syncPersonalSkillsRequest(sessionId)
@@ -76,7 +84,7 @@ export const useSessionStore = defineStore('quick-session', () => {
             status: 'success', fingerprint: result.fingerprint, skillVersion: result.skillVersion, error: '',
           },
         }
-        useMarketplaceStore().markPersonalSkillsSynced()
+        marketplaceStore.markPersonalSkillsSynced(result.skillVersion)
         return true
       })
       .catch((error) => {

@@ -219,8 +219,11 @@ async function loadSession(): Promise<void> {
   const targetWorkspaceId = workspaceId.value
   if (!targetWorkspaceId) return
   const requestId = ++sessionRequestSerial
-  clearRuntimeTarget()
-  sessionAdapter.value = null
+  const canKeepChat = runtimeKey === `workspace:${targetWorkspaceId}` && Boolean(sessionAdapter.value)
+  if (!canKeepChat) {
+    clearRuntimeTarget()
+    sessionAdapter.value = null
+  }
   sessionLoading.value = true
   sessionError.value = ''
   personalSkillSyncState.value = { status: 'idle', error: '' }
@@ -230,8 +233,12 @@ async function loadSession(): Promise<void> {
     if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
     sessionBinding.value = binding
     sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
+    if (binding.status === 'ARCHIVED') {
+      clearRuntimeTarget()
+      sessionAdapter.value = null
+    }
     if (binding.status !== 'ARCHIVED') {
-      sessionAdapter.value = useApiSession ? createNotifyingSessionAdapter(targetWorkspaceId) : null
+      if (!sessionAdapter.value && useApiSession) sessionAdapter.value = createNotifyingSessionAdapter(targetWorkspaceId)
       personalSkillSyncState.value = { status: 'pending', error: '' }
       if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
       try {
@@ -247,7 +254,6 @@ async function loadSession(): Promise<void> {
           }
           if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
         }
-        return
       }
       ensureSourcePreparation(targetWorkspaceId, binding.repositories)
       await reconcileSourcePreparation(targetWorkspaceId, false)
@@ -350,6 +356,8 @@ async function archiveSession(): Promise<void> {
   sessionError.value = ''
   try {
     sessionBinding.value = await archiveSessionRequest(workspaceId.value)
+    clearRuntimeTarget()
+    sessionAdapter.value = null
   } catch (error) {
     sessionError.value = error instanceof Error ? error.message : t('sn.archiveFailed')
   } finally {

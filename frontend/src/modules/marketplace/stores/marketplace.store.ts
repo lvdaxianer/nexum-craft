@@ -198,6 +198,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   const personalSkillsError = shallowRef('')
   const personalUploadPending = shallowRef(false)
   const personalSyncState = shallowRef<'unknown' | 'synced' | 'stale'>('unknown')
+  const personalSkillVersion = shallowRef(0)
   const skillVersions = reactive<Record<string, SkillVersionState>>({})
   const mcpState = shallowRef([...seedMcps])
   const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
@@ -327,7 +328,7 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     try {
       const records = await uploadPersonalSkillResourceRequest(input)
       personalSkills.value = [...records, ...personalSkills.value.filter((item) => !records.some((record) => record.id === item.id))]
-      personalSyncState.value = 'stale'
+      if (records.length) advancePersonalSkillVersion()
       return records
     } finally {
       personalUploadPending.value = false
@@ -339,17 +340,42 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     if (!skill) throw new Error(translate('mk.skillNotFound'))
     await withSkillAction(id, () => addSkillToPersonalLibraryRequest(id))
     personalSkills.value = [{ ...skill, personal: false }, ...personalSkills.value.filter((item) => item.id !== id)]
-    personalSyncState.value = 'stale'
+    advancePersonalSkillVersion()
   }
 
   async function removeSkillFromPersonalLibrary(id: string): Promise<void> {
     if (!findPersonalSkill(id)) throw new Error(translate('mk.skillNotFound'))
     await withSkillAction(id, () => removeSkillFromPersonalLibraryRequest(id))
     personalSkills.value = personalSkills.value.filter((item) => item.id !== id)
+    advancePersonalSkillVersion()
+  }
+
+  /**
+   * 记录服务端确认的当前用户 Skill 版本。
+   *
+   * @param version 服务端返回的用户版本
+   * @return 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-27
+   */
+  function setPersonalSkillVersion(version: number): void {
+    if (Number.isInteger(version) && version > 0) personalSkillVersion.value = version
+  }
+
+  /**
+   * 在个人 Skill 成功变更后推进本地版本，避免重复使用旧会话确认状态。
+   *
+   * @return 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-27
+   */
+  function advancePersonalSkillVersion(): void {
+    personalSkillVersion.value = Math.max(1, personalSkillVersion.value + 1)
     personalSyncState.value = 'stale'
   }
 
-  function markPersonalSkillsSynced(): void {
+  function markPersonalSkillsSynced(version?: number): void {
+    if (version !== undefined) setPersonalSkillVersion(version)
     personalSyncState.value = 'synced'
   }
 
@@ -548,5 +574,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { addSkillToPersonalLibrary, cancelSkillGlobalReference, createModel, findModel, findPersonalSkill, findSkill, isSkillInPersonalLibrary, loadModels, loadPersonalSkills, loadSkillVersions, loadSkills, markPersonalSkillsSynced, mcpState, modelError, modelLoading, modelState, personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending, probeModel, referenceSkillGlobally, removeModel, removeSkill, removeSkillFromPersonalLibrary, reviewSkill, reviewSkillVersion, setMcpAuthorized, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadPersonalSkill, uploadSkill }
+  return { addSkillToPersonalLibrary, advancePersonalSkillVersion, cancelSkillGlobalReference, createModel, findModel, findPersonalSkill, findSkill, isSkillInPersonalLibrary, loadModels, loadPersonalSkills, loadSkillVersions, loadSkills, markPersonalSkillsSynced, mcpState, modelError, modelLoading, modelState, personalSkillVersion, personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending, probeModel, referenceSkillGlobally, removeModel, removeSkill, removeSkillFromPersonalLibrary, reviewSkill, reviewSkillVersion, setMcpAuthorized, setPersonalSkillVersion, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadPersonalSkill, uploadSkill }
 })

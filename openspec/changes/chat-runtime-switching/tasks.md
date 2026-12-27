@@ -17,8 +17,8 @@
 
 ## 4. Skill synchronization decoupling
 
-- [ ] 4.1 Start personal Skill fingerprint/version synchronization independently after the chat target is registered, preserve pending/error/retry UI, and keep historical chat/state available while sync is pending or failed; verify tests cover matching-version skip, changed-version background sync, failure retry, and no false success.
-- [ ] 4.2 Ensure session switching and SessionFocusDock navigation reuse the same runtime target path and do not mount an extra chat surface; verify route integration tests cover quick → workspace → quick and legacy focusSession redirects.
+- [x] 4.1 Start personal Skill fingerprint/version synchronization independently after the chat target is registered, preserve pending/error/retry UI, and keep historical chat/state available while sync is pending or failed; verify tests cover matching-version skip, changed-version background sync, failure retry, and no false success.
+- [x] 4.2 Ensure session switching and SessionFocusDock navigation reuse the same runtime target path and do not mount an extra chat surface; verify route integration tests cover quick → workspace → quick and legacy focusSession redirects.
 
 ## 5. Integration verification
 
