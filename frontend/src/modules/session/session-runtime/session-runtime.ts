@@ -16,8 +16,12 @@ export interface SessionRuntimeTarget {
   readonly key: string
   readonly sessionId: string
   readonly adapter: ChatProtocolAdapter
+  /** 当前聊天面板在页面中的挂载槽位。 */
+  readonly slotSelector?: string
   readonly title?: string
   readonly readOnly?: boolean
+  /** 运行时不可编辑时展示给输入框的原因。 */
+  readonly composerDisabledHint?: string
   readonly skillSyncState?: SessionRuntimeSkillSyncState
 }
 
@@ -137,6 +141,20 @@ export function createSessionRuntimeAdapter(runtime: SessionRuntime): ChatProtoc
     },
   })
 }
+
+/**
+ * 应用级唯一聊天运行时。
+ *
+ * 布局层持有它，项目页和快速会话页只负责注册当前目标。
+ */
+export const sessionRuntime = createSessionRuntime()
+
+/**
+ * 应用级稳定 adapter 引用。
+ *
+ * 聊天 Web Component 只接收这一份引用，切换目标时由代理动态转发请求。
+ */
+export const sessionRuntimeAdapter = createSessionRuntimeAdapter(sessionRuntime)
 
 /**
  * 让未激活的事件订阅在消费时以可识别错误结束。

@@ -78,7 +78,7 @@ describe('AgentChatSurface', () => {
     expect((wrapper.get('nexum-chat').element as unknown as { composerDisabledHint?: string }).composerDisabledHint).toBe('Skill 正在同步')
   })
 
-  it('recreates the native chat surface when the session changes', async () => {
+  it('keeps the native chat surface when the session changes', async () => {
     const adapter = {
       loadHistory: async () => ({ messages: [], total: 0, hasMore: false }),
       loadState: async () => ({ session: { id: 'session-1' }, canContinue: false, canCancel: false, pendingPermissions: [], pendingQuestions: [], lastSequence: 0 }),
@@ -99,7 +99,7 @@ describe('AgentChatSurface', () => {
 
     await wrapper.setProps({ sessionId: 'session-2' })
 
-    expect(wrapper.get('nexum-chat').element).not.toBe(firstElement)
+    expect(wrapper.get('nexum-chat').element).toBe(firstElement)
   })
 })
 
