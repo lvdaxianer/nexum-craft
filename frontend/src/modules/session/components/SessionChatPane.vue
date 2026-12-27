@@ -58,6 +58,9 @@ function activateRuntimeTarget(): void {
 async function loadSession(): Promise<void> {
   const sessionId = props.sessionId
   const serial = ++requestSerial
+  // 先撤销旧的前台目标，避免新路由尚未完成加载时仍把输入发送到旧会话。
+  // 共享 Host 会保留旧 ChatSurface，因此这不会取消后台任务或销毁 SSE。
+  sessionRuntime.deactivate()
   adapter.value = null
   errorMessage.value = ''
   session.value = null

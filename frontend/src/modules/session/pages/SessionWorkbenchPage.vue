@@ -223,6 +223,10 @@ async function loadSession(): Promise<void> {
   const requestId = ++sessionRequestSerial
   const canKeepChat = runtimeKey === `workspace:${targetWorkspaceId}` && Boolean(sessionAdapter.value)
   if (!canKeepChat) {
+    // 新工作区尚未完成绑定时先隐藏旧前台目标，防止输入误发到旧工作区。
+    // 布局级 Runtime Host 仍保留旧 ChatSurface，后台任务和 SSE 不会被取消。
+    sessionRuntime.deactivate()
+    runtimeKey = ''
     sessionAdapter.value = null
   }
   sessionLoading.value = true
