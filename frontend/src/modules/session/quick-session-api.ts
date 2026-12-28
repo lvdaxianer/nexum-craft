@@ -152,6 +152,7 @@ export function listSessionsRequest(query: QuickSessionListQuery = {}): Promise<
       sort: query.sort ?? 'updatedAt',
       direction: 'desc',
     },
+    skipGlobalLoading: true,
   }).then(normalizePage)
 }
 
@@ -178,7 +179,9 @@ export function createQuickSessionRequest(input: QuickSessionCreateInput = {}): 
  * @date 2026-12-15
  */
 export function getQuickSessionRequest(sessionId: string): Promise<QuickSessionRecord> {
-  return apiClient.get<BackendQuickSessionRecord>(`/sessions/${encodeURIComponent(sessionId)}`).then(normalizeSession)
+  return apiClient.get<BackendQuickSessionRecord>(`/sessions/${encodeURIComponent(sessionId)}`, {
+    skipGlobalLoading: true,
+  }).then(normalizeSession)
 }
 
 /**
@@ -254,7 +257,7 @@ export function syncPersonalSkillsRequest(sessionId: string): Promise<PersonalSk
  * @date 2026-12-15
  */
 export function listSessionTagsRequest(): Promise<SessionTagRecord[]> {
-  return apiClient.get<SessionTagRecord[]>('/session-tags')
+  return apiClient.get<SessionTagRecord[]>('/session-tags', { skipGlobalLoading: true })
 }
 
 /**

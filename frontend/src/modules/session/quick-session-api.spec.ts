@@ -5,8 +5,10 @@ import {
   archiveQuickSessionRequest,
   createQuickSessionRequest,
   deleteQuickSessionRequest,
+  getQuickSessionRequest,
   forkQuickSessionRequest,
   listSessionsRequest,
+  listSessionTagsRequest,
   restoreQuickSessionRequest,
   syncPersonalSkillsRequest,
 } from './quick-session-api'
@@ -38,6 +40,23 @@ describe('quick session API', () => {
         sort: 'updatedAt',
         direction: 'desc',
       },
+      skipGlobalLoading: true,
+    }))
+  })
+
+  it('keeps session list, detail and tag recovery reads out of the fullscreen loader', async () => {
+    const page = await listSessionsRequest()
+    await expect(getQuickSessionRequest(page.items[0].id)).resolves.toMatchObject({ id: page.items[0].id })
+    await expect(listSessionTagsRequest()).resolves.toBeInstanceOf(Array)
+
+    expect(requestSpy).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      method: 'GET', path: '/sessions', skipGlobalLoading: true,
+    }))
+    expect(requestSpy).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      method: 'GET', path: `/sessions/${page.items[0].id}`, skipGlobalLoading: true,
+    }))
+    expect(requestSpy).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      method: 'GET', path: '/session-tags', skipGlobalLoading: true,
     }))
   })
 

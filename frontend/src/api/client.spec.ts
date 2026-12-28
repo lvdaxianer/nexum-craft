@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiClient, ApiError, type ApiRequest } from './client'
-import { globalLoadingPendingCount, globalLoadingVisible } from '@/components/feedback/global-loading'
+import {
+  getGlobalLoadingSnapshot,
+  globalLoadingPendingCount,
+  globalLoadingVisible,
+} from '@/components/feedback/global-loading'
 
 describe('ApiClient', () => {
   it('forwards method, path, body and query to the configured transport', async () => {
@@ -153,6 +157,7 @@ describe('ApiClient', () => {
 
     expect(refresh).toHaveBeenCalledOnce()
     expect(authenticationLost).toHaveBeenCalledOnce()
+    expect(globalLoadingPendingCount.value).toBe(0)
   })
 
   it('tracks concurrent requests through the shared global loading state', async () => {
@@ -187,5 +192,20 @@ describe('ApiClient', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('records the HTTP method and path as the global loading source', async () => {
+    let resolveRequest!: (value: { ok: boolean }) => void
+    const response = new Promise<{ ok: boolean }>((resolve) => { resolveRequest = resolve })
+    const client = new ApiClient({ request: vi.fn().mockReturnValue(response) })
+
+    const request = client.get('/sessions')
+    expect(getGlobalLoadingSnapshot().tasks).toEqual([
+      expect.objectContaining({ source: 'GET /sessions' }),
+    ])
+
+    resolveRequest({ ok: true })
+    await expect(request).resolves.toEqual({ ok: true })
+    expect(globalLoadingPendingCount.value).toBe(0)
   })
 })
