@@ -1678,6 +1678,12 @@ export const en: Record<string, string> = {
   'publicShare.retry': 'Reload',
   'publicShare.snapshot': 'Shared article snapshot',
   'publicShare.expiresAt': 'Link expires {date}',
+  'publicShare.download': 'Download file',
+  'publicShare.previewLoading': 'Preparing file preview…',
+  'publicShare.previewFailed': 'File preview failed',
+  'publicShare.previewUnavailable': 'This file cannot be previewed online. Download it to view.',
+  'publicShare.binaryTitle': 'This file is not available for online preview',
+  'publicShare.binaryDescription': 'The file was published securely and can be downloaded.',
 
 'dl.sumReq1': 'Extracted 4 core goals',
   'dl.sumReq2': 'Identified 2 user roles',

@@ -22,7 +22,7 @@ Content-Type: application/json
 
 workspace session 使用相同请求体，将路径中的 `sessions` 换为 `workspaces`。
 
-服务只接受工作区内的相对 `.md`/`.markdown` 文件，在发布时保存 UTF-8 Markdown 快照。`Idempotency-Key` 必填，重复请求返回同一条分享记录和地址。
+服务接受工作区内的任意相对文件，在发布时保存不超过 256000 字节的不可变快照。UTF-8 文本直接保存，其他文件以 Base64 保存；系统同时记录文件名、媒体类型、大小和预览模式（`MARKDOWN`、`TEXT`、`PDF`、`DOCX`、`XLSX`、`IMAGE` 或 `BINARY`）。`Idempotency-Key` 必填，重复请求返回同一条分享记录和地址。
 
 成功返回 `201`：
 
@@ -84,7 +84,7 @@ workspace session 使用对应的 `/workspaces/{workspaceId}` 路径。撤销是
 GET /api/v1/public/article-shares/{token}
 ```
 
-此接口无需登录，只返回公开标题、正文快照和过期时间：
+此接口无需登录，返回公开标题、文件元数据、预览模式、过期时间，以及文本文件的正文快照或二进制文件的下载地址。不会返回工作区物理路径或二进制 Base64 内容：
 
 ```json
 {
@@ -92,12 +92,32 @@ GET /api/v1/public/article-shares/{token}
   "data": {
     "title": "文章标题",
     "content": "# Markdown 正文",
-    "expiresAt": "2027-01-04T00:00:00Z"
+    "expiresAt": "2027-01-04T00:00:00Z",
+    "fileName": "article.md",
+    "contentType": "text/markdown",
+    "previewKind": "MARKDOWN",
+    "fileSize": 18,
+    "downloadUrl": "https://example.com/api/v1/public/article-shares/<token>/download"
   }
 }
 ```
 
-前端公开页面地址为 `GET /share/articles/{token}`，页面通过上述匿名 API 获取内容。快照不会跟随磁盘文件后续修改。
+前端公开页面地址为 `GET /share/articles/{token}`，页面通过上述匿名 API 获取元数据；PDF 使用浏览器内嵌预览，DOCX/XLSX 使用前端安全解析器，图片使用 Blob URL，未知类型显示文件信息并降级为下载。快照不会跟随磁盘文件后续修改。
+
+## 匿名下载公开文件
+
+```http
+GET /api/v1/public/article-shares/{token}/download
+```
+
+此接口无需登录，且复用公开读取的 token、撤销和过期校验。成功返回 `200` 文件字节，并设置：
+
+- `Content-Type`：发布时识别并保存的媒体类型；未知类型为 `application/octet-stream`。
+- `Content-Length`：发布时保存的原始字节数。
+- `Content-Disposition: attachment`：经过换行符、斜杠清理的 UTF-8 文件名。
+- `Cache-Control: no-store`。
+
+token 无效、已撤销或已过期时返回平台统一错误响应和 `ARTICLE_SHARE_TOKEN_INVALID`，不返回文件字节。
 
 ## Runtime 内部发布回调
 
@@ -121,7 +141,7 @@ Content-Type: application/json
 
 - `ARTICLE_SHARE_NOT_FOUND`：作用域、分享记录或工作区不存在，或当前用户无权访问。
 - `ARTICLE_SHARE_INVALID_STATE`：quick session 已关闭等不可发布状态。
-- `ARTICLE_SHARE_PATH_INVALID`：路径越界、绝对路径、非 Markdown 文件或符号链接越界。
-- `ARTICLE_SHARE_CONTENT_INVALID`：文件不是有效 UTF-8、含 NUL 字节或超过快照上限。
+- `ARTICLE_SHARE_PATH_INVALID`：路径越界、绝对路径或符号链接越界。
+- `ARTICLE_SHARE_CONTENT_INVALID`：文本文件不是有效 UTF-8、含 NUL 字节、文件不可读或超过快照上限。
 - `ARTICLE_SHARE_TOKEN_INVALID`：token 无效、已撤销或已过期。
 - `ARTICLE_SHARE_IDEMPOTENCY_CONFLICT`：幂等请求不能安全复用。

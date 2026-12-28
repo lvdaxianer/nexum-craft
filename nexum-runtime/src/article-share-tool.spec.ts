@@ -28,7 +28,7 @@ describe("publish workspace file preview tool", () => {
     })
   })
 
-  test("posts only the relative file path and returns the real public URL", async () => {
+  test("posts any relative file path and returns the real public URL", async () => {
     let captured: { url: string; init?: RequestInit } | undefined
     const resolver = createPublishWorkspaceFilePreviewToolResolver({
       platformBaseUrl: "http://platform.internal/",
@@ -47,7 +47,7 @@ describe("publish workspace file preview tool", () => {
     })
     const [binding] = await resolver.resolve(context())
 
-    const result = await binding.execute(request({ filePath: "references/design/article.md", title: "文章" }))
+    const result = await binding.execute(request({ filePath: "exports/release-notes.pdf", title: "发布说明" }))
 
     expect(result).toMatchObject({ ok: true })
     expect(result.output).toContain("https://cloud.example.com/share/articles/token-1")
@@ -58,8 +58,8 @@ describe("publish workspace file preview tool", () => {
       "Idempotency-Key": expect.stringMatching(/^publish-preview:/),
     })
     expect(JSON.parse(String(captured?.init?.body))).toEqual({
-      sourcePath: "references/design/article.md",
-      title: "文章",
+      sourcePath: "exports/release-notes.pdf",
+      title: "发布说明",
     })
   })
 
@@ -75,6 +75,24 @@ describe("publish workspace file preview tool", () => {
 
     expect(result).toMatchObject({ ok: false, status: "failed", errorCode: "tool_failed" })
     expect(result.output).toContain("ARTICLE_SHARE_PATH_INVALID")
+  })
+
+  test("accepts text, configuration, office and unknown binary paths", async () => {
+    const paths = ["notes/readme.txt", "config/application.properties", "docs/manual.docx", "reports/budget.xlsx", "archives/source.zip"]
+    const submitted: string[] = []
+    const resolver = createPublishWorkspaceFilePreviewToolResolver({
+      platformBaseUrl: "http://platform.internal",
+      authToken: "runtime-token",
+      fetchImpl: async (_input, init) => {
+        submitted.push(String((JSON.parse(String(init?.body)) as { sourcePath: string }).sourcePath))
+        return new Response(JSON.stringify({ success: true, data: { publicUrl: "https://cloud.example.com/share/articles/token" } }), { status: 201 })
+      },
+    })
+    const [binding] = await resolver.resolve(context())
+
+    for (const filePath of paths) await binding.execute(request({ filePath }))
+
+    expect(submitted).toEqual(paths)
   })
 })
 

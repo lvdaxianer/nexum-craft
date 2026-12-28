@@ -1,14 +1,19 @@
 package com.nexumcraft.platform.article.sharing.web;
 
 import com.nexumcraft.platform.article.sharing.domain.ArticleShareScopeType;
+import com.nexumcraft.platform.article.sharing.service.ArticleShareDownload;
 import com.nexumcraft.platform.article.sharing.service.ArticleShareService;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -98,7 +103,33 @@ public class ArticleShareController {
         return ApiResponse.success(service.publicRead(token));
     }
 
+    /** 匿名下载已发布的文件快照。 */
+    @GetMapping("/public/article-shares/{token}/download")
+    public ResponseEntity<byte[]> publicDownload(@PathVariable String token) {
+        ArticleShareDownload file = service.download(token);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(safeMediaType(file.contentType()));
+        headers.setContentLength(file.bytes().length);
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename(safeFileName(file.fileName()), StandardCharsets.UTF_8).build());
+        headers.setCacheControl("no-store");
+        return new ResponseEntity<>(file.bytes(), headers, HttpStatus.OK);
+    }
+
     private ResponseEntity<ApiResponse<ArticleShareResponse>> created(ArticleShareResponse response) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+    }
+
+    private MediaType safeMediaType(String contentType) {
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (IllegalArgumentException exception) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+    }
+
+    private String safeFileName(String fileName) {
+        String safe = fileName == null ? "download" : fileName.replaceAll("[\\r\\n/\\\\]", "_").trim();
+        return safe.isBlank() ? "download" : safe;
     }
 }

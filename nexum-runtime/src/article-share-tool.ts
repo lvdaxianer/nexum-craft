@@ -12,7 +12,7 @@ type ArticleShareToolOptions = {
 
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
-/** 创建发布工作区 Markdown 公开预览的懒加载 Tool Resolver。 */
+/** 创建发布工作区文件公开预览的懒加载 Tool Resolver。 */
 export function createPublishWorkspaceFilePreviewToolResolver(
   options: ArticleShareToolOptions,
 ): NexumToolResolver {
@@ -22,11 +22,11 @@ export function createPublishWorkspaceFilePreviewToolResolver(
   const binding: NexumToolBinding = {
     definition: {
       name: PUBLISH_WORKSPACE_FILE_PREVIEW_TOOL_ID,
-      description: "仅当用户明确要求分享、公开、生成链接或发给他人时，发布当前工作区内的 Markdown 文件并返回可复制的公开预览地址。普通写文件、预览、总结或任务完成不得调用。",
+      description: "仅当用户明确要求分享、公开、生成链接或发给他人时，发布当前工作区内的文件并返回可复制的公开预览地址。普通写文件、预览、总结或任务完成不得调用。",
       parameters: {
         type: "object",
         properties: {
-          filePath: { type: "string", description: "工作区内的相对 Markdown 文件路径，不得传入绝对路径。" },
+          filePath: { type: "string", description: "工作区内的相对文件路径，可为文本、文档、表格或二进制文件，不得传入绝对路径。" },
           title: { type: "string", description: "可选的公开文章标题。" },
         },
         required: ["filePath"],
@@ -53,7 +53,7 @@ async function executePublish(
 ): Promise<{ ok: boolean; output: string; errorCode?: "tool_failed" | "invalid_input"; status?: "failed" }> {
   const filePath = request.input.filePath
   if (typeof filePath !== "string" || !filePath.trim() || filePath.includes("\\") || filePath.startsWith("/")) {
-    return failure("invalid_input", "filePath 必须是工作区内的相对 Markdown 路径")
+    return failure("invalid_input", "filePath 必须是工作区内的相对文件路径")
   }
   const title = request.input.title
   if (title !== undefined && typeof title !== "string") return failure("invalid_input", "title 必须是字符串")

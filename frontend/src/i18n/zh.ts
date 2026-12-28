@@ -1678,6 +1678,12 @@ export const zh: Record<string, string> = {
   'publicShare.retry': '重新加载',
   'publicShare.snapshot': '共享文章快照',
   'publicShare.expiresAt': '链接有效期至 {date}',
+  'publicShare.download': '下载文件',
+  'publicShare.previewLoading': '正在准备文件预览…',
+  'publicShare.previewFailed': '文件预览失败',
+  'publicShare.previewUnavailable': '当前文件无法在线预览，请下载查看。',
+  'publicShare.binaryTitle': '该文件暂不支持在线预览',
+  'publicShare.binaryDescription': '文件已安全发布，可以点击下载。',
 
 'dl.sumReq1': '提炼 4 项核心目标',
   'dl.sumReq2': '识别 2 类用户角色',

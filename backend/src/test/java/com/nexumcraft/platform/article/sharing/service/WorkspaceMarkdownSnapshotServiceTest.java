@@ -35,6 +35,36 @@ class WorkspaceMarkdownSnapshotServiceTest {
     }
 
     @Test
+    void snapshotsPlainTextFilesWithoutRestrictingTheExtensionToMarkdown() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("workspace-text"));
+        Path file = root.resolve("notes/release.properties");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "release=1.3.4\n", StandardCharsets.UTF_8);
+
+        WorkspaceArticleSnapshot snapshot = service.snapshot(root, "notes/release.properties", "");
+
+        assertThat(snapshot.sourcePath()).isEqualTo("notes/release.properties");
+        assertThat(snapshot.title()).isEqualTo("release");
+        assertThat(snapshot.content()).isEqualTo("release=1.3.4\n");
+    }
+
+    @Test
+    void snapshotsBinaryFilesAsBase64WhileKeepingOriginalSizeAndType() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("workspace-binary"));
+        Path file = root.resolve("reports/archive.bin");
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[] {0, 1, 2, 3});
+
+        WorkspaceArticleSnapshot snapshot = service.snapshot(root, "reports/archive.bin", "");
+
+        assertThat(snapshot.content()).isEqualTo("AAECAw==");
+        assertThat(snapshot.byteSize()).isEqualTo(4);
+        assertThat(snapshot.fileName()).isEqualTo("archive.bin");
+        assertThat(snapshot.previewKind()).isEqualTo("BINARY");
+        assertThat(snapshot.contentEncoding()).isEqualTo("BASE64");
+    }
+
+    @Test
     void rejectsTraversalAbsolutePathSymlinkBinaryInvalidUtf8AndOversizedFile() throws Exception {
         Path root = Files.createDirectories(temp.resolve("workspace"));
         Path outside = temp.resolve("outside.md");

@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 一次文章公开分享的不可变 Markdown 快照。
+ * 一次文件公开分享的不可变快照。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-28
@@ -40,6 +40,21 @@ public class ArticleShare extends BasePlatformEntity {
 
     @Column(name = "content_hash", nullable = false, length = 128)
     private String contentHash;
+
+    @Column(name = "file_name", nullable = false, length = 255)
+    private String fileName;
+
+    @Column(name = "content_type", nullable = false, length = 255)
+    private String contentType;
+
+    @Column(name = "preview_kind", nullable = false, length = 32)
+    private String previewKind;
+
+    @Column(name = "content_encoding", nullable = false, length = 16)
+    private String contentEncoding;
+
+    @Column(name = "file_size", nullable = false)
+    private long fileSize;
 
     @Column(name = "token_digest", nullable = false, length = 128)
     private String tokenDigest;
@@ -75,6 +90,11 @@ public class ArticleShare extends BasePlatformEntity {
         this.title = requireText(draft.getTitle(), 255, "文章标题无效");
         this.contentSnapshot = requireContent(draft.getContentSnapshot());
         this.contentHash = requireText(draft.getContentHash(), 128, "文章摘要无效");
+        this.fileName = requireText(defaultFileName(draft), 255, "文件名无效");
+        this.contentType = requireText(defaultContentType(draft), 255, "文件类型无效");
+        this.previewKind = requireText(defaultPreviewKind(draft), 32, "预览模式无效");
+        this.contentEncoding = requireEncoding(defaultContentEncoding(draft));
+        this.fileSize = defaultFileSize(draft);
         this.tokenDigest = requireText(draft.getTokenDigest(), 128, "分享令牌摘要无效");
         this.tokenCiphertext = draft.getTokenCiphertext();
         this.expiresAt = require(draft.getExpiresAt(), "分享过期时间无效");
@@ -136,6 +156,43 @@ public class ArticleShare extends BasePlatformEntity {
         return value;
     }
 
+    private static String defaultFileName(ArticleShareDraft draft) {
+        if (draft.getFileName() != null && !draft.getFileName().isBlank()) return draft.getFileName();
+        String sourcePath = requireText(draft.getSourcePath(), 512, "源文件路径无效");
+        int separator = sourcePath.lastIndexOf('/');
+        return sourcePath.substring(separator + 1);
+    }
+
+    private static String defaultContentType(ArticleShareDraft draft) {
+        return draft.getContentType() == null || draft.getContentType().isBlank()
+                ? "text/markdown" : draft.getContentType();
+    }
+
+    private static String defaultPreviewKind(ArticleShareDraft draft) {
+        return draft.getPreviewKind() == null || draft.getPreviewKind().isBlank()
+                ? "MARKDOWN" : draft.getPreviewKind();
+    }
+
+    private static String defaultContentEncoding(ArticleShareDraft draft) {
+        return draft.getContentEncoding() == null || draft.getContentEncoding().isBlank()
+                ? "UTF8" : draft.getContentEncoding();
+    }
+
+    private static String requireEncoding(String value) {
+        if (!"UTF8".equals(value) && !"BASE64".equals(value)) {
+            throw new IllegalArgumentException("快照编码无效");
+        }
+        return value;
+    }
+
+    private static long defaultFileSize(ArticleShareDraft draft) {
+        if (draft.getFileSize() != null) {
+            if (draft.getFileSize() < 0) throw new IllegalArgumentException("文件大小无效");
+            return draft.getFileSize();
+        }
+        return draft.getContentSnapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
     /** 返回分享作用域类型。 */
     public ArticleShareScopeType getScopeType() { return scopeType; }
     /** 返回分享作用域标识。 */
@@ -150,6 +207,16 @@ public class ArticleShare extends BasePlatformEntity {
     public String getContentSnapshot() { return contentSnapshot; }
     /** 返回正文摘要。 */
     public String getContentHash() { return contentHash; }
+    /** 返回文件名。 */
+    public String getFileName() { return fileName; }
+    /** 返回文件媒体类型。 */
+    public String getContentType() { return contentType; }
+    /** 返回公开页预览模式。 */
+    public String getPreviewKind() { return previewKind; }
+    /** 返回快照内容编码。 */
+    public String getContentEncoding() { return contentEncoding; }
+    /** 返回文件原始字节数。 */
+    public long getFileSize() { return fileSize; }
     /** 返回令牌摘要。 */
     public String getTokenDigest() { return tokenDigest; }
     /** 返回令牌密文；历史记录可能没有密文。 */
