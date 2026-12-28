@@ -381,6 +381,7 @@ export const zh: Record<string, string> = {
   'ws.changeDeleted': '删除',
   'ws.changeModified': '修改',
   'ws.binaryMeta': '二进制 · {from} → {to}',
+  'ws.diffOpenToInspect': '点击查看内容差异',
   'ws.fileDiffLoading': '正在加载文件内容差异…',
   'ws.binaryFileHint': '该文件为二进制文件，仅展示大小变化，不提供行级 diff。',
   'ws.truncatedFileHint': '文件超过行级 diff 大小限制，仅展示文件级变化。',

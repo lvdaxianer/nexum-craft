@@ -11,9 +11,11 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceVersionFile;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-06
  */
-public record WorkspaceVersionFileResponse(String path, String blobHash, long sizeBytes) {
+public record WorkspaceVersionFileResponse(
+        String path, String blobHash, long sizeBytes, boolean blobIndexed) {
     /** 将领域 manifest 条目映射为 API 响应。 */
-    public static WorkspaceVersionFileResponse from(WorkspaceVersionFile file) {
-        return new WorkspaceVersionFileResponse(file.getPath(), file.getBlobHash(), file.getSizeBytes());
+    public static WorkspaceVersionFileResponse from(WorkspaceVersionFile file, boolean blobIndexed) {
+        return new WorkspaceVersionFileResponse(file.getPath(), file.getBlobHash(),
+                file.getSizeBytes(), blobIndexed);
     }
 }

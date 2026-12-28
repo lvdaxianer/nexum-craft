@@ -68,6 +68,7 @@ export interface WorkspaceVersionFile {
   path: string
   blobHash: string
   sizeBytes: number
+  blobIndexed: boolean
 }
 
 export interface WorkspaceVersionListResponse {
@@ -118,6 +119,7 @@ export interface WorkspaceDiffFile {
   sizeTo: number
   binary: boolean
   truncated: boolean
+  contentDeferred?: boolean
 }
 
 export interface WorkspaceDiffListResponse {

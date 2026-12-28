@@ -177,11 +177,9 @@ public class WorkspaceDiffService {
             if (same(oldFile, newFile)) {
                 return null;
             }
-            Analysis analysis = analyze(oldFile, newFile, path);
             String changeType = oldFile == null ? "added" : newFile == null ? "deleted" : "modified";
-            return new WorkspaceDiffFileResponse(path, changeType, analysis.addLines(),
-                    analysis.delLines(), size(oldFile), size(newFile), analysis.binary(),
-                    analysis.truncated());
+            return new WorkspaceDiffFileResponse(path, changeType, 0, 0,
+                    size(oldFile), size(newFile), false, false, true);
         }).filter(java.util.Objects::nonNull).toList();
     }
 

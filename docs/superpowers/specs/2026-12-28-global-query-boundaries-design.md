@@ -14,7 +14,7 @@
 | 场景模板 | 名称、描述、状态、版本摘要、技能数量、可用性 | 项目创建 options | 编辑详情、技能正文、版本历史 | 每个模板读 skill/prompt/version，并逐条检查存储 |
 | Dashboard | stats、项目卡片、活动摘要 | 三类资源独立请求 | 不适用 | 项目和活动全量读取后内存分页 |
 | 项目 | 项目卡片 | summary、options | detail、工作区列表 | 已完成卡片/summary/detail；本变更补 options 统一入口 |
-| 资料/版本 | 资料摘要、manifest/diff 文件摘要 | 分页结果 | 资料正文、单文件 diff 内容 | AI 搜索无界查询；manifest 逐条 blob；diff 读取全量文件内容 |
+| 资料/版本 | 资料摘要、manifest/diff 文件摘要 | 分页结果 | 资料正文、单文件 diff 内容 | 已改为数据库分页、当前页 blob 批量元数据和单文件正文惰性读取 |
 
 ## 查询规则
 
@@ -28,6 +28,10 @@
 ## Task 6 复查结论
 
 项目筛选器新增独立 `/projects/options`，仅返回 `id/name/archived`，Token Usage 页面在筛选器展开时懒加载并单独维护错误与重试。组织、模型、技能、审计日志和资源广场列表本轮复查均已有数据库分页、独立 options/detail 或版本分页边界，未发现新的 N+1、无界内存分页或详情提前加载证据，因此不做无范围重构。
+
+## Task 7 完成结论
+
+资料 AI 搜索通过 `Specification` 将平台、项目、ACTIVE、AI 可读、关键词、分组和标签条件下推数据库，并使用有界 `PageRequest`；不再先执行 `Pageable.unpaged()` 再在内存截取。版本 manifest 先读取当前页条目，再用 `hash IN (...)` 批量读取 blob 索引元数据，空页直接返回且不触发 blob 查询；创建和释放 manifest 的 blob 引用也改为批量读取/批量保存。diff 列表只比较 hash、路径和大小，返回 `contentDeferred=true` 的文件摘要，文本/二进制探测及行差异只在 `/diff/file` 对单个路径显式读取。资料列表仍只返回摘要，资料正文由详情请求打开时读取。
 
 ## 任务顺序
 

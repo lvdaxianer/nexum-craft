@@ -21,8 +21,8 @@ function deferred<T>() {
 
 describe('WorkspaceDiffPanel', () => {
   it('keeps only the newest diff response and renders file/content details', async () => {
-    const firstResponse = { items: [{ path: 'old.md', changeType: 'modified', addLines: 1, delLines: 1, sizeFrom: 10, sizeTo: 12, binary: false, truncated: false }], page: 0, size: 50, totalElements: 1, totalPages: 1 }
-    const secondResponse = { items: [{ path: 'new.md', changeType: 'added', addLines: 3, delLines: 0, sizeFrom: 0, sizeTo: 30, binary: false, truncated: false }], page: 0, size: 50, totalElements: 1, totalPages: 1 }
+    const firstResponse = { items: [{ path: 'old.md', changeType: 'modified', addLines: 0, delLines: 0, sizeFrom: 10, sizeTo: 12, binary: false, truncated: false, contentDeferred: true }], page: 0, size: 50, totalElements: 1, totalPages: 1 }
+    const secondResponse = { items: [{ path: 'new.md', changeType: 'added', addLines: 0, delLines: 0, sizeFrom: 0, sizeTo: 30, binary: false, truncated: false, contentDeferred: true }], page: 0, size: 50, totalElements: 1, totalPages: 1 }
     const first = deferred<typeof firstResponse>()
     const second = deferred<typeof secondResponse>()
     api.getWorkspaceDiffRequest.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)

@@ -104,6 +104,6 @@ class WorkspaceCheckpointServiceTest {
         verify(versionRepository, org.mockito.Mockito.times(2))
                 .saveAndFlush(any(WorkspaceVersion.class));
         verify(fileRepository, org.mockito.Mockito.times(2)).saveAll(any());
-        verify(blobRepository, org.mockito.Mockito.times(2)).save(any());
+        verify(blobRepository, org.mockito.Mockito.times(2)).saveAll(any());
     }
 }

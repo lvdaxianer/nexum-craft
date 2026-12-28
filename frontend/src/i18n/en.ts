@@ -381,6 +381,7 @@ export const en: Record<string, string> = {
   'ws.changeDeleted': 'Deleted',
   'ws.changeModified': 'Modified',
   'ws.binaryMeta': 'Binary · {from} → {to}',
+  'ws.diffOpenToInspect': 'Open to inspect content diff',
   'ws.fileDiffLoading': 'Loading file content diff…',
   'ws.binaryFileHint': 'This is a binary file; only size changes are shown, no line-level diff.',
   'ws.truncatedFileHint': 'The file exceeds the line-level diff size limit; only file-level changes are shown.',

@@ -145,7 +145,7 @@ POST /api/v1/projects/{projectId}/materials/{materialId}/restore?version=1
 GET /api/v1/projects/{projectId}/materials/ai-search?keyword=接口&groupName=技术资料&tags=API&page=1&pageSize=10
 ```
 
-只返回 `ACTIVE` 且 `aiSearchable=true` 的资料。调用者仍必须是项目所有者或平台管理员；搜索结果包含标题、分组、标签、状态、版本和有限长度 `snippet`，不直接返回正文。
+只返回 `ACTIVE` 且 `aiSearchable=true` 的资料。调用者仍必须是项目所有者或平台管理员；关键词、分组和标签在数据库分页前执行，搜索结果包含标题、分组、标签、状态、版本和有限长度 `snippet`，不直接返回正文。
 
 `pageSize` 限制为 1-20，`tags` 可重复传递。跨项目、不可见项目或不存在项目统一返回 `404 NOT_FOUND`。该接口用于 Runtime/会话工具在项目范围内选择上下文来源。
 
