@@ -37,4 +37,20 @@ describe('dashboard store list lifecycle', () => {
     await expect(store.loadDashboard()).resolves.toBe(true)
     expect(store.errorMessage).toBe('')
   })
+
+  it('loads dashboard modules independently and isolates an activity failure', async () => {
+    const store = useDashboardStore()
+    mockApiControl.failNext('/dashboard/activities', new ApiError(503, 'ACTIVITY_UNAVAILABLE', '动态暂不可用'))
+
+    const results = await Promise.all([
+      store.loadStats(),
+      store.loadProjects(),
+      store.loadActivities(),
+    ])
+
+    expect(results).toEqual([true, true, false])
+    expect(store.projectsState.length).toBeGreaterThan(0)
+    expect(store.statsError).toBe('')
+    expect(store.activitiesError).toContain('动态暂不可用')
+  })
 })

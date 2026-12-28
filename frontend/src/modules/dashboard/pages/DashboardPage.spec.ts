@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ApiError } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useDashboardStore } from '../stores/dashboard.store'
 import DashboardPage from './DashboardPage.vue'
@@ -59,5 +60,23 @@ describe('DashboardPage', () => {
 
     expect(wrapper.text()).toContain('先创建项目')
     expect(wrapper.get('.quick-start__link').attributes('to')).toBe('/projects/new')
+  })
+
+  it('keeps successful modules visible when the activity module fails', async () => {
+    mockApiControl.setDelay(0)
+    mockApiControl.failNext('/dashboard/activities', new ApiError(503, 'ACTIVITY_UNAVAILABLE', '动态暂不可用'))
+    const wrapper = mount(DashboardPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    expect(wrapper.find('[data-testid="dashboard-activity-error"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('最近项目')
+    expect(wrapper.text()).toContain('运行中的任务')
   })
 })

@@ -31,18 +31,12 @@ export interface DashboardStats {
   activeTaskCount: number
 }
 
-interface DashboardResponse {
-  projects: PageResult<DashboardProject>
-  activities: PageResult<DashboardActivity>
-  stats: DashboardStats
-}
-
-interface DashboardStateRefs {
-  projectsState: { value: DashboardProject[] }
-  activitiesState: { value: DashboardActivity[] }
-  projectPage: { value: PageResult<DashboardProject> }
-  activityPage: { value: PageResult<DashboardActivity> }
-  statsState: { value: DashboardStats }
+interface ModuleLoadOptions<T> {
+  request: () => Promise<T>
+  apply: (data: T) => void
+  loading: { value: boolean }
+  error: { value: string }
+  sequence: { value: number }
 }
 
 /**
@@ -58,44 +52,41 @@ function getErrorMessage(error: unknown) {
 }
 
 /**
- * 并行读取首页的分页列表和统计数据。
+ * 执行单个工作台模块请求并保护旧响应不覆盖新状态。
  *
- * @returns 首页接口聚合结果
+ * @param options 模块请求、状态和结果处理器
+ * @returns 请求是否成功应用
  * @author lvdaxianer@yeah.net
- * @date 2026-12-02
+ * @date 2026-12-28
  */
-async function fetchDashboardData(): Promise<DashboardResponse> {
-  const [projects, activities, stats] = await Promise.all([
-    getDashboardProjects(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
-    getDashboardActivities(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
-    getDashboardStats(),
-  ])
-  return { projects, activities, stats }
-}
-
-/**
- * 将首页接口结果按稳定标识合并到当前状态。
- *
- * @param data 首页接口聚合结果
- * @param state 首页状态引用
- * @returns void
- * @author lvdaxianer@yeah.net
- * @date 2026-12-02
- */
-function applyDashboardData(
-  data: DashboardResponse,
-  state: DashboardStateRefs,
-) {
-  state.projectsState.value = data.projects.items
-  state.activitiesState.value = data.activities.items
-  state.projectPage.value = data.projects
-  state.activityPage.value = data.activities
-  state.statsState.value = data.stats
+async function loadModule<T>(options: ModuleLoadOptions<T>): Promise<boolean> {
+  // 同一模块已有请求时保持单飞，避免重复点击产生无效并发请求。
+  if (options.loading.value) return false
+  const currentSequence = ++options.sequence.value
+  options.loading.value = true
+  options.error.value = ''
+  try {
+    const data = await options.request()
+    // 只允许当前请求提交结果，避免旧响应覆盖用户后续操作。
+    if (currentSequence !== options.sequence.value) return false
+    options.apply(data)
+    return true
+  } catch (error) {
+    // 旧请求失败时不污染当前模块的错误状态。
+    if (currentSequence === options.sequence.value) options.error.value = getErrorMessage(error)
+    return false
+  } finally {
+    if (currentSequence === options.sequence.value) options.loading.value = false
+  }
 }
 
 export const useDashboardStore = defineStore('dashboard', () => {
-  const isRefreshing = shallowRef(false)
-  const errorMessage = shallowRef('')
+  const isStatsRefreshing = shallowRef(false)
+  const isProjectsRefreshing = shallowRef(false)
+  const isActivitiesRefreshing = shallowRef(false)
+  const statsError = shallowRef('')
+  const projectsError = shallowRef('')
+  const activitiesError = shallowRef('')
   const projectsState = shallowRef<DashboardProject[]>(isHttpApiMode ? [] : [...dashboardProjectFixtures])
   const activitiesState = shallowRef<DashboardActivity[]>(isHttpApiMode ? [] : [...dashboardActivityFixtures])
   const statsState = shallowRef<DashboardStats>(isHttpApiMode
@@ -103,13 +94,21 @@ export const useDashboardStore = defineStore('dashboard', () => {
     : { ...dashboardStatsFixture })
   const projectPage = shallowRef<PageResult<DashboardProject>>(createPageResult(projectsState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
   const activityPage = shallowRef<PageResult<DashboardActivity>>(createPageResult(activitiesState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE))
+  const hasStatsLoaded = shallowRef(!isHttpApiMode)
   const projectCount = computed(() => statsState.value.projectCount)
   const workspaceCount = computed(() => statsState.value.workspaceCount)
   const activeTaskCount = computed(() => statsState.value.activeTaskCount)
-  let requestSequence = 0
+  const isRefreshing = computed(() => isStatsRefreshing.value
+    || isProjectsRefreshing.value || isActivitiesRefreshing.value)
+  const errorMessage = computed(() => statsError.value || projectsError.value || activitiesError.value)
+  const statsSequence = { value: 0 }
+  const projectsSequence = { value: 0 }
+  const activitiesSequence = { value: 0 }
 
   function reset() {
-    requestSequence += 1
+    statsSequence.value += 1
+    projectsSequence.value += 1
+    activitiesSequence.value += 1
     projectsState.value = isHttpApiMode ? [] : [...dashboardProjectFixtures]
     activitiesState.value = isHttpApiMode ? [] : [...dashboardActivityFixtures]
     statsState.value = isHttpApiMode
@@ -117,32 +116,73 @@ export const useDashboardStore = defineStore('dashboard', () => {
       : { ...dashboardStatsFixture }
     projectPage.value = createPageResult(projectsState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE)
     activityPage.value = createPageResult(activitiesState.value, DEFAULT_PAGE, DASHBOARD_PAGE_SIZE)
-    errorMessage.value = ''
+    hasStatsLoaded.value = !isHttpApiMode
+    statsError.value = ''
+    projectsError.value = ''
+    activitiesError.value = ''
   }
 
   /**
-   * 通过分页 API 刷新首页数据，并在请求期间保留原有内容。
+   * 独立加载工作台统计模块。
    *
-   * @returns 是否刷新成功
+   * @returns 请求是否成功
    * @author lvdaxianer@yeah.net
-   * @date 2026-12-02
+   * @date 2026-12-28
+   */
+  async function loadStats(): Promise<boolean> {
+    return loadModule({
+      request: getDashboardStats,
+      apply: (data) => { statsState.value = data; hasStatsLoaded.value = true },
+      loading: isStatsRefreshing,
+      error: statsError,
+      sequence: statsSequence,
+    })
+  }
+
+  /**
+   * 独立加载工作台最近项目模块。
+   *
+   * @returns 请求是否成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-28
+   */
+  async function loadProjects(): Promise<boolean> {
+    return loadModule({
+      request: () => getDashboardProjects(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
+      apply: (data) => { projectsState.value = data.items; projectPage.value = data },
+      loading: isProjectsRefreshing,
+      error: projectsError,
+      sequence: projectsSequence,
+    })
+  }
+
+  /**
+   * 独立加载工作台最近动态模块。
+   *
+   * @returns 请求是否成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-28
+   */
+  async function loadActivities(): Promise<boolean> {
+    return loadModule({
+      request: () => getDashboardActivities(DEFAULT_PAGE, DASHBOARD_PAGE_SIZE),
+      apply: (data) => { activitiesState.value = data.items; activityPage.value = data },
+      loading: isActivitiesRefreshing,
+      error: activitiesError,
+      sequence: activitiesSequence,
+    })
+  }
+
+  /**
+   * 同时触发三个独立工作台模块的刷新。
+   *
+   * @returns 三个模块是否全部成功
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-28
    */
   async function loadDashboard(): Promise<boolean> {
-    if (isRefreshing.value) return false
-    const currentSequence = ++requestSequence
-    isRefreshing.value = true
-    errorMessage.value = ''
-    try {
-      const data = await fetchDashboardData()
-      if (currentSequence !== requestSequence) return false
-      applyDashboardData(data, { projectsState, activitiesState, projectPage, activityPage, statsState })
-      return true
-    } catch (error) {
-      if (currentSequence === requestSequence) errorMessage.value = getErrorMessage(error)
-      return false
-    } finally {
-      if (currentSequence === requestSequence) isRefreshing.value = false
-    }
+    const results = await Promise.all([loadStats(), loadProjects(), loadActivities()])
+    return results.every(Boolean)
   }
 
   /**
@@ -172,16 +212,26 @@ export const useDashboardStore = defineStore('dashboard', () => {
   return {
     activeTaskCount,
     activitiesState,
+    activitiesError,
+    isActivitiesRefreshing,
     activityPage,
     errorMessage,
+    hasStatsLoaded,
     getActivityById,
     getProjectById,
     isRefreshing,
+    isProjectsRefreshing,
+    isStatsRefreshing,
+    loadActivities,
     loadDashboard,
+    loadProjects,
+    loadStats,
+    projectsError,
     projectCount,
     projectPage,
     projectsState,
     reset,
+    statsError,
     workspaceCount,
   }
 })
