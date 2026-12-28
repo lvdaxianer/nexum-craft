@@ -101,11 +101,15 @@ public class OrganizationQueryService {
         Pageable pageable = pageRequest(page, pageSize);
         Page<Department> result = departmentRepository
                 .findByPlatformIdOrderBySortOrderAscIdAsc(platformId, pageable);
-        List<Department> allDepartments = departmentRepository
-                .findByPlatformIdOrderBySortOrderAscIdAsc(platformId);
-        Map<UUID, List<UUID>> children = childrenByParent(allDepartments);
+        List<Department> currentPage = result.getContent();
+        Set<UUID> pageIds = currentPage.stream().map(Department::getId).collect(Collectors.toSet());
+        Map<UUID, List<UUID>> children = pageIds.isEmpty()
+                ? Map.of()
+                : childrenByParent(departmentRepository
+                        .findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
+                                platformId, pageIds));
         Map<UUID, Long> memberCounts = memberCounts(result.getContent());
-        List<DepartmentResponse> items = result.getContent().stream()
+        List<DepartmentResponse> items = currentPage.stream()
                 .map(department -> toDepartmentResponse(department, children, memberCounts))
                 .toList();
         return PageResponse.of(items, page, pageSize, result.getTotalElements());

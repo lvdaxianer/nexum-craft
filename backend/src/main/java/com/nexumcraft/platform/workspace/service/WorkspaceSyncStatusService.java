@@ -92,23 +92,19 @@ public class WorkspaceSyncStatusService {
     }
 
     private WorkspaceSyncStatusResponse statusFor(UUID workspaceId, String scopeDir) {
-        List<WorkspaceSyncEntry> entries = entryRepository
-                .findByPlatformIdAndWorkspaceIdAndScopeDirOrderByUpdatedAtDesc(
-                        platformProperties.getPlatformId(), workspaceId, scopeDir);
-        long pending = entries.stream().filter(this::isPending).count();
-        long failed = entries.stream().filter(entry -> entry.getStatus() == WorkspaceSyncStatus.FAILED).count();
-        Instant lastSyncedAt = entries.stream()
-                .filter(entry -> entry.getStatus() == WorkspaceSyncStatus.DONE)
+        String platformId = platformProperties.getPlatformId();
+        long pending = entryRepository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatusIn(
+                platformId, workspaceId, scopeDir,
+                List.of(WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING));
+        long failed = entryRepository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatus(
+                platformId, workspaceId, scopeDir, WorkspaceSyncStatus.FAILED);
+        Instant lastSyncedAt = entryRepository
+                .findTopByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByUpdatedAtDesc(
+                        platformId, workspaceId, scopeDir, WorkspaceSyncStatus.DONE)
                 .map(WorkspaceSyncEntry::getUpdatedAt)
-                .findFirst()
                 .orElse(null);
         return new WorkspaceSyncStatusResponse(scopeDir, state(pending, failed), pending,
                 lastSyncedAt, failed);
-    }
-
-    private boolean isPending(WorkspaceSyncEntry entry) {
-        return entry.getStatus() == WorkspaceSyncStatus.PENDING
-                || entry.getStatus() == WorkspaceSyncStatus.UPLOADING;
     }
 
     private String state(long pending, long failed) {
