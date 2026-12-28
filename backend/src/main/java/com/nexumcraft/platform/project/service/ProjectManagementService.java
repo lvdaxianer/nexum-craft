@@ -9,18 +9,23 @@ import com.nexumcraft.platform.model.domain.ModelConfiguration;
 import com.nexumcraft.platform.model.domain.ModelType;
 import com.nexumcraft.platform.model.repository.ModelConfigurationRepository;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.repository.ProjectArchiveCount;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
 import com.nexumcraft.platform.project.web.ModelSummary;
+import com.nexumcraft.platform.project.web.ProjectCardResponse;
 import com.nexumcraft.platform.project.web.ProjectRequest;
 import com.nexumcraft.platform.project.web.ProjectMetadataRequest;
 import com.nexumcraft.platform.project.web.ProjectResponse;
+import com.nexumcraft.platform.project.web.ProjectSummaryResponse;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.repository.ProjectWorkspaceCount;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.HashMap;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -72,16 +77,24 @@ public class ProjectManagementService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ProjectResponse> list(
+    public PageResponse<ProjectCardResponse> list(
             AuthenticatedUser actor, int page, int size, String keyword, boolean archived) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(Math.max(1, size), 100);
         Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "id"));
         Page<ProjectConfiguration> projects = visibleProjects(actor, archived, keyword, pageable);
-        List<ProjectResponse> responses = projects.getContent().stream()
-                .map(this::toResponse)
-                .toList();
+        List<ProjectCardResponse> responses = toCards(projects.getContent());
         return PageResponse.of(responses, safePage, safeSize, projects.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectSummaryResponse summary(AuthenticatedUser actor) {
+        UUID ownerId = actor.isPlatformAdmin() ? null : actor.id();
+        Map<Boolean, Long> counts = projectRepository
+                .countByPlatformIdAndOptionalOwnerGroupedByArchived(platformId(), ownerId).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        ProjectArchiveCount::archived, ProjectArchiveCount::count));
+        return new ProjectSummaryResponse(counts.getOrDefault(false, 0L), counts.getOrDefault(true, 0L));
     }
 
     @Transactional(readOnly = true)
@@ -215,6 +228,22 @@ public class ProjectManagementService {
         return ProjectResponse.from(project, ModelSummary.from(text), ModelSummary.from(multimodal),
                 templateSnapshotRepository.findByProjectId(project.getId()).orElse(null),
                 repositoryConfigurationService.responses(project, legacyBranch(project)));
+    }
+
+    private List<ProjectCardResponse> toCards(List<ProjectConfiguration> projects) {
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> projectIds = projects.stream().map(ProjectConfiguration::getId).toList();
+        Map<UUID, Integer> workspaceCounts = new HashMap<>();
+        for (ProjectWorkspaceCount count : workspaceRepository
+                .countByPlatformIdAndProjectIdInGroupByProjectId(platformId(), projectIds)) {
+            workspaceCounts.put(count.projectId(), Math.toIntExact(count.count()));
+        }
+        return projects.stream()
+                .map(project -> ProjectCardResponse.from(
+                        project, workspaceCounts.getOrDefault(project.getId(), 0)))
+                .toList();
     }
 
     private ProjectResponse toResponse(ProjectConfiguration project, ModelPair models) {

@@ -65,6 +65,18 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, U
             String platformId, String name);
 
     @Query("""
+            select new com.nexumcraft.platform.project.repository.ProjectArchiveCount(
+                project.archived, count(project))
+            from ProjectConfiguration project
+            where project.platformId = :platformId
+              and project.deleted = false
+              and (:ownerId is null or project.ownerId = :ownerId)
+            group by project.archived
+            """)
+    List<ProjectArchiveCount> countByPlatformIdAndOptionalOwnerGroupedByArchived(
+            @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
+
+    @Query("""
             select case when count(project) > 0 then true else false end
             from ProjectConfiguration project
             where project.platformId = :platformId

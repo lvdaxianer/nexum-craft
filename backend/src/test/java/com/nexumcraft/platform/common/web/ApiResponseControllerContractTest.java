@@ -11,9 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nexumcraft.platform.project.service.ProjectManagementService;
 import com.nexumcraft.platform.project.service.ProjectProvisioningService;
 import com.nexumcraft.platform.project.web.ProjectController;
+import com.nexumcraft.platform.project.web.ProjectCardResponse;
+import com.nexumcraft.platform.project.web.ProjectSummaryResponse;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.PageResponse;
-import com.nexumcraft.platform.project.web.ProjectResponse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +39,7 @@ class ApiResponseControllerContractTest {
     void shouldWrapProjectListInApiResponseEnvelope() throws Exception {
         ProjectManagementService service = mock(ProjectManagementService.class);
         when(service.list(isNull(AuthenticatedUser.class), eq(1), eq(10), eq(""), eq(false)))
-                .thenReturn(PageResponse.of(List.<ProjectResponse>of(), 1, 10, 0));
+                .thenReturn(PageResponse.of(List.<ProjectCardResponse>of(), 1, 10, 0));
         ProjectController controller = new ProjectController(
                 service, mock(ProjectProvisioningService.class));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
@@ -50,5 +51,21 @@ class ApiResponseControllerContractTest {
                 .andExpect(jsonPath("$.data.items").isArray())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(1));
+    }
+
+    @Test
+    void shouldWrapProjectSummaryInApiResponseEnvelope() throws Exception {
+        ProjectManagementService service = mock(ProjectManagementService.class);
+        when(service.summary(isNull(AuthenticatedUser.class)))
+                .thenReturn(new ProjectSummaryResponse(4, 2));
+        ProjectController controller = new ProjectController(
+                service, mock(ProjectProvisioningService.class));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mockMvc.perform(get("/api/v1/projects/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("OK"))
+                .andExpect(jsonPath("$.data.activeCount").value(4))
+                .andExpect(jsonPath("$.data.archivedCount").value(2));
     }
 }

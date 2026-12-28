@@ -325,6 +325,27 @@ class ProjectControllerTest {
     }
 
     @Test
+    void shouldReturnIndependentProjectSummaryCounts() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("summary-text", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("summary-vision", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "汇总进行中", "汇总测试", ProjectType.BLANK,
+                "空白目录", textModel.getId(), multimodalModel.getId()));
+        ProjectConfiguration archived = new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "汇总已归档", "汇总测试", ProjectType.BLANK,
+                "空白目录", textModel.getId(), multimodalModel.getId());
+        archived.archive();
+        projectRepository.saveAndFlush(archived);
+
+        mockMvc.perform(get("/api/v1/projects/summary")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activeCount").value(1))
+                .andExpect(jsonPath("$.data.archivedCount").value(1));
+    }
+
+    @Test
     void shouldCreateProjectWithTwoModelsAndReloadBindings() throws Exception {
         String token = login("admin");
         ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);
@@ -354,7 +375,8 @@ class ProjectControllerTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value(projectId))
-                .andExpect(jsonPath("$.data.items[0].textModel.id").value(textModel.getId().toString()));
+                .andExpect(jsonPath("$.data.items[0].textModel").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].multimodalModel").doesNotExist());
         mockMvc.perform(get("/api/v1/projects/{id}", projectId)
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
