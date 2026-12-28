@@ -67,7 +67,7 @@ export interface SessionTagInput {
 }
 
 interface BackendQuickSessionPage {
-  items: BackendQuickSessionRecord[]
+  items: BackendQuickSessionCardRecord[]
   page: number
   size: number
   totalElements: number
@@ -82,6 +82,8 @@ type BackendQuickSessionRecord = Omit<QuickSessionRecord, 'id' | 'workspaceId' |
   tags?: SessionTagRecord[]
   personalSkillVersion?: number | null
 }
+
+type BackendQuickSessionCardRecord = Omit<BackendQuickSessionRecord, 'messageSummary'>
 
 /**
  * 将后端会话记录转换为前端稳定结构。
@@ -110,7 +112,7 @@ function normalizeSession(session: BackendQuickSessionRecord): QuickSessionRecor
  */
 function normalizePage(page: BackendQuickSessionPage): QuickSessionPage {
   return {
-    items: page.items.map(normalizeSession),
+    items: page.items.map((session) => normalizeSession({ ...session, messageSummary: '' })),
     page: page.page + 1,
     pageSize: page.size,
     total: page.totalElements,

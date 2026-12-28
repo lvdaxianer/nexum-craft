@@ -3,12 +3,26 @@ package com.nexumcraft.platform.session.repository;
 import com.nexumcraft.platform.session.domain.ConversationSession;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 /** 快速会话与标签的关联持久化接口。 */
 public interface ConversationSessionTagRepository extends Repository<ConversationSession, UUID> {
+    /** 当前页会话与标签关系的批量投影。 */
+    interface SessionTagLink {
+        UUID getSessionId();
+
+        UUID getTagId();
+    }
+
+    @Query(value = "SELECT session_id AS sessionId, tag_id AS tagId "
+            + "FROM conversation_session_tags WHERE session_id IN (:sessionIds)", nativeQuery = true)
+    List<SessionTagLink> findTagLinksBySessionIdIn(@Param("sessionIds") Collection<UUID> sessionIds);
+
     @Query(value = "SELECT tag_id FROM conversation_session_tags WHERE session_id = :sessionId",
             nativeQuery = true)
     Set<UUID> findTagIdsBySessionId(UUID sessionId);

@@ -95,6 +95,8 @@ Accept: application/json
 
 默认只返回当前用户的 `ACTIVE` 会话。归档管理页使用 `status=ARCHIVED`；`q` 匹配标题，`tagId` 必须属于当前用户。
 
+列表是轻量卡片边界：服务端先分页读取会话元数据，再针对当前页会话 ID 一次批量读取标签关系和标签实体，并在内存中组装 `tags`；不会在每个会话的映射循环中重复查询。空页不会触发标签读取。卡片只返回标题、状态、工作区 ID、Fork 来源、时间、标签摘要和个人 Skill 版本，不返回 `messageSummary`、Runtime 状态、消息历史或完整上下文。
+
 成功 `200`：
 
 ```json
@@ -102,7 +104,18 @@ Accept: application/json
   "code": "OK",
   "message": "操作成功",
   "data": {
-    "items": [],
+    "items": [{
+      "id": "<SESSION_ID>",
+      "title": "接口梳理",
+      "titleSource": "MANUAL",
+      "status": "ACTIVE",
+      "workspaceId": "<WORKSPACE_ID>",
+      "forkedFromId": null,
+      "lastMessageAt": "2026-12-15T08:30:00Z",
+      "updatedAt": "2026-12-15T08:30:00Z",
+      "tags": [{"id": "<TAG_ID>", "name": "产品", "color": "#18a058"}],
+      "personalSkillVersion": 1
+    }],
     "page": 0,
     "size": 20,
     "totalElements": 0,
@@ -118,7 +131,7 @@ Accept: application/json
 
 `GET /api/v1/sessions/{id}`
 
-路径参数 `{id}` 为会话 UUID。成功返回与创建接口相同的会话对象；资源不存在、跨用户或跨平台访问统一返回 `404 NOT_FOUND`，避免泄露资源存在性。
+路径参数 `{id}` 为会话 UUID。该接口是进入会话后的按 ID 惰性读取边界，成功返回完整会话元数据；资源不存在、跨用户或跨平台访问统一返回 `404 NOT_FOUND`，避免泄露资源存在性。前端列表切换通过会话 ID 激活 Runtime adapter；A 会话的迟到响应不会覆盖 B 会话，单个会话加载失败只显示当前会话的局部重试状态。
 
 ### 3.4 手动重命名
 

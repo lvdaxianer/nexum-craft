@@ -15,10 +15,10 @@
 
 ## 3. 会话列表标签批量与运行时惰性加载
 
-- [ ] 3.1 修改 `ConversationSessionService.java`、`ConversationSessionTagRepository.java`、`ConversationTagRepository.java` 和会话响应 DTO：列表收集当前页 session IDs，一次批量读取关系与标签后内存组装，移除 `toResponse` 循环内查询。
-- [ ] 3.2 在 `ConversationSessionServiceTest.java`、`ConversationSessionControllerTest.java`、`ConversationSessionControllerContractTest.java` 增加空页、1/多会话 query-count、owner/platform scope 和列表不包含运行时正文的 RED/GREEN 测试；运行 `cd backend && mvn -q -Dtest='ConversationSessionServiceTest,ConversationSessionControllerTest,ConversationSessionControllerContractTest' test`。
-- [ ] 3.3 修改 `frontend/src/modules/session/api.ts`、`stores/session.store.ts`、`SessionListPane.vue`、`SessionWorkbenchPage.vue` 及相关 mock：列表仅加载卡片/标签，进入会话后按 ID 加载运行时与消息，切换会话忽略过期响应并支持局部重试；运行 session store/list/workbench Vitest 和 `npm run typecheck`。
-- [ ] 3.4 更新会话 API 文档与 contract fixture，验证真实 transport、mock transport 和统一 envelope 同步。
+- [x] 3.1 修改 `ConversationSessionService.java`、`ConversationSessionTagRepository.java`、`ConversationTagRepository.java` 和会话响应 DTO：列表收集当前页 session IDs，一次批量读取关系与标签后内存组装，移除 `toResponse` 循环内查询。
+- [x] 3.2 在 `ConversationSessionServiceTest.java`、`ConversationSessionControllerTest.java`、`ConversationSessionControllerContractTest.java` 增加空页、1/多会话 query-count、owner/platform scope 和列表不包含运行时正文的 RED/GREEN 测试；运行 `cd backend && mvn -q -Dtest='ConversationSessionServiceTest,ConversationSessionControllerTest,ConversationSessionControllerContractTest' test`。
+- [x] 3.3 修改 `frontend/src/modules/session/quick-session-api.ts`、`stores/session.store.ts`、`SessionListPane.vue`、`SessionChatPane.vue` 及相关 mock：列表仅加载卡片/标签，进入会话后按 ID 激活 Runtime 与消息上下文，切换会话忽略过期响应并支持局部重试；运行 session store/list/chat Vitest 和 `npm run typecheck`。
+- [x] 3.4 更新会话 API 文档与 contract fixture，验证真实 transport、mock transport 和统一 envelope 同步。
 
 ## 4. 提示词与场景模板分层读取
 

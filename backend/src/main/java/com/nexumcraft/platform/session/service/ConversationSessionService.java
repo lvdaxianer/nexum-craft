@@ -10,6 +10,7 @@ import com.nexumcraft.platform.session.repository.ConversationSessionTagReposito
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.session.repository.ConversationTagRepository;
 import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
+import com.nexumcraft.platform.session.web.ConversationSessionCardResponse;
 import com.nexumcraft.platform.session.web.ConversationSessionPageResponse;
 import com.nexumcraft.platform.session.web.ConversationSessionResponse;
 import com.nexumcraft.platform.session.web.ConversationSessionUpdateRequest;
@@ -18,6 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,7 +70,7 @@ public class ConversationSessionService {
         String key = requireIdempotencyKey(idempotencyKey);
         String fingerprint = fingerprint(request);
         Optional<ConversationSession> existing = findExisting(actor, "CREATE", key, fingerprint);
-        if (existing.isPresent()) return toResponse(existing.get());
+        if (existing.isPresent()) return toDetailedResponse(actor, existing.get());
         ConversationSessionWorkspace workspace = createWorkspace(actor, request);
         return provisionAndSave(actor, request, key, fingerprint, workspace);
     }
@@ -130,7 +134,7 @@ public class ConversationSessionService {
                     source.getTextModelId(), source.getMultimodalModelId());
             ConversationSession saved = sessionRepository.saveAndFlush(target);
             copyTags(sourceId, saved.getId());
-            return toResponse(saved);
+            return toDetailedResponse(actor, saved);
         } catch (RuntimeException exception) {
             cleanupAfterFailure(actor, targetWorkspace, provisioned.runtimeSessionId());
             throw exception;
@@ -196,9 +200,51 @@ public class ConversationSessionService {
         Page<ConversationSession> sessions = fetchPage(
                 actor, effectiveStatus, normalizedQuery, verifiedTagId, page, size, sort);
         return new ConversationSessionPageResponse(
-                sessions.getContent().stream().map(this::toResponse).toList(),
+                toCards(actor, sessions.getContent()),
                 sessions.getNumber(), sessions.getSize(), sessions.getTotalElements(),
                 sessions.getTotalPages(), sessions.hasNext());
+    }
+
+    /**
+     * 批量读取当前页的会话标签关系与标签实体，并在内存中按会话 ID 组装卡片。
+     *
+     * @param actor 当前操作者
+     * @param sessions 当前页会话
+     * @return 会话卡片
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private List<ConversationSessionCardResponse> toCards(
+            AuthenticatedUser actor, List<ConversationSession> sessions) {
+        if (sessions.isEmpty()) return List.of();
+        List<UUID> sessionIds = sessions.stream().map(ConversationSession::getId).toList();
+        var links = sessionTagRepository.findTagLinksBySessionIdIn(sessionIds);
+        if (links == null || links.isEmpty()) {
+            return sessions.stream()
+                    .map(session -> ConversationSessionCardResponse.from(session, List.of()))
+                    .toList();
+        }
+        var tagIds = new HashSet<UUID>();
+        var tagIdsBySession = new LinkedHashMap<UUID, List<UUID>>();
+        links.forEach(link -> {
+            tagIds.add(link.getTagId());
+            tagIdsBySession.computeIfAbsent(link.getSessionId(), ignored -> new ArrayList<>())
+                    .add(link.getTagId());
+        });
+        var tags = actor.isPlatformAdmin()
+                ? tagRepository.findByPlatformIdAndIdIn(actor.platformId(), tagIds)
+                : tagRepository.findByPlatformIdAndOwnerIdAndIdIn(actor.platformId(), actor.id(), tagIds);
+        Map<UUID, ConversationTagResponse> tagResponses = tags.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        tag -> tag.getId(), ConversationTagResponse::from,
+                        (first, ignored) -> first, LinkedHashMap::new));
+        return sessions.stream()
+                .map(session -> ConversationSessionCardResponse.from(session,
+                        tagIdsBySession.getOrDefault(session.getId(), List.of()).stream()
+                                .map(tagResponses::get)
+                                .filter(Objects::nonNull)
+                                .toList()))
+                .toList();
     }
 
     private Page<ConversationSession> fetchPage(
@@ -229,7 +275,7 @@ public class ConversationSessionService {
 
     @Transactional(readOnly = true)
     public ConversationSessionResponse get(AuthenticatedUser actor, UUID id) {
-        return toResponse(required(actor, id));
+        return toDetailedResponse(actor, required(actor, id));
     }
 
     /**
@@ -257,21 +303,21 @@ public class ConversationSessionService {
             AuthenticatedUser actor, UUID id, ConversationSessionUpdateRequest request) {
         ConversationSession session = required(actor, id);
         session.rename(requireTitle(request.title()));
-        return toResponse(sessionRepository.saveAndFlush(session));
+        return toDetailedResponse(actor, sessionRepository.saveAndFlush(session));
     }
 
     @Transactional
     public ConversationSessionResponse archive(AuthenticatedUser actor, UUID id) {
         ConversationSession session = required(actor, id);
         session.archive();
-        return toResponse(sessionRepository.saveAndFlush(session));
+        return toDetailedResponse(actor, sessionRepository.saveAndFlush(session));
     }
 
     @Transactional
     public ConversationSessionResponse restore(AuthenticatedUser actor, UUID id) {
         ConversationSession session = required(actor, id);
         session.restore();
-        return toResponse(sessionRepository.saveAndFlush(session));
+        return toDetailedResponse(actor, sessionRepository.saveAndFlush(session));
     }
 
     /**
@@ -328,21 +374,38 @@ public class ConversationSessionService {
     }
 
     private ConversationSessionResponse toResponse(ConversationSession session) {
-        List<ConversationTagResponse> tags = List.of();
-        if (session.getId() != null) {
-            var tagIds = sessionTagRepository.findTagIdsBySessionId(session.getId());
-            if (tagIds != null && !tagIds.isEmpty()) {
-                tags = tagRepository.findByPlatformIdAndOwnerIdAndIdIn(
-                                session.getPlatformId(), session.getOwnerId(), tagIds).stream()
-                        .map(ConversationTagResponse::from).toList();
-            }
-        }
+        return toResponse(session, List.of());
+    }
+
+    private ConversationSessionResponse toDetailedResponse(
+            AuthenticatedUser actor, ConversationSession session) {
+        if (session.getId() == null) return toResponse(session);
+        var tagIds = sessionTagRepository.findTagIdsBySessionId(session.getId());
+        if (tagIds == null || tagIds.isEmpty()) return toResponse(session);
+        var tags = (actor.isPlatformAdmin()
+                ? tagRepository.findByPlatformIdAndIdIn(actor.platformId(), tagIds)
+                : tagRepository.findByPlatformIdAndOwnerIdAndIdIn(actor.platformId(), actor.id(), tagIds))
+                .stream().map(ConversationTagResponse::from).toList();
+        return toResponse(session, tags);
+    }
+
+    /**
+     * 将会话元数据和已经解析的标签转换为详情响应；此方法不访问 repository。
+     *
+     * @param session 会话元数据
+     * @param tags 已加载的标签
+     * @return 会话详情响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private ConversationSessionResponse toResponse(
+            ConversationSession session, List<ConversationTagResponse> tags) {
         return new ConversationSessionResponse(
                 session.getId(), session.getTitle(),
                 session.getTitleSource() == null ? null : session.getTitleSource().name(),
                 session.getStatus() == null ? null : session.getStatus().name(),
                 session.getWorkspaceId(), session.getForkedFromId(), session.getLastMessageAt(),
-                session.getUpdatedAt(), "", tags, session.getPersonalSkillVersion());
+                session.getUpdatedAt(), "", List.copyOf(tags), session.getPersonalSkillVersion());
     }
 
     private void cleanupAfterFailure(
