@@ -138,6 +138,8 @@ public enum ApiErrorCode {
     WORKSPACE_TASK_INVALID(HttpStatus.CONFLICT, "WORKSPACE_TASK_INVALID", "工作区任务状态不允许当前操作"),
     /** 当前工作区版本数量达到配置上限。 */
     VERSION_LIMIT_REACHED(HttpStatus.CONFLICT, "VERSION_LIMIT_REACHED", "版本数量已达到上限"),
+    /** 当前差异文件数量达到服务端安全上限。 */
+    WORKSPACE_DIFF_LIMIT(HttpStatus.CONFLICT, "WORKSPACE_DIFF_LIMIT", "差异文件数量超过上限"),
     /** 当前工作副本与最近版本没有变化。 */
     NO_CHANGES(HttpStatus.CONFLICT, "NO_CHANGES", "当前工作副本没有新变化"),
     /** 基线版本不可删除或修改。 */

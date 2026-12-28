@@ -680,7 +680,7 @@ GET /api/v1/workspaces/{workspaceId}/diff
     ?scopeDir=references&from=v1&to=current&page=0&size=50
 ```
 
-返回 `added`、`modified`、`deleted` 文件及 `sizeFrom`、`sizeTo`。列表只返回文件摘要，并以 `contentDeferred=true` 标识内容尚未读取；不会为每个文件打开 blob 或读取工作区正文。结果按虚拟路径排序并分页，`size` 范围为 1–200。
+返回 `added`、`modified`、`deleted` 文件及 `sizeFrom`、`sizeTo`。列表只返回文件摘要，并以 `contentDeferred=true` 标识内容尚未读取；不会为每个文件打开 blob 或读取工作区正文。结果按虚拟路径排序并分页，服务只组装当前页摘要；两侧 manifest 均受 `nexum.workspace.version.max-manifest-files`（默认 20,000）限制，超过边界返回 `409 WORKSPACE_DIFF_LIMIT`。`size` 范围为 1–200。
 
 单文件接口：
 
@@ -724,6 +724,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | 409 | `WORKSPACE_TASK_INVALID` | 任务当前状态不允许取消/重试 |
 | 409 | `NO_CHANGES` | 当前工作副本与最近版本内容一致 |
 | 409 | `VERSION_LIMIT_REACHED` | baseline+manual 达到版本数量上限 |
+| 409 | `WORKSPACE_DIFF_LIMIT` | diff 两侧文件数量超过受控 manifest 上限 |
 | 400 | `BASELINE_IMMUTABLE` | baseline 或内部 checkpoint 不允许删除 |
 | 400 | `VALIDATION_ERROR` | `sync-retry` 的 `scopeDir` 不是 `references` 或 `artifacts` |
 | 503 | `WORKSPACE_RECOVERY_FAILED` | checkpoint 内容不可用或恢复切换失败，可重试 |
