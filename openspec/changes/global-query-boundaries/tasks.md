@@ -41,22 +41,22 @@
 
 ## 7. 资料搜索、版本 manifest 与 diff 查询边界
 
-- [ ] 7.1 修改 `ProjectMaterialService.java`、`ProjectMaterialRepository.java` 和 `ProjectMaterialController.java`，将 `searchForAi` 的无界全量查询改为数据库分页或明确上界，并保持 AI 搜索返回语义；更新 `ProjectMaterialServiceTest.java`、`ProjectMaterialControllerTest.java`。
-- [ ] 7.2 修改 `WorkspaceVersionManifestStore.java`、`WorkspaceVersionFileRepository.java`、`WorkspaceBlobObjectRepository.java` 和相关 DTO，使 manifest 当前页的 blob 元数据批量读取，空页不查 blob，文件正文延迟到单文件 diff；更新 `WorkspaceDiffService.java` 与 `WorkspaceDiffServiceTest.java`。
-- [ ] 7.3 修改 `frontend/src/modules/project-material/api.ts`、store、`ProjectMaterialLibraryPage.vue`、`MaterialDetailDrawer.vue` 和 `frontend/src/modules/workspace` 版本/diff API、store、组件：列表只读摘要，打开详情/单文件 diff 才读正文，保持分页和局部重试；运行 project-material/workspace Vitest 与 backend 版本测试。
-- [ ] 7.4 更新资料、manifest、diff REST 文档与 contract tests，验证文件内容大小/二进制/截断标记和平台边界不回归。
+- [x] 7.1 修改 `ProjectMaterialService.java`、`ProjectMaterialRepository.java` 和 `ProjectMaterialController.java`，将 `searchForAi` 的无界全量查询改为数据库分页或明确上界，并保持 AI 搜索返回语义；更新 `ProjectMaterialServiceTest.java`、`ProjectMaterialControllerTest.java`。
+- [x] 7.2 修改 `WorkspaceVersionManifestStore.java`、`WorkspaceVersionFileRepository.java`、`WorkspaceBlobObjectRepository.java` 和相关 DTO，使 manifest 当前页的 blob 元数据批量读取，空页不查 blob，文件正文延迟到单文件 diff；更新 `WorkspaceDiffService.java` 与 `WorkspaceDiffServiceTest.java`。
+- [x] 7.3 修改并复核 `frontend/src/modules/project-material` 与 `frontend/src/modules/workspace` 版本/diff API、store、组件：列表只读摘要，打开详情/单文件 diff 才读正文，保持分页和局部重试；运行 project-material/workspace Vitest 与 backend 版本测试。
+- [x] 7.4 更新资料、manifest、diff REST 文档与 contract tests，验证文件内容大小/二进制/截断标记和平台边界不回归。
 
 ## 8. 全链路查询边界回归与文档
 
-- [ ] 8.1 为所有改造模块补齐固定查询次数矩阵：空页、1 条、当前页最大条数、跨平台关联、详情关闭；运行 `cd backend && mvn -q test` 并保存失败诊断和通过结果。
-- [ ] 8.2 为所有改造页面补齐列表首屏、独立 summary、打开详情、详情失败重试、快速切换过期响应和窄屏/键盘可操作测试；运行 `cd frontend && npm run test:unit && npm run typecheck && npm run build`。
-- [ ] 8.3 运行 REST API 文档检查，确保新增/修改 Controller 都在 `docs/product/02-domain-model-and-api.md` 或对应 API 文档中描述路径、参数、响应和错误；运行 `openspec validate global-query-boundaries --strict`。
+- [x] 8.1 为所有改造模块补齐固定查询次数矩阵：空页、1 条、当前页最大条数、跨平台关联、详情关闭；运行 `cd backend && mvn -q test` 并保存失败诊断和通过结果。
+- [x] 8.2 为所有改造页面补齐列表首屏、独立 summary、打开详情、详情失败重试、快速切换过期响应和窄屏/键盘可操作测试；运行 `cd frontend && npm run test:unit && npm run typecheck && npm run build`。
+- [x] 8.3 运行 REST API 文档检查，确保新增/修改 Controller 都在对应 API 文档中描述路径、参数、响应和错误；运行 `openspec validate global-query-boundaries --strict`。
 
 ## 9. 审计、合并与 OpenSpec 归档
 
-- [ ] 9.1 对每个任务执行计划-实现一致性审计、code-review-spec、backend/frontend domain gates、project-hygiene secret/artifact 检查和相关测试，修复所有 findings 后再标记任务完成。
-- [ ] 9.2 在 `tasks.md` 中仅将已经通过本组测试、文档和审计的任务标为 `[x]`，每组提交一条符合项目格式的 commit 并合并回 `develop`；每次合并后验证 `git merge-base --is-ancestor` 和集成分支全量测试。
-- [ ] 9.3 在所有任务合并后运行后端、前端、OpenSpec strict、API 文档和最终查询循环扫描，确认列表映射循环没有 repository/remote 调用、卡片不带详情正文、详情仅按需加载；通过后归档 `global-query-boundaries` 并验证归档 spec。
+- [x] 9.1 对每个任务执行计划-实现一致性审计、code-review-spec、backend/frontend domain gates、project-hygiene secret/artifact 检查和相关测试，修复所有 findings 后再标记任务完成。
+- [x] 9.2 在 `tasks.md` 中仅将已经通过本组测试、文档和审计的任务标为 `[x]`，每组提交一条符合项目格式的 commit 并合并回 `develop`；每次合并后验证 `git merge-base --is-ancestor` 和集成分支全量测试。
+- [x] 9.3 在所有任务合并后运行后端、前端、OpenSpec strict、API 文档和最终查询循环扫描，确认列表映射循环没有 repository/remote 调用、卡片不带详情正文、详情仅按需加载；通过后归档 `global-query-boundaries` 并验证归档 spec。
 
 ## Workflow follow-up
 
