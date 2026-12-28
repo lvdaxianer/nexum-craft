@@ -44,11 +44,7 @@ public class DefaultConversationSessionRuntimeProvisioner
         Path directory = sessionDirectory(workspace);
         prepareDirectory(directory);
         workspace.assignPath(directory.toString());
-        ModelPair models = defaultModels(actor.platformId());
-        NexumSessionRequest sessionRequest = new NexumSessionRequest(
-                actor.platformId(), actor.id(), null, workspace.getId(), ProjectScenario.CUSTOM,
-                models.text().getId(), models.multimodal().getId(), directory,
-                workspace.getName(), ProjectType.FOLDER, null, request.sessionPrompt());
+        NexumSessionRequest sessionRequest = buildRequest(actor, workspace, request.sessionPrompt());
         return translate(() -> sessionGateway.getOrCreate(sessionRequest));
     }
 
@@ -62,6 +58,20 @@ public class DefaultConversationSessionRuntimeProvisioner
         targetWorkspace.assignPath(target.toString());
         return translate(() -> sessionGateway.fork(
                 sourceRuntimeSessionId, target, targetWorkspace.getName()));
+    }
+
+    /**
+     * 读取当前启用模型并同步到 Runtime，供已有快速会话继续执行。
+     *
+     * @param actor 当前操作者
+     * @param workspace 受控快速会话工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    @Override
+    public void syncCurrentModels(AuthenticatedUser actor, ConversationSessionWorkspace workspace) {
+        checkedPath(workspace.getPath());
+        sessionGateway.syncModels(buildRequest(actor, workspace, null));
     }
 
     @Override
@@ -119,6 +129,25 @@ public class DefaultConversationSessionRuntimeProvisioner
                         platformId, ModelType.MULTIMODAL)
                 .orElseThrow(() -> unavailable("平台没有启用的多模态模型"));
         return new ModelPair(text, multimodal);
+    }
+
+    /**
+     * 根据当前平台模型构造 Runtime 受控请求。
+     *
+     * @param actor 当前操作者
+     * @param workspace 快速会话工作区
+     * @param userPrompt 会话初始用户提示词
+     * @return Runtime 会话请求
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private NexumSessionRequest buildRequest(
+            AuthenticatedUser actor, ConversationSessionWorkspace workspace, String userPrompt) {
+        ModelPair models = defaultModels(actor.platformId());
+        return new NexumSessionRequest(
+                actor.platformId(), actor.id(), null, workspace.getId(), ProjectScenario.CUSTOM,
+                models.text().getId(), models.multimodal().getId(), sessionDirectory(workspace),
+                workspace.getName(), ProjectType.FOLDER, null, userPrompt);
     }
 
     private Path checkedPath(String path) {

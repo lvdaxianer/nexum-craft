@@ -230,6 +230,20 @@ public class ConversationSessionService {
         return toResponse(required(actor, id));
     }
 
+    /**
+     * 为当前用户拥有的快速会话同步最新平台模型配置。
+     *
+     * @param actor 当前操作者
+     * @param id 平台快速会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    public void syncRuntimeModels(AuthenticatedUser actor, UUID id) {
+        ConversationSession session = required(actor, id);
+        ConversationSessionWorkspace workspace = workspaceRequired(actor, session.getWorkspaceId());
+        runtimeProvisioner.syncCurrentModels(actor, workspace);
+    }
+
     @Transactional
     public ConversationSessionResponse rename(
             AuthenticatedUser actor, UUID id, ConversationSessionUpdateRequest request) {

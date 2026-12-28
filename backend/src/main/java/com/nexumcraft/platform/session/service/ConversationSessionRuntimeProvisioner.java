@@ -17,6 +17,16 @@ public interface ConversationSessionRuntimeProvisioner {
             ConversationSessionWorkspace targetWorkspace,
             String sourceRuntimeSessionId);
 
+    /**
+     * 同步快速会话当前可用的模型配置，不创建新的 Runtime Session。
+     *
+     * @param actor 当前操作者
+     * @param workspace 受控快速会话工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    void syncCurrentModels(AuthenticatedUser actor, ConversationSessionWorkspace workspace);
+
     /** 清理 Runtime 和物理工作区的目标副本；实现必须允许重复调用。 */
     void cleanup(AuthenticatedUser actor, ConversationSessionWorkspace workspace, String runtimeSessionId);
 

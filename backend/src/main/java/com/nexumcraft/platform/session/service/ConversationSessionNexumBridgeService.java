@@ -42,6 +42,7 @@ public class ConversationSessionNexumBridgeService {
 
     private final ObjectMapper objectMapper;
     private final ConversationSessionRepository sessionRepository;
+    private final ConversationSessionService conversationSessionService;
     private final HttpClient httpClient;
     private final String runtimeUrl;
     private final String runtimeToken;
@@ -50,18 +51,22 @@ public class ConversationSessionNexumBridgeService {
     public ConversationSessionNexumBridgeService(
             ObjectMapper objectMapper,
             ConversationSessionRepository sessionRepository,
+            ConversationSessionService conversationSessionService,
             @Value("${nexum.bridge.url:http://127.0.0.1:4317}") String runtimeUrl,
             @Value("${nexum.bridge.token:}") String runtimeToken) {
         this(objectMapper, sessionRepository,
+                conversationSessionService,
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 runtimeUrl, runtimeToken);
     }
 
     ConversationSessionNexumBridgeService(
             ObjectMapper objectMapper, ConversationSessionRepository sessionRepository,
+            ConversationSessionService conversationSessionService,
             HttpClient httpClient, String runtimeUrl, String runtimeToken) {
         this.objectMapper = objectMapper;
         this.sessionRepository = sessionRepository;
+        this.conversationSessionService = conversationSessionService;
         this.httpClient = httpClient;
         this.runtimeUrl = trimTrailingSlash(runtimeUrl);
         this.runtimeToken = runtimeToken == null ? "" : runtimeToken.trim();
@@ -74,6 +79,7 @@ public class ConversationSessionNexumBridgeService {
         String path = normalizePath(nexumPath);
         String forwardedPath = resolveForwardedPath(session, path, request);
         String forwardedQuery = resolveForwardedQuery(session, request.getQueryString());
+        syncPromptModels(actor, sessionId, path, request.getMethod());
         byte[] body = request.getInputStream().readAllBytes();
         try {
             boolean eventStream = isEventStream(path, request);
@@ -103,6 +109,24 @@ public class ConversationSessionNexumBridgeService {
                 : sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), id);
         return session
                 .orElseThrow(() -> new ConversationSessionException(ApiErrorCode.NOT_FOUND));
+    }
+
+    /**
+     * 在快速会话发送 prompt 前同步当前平台模型配置。
+     *
+     * @param actor 当前操作者
+     * @param sessionId 平台快速会话标识
+     * @param path 原始 Runtime 路径
+     * @param method 原始 HTTP 方法
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private void syncPromptModels(
+            AuthenticatedUser actor, UUID sessionId, String path, String method) {
+        // 只有真正提交 prompt 时才同步模型，历史和状态读取保持无副作用。
+        if ("POST".equalsIgnoreCase(method) && path.endsWith("/prompt")) {
+            conversationSessionService.syncRuntimeModels(actor, sessionId);
+        }
     }
 
     /**

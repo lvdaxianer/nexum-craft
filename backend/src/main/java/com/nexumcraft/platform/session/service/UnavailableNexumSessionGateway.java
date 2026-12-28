@@ -26,6 +26,11 @@ public class UnavailableNexumSessionGateway {
             }
 
             @Override
+            public void syncModels(NexumSessionRequest request) {
+                throw unavailable();
+            }
+
+            @Override
             public void delete(String sessionId) {
                 throw unavailable();
             }

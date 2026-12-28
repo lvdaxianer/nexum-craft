@@ -188,6 +188,30 @@ class HttpNexumSessionGatewayTest {
     }
 
     @Test
+    void synchronizesModelsWithoutUpdatingExistingSessionPrompt() {
+        runtime.createContext("/api/experimental/nexum/models", exchange -> {
+            modelSyncRequestBodies.add(new String(
+                    exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        ModelConfiguration text = model(TestIds.id(3L), "text-model", "http://text.example/v1");
+        ModelConfiguration multimodal = model(TestIds.id(4L), "vision-model", "http://vision.example/v1");
+        ModelConfigurationRepository models = mock(ModelConfigurationRepository.class);
+        when(models.findByPlatformIdAndId("platform-1", TestIds.id(3L))).thenReturn(Optional.of(text));
+        when(models.findByPlatformIdAndId("platform-1", TestIds.id(4L))).thenReturn(Optional.of(multimodal));
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), models, mock(ModelCredentialCipher.class),
+                "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.syncModels(new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), null, TestIds.id(2L), ProjectScenario.CUSTOM,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/session")));
+
+        assertThat(modelSyncRequestBodies).hasSize(3);
+        assertThat(sessionUpdateRequestBody.get()).isNull();
+    }
+
+    @Test
     void explainsDatabaseAlignmentWhenBoundSessionIsMissingFromRuntime() {
         sessionReturnsNotFound.set(true);
         HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(

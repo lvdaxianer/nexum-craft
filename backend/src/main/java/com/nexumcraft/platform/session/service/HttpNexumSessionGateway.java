@@ -115,7 +115,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         try {
             WorkspaceSessionPrompt prompt = promptRenderer.render(
                     promptContext(request), request.projectPrompt(), request.userPrompt());
-            syncModels(request);
+            syncModelsInternal(request);
             HttpResponse<byte[]> response = httpClient.send(
                     buildRequest(request, prompt), HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -180,6 +180,34 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
             if (exception instanceof ProjectException projectException) throw projectException;
             LOG.warn("Nexum session fork failed durationMs={}", elapsedMs(startedAt), exception);
             throw unavailable("Runtime Fork 失败");
+        }
+    }
+
+    /**
+     * 将当前平台模型配置同步到 Runtime 模型目录。
+     *
+     * @param request 包含平台和模型标识的受控请求
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    @Override
+    public void syncModels(NexumSessionRequest request) {
+        long startedAt = System.nanoTime();
+        LOG.debug("[NexumModelSync] started target={} platformId={}", runtimeUrl, request.platformId());
+        try {
+            syncModelsInternal(request);
+            LOG.debug("[NexumModelSync] completed durationMs={}", elapsedMs(startedAt));
+        } catch (IOException exception) {
+            LOG.warn("[NexumModelSync] failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 模型配置同步失败");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            LOG.warn("[NexumModelSync] interrupted durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 请求被中断");
+        } catch (RuntimeException exception) {
+            if (exception instanceof ProjectException projectException) throw projectException;
+            LOG.warn("[NexumModelSync] failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 模型配置同步失败");
         }
     }
 
@@ -355,7 +383,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         }
     }
 
-    private void syncModels(NexumSessionRequest request) throws IOException, InterruptedException {
+    private void syncModelsInternal(NexumSessionRequest request) throws IOException, InterruptedException {
         if (modelRepository == null || credentialCipher == null) return;
         syncModel(findModel(request.platformId(), request.textModelId()), false);
         syncModel(findModel(request.platformId(), request.multimodalModelId()), true);

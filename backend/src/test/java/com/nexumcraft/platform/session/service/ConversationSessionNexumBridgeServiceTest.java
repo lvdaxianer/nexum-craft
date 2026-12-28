@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,9 +42,11 @@ class ConversationSessionNexumBridgeServiceTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
             TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
     private final ConversationSessionRepository repository = mock(ConversationSessionRepository.class);
+    private final ConversationSessionService conversationSessionService = mock(ConversationSessionService.class);
     private final ConversationSession session = mock(ConversationSession.class);
     private final AtomicReference<String> lastEventId = new AtomicReference<>();
     private final AtomicReference<String> lastQuery = new AtomicReference<>();
+    private final AtomicInteger promptCalls = new AtomicInteger();
     private HttpServer runtime;
     private ConversationSessionNexumBridgeService service;
 
@@ -59,6 +63,10 @@ class ConversationSessionNexumBridgeServiceTest {
             lastQuery.set(exchange.getRequestURI().getRawQuery());
             respond(exchange, "{\"data\":{\"rules\":[]}}", "application/json");
         });
+        runtime.createContext("/api/nexum/session/runtime-1/prompt", exchange -> {
+            promptCalls.incrementAndGet();
+            respond(exchange, "{\"data\":{\"accepted\":true}}", "application/json");
+        });
         runtime.start();
         when(session.getId()).thenReturn(TestIds.id(41L));
         when(session.getPlatformId()).thenReturn(actor.platformId());
@@ -67,7 +75,7 @@ class ConversationSessionNexumBridgeServiceTest {
         when(repository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), TestIds.id(41L)))
                 .thenReturn(Optional.of(session));
         service = new ConversationSessionNexumBridgeService(
-                new com.fasterxml.jackson.databind.ObjectMapper(), repository,
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository, conversationSessionService,
                 HttpClient.newHttpClient(), "http://127.0.0.1:" + runtime.getAddress().getPort(),
                 "runtime-token");
     }
@@ -88,6 +96,32 @@ class ConversationSessionNexumBridgeServiceTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("ready");
         assertThat(lastEventId.get()).isEqualTo("6");
+    }
+
+    @Test
+    void synchronizesCurrentModelsBeforeForwardingPrompt() throws Exception {
+        MockHttpServletRequest request = request("POST", "/api/nexum/session/runtime-1/prompt");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.proxy(actor, TestIds.id(41L), "api/nexum/session/runtime-1/prompt", request, response);
+
+        verify(conversationSessionService).syncRuntimeModels(actor, TestIds.id(41L));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void doesNotForwardPromptWhenModelSynchronizationFails() {
+        doThrow(new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
+                .when(conversationSessionService).syncRuntimeModels(actor, TestIds.id(41L));
+        MockHttpServletRequest request = request("POST", "/api/nexum/session/runtime-1/prompt");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/prompt", request, response))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
+        assertThat(promptCalls).hasValue(0);
     }
 
     /**
@@ -170,7 +204,7 @@ class ConversationSessionNexumBridgeServiceTest {
         when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(downstream);
         service = new ConversationSessionNexumBridgeService(
-                new com.fasterxml.jackson.databind.ObjectMapper(), repository, client,
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository, conversationSessionService, client,
                 "http://127.0.0.1:4317", "runtime-token");
 
         MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/events");

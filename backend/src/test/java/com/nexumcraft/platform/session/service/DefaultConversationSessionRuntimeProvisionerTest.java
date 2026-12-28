@@ -64,6 +64,29 @@ class DefaultConversationSessionRuntimeProvisionerTest {
     }
 
     @Test
+    void synchronizesCurrentDefaultModelsForAnExistingSession(@TempDir Path root) {
+        PlatformProperties properties = properties(root);
+        ModelConfiguration text = model(TestIds.id(38L), ModelType.TEXT_GENERATION);
+        ModelConfiguration multimodal = model(TestIds.id(39L), ModelType.MULTIMODAL);
+        when(modelRepository.findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
+                "platform-1", ModelType.TEXT_GENERATION)).thenReturn(java.util.Optional.of(text));
+        when(modelRepository.findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
+                "platform-1", ModelType.MULTIMODAL)).thenReturn(java.util.Optional.of(multimodal));
+        ConversationSessionWorkspace workspace = workspace(TestIds.id(40L), "旧会话");
+        when(workspace.getPath()).thenReturn(new com.nexumcraft.platform.workspace.service.WorkspacePathBoundary(root.toString())
+                .sessionDirectory(TestIds.id(40L).toString()).toString());
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+        provisioner.syncCurrentModels(actor, workspace);
+
+        ArgumentCaptor<NexumSessionRequest> request = ArgumentCaptor.forClass(NexumSessionRequest.class);
+        verify(gateway).syncModels(request.capture());
+        assertThat(request.getValue().textModelId()).isEqualTo(TestIds.id(38L));
+        assertThat(request.getValue().multimodalModelId()).isEqualTo(TestIds.id(39L));
+    }
+
+    @Test
     void forksTheWorkspaceBeforeRequestingRuntimeHistoryCopy(@TempDir Path root) throws Exception {
         PlatformProperties properties = properties(root);
         Path source = root.resolve("source");

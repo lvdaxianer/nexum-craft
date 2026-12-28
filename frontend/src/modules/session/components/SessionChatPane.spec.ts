@@ -7,6 +7,7 @@ import { useSessionStore } from '../stores/session.store'
 import SessionChatPane from './SessionChatPane.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
 import { getQuickSessionRequest } from '../quick-session-api'
+import * as sessionApi from '../api'
 
 const adapterSend = vi.fn().mockResolvedValue(undefined)
 const adapter = { sendMessage: adapterSend } as unknown as ChatProtocolAdapter
@@ -35,14 +36,14 @@ const session = (overrides: Partial<QuickSessionRecord> = {}): QuickSessionRecor
   ...overrides,
 })
 
-function mountChat(current: QuickSessionRecord, readOnly = false, composerDisabledHint?: string) {
+function mountChat(current: QuickSessionRecord, readOnly = false, composerDisabledHint?: string, reloadToken = 0) {
   const pinia = createPinia()
   const store = useSessionStore(pinia)
   store.$patch({
     listState: { items: [current], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' },
   })
   return { store, wrapper: mount(SessionChatPane, {
-    props: { sessionId: current.id, readOnly, composerDisabledHint },
+    props: { sessionId: current.id, readOnly, composerDisabledHint, reloadToken },
     global: {
       plugins: [pinia],
       stubs: {
@@ -101,6 +102,34 @@ describe('SessionChatPane', () => {
       sessionId: 'session-1',
       slotSelector: '#session-runtime-slot',
     })
+  })
+
+  it('reloads the active session when the parent increments the reload token', async () => {
+    const { wrapper } = mountChat(session())
+    await flushPromises()
+    vi.mocked(sessionApi.createQuickSessionNexumAdapter).mockClear()
+
+    await wrapper.setProps({ reloadToken: 1 })
+    await flushPromises()
+
+    expect(sessionApi.createQuickSessionNexumAdapter).toHaveBeenCalledOnce()
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe('session-1')
+  })
+
+  it('turns an unresolved session request into a retryable error', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getQuickSessionRequest).mockImplementation(() => new Promise(() => undefined))
+    const pinia = createPinia()
+    const wrapper = mount(SessionChatPane, {
+      props: { sessionId: 'missing-session', readOnly: false, reloadToken: 0 },
+      global: { plugins: [pinia] },
+    })
+
+    await vi.advanceTimersByTimeAsync(15_001)
+
+    expect(wrapper.get('[data-testid="session-chat-retry"]').text()).toContain('重试')
+    expect(wrapper.get('[data-testid="session-chat-error"]').text()).toContain('会话加载失败')
+    vi.useRealTimers()
   })
 
   it('keeps the active runtime target when the route pane is unmounted', async () => {

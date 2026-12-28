@@ -10,11 +10,13 @@ import { withQuickSessionAutoTitle } from '../quick-session-adapter'
 import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const { t } = useI18n()
+const SESSION_RECOVERY_TIMEOUT_MS = 15_000
 
 interface Props {
   sessionId: string
   readOnly: boolean
   composerDisabledHint?: string
+  reloadToken: number
 }
 
 const props = defineProps<Props>()
@@ -50,6 +52,43 @@ function activateRuntimeTarget(): void {
 }
 
 /**
+ * 为快速会话元数据请求设置有限等待时间，并在结束时清理计时器。
+ *
+ * @param request 会话元数据请求
+ * @param timeoutMs 最大等待时长
+ * @returns 原请求结果或超时错误
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function withRecoveryTimeout<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(t('session.loadFailed'))), timeoutMs)
+    request.then((value) => {
+      window.clearTimeout(timer)
+      resolve(value)
+    }, (error: unknown) => {
+      window.clearTimeout(timer)
+      reject(error)
+    })
+  })
+}
+
+/**
+ * 读取快速会话元数据，并为网络恢复提供超时边界。
+ *
+ * @param sessionId 快速会话标识
+ * @returns 已加载的快速会话
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function loadSessionRecord(sessionId: string): Promise<QuickSessionRecord> {
+  const cached = sessionStore.getSessionById(sessionId)
+  return cached
+    ? Promise.resolve(cached)
+    : withRecoveryTimeout(getQuickSessionRequest(sessionId), SESSION_RECOVERY_TIMEOUT_MS)
+}
+
+/**
  * 加载当前会话并建立同源聊天连接。
  * @return 无返回值
  * @author lvdaxianer@yeah.net
@@ -67,7 +106,7 @@ async function loadSession(): Promise<void> {
   if (!sessionId) return
   loading.value = true
   try {
-    const current = sessionStore.getSessionById(sessionId) ?? await getQuickSessionRequest(sessionId)
+    const current = await loadSessionRecord(sessionId)
     if (serial !== requestSerial) return
     session.value = current
     if (props.readOnly || current.status === 'ARCHIVED') {
@@ -96,7 +135,7 @@ function retry(): void {
   void loadSession()
 }
 
-watch(() => [props.sessionId, props.readOnly], loadSession, { immediate: true })
+watch(() => [props.sessionId, props.readOnly, props.reloadToken], loadSession, { immediate: true })
 watch(() => props.composerDisabledHint, () => activateRuntimeTarget())
 onBeforeUnmount(() => {
   requestSerial += 1
@@ -115,10 +154,10 @@ onBeforeUnmount(() => {
 
     <div class="session-chat-pane__body">
       <div v-if="loading" class="session-chat-pane__state" role="status">{{ t('session.opening') }}</div>
-      <div v-else-if="errorMessage" class="session-chat-pane__state session-chat-pane__state--error" role="alert">
+      <div v-else-if="errorMessage" class="session-chat-pane__state session-chat-pane__state--error" data-testid="session-chat-error" role="alert">
         <strong>{{ t('session.chatLoadFailed') }}</strong>
         <span>{{ errorMessage }}</span>
-        <button type="button" @click="retry">{{ t('session.retry') }}</button>
+        <button type="button" data-testid="session-chat-retry" @click="retry">{{ t('session.retry') }}</button>
       </div>
       <div v-else-if="!session" class="session-chat-pane__state" role="status">{{ t('session.selectToChat') }}</div>
       <div v-else-if="props.readOnly || session.status === 'ARCHIVED'" class="session-chat-pane__archived" data-testid="session-readonly" role="status">

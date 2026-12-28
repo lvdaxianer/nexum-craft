@@ -19,6 +19,7 @@ const sessionStore = useSessionStore()
 const marketplaceStore = useMarketplaceStore()
 const authStore = useAuthStore()
 const creating = shallowRef(false)
+const sessionReloadToken = shallowRef(0)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
 
@@ -100,6 +101,7 @@ async function syncActiveSessionSkills(): Promise<void> {
  */
 function selectSession(id: string): void {
   mobilePane.value = 'chat'
+  if (id === activeSessionId.value) sessionReloadToken.value += 1
   updateQuery({ session: id })
 }
 
@@ -337,7 +339,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @rename="renameSession"
       />
       <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
-        <SessionChatPane :session-id="activeSessionId" :read-only="archived" />
+        <SessionChatPane :session-id="activeSessionId" :read-only="archived" :reload-token="sessionReloadToken" />
         <section v-if="activeSessionId && !archived && (personalSkillVersionMismatch || personalSkillSyncState.status === 'pending' || personalSkillSyncState.status === 'error')" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
           <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
           <div>
