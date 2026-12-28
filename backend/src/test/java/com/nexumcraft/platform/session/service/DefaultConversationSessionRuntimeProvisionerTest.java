@@ -73,8 +73,7 @@ class DefaultConversationSessionRuntimeProvisionerTest {
         when(modelRepository.findFirstByPlatformIdAndTypeAndEnabledTrueOrderByIdAsc(
                 "platform-1", ModelType.MULTIMODAL)).thenReturn(java.util.Optional.of(multimodal));
         ConversationSessionWorkspace workspace = workspace(TestIds.id(40L), "旧会话");
-        when(workspace.getPath()).thenReturn(new com.nexumcraft.platform.workspace.service.WorkspacePathBoundary(root.toString())
-                .sessionDirectory(TestIds.id(40L).toString()).toString());
+        when(workspace.getPath()).thenReturn(root.resolveSibling("legacy-session").toString());
 
         DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
                 properties, modelRepository, gateway);
