@@ -647,7 +647,7 @@ curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/mate
 {"scopeDir":"references","label":"支付流程初版"}
 ```
 
-成功返回 `201` 及版本摘要；当前内容与最近版本一致时返回 `409 NO_CHANGES`。摘要包含 `versionNo`、`kind`、`fileCount`、`totalBytes`、`manifestHash`、`createdBy` 和 `createdAt`。版本详情的 `files` 使用 `page`/`size` 分页，条目只暴露相对路径、blob hash、文件大小和 `blobIndexed` 元数据，不返回物理目录；服务先分页读取 manifest，再按当前页 hash 批量读取 blob 索引，空页不执行 blob 查询。
+成功返回 `201` 及版本摘要；当前内容与最近版本一致时返回 `409 NO_CHANGES`。摘要包含 `versionNo`、`kind`、`fileCount`、`totalBytes`、`manifestHash`、`createdBy` 和 `createdAt`。版本列表使用 `page`/`size` 分页并在数据源阶段按 `versionNo desc` 读取当前页，不能依赖全量版本列表的内存切片；创建版本、建立基线和容量轮转所需的内部版本集合查询与页面列表查询分开。版本详情的 `files` 使用 `page`/`size` 分页，条目只暴露相对路径、blob hash、文件大小和 `blobIndexed` 元数据，不返回物理目录；服务先分页读取 manifest，再按当前页 hash 批量读取 blob 索引，空页不执行 blob 查询。
 
 版本数量由 `nexum.workspace.version.max-count` 控制，默认值为 5，统计范围为 baseline+manual。默认 `nexum.workspace.version.on-limit=manual`：达到上限时返回 `409 VERSION_LIMIT_REACHED`，错误详情包含现有版本号，客户端选择一个 manual 调用删除接口后再生成。配置为 `auto-rotate` 时，服务端自动淘汰最旧的 manual；baseline 永远不能淘汰。
 

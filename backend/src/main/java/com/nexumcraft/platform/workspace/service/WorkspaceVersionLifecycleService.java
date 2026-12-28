@@ -112,16 +112,13 @@ public class WorkspaceVersionLifecycleService {
         requireWorkspace(workspaceId);
         String scope = validateScope(scopeDir);
         PageRequest pageable = PageRequest.of(page, size);
-        List<WorkspaceVersion> versions = versionRepository
+        Page<WorkspaceVersion> versions = versionRepository
                 .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
-                        platformId(), workspaceId, scope, USER_VISIBLE_KINDS);
-        int from = Math.min(page * size, versions.size());
-        int to = Math.min(from + size, versions.size());
-        List<WorkspaceVersionSummaryResponse> items = versions.subList(from, to).stream()
+                        platformId(), workspaceId, scope, USER_VISIBLE_KINDS, pageable);
+        List<WorkspaceVersionSummaryResponse> items = versions.getContent().stream()
                 .map(WorkspaceVersionSummaryResponse::from).toList();
-        int totalPages = (int) Math.ceil((double) versions.size() / size);
-        return new WorkspaceVersionListResponse(items, pageable.getPageNumber(), size,
-                versions.size(), totalPages);
+        return new WorkspaceVersionListResponse(items, versions.getNumber(), versions.getSize(),
+                versions.getTotalElements(), versions.getTotalPages());
     }
 
     /** 按当前主体查询工作区版本。 */
