@@ -3,8 +3,8 @@ workspace.list|src/main/java/com/nexumcraft/platform/workspace/service/Workspace
 session.list|src/main/java/com/nexumcraft/platform/session/service/ConversationSessionService.java|public ConversationSessionPageResponse list(|findTagLinksBySessionIdIn
 prompt.list|src/main/java/com/nexumcraft/platform/prompt/service/PromptResourceService.java|public PageResponse<PromptCardResponse> list(|findByPromptIdIn
 scenario-template.list|src/main/java/com/nexumcraft/platform/scenario/service/ScenarioTemplateService.java|public PageResponse<ScenarioTemplateCardResponse> list(|findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc
-dashboard.projects|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardProjectResponse> projects(|slice(items
-dashboard.activities|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardActivityResponse> activities(|slice(items
+dashboard.projects|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardProjectResponse> projects(|PageRequest.of(safePage - 1, safeSize)
+dashboard.activities|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardActivityResponse> activities(|PageRequest.of(safePage - 1, safeSize)
 project-material.searchForAi|src/main/java/com/nexumcraft/platform/project/material/service/ProjectMaterialService.java|public PageResponse<ProjectMaterialSearchResponse> searchForAi(|Pageable.unpaged()
 workspace-version.manifest|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionManifestStore.java|for (WorkspaceVersionFile file : fileRepository.findByVersionIdOrderByPath|blobRepository.findById
 workspace-diff.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceDiffService.java|public WorkspaceDiffListResponse list(|for (WorkspaceVersionFile file : fileRepository.findByVersionIdOrderByPath

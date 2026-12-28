@@ -41,6 +41,11 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
 
     List<WorkspaceConfiguration> findByPlatformIdOrderByIdDesc(String platformId);
 
+    Page<WorkspaceConfiguration> findByPlatformIdOrderByIdDesc(
+            String platformId, Pageable pageable);
+
+    long countByPlatformId(String platformId);
+
     List<WorkspaceConfiguration> findByPlatformIdAndProjectIdOrderByIdDesc(
             String platformId, UUID projectId);
 
@@ -49,6 +54,13 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
             + "where workspace.platformId = :platformId and project.ownerId = :ownerId "
             + "order by workspace.id desc")
     List<WorkspaceConfiguration> findByPlatformIdAndProjectOwnerIdOrderByIdDesc(
+            @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
+
+    @Query("select count(workspace) from WorkspaceConfiguration workspace "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where workspace.platformId = :platformId and project.platformId = :platformId "
+            + "and project.ownerId = :ownerId")
+    long countByPlatformIdAndProjectOwnerId(
             @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
 
     @Query("select workspace from WorkspaceConfiguration workspace "

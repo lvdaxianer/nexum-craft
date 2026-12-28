@@ -92,14 +92,14 @@
 
 ## Task 5: Make Dashboard sections independently paged
 
-- [ ] Replace `DashboardQueryService.projects()` and `.activities()` full reads plus `slice` with repository-level `Pageable` queries, deterministic sort and scoped filters. Keep stats as bounded aggregate reads.
-- [ ] Add RED/GREEN tests for large result sets, page boundaries, empty platforms and bounded invocations:
+- [x] Replace `DashboardQueryService.projects()` and `.activities()` full reads plus `slice` with repository-level `Pageable` queries, deterministic sort and scoped filters. Keep stats as bounded aggregate reads.
+- [x] Add RED/GREEN tests for large result sets, page boundaries, empty platforms and bounded invocations:
 
   ```bash
   cd backend && mvn -q -Dtest='DashboardQueryServiceTest,DashboardControllerTest' test
   ```
 
-- [ ] Preserve independent dashboard API/store/page states for stats, projects and activities. Add tests for one-section failure, single-section refresh and stale response protection:
+- [x] Preserve independent dashboard API/store/page states for stats, projects and activities. Add tests for one-section failure, single-section refresh and stale response protection:
 
   ```bash
   cd frontend && npx vitest run src/modules/dashboard && npm run typecheck && npm run build

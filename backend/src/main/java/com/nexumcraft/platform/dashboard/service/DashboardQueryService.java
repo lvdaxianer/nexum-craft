@@ -8,7 +8,6 @@ import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
 import com.nexumcraft.platform.project.domain.ProjectType;
 import com.nexumcraft.platform.project.repository.ProjectRepository;
-import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.domain.WorkspaceTaskStatus;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
@@ -21,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,11 +56,16 @@ public class DashboardQueryService {
     @Transactional(readOnly = true)
     public DashboardStatsResponse stats(AuthenticatedUser actor) {
         String platformId = platformId();
-        List<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor);
-        long activeTasks = countActiveTasks(platformId, workspaces);
+        long projectCount = actor.isPlatformAdmin()
+                ? projectRepository.countByPlatformIdAndDeletedFalse(platformId)
+                : projectRepository.countByPlatformIdAndOwnerIdAndDeletedFalse(platformId, actor.id());
+        long workspaceCount = actor.isPlatformAdmin()
+                ? workspaceRepository.countByPlatformId(platformId)
+                : workspaceRepository.countByPlatformIdAndProjectOwnerId(platformId, actor.id());
+        long activeTasks = countActiveTasks(actor, platformId);
         return new DashboardStatsResponse(
-                visibleProjects(actor).size(),
-                workspaces.size(),
+                projectCount,
+                workspaceCount,
                 activeTasks);
     }
 
@@ -72,39 +78,44 @@ public class DashboardQueryService {
      * @author lvdaxianer@yeah.net
      * @date 2026-12-28
      */
-    private long countActiveTasks(String platformId, List<WorkspaceConfiguration> workspaces) {
-        List<UUID> workspaceIds = workspaces.stream()
-                .map(WorkspaceConfiguration::getId)
-                .toList();
-        // 没有可见工作区时直接返回，避免向数据库发出无意义的 IN 查询。
-        if (workspaceIds.isEmpty()) {
-            return 0L;
-        }
-        return taskRepository.findActiveTaskCountsByPlatformIdAndWorkspaceIdIn(
-                        platformId, workspaceIds, ACTIVE_TASK_STATUSES).stream()
-                .mapToLong(WorkspaceTaskRepository.ActiveTaskCount::getActiveCount)
-                .sum();
+    private long countActiveTasks(AuthenticatedUser actor, String platformId) {
+        return actor.isPlatformAdmin()
+                ? taskRepository.countActiveByPlatformIdAndStatuses(platformId, ACTIVE_TASK_STATUSES)
+                : taskRepository.countActiveByPlatformIdAndProjectOwnerIdAndStatuses(
+                        platformId, actor.id(), ACTIVE_TASK_STATUSES);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<DashboardProjectResponse> projects(
             AuthenticatedUser actor, int page, int pageSize) {
-        List<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor);
-        Map<UUID, Long> workspaceCounts = workspaces.stream()
-                .collect(Collectors.groupingBy(WorkspaceConfiguration::getProjectId, Collectors.counting()));
-        List<DashboardProjectResponse> items = visibleProjects(actor).stream()
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, pageSize), 100);
+        Page<ProjectConfiguration> projects = visibleProjects(actor,
+                PageRequest.of(safePage - 1, safeSize));
+        List<UUID> projectIds = projects.getContent().stream().map(ProjectConfiguration::getId).toList();
+        Map<UUID, Long> workspaceCounts = projectIds.isEmpty()
+                ? Map.of()
+                : workspaceRepository.countByPlatformIdAndProjectIdInGroupByProjectId(
+                        platformId(), projectIds).stream()
+                        .collect(Collectors.toMap(
+                                count -> count.projectId(), count -> count.count()));
+        List<DashboardProjectResponse> items = projects.getContent().stream()
                 .map(project -> toProjectResponse(project, workspaceCounts))
                 .toList();
-        return PageResponse.of(slice(items, page, pageSize), page, pageSize, items.size());
+        return PageResponse.of(items, safePage, safeSize, projects.getTotalElements());
     }
 
     @Transactional(readOnly = true)
     public PageResponse<DashboardActivityResponse> activities(
             AuthenticatedUser actor, int page, int pageSize) {
-        List<DashboardActivityResponse> items = visibleActivities(actor).stream()
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, pageSize), 100);
+        Page<AuditLog> activities = visibleActivities(actor,
+                PageRequest.of(safePage - 1, safeSize));
+        List<DashboardActivityResponse> items = activities.getContent().stream()
                 .map(this::toActivityResponse)
                 .toList();
-        return PageResponse.of(slice(items, page, pageSize), page, pageSize, items.size());
+        return PageResponse.of(items, safePage, safeSize, activities.getTotalElements());
     }
 
     private DashboardProjectResponse toProjectResponse(
@@ -166,36 +177,23 @@ public class DashboardQueryService {
         };
     }
 
-    private <T> List<T> slice(List<T> items, int page, int pageSize) {
-        long offset = (long) (page - 1) * pageSize;
-        if (offset >= items.size()) return List.of();
-        int from = (int) offset;
-        int to = Math.min(from + pageSize, items.size());
-        return items.subList(from, to);
-    }
-
     private String platformId() {
         return platformProperties.getPlatformId();
     }
 
-    private List<ProjectConfiguration> visibleProjects(AuthenticatedUser actor) {
+    private Page<ProjectConfiguration> visibleProjects(AuthenticatedUser actor, PageRequest pageRequest) {
         return actor.isPlatformAdmin()
-                ? projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId())
+                ? projectRepository.findByPlatformIdAndDeletedFalseOrderByIdDesc(
+                        platformId(), pageRequest)
                 : projectRepository.findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
-                        platformId(), actor.id());
+                        platformId(), actor.id(), pageRequest);
     }
 
-    private List<WorkspaceConfiguration> visibleWorkspaces(AuthenticatedUser actor) {
+    private Page<AuditLog> visibleActivities(AuthenticatedUser actor, PageRequest pageRequest) {
         return actor.isPlatformAdmin()
-                ? workspaceRepository.findByPlatformIdOrderByIdDesc(platformId())
-                : workspaceRepository.findByPlatformIdAndProjectOwnerIdOrderByIdDesc(
-                        platformId(), actor.id());
-    }
-
-    private List<AuditLog> visibleActivities(AuthenticatedUser actor) {
-        return actor.isPlatformAdmin()
-                ? auditLogRepository.findByPlatformIdOrderByCreatedAtDescIdDesc(platformId())
+                ? auditLogRepository.findByPlatformIdOrderByCreatedAtDescIdDesc(
+                        platformId(), pageRequest)
                 : auditLogRepository.findByPlatformIdAndActorUserIdOrderByCreatedAtDescIdDesc(
-                        platformId(), actor.id());
+                        platformId(), actor.id(), pageRequest);
     }
 }

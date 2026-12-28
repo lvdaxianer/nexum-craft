@@ -17,15 +17,17 @@
 
 | 方法 | 路由 | 说明 |
 | --- | --- | --- |
-| GET | `/api/v1/dashboard/stats` | 查询项目、工作区和活动任务统计 |
-| GET | `/api/v1/dashboard/projects?page=1&pageSize=3` | 查询最近项目摘要 |
-| GET | `/api/v1/dashboard/activities?page=1&pageSize=3` | 查询最近平台活动 |
+| GET | `/api/v1/dashboard/stats` | 查询当前平台范围内的项目、工作区和活动任务聚合统计 |
+| GET | `/api/v1/dashboard/projects?page=1&pageSize=3` | 按稳定 ID 倒序分页查询最近项目摘要 |
+| GET | `/api/v1/dashboard/activities?page=1&pageSize=3` | 按创建时间与 ID 倒序分页查询最近平台活动 |
 
 `page` 从 1 开始，`pageSize` 范围为 1–100，缺省值分别为 1 和 3。项目和活动按后端稳定顺序返回，前端不得用 fixture 补齐接口结果。
 
 ## 3. 统计响应
 
 `GET /api/v1/dashboard/stats` 成功返回 `200`：
+
+统计接口使用数据库聚合，不加载项目、工作区或任务明细到内存。项目和活动列表则由各自接口独立分页；项目摘要的工作区数量只对当前页项目执行一次批量聚合。
 
 ```json
 {
