@@ -51,6 +51,9 @@ logging:
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
   root-directory: ${NEXUM_ROOT_DIRECTORY:}
+  public-base-url: ${NEXUM_PUBLIC_BASE_URL:http://127.0.0.1:5173}
+  article-share:
+    token-key: ${NEXUM_ARTICLE_SHARE_TOKEN_KEY:}
   session:
     streaming:
       executor:

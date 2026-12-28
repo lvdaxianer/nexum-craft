@@ -15,6 +15,7 @@ import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
 import com.nexumcraft.platform.session.service.ConversationSessionException;
+import com.nexumcraft.platform.article.sharing.service.ArticleShareException;
 import com.nexumcraft.platform.audit.service.AuditLogException;
 import com.nexumcraft.platform.identity.service.GitCredentialException;
 import com.nexumcraft.platform.identity.service.GitCommitIdentityException;
@@ -184,6 +185,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(WorkspaceException.class)
     public ResponseEntity<ApiErrorResponse> handleWorkspaceException(WorkspaceException exception) {
         LOG.warn("[工作区拒绝] workspace request rejected errorCode={}",
+                exception.getErrorCode().code());
+        return response(exception.getErrorCode(), exception.getDetails());
+    }
+
+    /** 处理文章共享范围、令牌和快照业务异常。 */
+    @ExceptionHandler(ArticleShareException.class)
+    public ResponseEntity<ApiErrorResponse> handleArticleShareException(ArticleShareException exception) {
+        LOG.warn("[文章共享拒绝] article share request rejected errorCode={}",
                 exception.getErrorCode().code());
         return response(exception.getErrorCode(), exception.getDetails());
     }

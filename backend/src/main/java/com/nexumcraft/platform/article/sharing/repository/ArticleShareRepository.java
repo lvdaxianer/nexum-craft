@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /**
  * 文章分享记录持久化端口。
@@ -31,8 +33,17 @@ public interface ArticleShareRepository extends JpaRepository<ArticleShare, UUID
      * @param scopeId 作用域标识
      * @return 按创建时间倒序排列的分享记录
      */
-    List<ArticleShare> findByPlatformIdAndScopeTypeAndScopeIdOrderByCreatedAtDesc(
-            String platformId, ArticleShareScopeType scopeType, UUID scopeId);
+    Page<ArticleShare> findByPlatformIdAndScopeTypeAndScopeIdOrderByCreatedAtDesc(
+            String platformId, ArticleShareScopeType scopeType, UUID scopeId, Pageable pageable);
+
+    /** 按作用域、路径和幂等键查找重复请求。 */
+    Optional<ArticleShare> findFirstByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndIdempotencyKeyOrderByCreatedAtDesc(
+            String platformId, ArticleShareScopeType scopeType, UUID scopeId, String sourcePath,
+            String idempotencyKey);
+
+    /** 按作用域查找指定分享记录。 */
+    Optional<ArticleShare> findByPlatformIdAndScopeTypeAndScopeIdAndId(
+            String platformId, ArticleShareScopeType scopeType, UUID scopeId, UUID id);
 
     /**
      * 按作用域、源文件摘要和幂等键查找既有分享。

@@ -21,6 +21,9 @@ spring:
 nexum:
   platform-id: test-platform
   root-directory: ${NEXUM_ROOT_DIRECTORY:${java.io.tmpdir}/nexum-craft-platform-test}
+  public-base-url: http://localhost:5173
+  article-share:
+    token-key: article-share-test-token-key
   model:
     credential-key: test-model-credential-key
 

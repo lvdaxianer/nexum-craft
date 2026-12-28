@@ -1,0 +1,163 @@
+package com.nexumcraft.platform.article.sharing.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.nexumcraft.platform.TestIds;
+import com.nexumcraft.platform.article.sharing.domain.ArticleShare;
+import com.nexumcraft.platform.article.sharing.domain.ArticleShareDraft;
+import com.nexumcraft.platform.article.sharing.domain.ArticleShareScopeType;
+import com.nexumcraft.platform.article.sharing.repository.ArticleShareRepository;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.article.sharing.web.ArticleShareCreateRequest;
+import com.nexumcraft.platform.article.sharing.web.ArticleSharePublicResponse;
+import com.nexumcraft.platform.article.sharing.web.ArticleShareResponse;
+import com.nexumcraft.platform.common.api.ApiErrorCode;
+import com.nexumcraft.platform.common.config.PlatformProperties;
+import com.nexumcraft.platform.session.domain.ConversationSession;
+import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
+import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
+import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
+import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** 验证受保护分享服务创建地址时复用当前快速会话工作区边界。 */
+class ArticleShareServiceTest {
+    @Test
+    void createsSnapshotAndReturnsCopyablePublicUrl() {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+        UUID sessionId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
+        when(workspace.getPath()).thenReturn("/safe/workspace");
+
+        ConversationSessionRepository sessions = mock(ConversationSessionRepository.class);
+        ConversationSessionWorkspaceRepository workspaces = mock(ConversationSessionWorkspaceRepository.class);
+        when(sessions.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaces.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), workspaceId))
+                .thenReturn(Optional.of(workspace));
+
+        WorkspaceArticleSnapshot snapshot = new WorkspaceArticleSnapshot(
+                "references/design/article.md", "文章", "# 正文", "hash-1", 7);
+        WorkspaceMarkdownSnapshotService snapshotService = mock(WorkspaceMarkdownSnapshotService.class);
+        when(snapshotService.snapshot(Path.of("/safe/workspace"), "references/design/article.md", ""))
+                .thenReturn(snapshot);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        when(tokenCipher.issue()).thenReturn("raw-token");
+        when(tokenCipher.digest("raw-token")).thenReturn("digest");
+        when(tokenCipher.encrypt("raw-token")).thenReturn("ciphertext");
+        when(tokenCipher.decrypt("ciphertext")).thenReturn("raw-token");
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        when(repository.findFirstByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndIdempotencyKeyOrderByCreatedAtDesc(
+                any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(repository.saveAndFlush(any(ArticleShare.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlatformProperties properties = new PlatformProperties();
+        properties.setPublicBaseUrl("https://cloud.example.com");
+        ArticleShareService service = new ArticleShareService(
+                repository, sessions, workspaces, mock(WorkspaceAccessPolicy.class),
+                snapshotService, tokenCipher, properties);
+
+        ArticleShareResponse response = service.create(
+                actor, ArticleShareScopeType.QUICK_SESSION, sessionId,
+                new ArticleShareCreateRequest("references/design/article.md", ""), "request-1");
+
+        assertThat(response.publicUrl()).isEqualTo("https://cloud.example.com/share/articles/raw-token");
+        assertThat(response.title()).isEqualTo("文章");
+        assertThat(response.sourcePath()).isEqualTo("references/design/article.md");
+    }
+
+    @Test
+    void readsOnlyActiveUnexpiredSnapshotThroughAnonymousToken() {
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        PlatformProperties properties = new PlatformProperties();
+        properties.setPlatformId("platform-1");
+        ArticleShare share = share(Instant.now().plusSeconds(60));
+        when(tokenCipher.digest("raw-token")).thenReturn("digest");
+        when(repository.findByPlatformIdAndTokenDigest("platform-1", "digest"))
+                .thenReturn(Optional.of(share));
+
+        ArticleSharePublicResponse response = service(repository, tokenCipher, properties).publicRead("raw-token");
+
+        assertThat(response.title()).isEqualTo("文章");
+        assertThat(response.content()).isEqualTo("# 正文");
+    }
+
+    @Test
+    void rejectsRevokedOrExpiredSnapshotWithStableTokenError() {
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        PlatformProperties properties = new PlatformProperties();
+        properties.setPlatformId("platform-1");
+        when(tokenCipher.digest("raw-token")).thenReturn("digest");
+        when(repository.findByPlatformIdAndTokenDigest(eq("platform-1"), eq("digest")))
+                .thenReturn(Optional.of(share(Instant.now().minusSeconds(1))))
+                .thenReturn(Optional.of(revokedShare()));
+        ArticleShareService service = service(repository, tokenCipher, properties);
+
+        assertThatThrownBy(() -> service.publicRead("raw-token"))
+                .isInstanceOf(ArticleShareException.class)
+                .extracting("errorCode").isEqualTo(ApiErrorCode.ARTICLE_SHARE_TOKEN_INVALID);
+        assertThatThrownBy(() -> service.publicRead("raw-token"))
+                .isInstanceOf(ArticleShareException.class)
+                .extracting("errorCode").isEqualTo(ApiErrorCode.ARTICLE_SHARE_TOKEN_INVALID);
+    }
+
+    @Test
+    void rejectsQuickSessionThatDoesNotBelongToActor() {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+        UUID sessionId = UUID.randomUUID();
+        ConversationSessionRepository sessions = mock(ConversationSessionRepository.class);
+        when(sessions.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), sessionId))
+                .thenReturn(Optional.empty());
+        ArticleShareService service = new ArticleShareService(
+                mock(ArticleShareRepository.class), sessions,
+                mock(ConversationSessionWorkspaceRepository.class), mock(WorkspaceAccessPolicy.class),
+                mock(WorkspaceMarkdownSnapshotService.class), mock(ArticleShareTokenCipher.class),
+                new PlatformProperties());
+
+        assertThatThrownBy(() -> service.create(
+                actor, ArticleShareScopeType.QUICK_SESSION, sessionId,
+                new ArticleShareCreateRequest("article.md", ""), "request-1"))
+                .isInstanceOf(ArticleShareException.class)
+                .extracting("errorCode").isEqualTo(ApiErrorCode.ARTICLE_SHARE_NOT_FOUND);
+    }
+
+    private ArticleShareService service(
+            ArticleShareRepository repository, ArticleShareTokenCipher tokenCipher,
+            PlatformProperties properties) {
+        return new ArticleShareService(repository, null, null, null, null, tokenCipher, properties);
+    }
+
+    private ArticleShare share(Instant expiresAt) {
+        return ArticleShare.create(ArticleShareDraft.builder()
+                .platformId("platform-1").scopeType(ArticleShareScopeType.WORKSPACE_SESSION)
+                .scopeId(UUID.randomUUID()).workspaceId(UUID.randomUUID())
+                .sourcePath("references/design/article.md").title("文章")
+                .contentSnapshot("# 正文").contentHash("hash")
+                .tokenDigest("digest").tokenCiphertext("cipher")
+                .expiresAt(expiresAt).actorId(TestIds.id(7L)).idempotencyKey("request-1").build());
+    }
+
+    private ArticleShare revokedShare() {
+        ArticleShare share = share(Instant.now().plusSeconds(60));
+        share.revoke();
+        return share;
+    }
+}
