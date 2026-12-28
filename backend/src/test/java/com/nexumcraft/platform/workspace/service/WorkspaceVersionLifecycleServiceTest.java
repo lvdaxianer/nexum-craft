@@ -180,6 +180,26 @@ class WorkspaceVersionLifecycleServiceTest {
         verify(blobRepository, never()).findByPlatformIdAndHashIn(any(), any());
     }
 
+    @Test
+    void shouldReadVersionHistoryThroughRepositoryPage() {
+        WorkspaceVersion manual = version(WorkspaceVersionKind.MANUAL, 3, NEW_HASH);
+        when(versionRepository.findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                eq(PLATFORM_ID), eq(WORKSPACE_ID), eq("references"), any(), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(manual), PageRequest.of(1, 1), 3));
+
+        var response = service.list(WORKSPACE_ID, "references", 1, 1);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).versionNo()).isEqualTo(3);
+        assertThat(response.totalElements()).isEqualTo(3);
+        assertThat(response.totalPages()).isEqualTo(3);
+        verify(versionRepository).findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                eq(PLATFORM_ID), eq(WORKSPACE_ID), eq("references"), any(), any(PageRequest.class));
+        verify(versionRepository, never())
+                .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+                        any(), any(), any(), any());
+    }
+
     /** 配置自动轮转时只淘汰最旧的 manual，不触碰 baseline。 */
     @Test
     void shouldAutoRotateOldestManualAtLimit() {

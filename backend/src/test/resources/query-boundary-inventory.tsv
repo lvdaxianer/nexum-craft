@@ -7,4 +7,5 @@ dashboard.projects|src/main/java/com/nexumcraft/platform/dashboard/service/Dashb
 dashboard.activities|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardActivityResponse> activities(|PageRequest.of(safePage - 1, safeSize)
 project-material.searchForAi|src/main/java/com/nexumcraft/platform/project/material/service/ProjectMaterialService.java|public PageResponse<ProjectMaterialSearchResponse> searchForAi(|repository.findAll(aiSearchSpecification(
 workspace-version.manifest|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionLifecycleService.java|public WorkspaceVersionDetailResponse detail(|findByPlatformIdAndHashIn(platformId(), files.getContent()
+workspace-version.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionLifecycleService.java|public WorkspaceVersionListResponse list(|findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(..., Pageable)
 workspace-diff.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceDiffService.java|public WorkspaceDiffListResponse list(|new WorkspaceDiffFileResponse(path, changeType, 0, 0,
