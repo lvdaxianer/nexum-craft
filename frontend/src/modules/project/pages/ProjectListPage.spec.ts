@@ -120,7 +120,7 @@ describe('ProjectListPage', () => {
 
     await wrapper.get('[data-testid="project-keyword-clear"]').trigger('click')
     await vi.waitFor(() => expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: undefined } }))
-    expect(wrapper.findAll('.project-card')).toHaveLength(3)
+    await vi.waitFor(() => expect(wrapper.findAll('.project-card')).toHaveLength(3))
   })
 
   it('combines the keyword filter with the archived project tab', async () => {
