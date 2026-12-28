@@ -35,9 +35,9 @@
 
 ## 6. 项目 options 与剩余页面入口治理
 
-- [ ] 6.1 在 `ProjectController.java`、项目 query service/repository 和 `frontend/src/modules/project/api.ts`、`project.store.ts` 增加轻量 `/projects/options` 读取，保持项目卡片列表不加载 options 之外的详情；补充 backend/frontend contract tests。
-- [ ] 6.2 修改 `frontend/src/modules/audit/pages/TokenUsagePage.vue`、token usage store/API，使项目筛选器只在首次打开或显式需要时加载 options，失败只影响筛选器并可重试；运行 `TokenUsagePage.spec.ts`、`token-usage.store.spec.ts` 和 `npm run typecheck`。
-- [ ] 6.3 复查组织、模型、技能、审计和资源广场列表，只有存在 N+1、无界查询或详情提前加载证据的入口才改动；将“已验证无需拆分”的结果记录到查询边界设计文档，并运行相关模块现有测试防止无范围重构。
+- [x] 6.1 在 `ProjectController.java`、项目 query service/repository 和 `frontend/src/modules/project/api.ts`、`project.store.ts` 增加轻量 `/projects/options` 读取，保持项目卡片列表不加载 options 之外的详情；补充 backend/frontend contract tests。
+- [x] 6.2 修改 `frontend/src/modules/audit/pages/TokenUsagePage.vue`、token usage store/API，使项目筛选器只在首次打开或显式需要时加载 options，失败只影响筛选器并可重试；运行 `TokenUsagePage.spec.ts`、`token-usage.store.spec.ts` 和 `npm run typecheck`。
+- [x] 6.3 复查组织、模型、技能、审计和资源广场列表，只有存在 N+1、无界查询或详情提前加载证据的入口才改动；将“已验证无需拆分”的结果记录到查询边界设计文档，并运行相关模块现有测试防止无范围重构。
 
 ## 7. 资料搜索、版本 manifest 与 diff 查询边界
 

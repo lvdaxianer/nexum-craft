@@ -3,6 +3,7 @@ package com.nexumcraft.platform.project.repository;
 import java.util.UUID;
 
 import com.nexumcraft.platform.project.domain.ProjectConfiguration;
+import com.nexumcraft.platform.project.web.ProjectOptionResponse;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -63,6 +64,19 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, U
     long countByPlatformIdAndDeletedFalse(String platformId);
 
     long countByPlatformIdAndOwnerIdAndDeletedFalse(String platformId, UUID ownerId);
+
+    @Query("select new com.nexumcraft.platform.project.web.ProjectOptionResponse("
+            + "project.id, project.name, project.archived) from ProjectConfiguration project "
+            + "where project.platformId = :platformId and project.deleted = false order by project.id desc")
+    List<ProjectOptionResponse> findOptionsByPlatformIdAndDeletedFalse(
+            @Param("platformId") String platformId);
+
+    @Query("select new com.nexumcraft.platform.project.web.ProjectOptionResponse("
+            + "project.id, project.name, project.archived) from ProjectConfiguration project "
+            + "where project.platformId = :platformId and project.ownerId = :ownerId "
+            + "and project.deleted = false order by project.id desc")
+    List<ProjectOptionResponse> findOptionsByPlatformIdAndOwnerIdAndDeletedFalse(
+            @Param("platformId") String platformId, @Param("ownerId") UUID ownerId);
 
     Optional<ProjectConfiguration> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 

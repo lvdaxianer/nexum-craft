@@ -16,6 +16,7 @@ import com.nexumcraft.platform.project.web.ModelSummary;
 import com.nexumcraft.platform.project.web.ProjectCardResponse;
 import com.nexumcraft.platform.project.web.ProjectRequest;
 import com.nexumcraft.platform.project.web.ProjectMetadataRequest;
+import com.nexumcraft.platform.project.web.ProjectOptionResponse;
 import com.nexumcraft.platform.project.web.ProjectResponse;
 import com.nexumcraft.platform.project.web.ProjectSummaryResponse;
 import com.nexumcraft.platform.workspace.service.PlatformRootService;
@@ -95,6 +96,15 @@ public class ProjectManagementService {
                 .collect(java.util.stream.Collectors.toMap(
                         ProjectArchiveCount::archived, ProjectArchiveCount::count));
         return new ProjectSummaryResponse(counts.getOrDefault(false, 0L), counts.getOrDefault(true, 0L));
+    }
+
+    /** 返回项目筛选器使用的轻量选项，不加载项目详情或关联资源。 */
+    @Transactional(readOnly = true)
+    public List<ProjectOptionResponse> options(AuthenticatedUser actor) {
+        return actor.isPlatformAdmin()
+                ? projectRepository.findOptionsByPlatformIdAndDeletedFalse(platformId())
+                : projectRepository.findOptionsByPlatformIdAndOwnerIdAndDeletedFalse(
+                        platformId(), actor.id());
     }
 
     @Transactional(readOnly = true)

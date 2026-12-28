@@ -18,6 +18,7 @@ import com.nexumcraft.platform.project.repository.ProjectArchiveCount;
 import com.nexumcraft.platform.project.repository.ProjectRepositoryConfigurationRepository;
 import com.nexumcraft.platform.project.repository.ProjectTemplateSnapshotRepository;
 import com.nexumcraft.platform.project.web.ProjectCardResponse;
+import com.nexumcraft.platform.project.web.ProjectOptionResponse;
 import com.nexumcraft.platform.project.web.ProjectSummaryResponse;
 import com.nexumcraft.platform.workspace.repository.ProjectWorkspaceCount;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
@@ -139,6 +140,21 @@ class ProjectManagementServiceTest {
         assertThat(summary.activeCount()).isEqualTo(4);
         assertThat(summary.archivedCount()).isEqualTo(2);
         verify(projectRepository).countByPlatformIdAndOptionalOwnerGroupedByArchived(eq(PLATFORM_ID), any());
+    }
+
+    @Test
+    void optionsReadsOnlyLightweightProjectProjection() {
+        UUID projectId = UUID.randomUUID();
+        when(projectRepository.findOptionsByPlatformIdAndDeletedFalse(PLATFORM_ID))
+                .thenReturn(List.of(new ProjectOptionResponse(projectId, "active", false)));
+
+        var result = service.options(admin());
+
+        assertThat(result).containsExactly(new ProjectOptionResponse(projectId, "active", false));
+        verify(projectRepository).findOptionsByPlatformIdAndDeletedFalse(PLATFORM_ID);
+        verify(projectRepository, never()).findByPlatformIdAndDeletedFalseOrderByIdDesc(any());
+        verify(modelRepository, never()).findByPlatformIdAndId(any(), any());
+        verify(templateSnapshotRepository, never()).findByProjectId(any());
     }
 
     private ProjectConfiguration project(String name) {

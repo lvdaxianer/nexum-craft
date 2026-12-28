@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | `ProjectController` | `GET /api/v1/projects` | 已覆盖 |
 | `ProjectController` | `GET /api/v1/projects/summary` | 项目进行中/已归档数量汇总 |
+| `ProjectController` | `GET /api/v1/projects/options` | 项目筛选器轻量选项，仅返回 ID、名称和归档状态 |
 | `ProjectController` | `GET /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects/provision` | 一次性创建项目、工作区和会话，支持模板/CUSTOM 能力快照 |
@@ -141,7 +142,31 @@ curl --request GET 'http://localhost:8080/api/v1/projects?page=1&size=10&like=%E
   --header 'Accept: application/json'
 ```
 
-### 3.2 查询项目状态汇总
+### 3.2 查询项目轻量选项
+
+`GET /api/v1/projects/options`
+
+该接口只返回当前操作者可见且未逻辑删除的项目 `id`、`name` 和 `archived`，用于筛选器或其他下拉选项。它不返回项目描述、模型、模板快照、仓库和工作区详情，也不替代项目卡片分页接口。
+
+成功响应：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": [
+    {
+      "id": "01JPROJECT0000000000000001",
+      "name": "订单服务重构",
+      "archived": false
+    }
+  ]
+}
+```
+
+选项查询沿用 `menu:projects`、平台和项目所有者隔离规则；无可见项目时返回 `data: []`。客户端应在筛选器首次展开或明确需要时请求，选项请求失败不应阻塞 Token 统计等主体内容。
+
+### 3.3 查询项目状态汇总
 
 `GET /api/v1/projects/summary`
 
@@ -183,7 +208,7 @@ curl --request GET 'http://localhost:8080/api/v1/projects/summary' \
   --header 'Accept: application/json'
 ```
 
-### 3.3 查询项目详情
+### 3.4 查询项目详情
 
 `GET /api/v1/projects/{id}`
 
@@ -191,13 +216,13 @@ curl --request GET 'http://localhost:8080/api/v1/projects/summary' \
 
 项目管理页的项目抽屉和项目详情页在打开/进入对应项目后，才调用此详情接口；项目列表页不会为了尚未打开的项目抽屉预取详情。
 
-### 3.4 创建项目
+### 3.5 创建项目
 
 `POST /api/v1/projects`
 
 成功返回 `201`。项目写入和双模型校验在同一事务内执行。
 
-### 3.4.1 一次性创建项目、工作区和会话
+### 3.5.1 一次性创建项目、工作区和会话
 
 `POST /api/v1/projects/provision`
 
@@ -281,13 +306,13 @@ curl --request GET 'http://localhost:8080/api/v1/projects/summary' \
 
 `GET /api/v1/projects/{id}/provisioning` 返回该项目最近一次初始化结果，项目创建后的 Prompt/Skill 配置只读；本接口不支持已有项目中途换绑模板或资源。
 
-### 3.5 编辑项目
+### 3.6 编辑项目
 
 `PUT /api/v1/projects/{id}`
 
 请求体与创建相同，并支持按数组顺序替换当前项目的 Git 仓库配置。提交多仓库时服务端会原子校验所有来源和目录名；任一仓库非法或冲突时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
 
-### 3.6 编辑项目名称和描述
+### 3.7 编辑项目名称和描述
 
 #### 3.6.1 接口概览
 
@@ -395,7 +420,7 @@ curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadat
 
 `PUT /api/v1/projects/{id}` 只更新项目配置和仓库上下文，不在请求事务内执行 Git Clone。项目创建或仓库配置变更成功后，项目详情中的仓库通常为 `PENDING`，由进入工作区会话后的 AI 在受控终端内执行 Clone/Checkout，并将每个仓库推进到 `PROCESSING`、`READY` 或 `FAILED`。已有工作区不会自动改动；客户端应在目标工作区显式发起一次性“让 AI 同步”任务。该任务只能使用相对目录 `git/<directoryName>/`，不得读取或输出 Git 凭据、绝对路径或其它工作区内容。
 
-### 3.7 删除项目
+### 3.8 删除项目
 
 `DELETE /api/v1/projects/{id}`
 
@@ -424,19 +449,19 @@ curl --request DELETE 'http://localhost:8080/api/v1/projects/<PROJECT_ID>' \
   --header 'Accept: application/json'
 ```
 
-### 3.7 归档项目
+### 3.9 归档项目
 
 `POST /api/v1/projects/{id}/archive`
 
 成功返回 `200`，项目 `archived` 为 `true`，并在同一事务内将该项目下全部工作区标记为已归档。归档后的项目和工作区仍可查询，但不能编辑、创建、删除、执行任务或进入会话。
 
-### 3.8 恢复项目
+### 3.10 恢复项目
 
 `POST /api/v1/projects/{id}/restore`
 
 成功返回 `200`，仅将项目 `archived` 恢复为 `false`，不会自动恢复工作区。工作区仍保持已归档状态，必须通过工作区恢复接口逐个恢复。
 
-### 3.9 归档/恢复工作区
+### 3.11 归档/恢复工作区
 
 `POST /api/v1/workspaces/{workspaceId}/archive`
 

@@ -346,6 +346,24 @@ class ProjectControllerTest {
     }
 
     @Test
+    void shouldReturnProjectOptionsWithoutProjectDetails() throws Exception {
+        String token = login("admin");
+        ModelConfiguration textModel = saveModel("options-text", ModelType.TEXT_GENERATION, true, PLATFORM_ID);
+        ModelConfiguration multimodalModel = saveModel("options-vision", ModelType.MULTIMODAL, true, PLATFORM_ID);
+        projectRepository.saveAndFlush(new ProjectConfiguration(
+                PLATFORM_ID, adminUserId, "选项项目", "不应返回详情", ProjectType.BLANK,
+                "空白目录", textModel.getId(), multimodalModel.getId()));
+
+        mockMvc.perform(get("/api/v1/projects/options")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].name").value("选项项目"))
+                .andExpect(jsonPath("$.data[0].archived").value(false))
+                .andExpect(jsonPath("$.data[0].description").doesNotExist())
+                .andExpect(jsonPath("$.data[0].textModel").doesNotExist());
+    }
+
+    @Test
     void shouldCreateProjectWithTwoModelsAndReloadBindings() throws Exception {
         String token = login("admin");
         ModelConfiguration textModel = saveModel("text-" + System.nanoTime(), ModelType.TEXT_GENERATION, true, PLATFORM_ID);

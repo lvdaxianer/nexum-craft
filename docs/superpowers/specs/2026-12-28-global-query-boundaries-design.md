@@ -25,6 +25,10 @@
 5. 每个独立资源维护自己的 loading/error/retry 状态；详情请求必须按资源 ID 或请求序列号丢弃过期响应。
 6. 所有接口继续使用统一 `code/message/data` envelope，分页继续返回 `page/pageSize/total/totalPages`，并在 controller contract tests 中锁定。
 
+## Task 6 复查结论
+
+项目筛选器新增独立 `/projects/options`，仅返回 `id/name/archived`，Token Usage 页面在筛选器展开时懒加载并单独维护错误与重试。组织、模型、技能、审计日志和资源广场列表本轮复查均已有数据库分页、独立 options/detail 或版本分页边界，未发现新的 N+1、无界内存分页或详情提前加载证据，因此不做无范围重构。
+
 ## 任务顺序
 
 1. 建立查询边界清单和扫描测试，固定当前已知问题。
