@@ -81,6 +81,21 @@ class WorkspaceManagementServiceTest {
         verify(taskRepository, never()).findByPlatformIdAndWorkspaceIdAndTaskKey(any(), any(), any());
     }
 
+    @Test
+    void snapshotListUsesBoundedRecentQuery() {
+        UUID workspaceId = UUID.randomUUID();
+        WorkspaceConfiguration workspace = mock(WorkspaceConfiguration.class);
+        when(accessPolicy.requireWorkspace(any(), eq(workspaceId))).thenReturn(workspace);
+        when(snapshotRepository.findTop100ByPlatformIdAndWorkspaceIdOrderByIdDesc(
+                PLATFORM_ID, workspaceId)).thenReturn(List.of());
+
+        var result = service.listSnapshots(admin(), workspaceId);
+
+        Assertions.assertThat(result).isEmpty();
+        verify(snapshotRepository).findTop100ByPlatformIdAndWorkspaceIdOrderByIdDesc(
+                PLATFORM_ID, workspaceId);
+    }
+
     private WorkspaceConfiguration workspace(String name, UUID projectId) {
         WorkspaceConfiguration workspace = mock(WorkspaceConfiguration.class);
         when(workspace.getId()).thenReturn(UUID.randomUUID());

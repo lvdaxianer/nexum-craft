@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.LinkOption;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.Comparator;
 import org.springframework.stereotype.Service;
@@ -92,8 +93,16 @@ public class WorkspaceMaterialService {
     public List<WorkspaceMaterialRecord> list(AuthenticatedUser actor, UUID workspaceId) {
         WorkspaceConfiguration workspace = accessPolicy.requireActiveWorkspace(actor, workspaceId);
         Path rawDirectory = rawDirectory(workspaceRoot(workspace));
+        int maxFiles = versionProperties.getMaxRawMaterialFiles();
         try (var paths = Files.list(rawDirectory)) {
-            return paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+            List<Path> files = paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .limit((long) maxFiles + 1L)
+                    .toList();
+            if (files.size() > maxFiles) {
+                throw new WorkspaceException(ApiErrorCode.WORKSPACE_MATERIAL_LIST_LIMIT,
+                        Map.of("maxFiles", maxFiles));
+            }
+            return files.stream()
                     .sorted(Comparator.comparing(path -> path.getFileName().toString()))
                     .map(path -> materialRecord(path.getFileName().toString(), path))
                     .toList();

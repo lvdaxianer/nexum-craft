@@ -250,7 +250,8 @@ public class WorkspaceManagementService {
     @Transactional(readOnly = true)
     public List<WorkspaceSnapshotResponse> listSnapshots(AuthenticatedUser actor, UUID workspaceId) {
         findWorkspace(actor, workspaceId);
-        return snapshotRepository.findByPlatformIdAndWorkspaceIdOrderByIdDesc(platformId(), workspaceId)
+        return snapshotRepository.findTop100ByPlatformIdAndWorkspaceIdOrderByIdDesc(
+                        platformId(), workspaceId)
                 .stream().map(WorkspaceSnapshotResponse::from).toList();
     }
 

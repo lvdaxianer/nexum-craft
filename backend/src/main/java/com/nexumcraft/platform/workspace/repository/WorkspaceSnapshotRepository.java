@@ -9,7 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** 工作区快照持久化接口。 */
 public interface WorkspaceSnapshotRepository extends JpaRepository<WorkspaceSnapshot, UUID> {
-    List<WorkspaceSnapshot> findByPlatformIdAndWorkspaceIdOrderByIdDesc(
+    /** 读取快照面板的最近记录，避免历史快照无限增长导致全量加载。 */
+    List<WorkspaceSnapshot> findTop100ByPlatformIdAndWorkspaceIdOrderByIdDesc(
             String platformId, UUID workspaceId);
 
     Optional<WorkspaceSnapshot> findByPlatformIdAndWorkspaceIdAndId(

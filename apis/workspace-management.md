@@ -37,7 +37,7 @@
 | DELETE | `/api/v1/workspaces/{id}` | 删除工作区、任务、快照和目录 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/cancel` | 取消排队或执行中任务 |
 | POST | `/api/v1/workspaces/{workspaceId}/tasks/{taskId}/retry` | 重试失败或已取消任务 |
-| GET | `/api/v1/workspaces/{id}/snapshots` | 查询快照 |
+| GET | `/api/v1/workspaces/{id}/snapshots` | 查询最近 100 条快照 |
 | POST | `/api/v1/workspaces/{id}/snapshots` | 创建文件快照 |
 | POST | `/api/v1/workspaces/{workspaceId}/snapshots/{snapshotId}/restore` | 恢复快照内容 |
 | GET | `/api/v1/workspaces/{id}/sync-status` | 查询 references/artifacts 同步状态 |
@@ -62,6 +62,8 @@
 | POST | `/api/v1/workspaces/{workspaceId}/session/restore` | 恢复已归档会话绑定并重新允许会话写入 |
 
 项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
+
+快照列表按 `id desc` 返回最近 100 条记录；该接口保持数组响应以兼容现有快照面板，不会把工作区的全部历史快照加载到内存。需要更早历史时应增加分页接口，而不是放宽当前列表上限。
 
 ### 2.1 分页查询工作区卡片
 
@@ -507,7 +509,7 @@ curl --request PATCH 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/nam
 
 ### 5.1 刷新后读取
 
-`GET /api/v1/workspaces/{id}/materials` 返回当前 `references/raw/` 下已经真实落盘的普通文件，前端工作区抽屉在首次打开、重新打开或刷新后调用该接口恢复资料列表。接口不返回临时文件、符号链接或服务器物理路径。
+`GET /api/v1/workspaces/{id}/materials` 返回当前 `references/raw/` 下已经真实落盘的普通文件，前端工作区抽屉在首次打开、重新打开或刷新后调用该接口恢复资料列表。接口不返回临时文件、符号链接或服务器物理路径；结果按文件名稳定排序。清单受 `nexum.workspace.version.max-raw-material-files`（默认 20,000）限制，超过上限返回 `409 WORKSPACE_MATERIAL_LIST_LIMIT`，不会返回部分清单。
 
 HTTP 状态为 `200 OK`，响应示例：
 
@@ -725,6 +727,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 | 409 | `NO_CHANGES` | 当前工作副本与最近版本内容一致 |
 | 409 | `VERSION_LIMIT_REACHED` | baseline+manual 达到版本数量上限 |
 | 409 | `WORKSPACE_DIFF_LIMIT` | diff 两侧文件数量超过受控 manifest 上限 |
+| 409 | `WORKSPACE_MATERIAL_LIST_LIMIT` | `references/raw/` 文件数量超过资料清单上限 |
 | 400 | `BASELINE_IMMUTABLE` | baseline 或内部 checkpoint 不允许删除 |
 | 400 | `VALIDATION_ERROR` | `sync-retry` 的 `scopeDir` 不是 `references` 或 `artifacts` |
 | 503 | `WORKSPACE_RECOVERY_FAILED` | checkpoint 内容不可用或恢复切换失败，可重试 |

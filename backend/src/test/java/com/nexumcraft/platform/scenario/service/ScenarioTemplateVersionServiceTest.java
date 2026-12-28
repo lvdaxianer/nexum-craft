@@ -26,6 +26,7 @@ import com.nexumcraft.platform.skill.domain.SkillResourceDraft;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -160,7 +161,7 @@ class ScenarioTemplateVersionServiceTest {
     }
 
     @Test
-    void shouldMarkPublishedTemplateUnavailableWhenSnapshotPackageIsMissing() {
+    void shouldNotProbeObjectStorageWhenListingPublishedTemplateOptions() {
         UUID skillId = UUID.fromString("00000000-0000-0000-0000-000000000091");
         SkillResource skill = SkillResource.create(PLATFORM_ID, new SkillResourceDraft(
                 "system-design", "description", "[]", "skill.zip", "skills/missing.zip",
@@ -168,20 +169,26 @@ class ScenarioTemplateVersionServiceTest {
         ReflectionTestUtils.setField(skill, "id", skillId);
         skill.approve("reviewer");
         skill.enable();
+        skill.publish();
         ScenarioTemplateSkill snapshot = ScenarioTemplateSkill.create(
                 TEMPLATE_ID, skillId, 1L, "system-design", "skills/missing.zip", 0);
 
         when(templateRepository.findByPlatformIdAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
                 PLATFORM_ID, SkillPublicationStatus.PUBLIC)).thenReturn(List.of(template));
-        when(templateSkillRepository.findByTemplateIdOrderBySortOrderAscIdAsc(TEMPLATE_ID))
+        when(templateSkillRepository.findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc(
+                List.of(TEMPLATE_ID)))
                 .thenReturn(List.of(snapshot));
-        when(skillRepository.findByPlatformIdAndIdInAndDeletedFalse(PLATFORM_ID, List.of(skillId)))
+        when(skillRepository.findByPlatformIdAndIdInAndDeletedFalse(PLATFORM_ID, Set.of(skillId)))
                 .thenReturn(List.of(skill));
-        when(skillFileStorage.exists("skills/missing.zip")).thenReturn(false);
+        when(promptRepository.findByPlatformIdAndIdInAndDeletedFalse(
+                PLATFORM_ID, Set.of(template.getPromptId()))).thenReturn(List.of(prompt));
+        when(promptVersionRepository.findAllById(Set.of(template.getPromptVersionId())))
+                .thenReturn(List.of(promptVersion));
 
         ScenarioTemplateResponse response = service.listOptions(PLATFORM_ID).get(0);
 
-        assertThat(response.available()).isFalse();
-        assertThat(response.unavailableReason()).isEqualTo("SKILL_DISABLED");
+        assertThat(response.available()).isTrue();
+        assertThat(response.unavailableReason()).isNull();
+        verify(skillFileStorage, org.mockito.Mockito.never()).exists(any());
     }
 }

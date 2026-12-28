@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.workspace.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -36,6 +37,7 @@ class WorkspaceMaterialServiceTest {
 
     private WorkspaceAccessPolicy accessPolicy;
     private WorkspaceSyncService syncService;
+    private WorkspaceVersionProperties versionProperties;
     private WorkspaceMaterialService service;
     private Path workspaceRoot;
 
@@ -45,7 +47,7 @@ class WorkspaceMaterialServiceTest {
         PlatformProperties platformProperties = Mockito.mock(PlatformProperties.class);
         when(platformProperties.getPlatformId()).thenReturn(PLATFORM_ID);
         when(platformProperties.getRootDirectory()).thenReturn(platformRoot.toString());
-        WorkspaceVersionProperties versionProperties = new WorkspaceVersionProperties();
+        versionProperties = new WorkspaceVersionProperties();
         accessPolicy = Mockito.mock(WorkspaceAccessPolicy.class);
         syncService = Mockito.mock(WorkspaceSyncService.class);
         WorkspaceAuditService auditService = Mockito.mock(WorkspaceAuditService.class);
@@ -57,6 +59,32 @@ class WorkspaceMaterialServiceTest {
                 eq(WorkspaceSyncOperation.UPSERT))).thenReturn(Optional.of(Mockito.mock(WorkspaceSyncEntry.class)));
         service = new WorkspaceMaterialService(
                 platformProperties, versionProperties, accessPolicy, syncService, auditService);
+    }
+
+    @Test
+    void shouldListRawMaterialsInStableFilenameOrder() throws Exception {
+        Path raw = Files.createDirectories(workspaceRoot.resolve("references/raw"));
+        Files.writeString(raw.resolve("z-last.md"), "z");
+        Files.writeString(raw.resolve("a-first.md"), "a");
+        AuthenticatedUser actor = Mockito.mock(AuthenticatedUser.class);
+
+        assertThat(service.list(actor, WORKSPACE_ID)).extracting(item -> item.filename())
+                .containsExactly("a-first.md", "z-last.md");
+    }
+
+    @Test
+    void shouldRejectRawMaterialListWhenBoundaryIsExceeded() throws Exception {
+        versionProperties.setMaxRawMaterialFiles(2);
+        Path raw = Files.createDirectories(workspaceRoot.resolve("references/raw"));
+        Files.writeString(raw.resolve("one.md"), "1");
+        Files.writeString(raw.resolve("two.md"), "2");
+        Files.writeString(raw.resolve("three.md"), "3");
+        AuthenticatedUser actor = Mockito.mock(AuthenticatedUser.class);
+
+        assertThatThrownBy(() -> service.list(actor, WORKSPACE_ID))
+                .isInstanceOf(WorkspaceException.class)
+                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
+                .isEqualTo(ApiErrorCode.WORKSPACE_MATERIAL_LIST_LIMIT);
     }
 
     @Test

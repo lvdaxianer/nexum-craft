@@ -104,13 +104,29 @@ public class PromptResourceService {
     /** 查询新建项目可用的已发布 Prompt。 */
     @Transactional(readOnly = true)
     public List<PromptResponse> listOptions(String platformId) {
-        return repository.findByPlatformIdAndReviewStatusAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
-                        platformId, SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC).stream()
-                .map(resource -> PromptResponse.from(resource,
-                        versionRepository.findByPromptIdAndVersion(resource.getId(), resource.getCurrentVersion())
-                                .orElseThrow(() -> new PromptDomainException(ApiErrorCode.PROMPT_INVALID_RESOURCE)),
-                        objectMapper))
+        List<PromptResource> resources = repository
+                .findByPlatformIdAndReviewStatusAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
+                        platformId, SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC);
+        List<UUID> promptIds = resources.stream().map(PromptResource::getId).toList();
+        Map<UUID, PromptVersion> versions = currentPromptVersions(promptIds);
+        return resources.stream().map(resource -> promptOption(resource, versions))
                 .toList();
+    }
+
+    /** 按当前版本号从一次批量读取结果中组装 Prompt 版本映射。 */
+    private Map<UUID, PromptVersion> currentPromptVersions(List<UUID> promptIds) {
+        return versionRepository.findByPromptIdIn(promptIds).stream()
+                .collect(Collectors.toMap(PromptVersion::getPromptId, version -> version,
+                        (first, second) -> first.getVersion() >= second.getVersion() ? first : second));
+    }
+
+    /** 将单个 Prompt 资源映射为选项响应。 */
+    private PromptResponse promptOption(PromptResource resource, Map<UUID, PromptVersion> versions) {
+        PromptVersion version = versions.get(resource.getId());
+        if (version == null) {
+            throw new PromptDomainException(ApiErrorCode.PROMPT_INVALID_RESOURCE);
+        }
+        return PromptResponse.from(resource, version, objectMapper);
     }
 
     /** 分页查询单个 Prompt 的不可变版本历史。 */

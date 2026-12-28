@@ -140,6 +140,9 @@ public enum ApiErrorCode {
     VERSION_LIMIT_REACHED(HttpStatus.CONFLICT, "VERSION_LIMIT_REACHED", "版本数量已达到上限"),
     /** 当前差异文件数量达到服务端安全上限。 */
     WORKSPACE_DIFF_LIMIT(HttpStatus.CONFLICT, "WORKSPACE_DIFF_LIMIT", "差异文件数量超过上限"),
+    /** 当前工作区 raw 资料清单数量达到服务端安全上限。 */
+    WORKSPACE_MATERIAL_LIST_LIMIT(HttpStatus.CONFLICT,
+            "WORKSPACE_MATERIAL_LIST_LIMIT", "工作区资料数量超过清单上限"),
     /** 当前工作副本与最近版本没有变化。 */
     NO_CHANGES(HttpStatus.CONFLICT, "NO_CHANGES", "当前工作副本没有新变化"),
     /** 基线版本不可删除或修改。 */
