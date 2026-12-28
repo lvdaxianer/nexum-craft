@@ -27,6 +27,7 @@ import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.
 import GitCredentialsPage from '@/modules/account/git-credentials/pages/GitCredentialsPage.vue'
 import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
 import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
+import PublicArticleSharePage from '@/pages/PublicArticleSharePage.vue'
 import ProjectMaterialLibraryPage from '@/modules/project-material/pages/ProjectMaterialLibraryPage.vue'
 import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
 
@@ -88,6 +89,7 @@ const router = createRouter({
       ],
     },
     { path: '/forbidden', name: 'forbidden', component: ForbiddenPage, meta: { requiresAuth: true, title: '没有访问权限' } },
+    { path: '/share/articles/:token', name: 'public-article-share', component: PublicArticleSharePage, meta: { title: '文章预览' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
