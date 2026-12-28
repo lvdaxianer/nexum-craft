@@ -7,7 +7,7 @@
 
 ### Requirement: Project list supports name keyword filtering
 
-系统 SHALL 在项目列表中按用户输入的关键字对项目名称执行不区分大小写的包含匹配，并将匹配结果与当前进行中或已归档状态筛选叠加；列表必须以显式页码和页大小返回有限结果。
+系统 SHALL 在项目卡片列表中按用户输入的关键字对项目名称执行不区分大小写的包含匹配，并将匹配结果与当前进行中或已归档状态筛选叠加；列表必须以显式页码和页大小返回有限结果，并只返回卡片展示所需字段。
 
 #### Scenario: Filter projects by name
 
