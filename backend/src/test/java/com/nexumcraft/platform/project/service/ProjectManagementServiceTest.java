@@ -91,6 +91,30 @@ class ProjectManagementServiceTest {
         verify(repositoryConfigurationService, never()).responses(any(), any());
     }
 
+    /**
+     * 验证单个项目也使用当前页批量聚合查询，而不是退化为逐项目读取。
+     *
+     * @author lvdaxianer@yeah.net
+     */
+    @Test
+    void listUsesOneBatchWorkspaceAggregateForSingleProject() {
+        ProjectConfiguration project = project("single");
+        UUID projectId = project.getId();
+        when(projectRepository.findPageByPlatformIdAndArchived(
+                eq(PLATFORM_ID), eq(false), eq(""), any()))
+                .thenReturn(new PageImpl<>(List.of(project), PageRequest.of(0, 10), 1));
+        when(workspaceRepository.countByPlatformIdAndProjectIdInGroupByProjectId(
+                eq(PLATFORM_ID), eq(List.of(projectId))))
+                .thenReturn(List.of(new ProjectWorkspaceCount(projectId, 2L)));
+
+        var result = service.list(admin(), 1, 10, "", false);
+
+        assertThat(result.items()).extracting(ProjectCardResponse::workspaceCount)
+                .containsExactly(2);
+        verify(workspaceRepository).countByPlatformIdAndProjectIdInGroupByProjectId(
+                eq(PLATFORM_ID), eq(List.of(projectId)));
+    }
+
     @Test
     void listDoesNotQueryAssociationsForAnEmptyPage() {
         when(projectRepository.findPageByPlatformIdAndArchived(
