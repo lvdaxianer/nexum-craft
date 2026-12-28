@@ -4,6 +4,7 @@
 
 - [x] 1.1 为部门分页增加直属子部门 `parentId in` 批量查询，先写失败测试，再按当前页在内存组装 children；`OrganizationQueryServiceTest`、`OrganizationQueryEndpointTest` 通过
 - [x] 1.2 为同步状态增加 pending/failed 计数和最近 DONE 聚合查询，先写失败测试，再移除 scope 全量列表读取；`WorkspaceSyncStatusServiceTest`、`WorkspaceControllerTest` 通过
+- [x] 1.3 将用户部门筛选的后代范围改为按 frontier 批量查询，禁止为分页接口加载平台全部部门；`OrganizationQueryServiceTest`、`OrganizationQueryEndpointTest` 通过
 
 ## 2. Coding 文件内容惰性加载
 

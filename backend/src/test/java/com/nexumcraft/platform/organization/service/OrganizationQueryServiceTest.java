@@ -17,6 +17,7 @@ import com.nexumcraft.platform.organization.repository.RoleRepository;
 import com.nexumcraft.platform.organization.repository.UserRoleRepository;
 import com.nexumcraft.platform.organization.web.DepartmentResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,30 @@ class OrganizationQueryServiceTest {
         verify(departmentRepository, never()).findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
                 any(), any());
         verify(userRepository, never()).countMembersByPlatformIdAndDepartmentIdIn(any(), any());
+    }
+
+    /**
+     * 部门筛选应按每层 frontier 批量读取后代，不加载平台全部部门。
+     */
+    @Test
+    void shouldBatchLoadDepartmentDescendantsByFrontier() {
+        UUID rootId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        Department root = department(rootId, null, "研发中心");
+        Department child = department(childId, rootId, "后端组");
+        when(departmentRepository.findByPlatformIdAndId(PLATFORM_ID, rootId))
+                .thenReturn(Optional.of(root));
+        when(departmentRepository.findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
+                PLATFORM_ID, java.util.Set.of(rootId))).thenReturn(List.of(child));
+        when(departmentRepository.findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
+                PLATFORM_ID, java.util.Set.of(childId))).thenReturn(List.of());
+        when(userRepository.findByPlatformIdAndDepartmentIdInOrderByIdAsc(
+                eq(PLATFORM_ID), eq(java.util.Set.of(rootId, childId)), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        assertThat(service.findUsers(rootId, 1, 20).items()).isEmpty();
+
+        verify(departmentRepository, never()).findByPlatformIdOrderBySortOrderAscIdAsc(PLATFORM_ID);
     }
 
     private Department department(UUID id, UUID parentId, String name) {
