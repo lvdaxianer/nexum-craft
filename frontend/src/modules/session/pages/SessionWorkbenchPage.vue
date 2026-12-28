@@ -11,6 +11,8 @@ import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
 import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVersionDrawer.vue'
+import SessionShareLinksDrawer from '../components/SessionShareLinksDrawer.vue'
+import type { ArticleShareScope } from '../article-share-api'
 import { ElButton, ElIcon, ElMessageBox } from 'element-plus'
 import { FolderOpened } from '@element-plus/icons-vue'
 import { getCodingWorkspace } from '@/modules/coding/api'
@@ -90,8 +92,12 @@ watch(() => route.query.editor, (value) => {
 })
 const workspaceDrawerOpen = shallowRef(false)
 const versionDrawerOpen = shallowRef(false)
+const shareDrawerOpen = shallowRef(false)
 
 const currentWorkspace = computed(() => workspaceStore.getWorkspaceById(workspaceId.value))
+const shareScope = computed<ArticleShareScope | null>(() => workspaceId.value
+  ? { type: 'workspace', id: workspaceId.value }
+  : null)
 
 
 function openWorkspaceDrawer(): void {
@@ -110,6 +116,15 @@ function openWorkspaceDrawer(): void {
 function closeWorkspaceDrawer(): void {
   workspaceDrawerOpen.value = false
   versionDrawerOpen.value = false
+}
+
+/** 打开当前工作区会话的共享地址抽屉；列表只在抽屉挂载后查询。 */
+function openShareDrawer(): void {
+  if (shareScope.value) shareDrawerOpen.value = true
+}
+
+function closeShareDrawer(): void {
+  shareDrawerOpen.value = false
 }
 
 /**
@@ -411,6 +426,7 @@ async function restoreSession(): Promise<void> {
 watch(workspaceId, (id, previousId) => {
   if (!id) return
   if (id !== previousId) {
+    shareDrawerOpen.value = false
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
@@ -483,6 +499,13 @@ async function archiveSession(): Promise<void> {
         data-testid="session-detail-entry"
         @click="openWorkspaceDrawer"
       >{{ t('ws.detail') }}</button>
+      <button
+        class="session-topbar__toggle"
+        type="button"
+        data-testid="session-share-entry"
+        :disabled="!shareScope"
+        @click="openShareDrawer"
+      >↗ {{ t('share.title') }}</button>
       <button
         v-if="sessionBinding"
         class="session-topbar__archive"
@@ -591,6 +614,13 @@ async function archiveSession(): Promise<void> {
         :z-index="WORKSPACE_DRAWER_Z_INDEX"
         @close="closeWorkspaceDrawer"
         @deleted="closeWorkspaceDrawer"
+      />
+
+      <SessionShareLinksDrawer
+        v-if="shareDrawerOpen && shareScope"
+        :key="`${shareScope.type}:${shareScope.id}`"
+        :scope="shareScope"
+        @close="closeShareDrawer"
       />
 
       <WorkspaceVersionDrawer

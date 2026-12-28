@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import SessionChatPane from '../components/SessionChatPane.vue'
 import SessionListPane from '../components/SessionListPane.vue'
 import SessionTagRail from '../components/SessionTagRail.vue'
+import SessionShareLinksDrawer from '../components/SessionShareLinksDrawer.vue'
+import type { ArticleShareScope } from '../article-share-api'
 import type { QuickSessionListQuery } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
@@ -22,6 +24,7 @@ const creating = shallowRef(false)
 const sessionReloadToken = shallowRef(0)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
+const shareDrawerOpen = shallowRef(false)
 
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
@@ -36,6 +39,9 @@ const currentPersonalSkillVersion = computed(() => marketplaceStore.personalSkil
 const activeSession = computed(() => activeSessionId.value
   ? sessionStore.getSessionById(activeSessionId.value)
   : undefined)
+const shareScope = computed<ArticleShareScope | null>(() => activeSessionId.value
+  ? { type: 'quick', id: activeSessionId.value }
+  : null)
 const personalSkillVersionMismatch = computed(() => Boolean(
   activeSession.value?.personalSkillVersion
   && currentPersonalSkillVersion.value > 0
@@ -158,6 +164,15 @@ function changePage(nextPage: number): void {
  */
 function selectMobilePane(pane: MobilePane): void {
   mobilePane.value = pane
+}
+
+/** 打开当前快速会话的共享地址抽屉；列表请求由抽屉挂载时懒加载。 */
+function openShareDrawer(): void {
+  if (shareScope.value) shareDrawerOpen.value = true
+}
+
+function closeShareDrawer(): void {
+  shareDrawerOpen.value = false
 }
 
 /**
@@ -290,6 +305,7 @@ async function renameSession(id: string, title: string): Promise<void> {
 watch(() => [route.name, route.query.tag, route.query.q, route.query.page], loadPage)
 watch(() => route.query.session, (sessionId) => {
   if (sessionId) mobilePane.value = 'chat'
+  shareDrawerOpen.value = false
 })
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'
@@ -306,7 +322,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         <span class="eyebrow">QUICK SESSION MODE</span>
         <p>{{ t('session.introDesc') }}</p>
       </div>
-      <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
+      <div class="session-mode-page__actions">
+        <button
+          type="button"
+          class="session-mode-page__share"
+          data-testid="session-share-entry"
+          :disabled="!shareScope"
+          @click="openShareDrawer"
+        >↗ {{ t('share.title') }}</button>
+        <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
+      </div>
     </div>
 
     <nav class="session-mobile-nav" :aria-label="t('session.mobileNavAria')">
@@ -354,6 +379,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         </section>
       </div>
     </div>
+    <SessionShareLinksDrawer v-if="shareDrawerOpen && shareScope" :key="`${shareScope.type}:${shareScope.id}`" :scope="shareScope" @close="closeShareDrawer" />
   </main>
 </template>
 
@@ -384,6 +410,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .eyebrow { color: var(--color-accent); font-size: 0.62rem; font-weight: 900; letter-spacing: 0.14em; white-space: nowrap; }
 .session-mode-page__intro p { margin: 0; color: var(--color-text-muted); font-size: 0.72rem; }
 .session-mode-page__route { color: var(--color-text-muted); font-size: 0.64rem; font-weight: 850; letter-spacing: 0.1em; }
+.session-mode-page__actions { display: flex; align-items: center; gap: 0.75rem; }
+.session-mode-page__share { min-height: 2rem; padding: 0 0.7rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.7rem; font-weight: 800; }
+.session-mode-page__share:disabled { cursor: default; opacity: 0.45; }
 
 .session-mode-page__columns {
   display: grid;
