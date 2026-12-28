@@ -163,6 +163,29 @@ describe('SessionChatPane', () => {
     expect(sessionRuntime.activeTarget.value?.sessionId).toBe('session-2')
   })
 
+  it('keeps the runtime slot and old target through a failed switch, then recovers on retry', async () => {
+    const first = session()
+    const second = session({ id: 'session-2', title: '第二个会话' })
+    vi.mocked(getQuickSessionRequest)
+      .mockRejectedValueOnce(new Error('网络不可用'))
+      .mockResolvedValueOnce(second)
+    const { wrapper } = mountChat(first)
+    await flushPromises()
+
+    await wrapper.setProps({ sessionId: second.id })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="session-runtime-slot"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="session-chat-error"]').exists()).toBe(true)
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe(first.id)
+
+    await wrapper.get('[data-testid="session-chat-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="session-chat-error"]').exists()).toBe(false)
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe(second.id)
+  })
+
   it('does not overwrite a title that was manually changed before sending', async () => {
     const { store, wrapper } = mountChat(session())
     const rename = vi.spyOn(store, 'renameSession').mockResolvedValue(session({ title: '人工标题', titleSource: 'MANUAL' }))
