@@ -100,6 +100,8 @@ public class AuthEndpointSecurityConfiguration {
                                 "/actuator/health",
                                 "/actuator/info")
                         .permitAll()
+                        .requestMatchers("/api/v1/public/**")
+                        .permitAll()
                         .requestMatchers("/api/v1/**")
                         .access(apiAuthorizationManager)
                         .anyRequest()

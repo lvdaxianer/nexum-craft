@@ -19,6 +19,7 @@ public final class ArticleShareDraft {
     private final String contentSnapshot;
     private final String contentHash;
     private final String tokenDigest;
+    private final String tokenCiphertext;
     private final Instant expiresAt;
     private final UUID actorId;
     private final String idempotencyKey;
@@ -33,6 +34,7 @@ public final class ArticleShareDraft {
         this.contentSnapshot = builder.contentSnapshot;
         this.contentHash = builder.contentHash;
         this.tokenDigest = builder.tokenDigest;
+        this.tokenCiphertext = builder.tokenCiphertext;
         this.expiresAt = builder.expiresAt;
         this.actorId = builder.actorId;
         this.idempotencyKey = builder.idempotencyKey;
@@ -61,6 +63,8 @@ public final class ArticleShareDraft {
     public String getContentHash() { return contentHash; }
     /** 返回令牌摘要。 */
     public String getTokenDigest() { return tokenDigest; }
+    /** 返回令牌密文。 */
+    public String getTokenCiphertext() { return tokenCiphertext; }
     /** 返回过期时间。 */
     public Instant getExpiresAt() { return expiresAt; }
     /** 返回创建者标识。 */
@@ -84,6 +88,7 @@ public final class ArticleShareDraft {
         private String contentSnapshot;
         private String contentHash;
         private String tokenDigest;
+        private String tokenCiphertext;
         private Instant expiresAt;
         private UUID actorId;
         private String idempotencyKey;
@@ -106,6 +111,8 @@ public final class ArticleShareDraft {
         public Builder contentHash(String value) { contentHash = value; return this; }
         /** 设置令牌摘要。 */
         public Builder tokenDigest(String value) { tokenDigest = value; return this; }
+        /** 设置令牌密文。 */
+        public Builder tokenCiphertext(String value) { tokenCiphertext = value; return this; }
         /** 设置过期时间。 */
         public Builder expiresAt(Instant value) { expiresAt = value; return this; }
         /** 设置创建者标识。 */

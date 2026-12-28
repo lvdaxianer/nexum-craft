@@ -44,6 +44,9 @@ public class ArticleShare extends BasePlatformEntity {
     @Column(name = "token_digest", nullable = false, length = 128)
     private String tokenDigest;
 
+    @Column(name = "token_ciphertext", columnDefinition = "TEXT")
+    private String tokenCiphertext;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -73,6 +76,7 @@ public class ArticleShare extends BasePlatformEntity {
         this.contentSnapshot = requireContent(draft.getContentSnapshot());
         this.contentHash = requireText(draft.getContentHash(), 128, "文章摘要无效");
         this.tokenDigest = requireText(draft.getTokenDigest(), 128, "分享令牌摘要无效");
+        this.tokenCiphertext = draft.getTokenCiphertext();
         this.expiresAt = require(draft.getExpiresAt(), "分享过期时间无效");
         this.actorId = require(draft.getActorId(), "操作者标识无效");
         this.idempotencyKey = requireText(draft.getIdempotencyKey(), 128, "幂等键无效");
@@ -148,6 +152,8 @@ public class ArticleShare extends BasePlatformEntity {
     public String getContentHash() { return contentHash; }
     /** 返回令牌摘要。 */
     public String getTokenDigest() { return tokenDigest; }
+    /** 返回令牌密文；历史记录可能没有密文。 */
+    public Optional<String> getTokenCiphertext() { return Optional.ofNullable(tokenCiphertext); }
     /** 返回过期时间。 */
     public Instant getExpiresAt() { return expiresAt; }
     /** 返回创建者标识。 */

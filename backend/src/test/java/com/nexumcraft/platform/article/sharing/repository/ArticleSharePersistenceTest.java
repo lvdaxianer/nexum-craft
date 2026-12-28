@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 
 /** 验证文章分享快照、范围查询和幂等键落库行为。 */
@@ -48,7 +49,8 @@ class ArticleSharePersistenceTest {
                 .extracting(ArticleShare::getContentSnapshot, ArticleShare::getSourcePath)
                 .containsExactly("# 快照", "references/design/article.md");
         assertThat(repository.findByPlatformIdAndScopeTypeAndScopeIdOrderByCreatedAtDesc(
-                "article-share-persistence-test", ArticleShareScopeType.WORKSPACE_SESSION, scopeId))
+                "article-share-persistence-test", ArticleShareScopeType.WORKSPACE_SESSION, scopeId,
+                PageRequest.of(0, 20)).getContent())
                 .extracting(ArticleShare::getId)
                 .containsExactly(share.getId());
         assertThat(repository.findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(

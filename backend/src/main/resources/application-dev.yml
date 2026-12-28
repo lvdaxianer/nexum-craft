@@ -18,6 +18,9 @@ spring:
 
 nexum:
   root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/data}
+  public-base-url: ${NEXUM_PUBLIC_BASE_URL:http://127.0.0.1:5173}
+  article-share:
+    token-key: ${NEXUM_ARTICLE_SHARE_TOKEN_KEY:local-dev-article-share-token-key}
   model:
     credential-key: ${NEXUM_MODEL_CREDENTIAL_KEY:local-dev-model-key}
   auth:

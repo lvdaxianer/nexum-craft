@@ -12,6 +12,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class PlatformProperties {
     private String platformId;
     private String rootDirectory;
+    private String publicBaseUrl;
 
     /**
      * 返回平台标识。
@@ -52,4 +53,10 @@ public class PlatformProperties {
     public void setRootDirectory(String rootDirectory) {
         this.rootDirectory = rootDirectory;
     }
+
+    /** 返回公开预览页面基础地址。 */
+    public String getPublicBaseUrl() { return publicBaseUrl; }
+
+    /** 设置公开预览页面基础地址。 */
+    public void setPublicBaseUrl(String publicBaseUrl) { this.publicBaseUrl = publicBaseUrl; }
 }

@@ -15,6 +15,9 @@ spring:
 
 nexum:
   platform-id: ${NEXUM_PLATFORM_ID}
+  public-base-url: ${NEXUM_PUBLIC_BASE_URL}
+  article-share:
+    token-key: ${NEXUM_ARTICLE_SHARE_TOKEN_KEY}
   auth:
     refresh-cookie-secure: ${NEXUM_AUTH_REFRESH_COOKIE_SECURE:true}
     admin:
