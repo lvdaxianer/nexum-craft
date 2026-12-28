@@ -5,7 +5,7 @@ import {
   type NexumApplicationPluginRegistry,
   type NexumDefaultRuntime,
 } from "nexum-ai/application"
-import type { NexumAttachmentResourcePort } from "nexum-ai/core"
+import type { NexumAttachmentResourcePort, NexumToolResolver } from "nexum-ai/core"
 import { createAttachmentToolResolver } from "nexum-ai/function-calling/attachment"
 import type { AttachmentDataSourcePort } from "nexum-ai/function-calling/ports"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
@@ -64,6 +64,7 @@ export type RuntimeDatabaseConfig = {
 export type RuntimeToolOptions = {
   attachmentResources?: NexumAttachmentResourcePort
   attachmentDataSource?: AttachmentDataSourcePort
+  toolResolvers?: readonly NexumToolResolver[]
 }
 
 export async function createDeliveryRuntime(
@@ -81,7 +82,8 @@ export async function createDeliveryRuntime(
   const persistence = await createPostgresPersistence(database)
   const attachmentToolResolvers = options.attachmentDataSource
     ? [createAttachmentToolResolver({ dataSource: options.attachmentDataSource })]
-    : undefined
+    : []
+  const toolResolvers = [...attachmentToolResolvers, ...(options.toolResolvers ?? [])]
   try {
     await ensureAttachmentReadPolicy(persistence.permissionPolicyStore)
     const permissionBroker = createGoalModePermissionBroker({
@@ -120,7 +122,7 @@ export async function createDeliveryRuntime(
         pluginRegistry: createDeliveryPluginRegistry(),
         automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
         attachmentResources: options.attachmentResources,
-        ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
+        ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
       })
       Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
         messageStore: runtime.messageStore,
@@ -139,7 +141,7 @@ export async function createDeliveryRuntime(
       pluginRegistry: createDeliveryPluginRegistry(),
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
       attachmentResources: options.attachmentResources,
-      ...(attachmentToolResolvers ? { toolResolvers: attachmentToolResolvers } : {}),
+      ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
     })
     Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
       messageStore: runtime.messageStore,

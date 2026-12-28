@@ -17,6 +17,8 @@ import org.springframework.data.repository.query.Param;
 public interface SessionBindingRepository extends JpaRepository<SessionBinding, UUID> {
     Optional<SessionBinding> findByPlatformIdAndWorkspaceId(String platformId, UUID workspaceId);
 
+    Optional<SessionBinding> findByPlatformIdAndSessionId(String platformId, String sessionId);
+
     /**
      * 批量查询当前平台与归属范围内未归档的工作区会话绑定候选。
      *

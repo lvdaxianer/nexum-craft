@@ -99,6 +99,22 @@ GET /api/v1/public/article-shares/{token}
 
 前端公开页面地址为 `GET /share/articles/{token}`，页面通过上述匿名 API 获取内容。快照不会跟随磁盘文件后续修改。
 
+## Runtime 内部发布回调
+
+Runtime 只使用服务端配置的 `NEXUM_PLATFORM_API_URL` 调用内部回调，不把平台地址、权限主体或 scope 交给模型：
+
+```http
+POST /api/internal/nexum/article-shares
+Authorization: Bearer <runtime-service-token>
+X-Nexum-Runtime-Session: <runtime-session-id>
+Idempotency-Key: <stable-tool-key>
+Content-Type: application/json
+
+{"sourcePath":"references/design/article.md","title":"可选标题"}
+```
+
+平台根据 Runtime Session ID 查询 quick session 或 workspace binding，再推导真实 owner 和工作区根目录。回调拒绝未知、归档或失效 Runtime Session；模型不能通过请求体覆盖这些边界。
+
 ## 稳定错误
 
 错误响应沿用平台 `ApiResponse` 契约，关键错误码包括：

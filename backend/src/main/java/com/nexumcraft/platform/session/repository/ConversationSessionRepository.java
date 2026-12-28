@@ -63,6 +63,9 @@ public interface ConversationSessionRepository extends JpaRepository<Conversatio
 
     Optional<ConversationSession> findByPlatformIdAndId(String platformId, UUID id);
 
+    Optional<ConversationSession> findByPlatformIdAndRuntimeSessionId(
+            String platformId, String runtimeSessionId);
+
     /**
      * 以条件更新推进 SSE 检查点，避免使用过期实体触发乐观锁冲突。
      * 每次调用只开启一个短写事务，并且只接受更大的序号。
