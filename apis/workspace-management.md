@@ -28,7 +28,7 @@
 
 | 方法 | 路由 | 说明 |
 | --- | --- | --- |
-| GET | `/api/v1/workspaces?projectId={id}` | 查询全部或指定项目工作区 |
+| GET | `/api/v1/workspaces?projectId={id}&page=1&pageSize=50` | 分页查询全部或指定项目的工作区卡片 |
 | GET | `/api/v1/workspaces/{id}` | 查询工作区详情 |
 | PATCH | `/api/v1/workspaces/{id}/name` | 修改工作区名称 |
 | GET | `/api/v1/workspaces/{id}/branches` | Git 工作区查询远程分支 |
@@ -63,7 +63,105 @@
 
 项目抽屉和项目详情页使用 `projectId` 查询当前项目的工作区；项目列表页不会在弹框打开前查询全量工作区。工作区详情抽屉打开后调用 `/workspaces/{id}`，快照面板在目标工作区已确定后调用 `/workspaces/{id}/snapshots`。前端 Mock 与真实接口保持相同的请求路径和查询参数。
 
-### 2.1 会话绑定与多仓库来源上下文
+### 2.1 分页查询工作区卡片
+
+#### 2.1.1 接口概览
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口名称 | 分页查询工作区卡片 |
+| 接口用途 | 返回当前用户可见工作区的列表展示字段；工作区路径和任务详情通过详情接口按需加载 |
+| 业务场景 | 进入项目列表、项目详情或工作区筛选页时调用；只读取当前页，避免一次加载全部工作区 |
+| 权限要求 | Bearer Access Token；需要 `menu:projects`，结果按当前平台及项目归属隔离 |
+| 幂等性 | 只读幂等；不使用 `Idempotency-Key` |
+| 版本 | `/api/v1` |
+
+#### 2.1.2 请求定义
+
+```http
+GET /api/v1/workspaces?projectId=<PROJECT_ID>&page=1&pageSize=50
+```
+
+| 参数 | 位置 | 类型 | 必填 | 默认值 | 约束 | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `projectId` | query | UUID | 否 | 无 | 必须属于当前平台且当前用户可见 | 按项目筛选 |
+| `page` | query | integer | 否 | `1` | `>=1` | 一开始计数的页码 |
+| `pageSize` | query | integer | 否 | `50` | `1-100` | 每页数量，上限 100 |
+
+请求 Header：`Authorization: Bearer <ACCESS_TOKEN>` 必填，`Accept: application/json` 可选，`Content-Type` 不适用。请求 Cookie：不适用。请求体：不适用。
+
+分页按工作区 ID 倒序，排序稳定；`total` 是当前筛选条件下的总数，`totalPages` 在无数据时为 `0`。列表卡片响应不包含 `path`、`agentTask` 等详情字段；调用方需要展示详情时，使用卡片中的 `id` 请求 `GET /api/v1/workspaces/{id}`。
+
+#### 2.1.3 成功响应
+
+HTTP `200 OK`，`Content-Type: application/json`，响应 Cookie：不适用。
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "items": [
+      {
+        "id": "01JWORKSPACE000000000000001",
+        "name": "主线开发",
+        "projectId": "01JPROJECT000000000000001",
+        "projectName": "订单服务重构",
+        "type": "git",
+        "branch": "develop",
+        "status": "ready",
+        "tags": ["主线"],
+        "updatedAt": "2026-12-28T08:00:00Z",
+        "archived": false
+      }
+    ],
+    "page": 1,
+    "pageSize": 50,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+| 字段路径 | 类型 | 必有/可选 | 说明 |
+| --- | --- | --- | --- |
+| `data.items` | array<object> | 必有 | 当前页工作区卡片 |
+| `data.items[].id` | UUID | 必有 | 工作区标识，用于详情查询 |
+| `data.items[].name` | string | 必有 | 工作区名称 |
+| `data.items[].projectId` | UUID | 必有 | 所属项目标识 |
+| `data.items[].projectName` | string | 必有 | 所属项目名称 |
+| `data.items[].type` | string | 必有 | `git`、`folder` 或 `blank` |
+| `data.items[].branch` | string | 必有 | 当前分支；非 Git 工作区为 `无 Git 分支` |
+| `data.items[].status` | string | 必有 | 工作区状态 |
+| `data.items[].tags` | array<string> | 必有 | 工作区标签 |
+| `data.items[].updatedAt` | string | 必有 | ISO-8601 UTC 更新时间 |
+| `data.items[].archived` | boolean | 必有 | 是否已归档 |
+| `data.page` | integer | 必有 | 当前页码 |
+| `data.pageSize` | integer | 必有 | 当前页大小 |
+| `data.total` | integer | 必有 | 匹配总数 |
+| `data.totalPages` | integer | 必有 | 总页数 |
+
+#### 2.1.4 错误响应
+
+| HTTP 状态码 | `errorCode` | 触发条件 | 调用方处理 |
+| --- | --- | --- | --- |
+| `400 Bad Request` | `VALIDATION_ERROR` | `page` 或 `pageSize` 超出约束 | 修正 query 参数后重试 |
+| `401 Unauthorized` | `UNAUTHORIZED` | Access Token 缺失或失效 | 重新认证 |
+| `403 Forbidden` | `FORBIDDEN` | 缺少项目菜单权限 | 不要重复请求相同参数 |
+| `404 Not Found` | `NOT_FOUND` | `projectId` 不存在、跨平台或当前用户不可见 | 清理筛选条件或刷新项目权限 |
+| `500 Internal Server Error` | `INTERNAL_ERROR` | 服务端查询失败 | 保留当前列表并提供重试 |
+
+错误响应根结构为 `errorCode`、`message`、`traceId` 和可选 `details`，不返回数据库字段或堆栈信息。
+
+#### 2.1.5 可运行示例
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/workspaces?projectId=<PROJECT_ID>&page=1&pageSize=50' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+### 2.2 会话绑定与多仓库来源上下文
 
 `SessionBindingController` 使用相同的工作区认证和平台隔离边界：Bearer Access Token + `menu:projects`；不存在、跨平台或无权访问的工作区返回 `404 NOT_FOUND`。三个端点都没有查询参数、表单参数、请求体或幂等键；成功响应使用 `200 OK` 与统一 `code/message/data` envelope。
 

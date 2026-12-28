@@ -164,6 +164,27 @@ interface BackendWorkspaceRecord extends Omit<WorkspaceRecord, 'id' | 'projectId
   agentTask?: BackendWorkspaceTask | null
 }
 
+interface BackendWorkspaceCardRecord extends Omit<WorkspaceRecord, 'id' | 'projectId' | 'path' | 'agentTask'> {
+  id: string
+  projectId: string
+}
+
+interface BackendWorkspaceListResponse {
+  items: BackendWorkspaceCardRecord[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
+export interface WorkspaceListResponse {
+  items: WorkspaceRecord[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 interface BackendSnapshot extends Omit<WorkspaceSnapshot, 'id' | 'workspaceId'> {
   id: string
   workspaceId: string
@@ -179,19 +200,45 @@ function normalizeWorkspace(workspace: BackendWorkspaceRecord): WorkspaceRecord 
   }
 }
 
+function normalizeWorkspaceCard(workspace: BackendWorkspaceCardRecord): WorkspaceRecord {
+  return {
+    ...workspace,
+    path: '',
+    archived: Boolean(workspace.archived),
+    id: String(workspace.id),
+    projectId: String(workspace.projectId),
+  }
+}
+
 function normalizeSnapshot(snapshot: BackendSnapshot): WorkspaceSnapshot {
   return { ...snapshot, id: String(snapshot.id), workspaceId: String(snapshot.workspaceId) }
 }
 
 /**
  * 获取工作区列表。
+ * @param projectId 项目筛选条件
+ * @param page 页码，从 1 开始
+ * @param pageSize 每页数量，最大 100
  * @return 工作区列表
  * @author lvdaxianer@yeah.net
  * @date 2026-12-02
  */
-export function listWorkspacesRequest(projectId?: string): Promise<WorkspaceRecord[]> {
-  const options = projectId ? { query: { projectId } } : undefined
-  return apiClient.get<BackendWorkspaceRecord[]>('/workspaces', options).then((workspaces) => workspaces.map(normalizeWorkspace))
+export function listWorkspacesRequest(
+  projectId?: string,
+  page = 1,
+  pageSize = 50,
+): Promise<WorkspaceListResponse> {
+  const options = {
+    query: {
+      ...(projectId ? { projectId } : {}),
+      page,
+      pageSize,
+    },
+  }
+  return apiClient.get<BackendWorkspaceListResponse>('/workspaces', options).then((response) => ({
+    ...response,
+    items: response.items.map(normalizeWorkspaceCard),
+  }))
 }
 
 /**

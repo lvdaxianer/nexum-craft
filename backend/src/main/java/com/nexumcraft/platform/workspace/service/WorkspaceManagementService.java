@@ -16,6 +16,7 @@ import com.nexumcraft.platform.workspace.repository.WorkspaceSnapshotRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceTaskRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceCloneRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceBranchResponse;
+import com.nexumcraft.platform.workspace.web.WorkspaceCardResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceRenameRequest;
 import com.nexumcraft.platform.workspace.web.WorkspaceResponse;
@@ -26,7 +27,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.nexumcraft.platform.common.api.PageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,21 +79,34 @@ public class WorkspaceManagementService {
         this.gitBranchService = gitBranchService;
     }
 
+    /**
+     * 分页查询当前操作者可见的工作区卡片。
+     *
+     * @param actor 当前操作者
+     * @param projectId 可选项目筛选条件
+     * @param page 页码，从 1 开始
+     * @param pageSize 每页数量
+     * @return 工作区卡片分页响应
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
     @Transactional(readOnly = true)
-    public List<WorkspaceResponse> list(AuthenticatedUser actor, UUID projectId) {
-        List<WorkspaceConfiguration> workspaces;
-        if (actor.isPlatformAdmin()) {
-            workspaces = projectId == null
-                    ? workspaceRepository.findByPlatformIdOrderByIdDesc(platformId())
-                    : workspaceRepository.findByPlatformIdAndProjectIdOrderByIdDesc(platformId(), projectId);
-        } else {
-            workspaces = projectId == null
-                    ? workspaceRepository.findByPlatformIdAndProjectOwnerIdOrderByIdDesc(
-                            platformId(), actor.id())
-                    : workspaceRepository.findByPlatformIdAndProjectIdAndProjectOwnerIdOrderByIdDesc(
-                            platformId(), projectId, actor.id());
+    public PageResponse<WorkspaceCardResponse> list(
+            AuthenticatedUser actor, UUID projectId, int page, int pageSize) {
+        int safePage = Math.max(1, page);
+        int safePageSize = Math.min(Math.max(1, pageSize), 100);
+        Pageable pageable = PageRequest.of(
+                safePage - 1, safePageSize, Sort.by(Sort.Direction.DESC, "id"));
+        Page<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor, projectId, pageable);
+        if (workspaces.isEmpty()) {
+            return PageResponse.of(List.of(), safePage, safePageSize, workspaces.getTotalElements());
         }
-        return workspaces.stream().map(this::toResponse).toList();
+
+        Map<UUID, ProjectConfiguration> projects = loadProjects(workspaces.getContent());
+        List<WorkspaceCardResponse> cards = workspaces.getContent().stream()
+                .map(workspace -> WorkspaceCardResponse.from(workspace, projectName(projects, workspace)))
+                .toList();
+        return PageResponse.of(cards, safePage, safePageSize, workspaces.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -306,6 +328,65 @@ public class WorkspaceManagementService {
         WorkspaceTask task = taskRepository.findByPlatformIdAndWorkspaceIdAndTaskKey(
                 platformId(), workspace.getId(), INITIALIZE_TASK_KEY).orElse(null);
         return toResponse(workspace, task);
+    }
+
+    /**
+     * 按权限范围分页读取工作区。
+     *
+     * @param actor 当前操作者
+     * @param projectId 可选项目筛选条件
+     * @param pageable 分页和排序条件
+     * @return 当前权限范围内的工作区分页
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private Page<WorkspaceConfiguration> visibleWorkspaces(
+            AuthenticatedUser actor, UUID projectId, Pageable pageable) {
+        if (actor.isPlatformAdmin()) {
+            return projectId == null
+                    ? workspaceRepository.findByPlatformId(platformId(), pageable)
+                    : workspaceRepository.findByPlatformIdAndProjectId(platformId(), projectId, pageable);
+        }
+        return projectId == null
+                ? workspaceRepository.findPageByPlatformIdAndProjectOwnerId(
+                        platformId(), actor.id(), pageable)
+                : workspaceRepository.findPageByPlatformIdAndProjectIdAndProjectOwnerId(
+                        platformId(), projectId, actor.id(), pageable);
+    }
+
+    /**
+     * 批量读取工作区关联项目并建立内存索引。
+     *
+     * @param workspaces 当前页工作区
+     * @return 按项目 ID 索引的项目配置
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private Map<UUID, ProjectConfiguration> loadProjects(List<WorkspaceConfiguration> workspaces) {
+        List<UUID> projectIds = workspaces.stream()
+                .map(WorkspaceConfiguration::getProjectId)
+                .distinct()
+                .toList();
+        return projectRepository.findByPlatformIdAndIdInAndDeletedFalse(platformId(), projectIds)
+                .stream()
+                .collect(Collectors.toMap(ProjectConfiguration::getId, Function.identity()));
+    }
+
+    /**
+     * 从内存项目索引解析工作区所属项目名称。
+     *
+     * @param projects 项目索引
+     * @param workspace 工作区配置
+     * @return 项目名称
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private String projectName(Map<UUID, ProjectConfiguration> projects, WorkspaceConfiguration workspace) {
+        ProjectConfiguration project = projects.get(workspace.getProjectId());
+        if (project == null) {
+            throw new WorkspaceException(ApiErrorCode.NOT_FOUND);
+        }
+        return project.getName();
     }
 
     private WorkspaceResponse toResponse(WorkspaceConfiguration workspace, WorkspaceTask task) {

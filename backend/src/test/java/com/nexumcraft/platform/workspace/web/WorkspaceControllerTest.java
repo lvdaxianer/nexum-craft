@@ -211,7 +211,9 @@ class WorkspaceControllerTest {
         mockMvc.perform(get("/api/v1/workspaces").param("projectId", projectId.toString())
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(workspaceId));
+                .andExpect(jsonPath("$.data.items[0].id").value(workspaceId))
+                .andExpect(jsonPath("$.data.items[0].path").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].agentTask").doesNotExist());
 
         mockMvc.perform(get("/api/v1/workspaces/{id}/branches", workspaceId)
                         .header("Authorization", bearer(token)))
