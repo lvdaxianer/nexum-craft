@@ -1,7 +1,7 @@
 # organization/query-boundaries Specification
 
 ## Purpose
-定义组织部门分页及其层级关系的查询边界，确保页面关系按当前页批量读取并在内存组装。
+定义组织部门分页及其层级关系的查询边界，确保页面关系按当前页批量读取并在内存组装，同时保证部门筛选的后代范围不会因为平台规模增长而触发无界全量读取。
 
 ## Requirements
 
