@@ -19,7 +19,7 @@
 
 ## 4. 公开文章预览
 
-- [ ] 4.1 添加匿名公开预览路由和文章页面，读取公开快照并安全渲染标题、Markdown 结构、代码块、表格和安全链接；用页面/API 测试验证无需登录访问、无效/撤销/过期链接、脚本/事件属性/危险 URL 被清洗。
+- [x] 4.1 添加匿名公开预览路由和文章页面，读取公开快照并安全渲染标题、Markdown 结构、代码块、表格和安全链接；用页面/API 测试验证无需登录访问、无效/撤销/过期链接、脚本/事件属性/危险 URL 被清洗。
 - [ ] 4.2 完成端到端共享链路验收：在 quick session 和 workspace session 中由用户明确要求分享文件，tool 返回地址，抽屉能懒加载查询并复制地址，匿名页面能打开快照；运行前后端 focused tests、Runtime tests、前端 build、后端测试和 `openspec validate session-article-sharing --strict`。
 
 ## Workflow follow-up

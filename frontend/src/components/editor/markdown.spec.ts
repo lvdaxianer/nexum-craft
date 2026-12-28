@@ -17,4 +17,12 @@ describe('markdown renderer', () => {
     const html = renderMarkdown('普通说明 a | b\n下一行不是分隔线')
     expect(html).not.toContain('<table>')
   })
+
+  it('removes dangerous URL schemes instead of preserving their markdown source', () => {
+    const html = renderMarkdown('[危险](javascript:alert(1)) [安全](https://example.com)')
+
+    expect(html).toContain('危险')
+    expect(html).not.toContain('javascript:')
+    expect(html).toContain('href="https://example.com"')
+  })
 })
