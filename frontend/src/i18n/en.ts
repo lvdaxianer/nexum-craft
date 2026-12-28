@@ -1655,6 +1655,7 @@ export const en: Record<string, string> = {
   'share.retry': 'Retry',
   'share.active': 'Active',
   'share.expiresAt': 'Expires {date}',
+  'share.preview': 'Open preview',
   'share.copy': 'Copy link',
   'share.copying': 'Copying…',
   'share.copied': 'Shared link copied',

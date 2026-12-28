@@ -17,6 +17,7 @@ const copyingId = ref<string | null>(null)
 const scopeKey = computed(() => `${props.scope.type}:${props.scope.id}`)
 const scopeLabel = computed(() => props.scope.type === 'quick' ? t('share.quickScope') : t('share.workspaceScope'))
 const hasPreviousPage = computed(() => store.page > 1)
+const hasVisibleItems = computed(() => store.items.length > 0)
 
 async function loadCurrentScope(page = 1): Promise<void> {
   copyError.value = ''
@@ -90,20 +91,28 @@ watch(scopeKey, () => { void store.open(props.scope) })
       <p class="share-drawer__hint">{{ t('share.hint') }}</p>
     </template>
 
-    <div v-if="store.loading" class="share-drawer__state" data-testid="share-loading" role="status" aria-live="polite">
+    <div v-if="store.loading && !hasVisibleItems" class="share-drawer__state" data-testid="share-loading" role="status" aria-live="polite">
       <span class="share-drawer__spinner" aria-hidden="true"></span>
       {{ t('share.loading') }}
     </div>
-    <div v-else-if="store.error" class="share-drawer__state share-drawer__state--error" data-testid="share-error" role="alert">
+    <div v-else-if="store.error && !hasVisibleItems" class="share-drawer__state share-drawer__state--error" data-testid="share-error" role="alert">
       <strong>{{ store.error }}</strong>
       <button type="button" data-testid="share-retry" @click="loadCurrentScope()">{{ t('share.retry') }}</button>
     </div>
-    <div v-else-if="!store.items.length" class="share-drawer__state" data-testid="share-empty">
+    <div v-else-if="!hasVisibleItems" class="share-drawer__state" data-testid="share-empty">
       <span class="share-drawer__empty-icon" aria-hidden="true">⌁</span>
       <strong>{{ t('share.empty') }}</strong>
       <p>{{ t('share.emptyHint') }}</p>
     </div>
     <template v-else>
+      <div v-if="store.loading" class="share-drawer__refreshing" data-testid="share-refreshing" role="status" aria-live="polite">
+        <span class="share-drawer__spinner share-drawer__spinner--small" aria-hidden="true"></span>
+        {{ t('share.loading') }}
+      </div>
+      <div v-if="store.error" class="share-drawer__inline-error" data-testid="share-inline-error" role="alert">
+        <span>{{ store.error }}</span>
+        <button type="button" data-testid="share-inline-retry" @click="loadCurrentScope(store.page)">{{ t('share.retry') }}</button>
+      </div>
       <ul class="share-list" aria-label="共享地址列表">
         <li v-for="share in store.items" :key="share.id" class="share-list__item" :data-testid="`share-row-${share.id}`">
           <div class="share-list__heading">
@@ -113,6 +122,9 @@ watch(scopeKey, () => { void store.open(props.scope) })
           <code class="share-list__path">{{ share.sourcePath }}</code>
           <p class="share-list__expires">{{ t('share.expiresAt', { date: formatDate(share.expiresAt) }) }}</p>
           <div class="share-list__actions">
+            <a v-if="share.status === 'ACTIVE'" :href="share.publicUrl" target="_blank" rel="noopener noreferrer" :data-testid="`share-preview-${share.id}`">
+              {{ t('share.preview') }}
+            </a>
             <button type="button" :disabled="share.status !== 'ACTIVE' || copyingId === share.id" :data-testid="`share-copy-${share.id}`" @click="copyShare(share)">
               {{ copyingId === share.id ? t('share.copying') : t('share.copy') }}
             </button>
@@ -141,6 +153,10 @@ watch(scopeKey, () => { void store.open(props.scope) })
 .share-drawer__state--error { color: var(--color-danger); }
 .share-drawer__state button { min-height: 2rem; padding: 0 0.8rem; border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background: transparent; color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 800; }
 .share-drawer__spinner { width: 1.4rem; height: 1.4rem; border: 2px solid var(--color-border); border-top-color: var(--color-accent); border-radius: 50%; animation: share-spin 700ms linear infinite; }
+.share-drawer__spinner--small { width: 0.8rem; height: 0.8rem; border-width: 1px; }
+.share-drawer__refreshing { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.6rem; color: var(--color-text-muted); font-size: 0.68rem; }
+.share-drawer__inline-error { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; color: var(--color-danger); font-size: 0.68rem; }
+.share-drawer__inline-error button { border: 0; background: transparent; color: var(--color-accent); cursor: pointer; font: inherit; font-weight: 800; }
 .share-drawer__empty-icon { display: grid; width: 2.3rem; height: 2.3rem; place-items: center; border-radius: 50%; background: var(--color-accent-soft); color: var(--color-accent); font-size: 1.2rem; }
 .share-list { display: grid; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
 .share-list__item { display: grid; gap: 0.45rem; padding: 0.8rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-inset); }
@@ -152,7 +168,7 @@ watch(scopeKey, () => { void store.open(props.scope) })
 .share-list__path { overflow: hidden; color: var(--color-text-secondary); font-family: var(--font-mono); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
 .share-list__expires { margin: 0; color: var(--color-text-muted); font-size: 0.68rem; }
 .share-list__actions { display: flex; gap: 0.45rem; padding-top: 0.15rem; }
-.share-list__actions button { min-height: 2rem; padding: 0 0.7rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.7rem; font-weight: 800; }
+.share-list__actions button, .share-list__actions a { display: inline-flex; min-height: 2rem; align-items: center; padding: 0 0.7rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.7rem; font-weight: 800; text-decoration: none; }
 .share-list__actions button.is-danger { border-color: color-mix(in srgb, var(--color-danger) 35%, var(--color-border)); color: var(--color-danger); }
 .share-list__actions button:disabled { cursor: default; opacity: 0.5; }
 .share-pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: auto; padding-top: 0.65rem; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 0.7rem; }

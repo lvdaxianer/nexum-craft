@@ -72,12 +72,12 @@ public class ArticleShareService {
             ArticleShareCreateRequest request, String idempotencyKey) {
         String key = requireKey(idempotencyKey);
         ScopeContext scope = resolveScope(actor, scopeType, scopeId);
-        var existing = repository
-                .findFirstByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndIdempotencyKeyOrderByCreatedAtDesc(
-                        actor.platformId(), scopeType, scopeId, request.sourcePath(), key);
-        if (existing.isPresent()) return toResponse(existing.get());
         WorkspaceArticleSnapshot snapshot = snapshotService.snapshot(
                 scope.root(), request.sourcePath(), request.title());
+        var existing = repository
+                .findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(
+                        actor.platformId(), scopeType, scopeId, snapshot.sourcePath(), snapshot.contentHash(), key);
+        if (existing.isPresent()) return toResponse(existing.get());
         String token = tokenCipher.issue();
         ArticleShare share = ArticleShare.create(ArticleShareDraft.builder()
                 .platformId(actor.platformId()).scopeType(scopeType).scopeId(scopeId)

@@ -36,11 +36,6 @@ public interface ArticleShareRepository extends JpaRepository<ArticleShare, UUID
     Page<ArticleShare> findByPlatformIdAndScopeTypeAndScopeIdOrderByCreatedAtDesc(
             String platformId, ArticleShareScopeType scopeType, UUID scopeId, Pageable pageable);
 
-    /** 按作用域、路径和幂等键查找重复请求。 */
-    Optional<ArticleShare> findFirstByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndIdempotencyKeyOrderByCreatedAtDesc(
-            String platformId, ArticleShareScopeType scopeType, UUID scopeId, String sourcePath,
-            String idempotencyKey);
-
     /** 按作用域查找指定分享记录。 */
     Optional<ArticleShare> findByPlatformIdAndScopeTypeAndScopeIdAndId(
             String platformId, ArticleShareScopeType scopeType, UUID scopeId, UUID id);
