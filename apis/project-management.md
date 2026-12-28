@@ -14,6 +14,7 @@
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
 | `ProjectController` | `GET /api/v1/projects` | 已覆盖 |
+| `ProjectController` | `GET /api/v1/projects/summary` | 项目进行中/已归档数量汇总 |
 | `ProjectController` | `GET /api/v1/projects/{id}` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects` | 已覆盖 |
 | `ProjectController` | `POST /api/v1/projects/provision` | 一次性创建项目、工作区和会话，支持模板/CUSTOM 能力快照 |
@@ -87,7 +88,7 @@
 | `like` | string | 空 | 仅按项目名称执行不区分大小写的包含匹配 |
 | `archived` | boolean | `false` | `false` 查询进行中项目，`true` 查询已归档项目 |
 
-成功返回 `200` 和分页项目数据。项目列表与详情都返回两个模型的持久化 ID 及可展示摘要，并返回 `archived` 状态；使用场景模板创建的项目还返回只读的 `templateId`、`templateVersion`、`templateName`。分页响应的 `data` 内层结构如下：
+成功返回 `200` 和分页项目卡片数据。列表只返回卡片所需字段，不读取或返回模型、模板快照和仓库配置详情；项目工作区数量由服务端按当前页项目 ID 批量聚合后组装，成员数量保持现有稳定语义。模型摘要、模板摘要和仓库配置只在项目详情接口中返回。分页响应的 `data` 内层结构如下：
 
 ```json
 {
@@ -95,6 +96,13 @@
     {
       "id": "01JPROJECT0000000000000001",
       "name": "订单服务重构",
+      "description": "支付订单服务改造",
+      "scenario": "delivery",
+      "type": "git",
+      "source": "https://git.example.com/group/orders.git",
+      "workspaceCount": 2,
+      "memberCount": 1,
+      "updatedAt": "2026-12-28T06:51:28.511131Z",
       "archived": false
     }
   ],
@@ -107,7 +115,75 @@
 
 归档项目不会从 API 查询结果中删除，前端可据此切换进行中/已归档视图。请求未提供参数时，服务端默认返回进行中项目的第 1 页，每页最多 10 条。
 
-### 3.2 查询项目详情
+列表服务端查询顺序为：分页读取当前可见范围内的项目、收集当前页项目 ID、一次性按项目 ID 聚合工作区数量、在内存中按项目 ID 组装卡片。列表请求不得逐项目读取模型、模板、仓库或工作区详情。
+
+请求定义：
+
+```http
+GET http://localhost:8080/api/v1/projects?page=1&size=10&like=订单&archived=false
+```
+
+| 项目 | 内容 |
+| --- | --- |
+| `Authorization` | 必填，`Bearer <ACCESS_TOKEN>`；缺失或失效返回 `401 UNAUTHORIZED` |
+| `Accept` | 可选，`application/json` |
+| Cookie | 不适用；该读取接口不更新认证 Cookie |
+| Request body | 不适用 |
+| Response header | 成功和失败均返回 `X-Trace-Id`；响应体为 `application/json` |
+
+常见错误：`400 VALIDATION_ERROR`（页码或页大小非法）、`401 UNAUTHORIZED`（未认证）、`403 FORBIDDEN`（无 `menu:projects` 权限）和 `500 INTERNAL_ERROR`（服务异常）。错误响应遵循统一错误契约并包含 `traceId`，不返回 SQL 或堆栈。
+
+可运行请求示例：
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/projects?page=1&size=10&like=%E8%AE%A2%E5%8D%95&archived=false' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+### 3.2 查询项目状态汇总
+
+`GET /api/v1/projects/summary`
+
+该接口独立返回当前用户可见范围内的进行中和已归档项目数量，排除已逻辑删除项目。它使用与项目列表相同的平台、管理员/所有者隔离规则，不受当前列表页码和名称关键字影响。
+
+成功响应：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "activeCount": 4,
+    "archivedCount": 2
+  }
+}
+```
+
+请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>`；查询参数、请求体和 Cookie 不适用。未认证返回 `401 UNAUTHORIZED`，无项目菜单权限返回 `403 FORBIDDEN`，服务异常按统一错误契约返回 `traceId`。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `activeCount` | integer | 当前可见、未归档且未逻辑删除的项目数 |
+| `archivedCount` | integer | 当前可见、已归档且未逻辑删除的项目数 |
+
+请求定义：
+
+```http
+GET http://localhost:8080/api/v1/projects/summary
+```
+
+请求头：必须携带 `Authorization: Bearer <ACCESS_TOKEN>`；`Accept` 可选；查询参数、请求体和 Cookie 不适用。响应体为 `application/json`，成功和失败均返回 `X-Trace-Id`。未认证返回 `401 UNAUTHORIZED`，无项目菜单权限返回 `403 FORBIDDEN`，服务异常返回 `500 INTERNAL_ERROR` 并按统一错误契约返回 `traceId`。
+
+可运行请求示例：
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/projects/summary' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Accept: application/json'
+```
+
+### 3.3 查询项目详情
 
 `GET /api/v1/projects/{id}`
 
@@ -115,13 +191,13 @@
 
 项目管理页的项目抽屉和项目详情页在打开/进入对应项目后，才调用此详情接口；项目列表页不会为了尚未打开的项目抽屉预取详情。
 
-### 3.3 创建项目
+### 3.4 创建项目
 
 `POST /api/v1/projects`
 
 成功返回 `201`。项目写入和双模型校验在同一事务内执行。
 
-### 3.3.1 一次性创建项目、工作区和会话
+### 3.4.1 一次性创建项目、工作区和会话
 
 `POST /api/v1/projects/provision`
 
@@ -205,15 +281,15 @@
 
 `GET /api/v1/projects/{id}/provisioning` 返回该项目最近一次初始化结果，项目创建后的 Prompt/Skill 配置只读；本接口不支持已有项目中途换绑模板或资源。
 
-### 3.4 编辑项目
+### 3.5 编辑项目
 
 `PUT /api/v1/projects/{id}`
 
 请求体与创建相同，并支持按数组顺序替换当前项目的 Git 仓库配置。提交多仓库时服务端会原子校验所有来源和目录名；任一仓库非法或冲突时保留原项目，不留下半成品绑定。归档项目返回 `409 PROJECT_ARCHIVED`。
 
-### 3.5 编辑项目名称和描述
+### 3.6 编辑项目名称和描述
 
-#### 3.5.1 接口概览
+#### 3.6.1 接口概览
 
 | 项目 | 内容 |
 | --- | --- |
@@ -224,7 +300,7 @@
 | 幂等性 | 幂等；相同项目资料重复提交得到相同资源状态，不需要幂等键 |
 | 版本 | `/api/v1` |
 
-#### 3.5.2 请求定义
+#### 3.6.2 请求定义
 
 ```http
 PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
@@ -273,7 +349,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 本请求不接收 `source`、`type`、`scenario`、`textModelId` 或 `multimodalModelId`；这些字段保持原值。
 
-#### 3.5.3 响应定义
+#### 3.6.3 响应定义
 
 | HTTP 状态码 | 业务含义 | 触发条件 | 调用方处理 |
 | --- | --- | --- | --- |
@@ -305,7 +381,7 @@ PATCH http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata
 
 错误响应遵循统一错误契约，包含稳定 `errorCode`、安全的 `message`、`traceId` 和 `details`；常见错误码为 `VALIDATION_ERROR`、`UNAUTHORIZED`、`NOT_FOUND`、`CONFLICT`、`PROJECT_ARCHIVED` 和 `INTERNAL_ERROR`。
 
-#### 3.5.4 curl 示例
+#### 3.6.4 curl 示例
 
 ```bash
 curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadata' \
@@ -315,11 +391,11 @@ curl --request PATCH 'http://localhost:8080/api/v1/projects/<PROJECT_ID>/metadat
   --data '{"name":"订单服务重构","description":"支付订单服务改造"}'
 ```
 
-#### 3.4.1 仓库维护后的 AI 同步语义
+#### 3.5.1 仓库维护后的 AI 同步语义
 
 `PUT /api/v1/projects/{id}` 只更新项目配置和仓库上下文，不在请求事务内执行 Git Clone。项目创建或仓库配置变更成功后，项目详情中的仓库通常为 `PENDING`，由进入工作区会话后的 AI 在受控终端内执行 Clone/Checkout，并将每个仓库推进到 `PROCESSING`、`READY` 或 `FAILED`。已有工作区不会自动改动；客户端应在目标工作区显式发起一次性“让 AI 同步”任务。该任务只能使用相对目录 `git/<directoryName>/`，不得读取或输出 Git 凭据、绝对路径或其它工作区内容。
 
-### 3.6 删除项目
+### 3.7 删除项目
 
 `DELETE /api/v1/projects/{id}`
 

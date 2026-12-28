@@ -46,13 +46,19 @@ public class ProjectController {
     }
 
     @GetMapping
-    public ApiResponse<PageResponse<ProjectResponse>> list(
+    public ApiResponse<PageResponse<ProjectCardResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(defaultValue = "1") @Positive int page,
             @RequestParam(defaultValue = "10") @Positive @Max(100) int size,
             @RequestParam(defaultValue = "") String like,
             @RequestParam(defaultValue = "false") boolean archived) {
         return ApiResponse.success(service.list(actor, page, size, like, archived));
+    }
+
+    @GetMapping("/summary")
+    public ApiResponse<ProjectSummaryResponse> summary(
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.summary(actor));
     }
 
     @GetMapping("/{id}")

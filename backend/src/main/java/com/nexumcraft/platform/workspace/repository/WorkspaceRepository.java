@@ -36,6 +36,17 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguratio
 
     List<WorkspaceConfiguration> findByPlatformIdAndProjectId(String platformId, UUID projectId);
 
+    @Query("""
+            select new com.nexumcraft.platform.workspace.repository.ProjectWorkspaceCount(
+                workspace.projectId, count(workspace))
+            from WorkspaceConfiguration workspace
+            where workspace.platformId = :platformId
+              and workspace.projectId in :projectIds
+            group by workspace.projectId
+            """)
+    List<ProjectWorkspaceCount> countByPlatformIdAndProjectIdInGroupByProjectId(
+            @Param("platformId") String platformId, @Param("projectIds") List<UUID> projectIds);
+
     Optional<WorkspaceConfiguration> findByPlatformIdAndId(String platformId, UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
