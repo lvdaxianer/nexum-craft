@@ -42,7 +42,7 @@ public class PromptController {
 
     /** 分页查询 Prompt。 */
     @GetMapping
-    public ApiResponse<PageResponse<PromptResponse>> list(
+    public ApiResponse<PageResponse<PromptCardResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam(required = false) SkillReviewStatus reviewStatus,
             @RequestParam(required = false) String keyword,

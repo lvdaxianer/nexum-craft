@@ -1,8 +1,8 @@
 # key|source path|list/detail method marker|known query-boundary finding marker
 workspace.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java|public PageResponse<WorkspaceCardResponse> list(|loadProjects(workspaces.getContent())
 session.list|src/main/java/com/nexumcraft/platform/session/service/ConversationSessionService.java|public ConversationSessionPageResponse list(|findTagLinksBySessionIdIn
-prompt.list|src/main/java/com/nexumcraft/platform/prompt/service/PromptResourceService.java|public PageResponse<PromptResponse> list(|versionRepository.findByPromptIdAndVersion
-scenario-template.list|src/main/java/com/nexumcraft/platform/scenario/service/ScenarioTemplateService.java|public PageResponse<ScenarioTemplateResponse> list(|findByTemplateIdOrderBySortOrderAscIdAsc
+prompt.list|src/main/java/com/nexumcraft/platform/prompt/service/PromptResourceService.java|public PageResponse<PromptCardResponse> list(|findByPromptIdIn
+scenario-template.list|src/main/java/com/nexumcraft/platform/scenario/service/ScenarioTemplateService.java|public PageResponse<ScenarioTemplateCardResponse> list(|findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc
 dashboard.projects|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardProjectResponse> projects(|slice(items
 dashboard.activities|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardActivityResponse> activities(|slice(items
 project-material.searchForAi|src/main/java/com/nexumcraft/platform/project/material/service/ProjectMaterialService.java|public PageResponse<ProjectMaterialSearchResponse> searchForAi(|Pageable.unpaged()

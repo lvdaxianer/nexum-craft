@@ -5,6 +5,7 @@ import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -15,6 +16,8 @@ import org.springframework.data.jpa.repository.Query;
 
 /** Prompt 资源持久化端口。 */
 public interface PromptResourceRepository extends JpaRepository<PromptResource, UUID> {
+    /** 按当前模板页关联的 Prompt ID 批量读取未删除资源。 */
+    List<PromptResource> findByPlatformIdAndIdInAndDeletedFalse(String platformId, Collection<UUID> ids);
     /** 分页查询平台内未删除 Prompt。 */
     @Query("""
             select prompt from PromptResource prompt

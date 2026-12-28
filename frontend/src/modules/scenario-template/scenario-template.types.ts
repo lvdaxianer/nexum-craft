@@ -16,6 +16,7 @@ export interface ScenarioTemplateResource {
   promptVersion: number
   promptSnapshot: string
   skills: ScenarioTemplateSkillSnapshot[]
+  skillCount?: number
   reviewStatus: ScenarioTemplateReviewStatus
   publicationStatus: ScenarioTemplatePublicationStatus
   enabled: boolean

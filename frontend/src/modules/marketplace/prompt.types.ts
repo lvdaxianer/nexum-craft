@@ -6,7 +6,8 @@ export interface PromptResource {
   name: string
   description: string
   tags: string[]
-  content: string
+  content?: string
+  preview?: string
   version: number
   reviewStatus: PromptReviewStatus
   publicationStatus: PromptPublicationStatus

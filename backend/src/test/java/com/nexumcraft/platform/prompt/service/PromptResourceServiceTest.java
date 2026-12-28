@@ -15,11 +15,14 @@ import com.nexumcraft.platform.prompt.domain.PromptResource;
 import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
 import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
+import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
+import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +57,54 @@ class PromptResourceServiceTest {
                         ((PromptDomainException) error).getErrorCode())
                         .isEqualTo(ApiErrorCode.CONFLICT));
         verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldBatchCurrentVersionsAndReturnBoundedPromptCards() {
+        PromptResource first = org.mockito.Mockito.mock(PromptResource.class);
+        PromptResource second = org.mockito.Mockito.mock(PromptResource.class);
+        PromptVersion firstVersion = org.mockito.Mockito.mock(PromptVersion.class);
+        when(first.getId()).thenReturn(TestIds.id(101L));
+        when(first.getName()).thenReturn("架构 Prompt");
+        when(first.getDescription()).thenReturn("描述");
+        when(first.getTagsJson()).thenReturn("[\"设计\"]");
+        when(first.getCurrentVersion()).thenReturn(2);
+        when(first.getReviewStatus()).thenReturn(SkillReviewStatus.APPROVED);
+        when(first.getPublicationStatus()).thenReturn(SkillPublicationStatus.PUBLIC);
+        when(first.getLockVersion()).thenReturn(1L);
+        when(second.getId()).thenReturn(TestIds.id(102L));
+        when(second.getName()).thenReturn("测试 Prompt");
+        when(second.getDescription()).thenReturn("");
+        when(second.getTagsJson()).thenReturn("[]");
+        when(second.getCurrentVersion()).thenReturn(1);
+        when(second.getReviewStatus()).thenReturn(SkillReviewStatus.PENDING);
+        when(second.getPublicationStatus()).thenReturn(SkillPublicationStatus.OFFLINE);
+        when(second.getLockVersion()).thenReturn(0L);
+        when(firstVersion.getPromptId()).thenReturn(TestIds.id(101L));
+        when(firstVersion.getContent()).thenReturn("内容".repeat(200));
+        when(repository.search(eq("platform-a"), eq(null), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+        when(versionRepository.findByPromptIdIn(List.of(TestIds.id(101L), TestIds.id(102L))))
+                .thenReturn(List.of(firstVersion));
+
+        var result = service.list("platform-a", null, null, 1, 20);
+
+        assertThat(result.items()).hasSize(2);
+        assertThat(result.items().get(0).preview()).hasSize(241);
+        assertThat(result.items().get(0)).extracting("version").isEqualTo(2);
+        verify(versionRepository).findByPromptIdIn(List.of(TestIds.id(101L), TestIds.id(102L)));
+        verify(versionRepository, never()).findByPromptIdAndVersion(any(), any(Integer.class));
+    }
+
+    @Test
+    void shouldNotReadPromptVersionsForAnEmptyPage() {
+        when(repository.search(eq("platform-a"), eq(null), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        var result = service.list("platform-a", null, null, 1, 20);
+
+        assertThat(result.items()).isEmpty();
+        verifyNoInteractions(versionRepository);
     }
 
     @Test
