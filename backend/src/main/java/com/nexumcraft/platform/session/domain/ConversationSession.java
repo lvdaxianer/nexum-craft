@@ -25,6 +25,14 @@ public class ConversationSession extends BasePlatformEntity {
     @Column(name = "workspace_id", nullable = false)
     private UUID workspaceId;
 
+    /** 会话绑定的文本模型标识；凭据始终从模型配置实时解析。 */
+    @Column(name = "text_model_id")
+    private UUID textModelId;
+
+    /** 会话绑定的多模态模型标识；凭据始终从模型配置实时解析。 */
+    @Column(name = "multimodal_model_id")
+    private UUID multimodalModelId;
+
     @Column(name = "runtime_session_id", nullable = false, length = 128)
     private String runtimeSessionId;
 
@@ -111,9 +119,20 @@ public class ConversationSession extends BasePlatformEntity {
     public ConversationSession(
             String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
             String idempotencyKey, String requestFingerprint, String idempotencyScope) {
+        this(platformId, ownerId, workspaceId, runtimeSessionId,
+                idempotencyKey, requestFingerprint, idempotencyScope, null, null);
+    }
+
+    /** 创建带模型绑定的快速会话元数据。 */
+    public ConversationSession(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
+            String idempotencyKey, String requestFingerprint, String idempotencyScope,
+            UUID textModelId, UUID multimodalModelId) {
         super(platformId);
         this.ownerId = ownerId;
         this.workspaceId = workspaceId;
+        this.textModelId = textModelId;
+        this.multimodalModelId = multimodalModelId;
         this.runtimeSessionId = runtimeSessionId;
         this.idempotencyKey = idempotencyKey;
         this.requestFingerprint = requestFingerprint;
@@ -145,11 +164,29 @@ public class ConversationSession extends BasePlatformEntity {
     public static ConversationSession fork(
             String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
             UUID forkedFromId, String idempotencyKey, String requestFingerprint) {
+        return fork(platformId, ownerId, workspaceId, runtimeSessionId, forkedFromId,
+                idempotencyKey, requestFingerprint, null, null);
+    }
+
+    /** 创建带源会话模型绑定的 Fork 会话。 */
+    public static ConversationSession fork(
+            String platformId, UUID ownerId, UUID workspaceId, String runtimeSessionId,
+            UUID forkedFromId, String idempotencyKey, String requestFingerprint,
+            UUID textModelId, UUID multimodalModelId) {
         ConversationSession session = new ConversationSession(
                 platformId, ownerId, workspaceId, runtimeSessionId,
-                idempotencyKey, requestFingerprint, "FORK");
+                idempotencyKey, requestFingerprint, "FORK", textModelId, multimodalModelId);
         session.forkedFromId = forkedFromId;
         return session;
+    }
+
+    public UUID getTextModelId() { return textModelId; }
+    public UUID getMultimodalModelId() { return multimodalModelId; }
+
+    /** 仅用于为历史会话补齐模型绑定，不保存 API Key。 */
+    public void bindModels(UUID textModelId, UUID multimodalModelId) {
+        this.textModelId = textModelId;
+        this.multimodalModelId = multimodalModelId;
     }
 
     /**

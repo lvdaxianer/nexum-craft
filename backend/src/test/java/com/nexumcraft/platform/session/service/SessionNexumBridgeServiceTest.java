@@ -172,6 +172,23 @@ class SessionNexumBridgeServiceTest {
         assertThat(forwardedPath.get()).isEqualTo("/" + path);
     }
 
+    @Test
+    void synchronizesCurrentModelCredentialsBeforeForwardingPrompt() throws Exception {
+        runtime.createContext("/api/nexum/session/session-1/prompt", exchange ->
+                respond(exchange, 200, "application/json", "{\"data\":{\"accepted\":true}}"));
+        SessionBindingService bindings = mock(SessionBindingService.class);
+        when(bindings.getRequired(actor, TestIds.id(9L))).thenReturn(binding());
+        SessionNexumBridgeService bridge = bridge(bindings);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        bridge.proxy(actor, TestIds.id(9L),
+                "api/nexum/session/session-1/prompt", request("POST", "api/nexum/session/session-1/prompt"),
+                response);
+
+        verify(bindings).syncRuntimeModels(actor, TestIds.id(9L));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     private SessionBinding binding() {
         return new SessionBinding("platform-1", TestIds.id(7L), TestIds.id(9L), ProjectScenario.QA,
                 "session-1", TestIds.id(11L), TestIds.id(13L), "{}", 0L);

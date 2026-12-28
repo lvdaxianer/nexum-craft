@@ -253,4 +253,30 @@ class ConversationSessionServiceTest {
         verify(runtimeProvisioner).fork(actor, sourceWorkspace, targetWorkspace, "runtime-source");
         verify(sessionTagRepository).add(targetId, TestIds.id(18L));
     }
+
+    @Test
+    void synchronizesTheSessionBoundModelIdsAndDoesNotRebindThem() {
+        UUID sessionId = TestIds.id(25L);
+        UUID workspaceId = TestIds.id(26L);
+        UUID textModelId = TestIds.id(27L);
+        UUID multimodalModelId = TestIds.id(28L);
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getTextModelId()).thenReturn(textModelId);
+        when(session.getMultimodalModelId()).thenReturn(multimodalModelId);
+        when(sessionRepository.findByPlatformIdAndOwnerIdAndId(actor.platformId(), actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaceRepository.findByPlatformIdAndOwnerIdAndId(
+                actor.platformId(), actor.id(), workspaceId)).thenReturn(Optional.of(workspace));
+        when(runtimeProvisioner.syncCurrentModels(actor, workspace, textModelId, multimodalModelId))
+                .thenReturn(new ConversationSessionRuntimeProvisioner.ModelSelection(
+                        textModelId, multimodalModelId));
+
+        service.syncRuntimeModels(actor, sessionId);
+
+        verify(runtimeProvisioner).syncCurrentModels(actor, workspace, textModelId, multimodalModelId);
+        verify(session, never()).bindModels(any(), any());
+        verify(sessionRepository, never()).saveAndFlush(session);
+    }
 }

@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /** 为独立快速会话准备物理工作区、默认模型和 Nexum Runtime Session。 */
@@ -44,8 +45,10 @@ public class DefaultConversationSessionRuntimeProvisioner
         Path directory = sessionDirectory(workspace);
         prepareDirectory(directory);
         workspace.assignPath(directory.toString());
-        NexumSessionRequest sessionRequest = buildRequest(actor, workspace, request.sessionPrompt());
-        return translate(() -> sessionGateway.getOrCreate(sessionRequest));
+        ModelPair models = defaultModels(actor.platformId());
+        NexumSessionRequest sessionRequest = buildRequest(actor, workspace, request.sessionPrompt(),
+                models.text().getId(), models.multimodal().getId());
+        return translate(() -> sessionGateway.getOrCreate(sessionRequest), models);
     }
 
     @Override
@@ -69,8 +72,13 @@ public class DefaultConversationSessionRuntimeProvisioner
      * @date 2026-12-28
      */
     @Override
-    public void syncCurrentModels(AuthenticatedUser actor, ConversationSessionWorkspace workspace) {
-        sessionGateway.syncModels(buildRequest(actor, workspace, null));
+    public ModelSelection syncCurrentModels(
+            AuthenticatedUser actor, ConversationSessionWorkspace workspace,
+            UUID textModelId, UUID multimodalModelId) {
+        ModelPair models = modelsFor(actor.platformId(), textModelId, multimodalModelId);
+        sessionGateway.syncModels(buildRequest(actor, workspace, null,
+                models.text().getId(), models.multimodal().getId()));
+        return new ModelSelection(models.text().getId(), models.multimodal().getId());
     }
 
     @Override
@@ -130,6 +138,22 @@ public class DefaultConversationSessionRuntimeProvisioner
         return new ModelPair(text, multimodal);
     }
 
+    private ModelPair modelsFor(String platformId, UUID textModelId, UUID multimodalModelId) {
+        if (textModelId == null || multimodalModelId == null) return defaultModels(platformId);
+        return new ModelPair(
+                enabledModel(platformId, textModelId, ModelType.TEXT_GENERATION),
+                enabledModel(platformId, multimodalModelId, ModelType.MULTIMODAL));
+    }
+
+    private ModelConfiguration enabledModel(String platformId, UUID id, ModelType type) {
+        ModelConfiguration model = modelRepository.findByPlatformIdAndId(platformId, id)
+                .orElseThrow(() -> unavailable("会话绑定的模型不存在"));
+        if (!model.isEnabled() || model.getType() != type) {
+            throw unavailable("会话绑定的模型不可用");
+        }
+        return model;
+    }
+
     /**
      * 根据当前平台模型构造 Runtime 受控请求。
      *
@@ -143,9 +167,16 @@ public class DefaultConversationSessionRuntimeProvisioner
     private NexumSessionRequest buildRequest(
             AuthenticatedUser actor, ConversationSessionWorkspace workspace, String userPrompt) {
         ModelPair models = defaultModels(actor.platformId());
+        return buildRequest(actor, workspace, userPrompt,
+                models.text().getId(), models.multimodal().getId());
+    }
+
+    private NexumSessionRequest buildRequest(
+            AuthenticatedUser actor, ConversationSessionWorkspace workspace, String userPrompt,
+            UUID textModelId, UUID multimodalModelId) {
         return new NexumSessionRequest(
                 actor.platformId(), actor.id(), null, workspace.getId(), ProjectScenario.CUSTOM,
-                models.text().getId(), models.multimodal().getId(), sessionDirectory(workspace),
+                textModelId, multimodalModelId, sessionDirectory(workspace),
                 workspace.getName(), ProjectType.FOLDER, null, userPrompt);
     }
 
@@ -247,12 +278,19 @@ public class DefaultConversationSessionRuntimeProvisioner
     }
 
     private ProvisionedSession translate(SessionSupplier supplier) {
+        return translate(supplier, null);
+    }
+
+    private ProvisionedSession translate(SessionSupplier supplier, ModelPair models) {
         try {
             NexumSessionResult result = supplier.get();
             if (result == null || result.sessionId() == null || result.sessionId().isBlank()) {
                 throw unavailable("Runtime 返回的会话缺少 id");
             }
-            return new ProvisionedSession(result.sessionId());
+            return models == null
+                    ? new ProvisionedSession(result.sessionId())
+                    : new ProvisionedSession(result.sessionId(),
+                            models.text().getId(), models.multimodal().getId());
         } catch (ProjectException exception) {
             throw new ConversationSessionException(exception.getErrorCode(), exception.getDetails());
         } catch (ConversationSessionException exception) {

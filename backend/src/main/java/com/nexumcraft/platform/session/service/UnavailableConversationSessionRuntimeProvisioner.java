@@ -33,8 +33,9 @@ public class UnavailableConversationSessionRuntimeProvisioner {
             }
 
             @Override
-            public void syncCurrentModels(
-                    AuthenticatedUser actor, ConversationSessionWorkspace workspace) {
+            public ModelSelection syncCurrentModels(
+                    AuthenticatedUser actor, ConversationSessionWorkspace workspace,
+                    java.util.UUID textModelId, java.util.UUID multimodalModelId) {
                 throw new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
                         Map.of("reason", "快速会话 Runtime 模型桥接未配置"));
             }

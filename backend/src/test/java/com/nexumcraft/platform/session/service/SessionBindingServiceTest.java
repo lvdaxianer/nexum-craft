@@ -36,7 +36,8 @@ class SessionBindingServiceTest {
             bindingRepository,
             accessPolicy,
             mock(ProjectTemplateSessionProvisioner.class),
-            mock(ProjectRepositoryConfigurationService.class));
+            mock(ProjectRepositoryConfigurationService.class),
+            mock(NexumSessionGateway.class));
 
     @Test
     void recordsEventSequenceWithAtomicRepositoryUpdate() {

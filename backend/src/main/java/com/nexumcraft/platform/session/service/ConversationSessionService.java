@@ -126,7 +126,8 @@ public class ConversationSessionService {
         try {
             ConversationSession target = ConversationSession.fork(
                     actor.platformId(), actor.id(), targetWorkspace.getId(),
-                    provisioned.runtimeSessionId(), sourceId, key, fingerprint);
+                    provisioned.runtimeSessionId(), sourceId, key, fingerprint,
+                    source.getTextModelId(), source.getMultimodalModelId());
             ConversationSession saved = sessionRepository.saveAndFlush(target);
             copyTags(sourceId, saved.getId());
             return toResponse(saved);
@@ -173,7 +174,8 @@ public class ConversationSessionService {
         try {
             ConversationSession session = sessionRepository.saveAndFlush(new ConversationSession(
                     actor.platformId(), actor.id(), workspace.getId(), provisioned.runtimeSessionId(),
-                    key, fingerprint));
+                    key, fingerprint, "CREATE", provisioned.textModelId(),
+                    provisioned.multimodalModelId()));
             return toResponse(session);
         } catch (RuntimeException exception) {
             cleanupAfterFailure(actor, workspace, provisioned.runtimeSessionId());
@@ -241,7 +243,13 @@ public class ConversationSessionService {
     public void syncRuntimeModels(AuthenticatedUser actor, UUID id) {
         ConversationSession session = required(actor, id);
         ConversationSessionWorkspace workspace = workspaceRequired(actor, session.getWorkspaceId());
-        runtimeProvisioner.syncCurrentModels(actor, workspace);
+        ConversationSessionRuntimeProvisioner.ModelSelection selection =
+                runtimeProvisioner.syncCurrentModels(actor, workspace,
+                        session.getTextModelId(), session.getMultimodalModelId());
+        if (session.getTextModelId() == null || session.getMultimodalModelId() == null) {
+            session.bindModels(selection.textModelId(), selection.multimodalModelId());
+            sessionRepository.saveAndFlush(session);
+        }
     }
 
     @Transactional

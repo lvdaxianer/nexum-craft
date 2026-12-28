@@ -78,6 +78,7 @@ public class SessionNexumBridgeService {
         }
         String path = normalizePath(nexumPath);
         validatePath(binding, path, request);
+        syncPromptModels(actor, workspaceId, path, request.getMethod());
         byte[] body = request.getInputStream().readAllBytes();
         HttpRequest downstream = buildRequest(path, request, body);
         try {
@@ -93,6 +94,13 @@ public class SessionNexumBridgeService {
         } catch (IOException exception) {
             if (response.isCommitted()) return;
             throw unavailable("Nexum Runtime 连接失败");
+        }
+    }
+
+    private void syncPromptModels(
+            AuthenticatedUser actor, UUID workspaceId, String path, String method) {
+        if ("POST".equalsIgnoreCase(method) && path.endsWith("/prompt")) {
+            bindingService.syncRuntimeModels(actor, workspaceId);
         }
     }
 

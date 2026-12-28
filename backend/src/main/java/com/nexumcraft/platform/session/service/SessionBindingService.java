@@ -39,6 +39,7 @@ public class SessionBindingService {
     private final WorkspaceAccessPolicy accessPolicy;
     private final ProjectTemplateSessionProvisioner templateSessionProvisioner;
     private final ProjectRepositoryConfigurationService repositoryConfigurationService;
+    private final NexumSessionGateway sessionGateway;
 
     public SessionBindingService(
             PlatformProperties platformProperties,
@@ -48,7 +49,8 @@ public class SessionBindingService {
             SessionBindingRepository bindingRepository,
             WorkspaceAccessPolicy accessPolicy,
             ProjectTemplateSessionProvisioner templateSessionProvisioner,
-            ProjectRepositoryConfigurationService repositoryConfigurationService) {
+            ProjectRepositoryConfigurationService repositoryConfigurationService,
+            NexumSessionGateway sessionGateway) {
         this.platformProperties = platformProperties;
         this.projectRepository = projectRepository;
         this.workspaceRepository = workspaceRepository;
@@ -57,6 +59,7 @@ public class SessionBindingService {
         this.accessPolicy = accessPolicy;
         this.templateSessionProvisioner = templateSessionProvisioner;
         this.repositoryConfigurationService = repositoryConfigurationService;
+        this.sessionGateway = sessionGateway;
     }
 
     @Transactional
@@ -93,6 +96,25 @@ public class SessionBindingService {
     public SessionBinding getRequired(AuthenticatedUser actor, UUID workspaceId) {
         return bindingRepository.findByPlatformIdAndWorkspaceId(actor.platformId(), workspaceId)
                 .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+    }
+
+    /** 在项目会话真正提交 Prompt 前，按绑定的模型 ID 同步当前密钥。 */
+    public void syncRuntimeModels(AuthenticatedUser actor, UUID workspaceId) {
+        SessionBinding binding = getRequired(actor, workspaceId);
+        WorkspaceConfiguration workspace = workspaceRepository
+                .findByPlatformIdAndId(actor.platformId(), workspaceId)
+                .orElseThrow(() -> new ProjectException(ApiErrorCode.NOT_FOUND));
+        ModelConfiguration text = enabledModel(
+                actor.platformId(), binding.getTextModelId(), ModelType.TEXT_GENERATION);
+        ModelConfiguration multimodal = enabledModel(
+                actor.platformId(), binding.getMultimodalModelId(), ModelType.MULTIMODAL);
+        Path root = new PlatformRootService(platformProperties.getRootDirectory()).ensureUsable();
+        Path workspaceDirectory = new WorkspacePathBoundary(root.toString())
+                .workspaceDirectory(binding.getProjectId().toString(), workspaceId.toString());
+        sessionGateway.syncModels(new NexumSessionRequest(
+                actor.platformId(), actor.id(), binding.getProjectId(), workspaceId,
+                binding.getScenario(), text.getId(), multimodal.getId(), workspaceDirectory,
+                workspace.getName(), workspace.getType(), null, null));
     }
 
     /** 返回当前工作区对应的 Git 来源准备状态。 */
