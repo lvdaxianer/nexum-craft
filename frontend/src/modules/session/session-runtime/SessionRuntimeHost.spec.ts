@@ -81,4 +81,39 @@ describe('SessionRuntimeHost', () => {
     expect(document.querySelectorAll('nexum-chat')).toHaveLength(1)
     expect(document.querySelector('nexum-chat')?.getAttribute('session-id')).toBe('runtime-1')
   })
+
+  it('moves the same host element into a replacement route slot with the same id', async () => {
+    const stash = document.createElement('div')
+    stash.id = 'session-runtime-stash'
+    const firstSlot = document.createElement('div')
+    firstSlot.id = 'session-runtime-slot'
+    document.body.append(stash, firstSlot)
+    const wrapper = mount(SessionRuntimeHost, { attachTo: document.body })
+    activeWrapper = wrapper
+    sessionRuntime.activate({
+      key: 'quick:q1',
+      sessionId: 'runtime-1',
+      adapter: createAdapter(),
+      slotSelector: '#session-runtime-slot',
+    })
+    const settle = async () => {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTick()
+    }
+    await settle()
+    const hostElement = firstSlot.querySelector('.session-runtime-host')
+    expect(hostElement).not.toBeNull()
+
+    firstSlot.remove()
+    const secondSlot = document.createElement('div')
+    secondSlot.id = 'session-runtime-slot'
+    document.body.append(secondSlot)
+    await settle()
+    await settle()
+
+    expect(document.querySelectorAll('.session-runtime-host')).toHaveLength(1)
+    expect(secondSlot.querySelector('.session-runtime-host')).toBe(hostElement)
+    expect(hostElement?.isConnected).toBe(true)
+  })
 })

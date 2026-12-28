@@ -1,6 +1,6 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from './AgentChatSurface.vue'
 import surfaceSource from './AgentChatSurface.vue?raw'
@@ -76,6 +76,49 @@ describe('AgentChatSurface', () => {
     await nextTick()
 
     expect((wrapper.get('nexum-chat').element as unknown as { composerDisabledHint?: string }).composerDisabledHint).toBe('Skill 正在同步')
+  })
+
+  it('does not re-initialize native history when the chat element is moved within one task', async () => {
+    const loadHistory = vi.fn(async () => ({ messages: [], total: 0, hasMore: false }))
+    const loadState = vi.fn(async () => ({ session: { id: 'session-1' }, canContinue: false, canCancel: false, pendingPermissions: [], pendingQuestions: [], lastSequence: 0 }))
+    const adapter = {
+      loadHistory,
+      loadState,
+      subscribeEvents: async function* () {},
+      listSkills: async () => [],
+      sendMessage: async () => {},
+      replyPermission: async () => {},
+      replyQuestion: async () => {},
+      cancelQuestion: async () => {},
+      cancelRun: async () => {},
+      continueRun: async () => {},
+      loadPermissionMode: async () => ({ mode: 'ask', extraGrants: 0 }),
+      applyPermissionMode: async () => {},
+      loadModel: async () => undefined,
+    } as unknown as ChatProtocolAdapter
+    const firstContainer = document.createElement('div')
+    const secondContainer = document.createElement('div')
+    document.body.append(firstContainer, secondContainer)
+    const wrapper = mount(AgentChatSurface, {
+      attachTo: firstContainer,
+      props: { sessionId: 'session-move-guard', adapter },
+    })
+    await flushPromises()
+    const historyCalls = loadHistory.mock.calls.length
+    const stateCalls = loadState.mock.calls.length
+    const chatElement = wrapper.get('nexum-chat').element
+
+    secondContainer.appendChild(chatElement)
+    await Promise.resolve()
+    await Promise.resolve()
+    await flushPromises()
+
+    expect(chatElement.isConnected).toBe(true)
+    expect(loadHistory).toHaveBeenCalledTimes(historyCalls)
+    expect(loadState).toHaveBeenCalledTimes(stateCalls)
+    wrapper.unmount()
+    firstContainer.remove()
+    secondContainer.remove()
   })
 
   it('keeps the native chat surface when the session changes', async () => {

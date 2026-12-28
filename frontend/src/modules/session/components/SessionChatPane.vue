@@ -11,6 +11,7 @@ import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const { t } = useI18n()
 const SESSION_RECOVERY_TIMEOUT_MS = 15_000
+const LOADING_OVERLAY_DELAY_MS = 150
 
 interface Props {
   sessionId: string
@@ -27,6 +28,36 @@ const loading = shallowRef(false)
 const errorMessage = shallowRef('')
 let requestSerial = 0
 let runtimeKey = ''
+let loadingTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * 清理尚未触发的加载遮罩定时器。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function clearLoadingTimer(): void {
+  if (loadingTimer === undefined) return
+  clearTimeout(loadingTimer)
+  loadingTimer = undefined
+}
+
+/**
+ * 延迟显示加载遮罩，缓存命中或快速完成的切换不闪遮罩。
+ *
+ * @param serial 当前加载请求序号，仅最新请求可触发遮罩
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function scheduleLoadingOverlay(serial: number): void {
+  clearLoadingTimer()
+  loadingTimer = setTimeout(() => {
+    loadingTimer = undefined
+    if (serial === requestSerial) loading.value = true
+  }, LOADING_OVERLAY_DELAY_MS)
+}
 
 const title = computed(() => sessionStore.getSessionById(props.sessionId)?.title ?? session.value?.title ?? t('session.fallbackTitle'))
 
@@ -94,34 +125,54 @@ function loadSessionRecord(sessionId: string): Promise<QuickSessionRecord> {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
+/**
+ * 会话元数据就绪后绑定对应适配器并激活共享运行时目标。
+ *
+ * @param current 已解析的快速会话记录
+ * @param serial 本次加载请求序号
+ * @param sessionId 目标快速会话标识
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function applyLoadedSession(current: QuickSessionRecord, serial: number, sessionId: string): void {
+  if (serial !== requestSerial) return
+  session.value = current
+  // 归档或只读会话不注册可交互运行时
+  if (props.readOnly || current.status === 'ARCHIVED') {
+    sessionRuntime.deactivate()
+    return
+  }
+  const notifyingAdapter = withChatCompletionNotification(createQuickSessionNexumAdapter(sessionId), {
+    title: () => title.value,
+  })
+  adapter.value = withQuickSessionAutoTitle(sessionId, current, notifyingAdapter)
+  activateRuntimeTarget()
+}
+
 async function loadSession(): Promise<void> {
   const sessionId = props.sessionId
   const serial = ++requestSerial
+  clearLoadingTimer()
+  loading.value = false
   adapter.value = null
   errorMessage.value = ''
   if (!sessionId) {
+    // 未选中会话时清空本地上下文并释放前台目标
     session.value = null
     sessionRuntime.deactivate()
     return
   }
-  loading.value = true
+  scheduleLoadingOverlay(serial)
   try {
-    const current = await loadSessionRecord(sessionId)
-    if (serial !== requestSerial) return
-    session.value = current
-    if (props.readOnly || current.status === 'ARCHIVED') {
-      sessionRuntime.deactivate()
-    } else {
-      const notifyingAdapter = withChatCompletionNotification(createQuickSessionNexumAdapter(sessionId), {
-        title: () => title.value,
-      })
-      adapter.value = withQuickSessionAutoTitle(sessionId, current, notifyingAdapter)
-      activateRuntimeTarget()
-    }
+    applyLoadedSession(await loadSessionRecord(sessionId), serial, sessionId)
   } catch (error) {
+    // 仅最新请求写入错误，旧请求失败不干扰当前会话
     if (serial === requestSerial) errorMessage.value = error instanceof Error ? error.message : t('session.loadFailed')
   } finally {
-    if (serial === requestSerial) loading.value = false
+    if (serial === requestSerial) {
+      clearLoadingTimer()
+      loading.value = false
+    }
   }
 }
 
@@ -139,6 +190,7 @@ watch(() => [props.sessionId, props.readOnly, props.reloadToken], loadSession, {
 watch(() => props.composerDisabledHint, () => activateRuntimeTarget())
 onBeforeUnmount(() => {
   requestSerial += 1
+  clearLoadingTimer()
 })
 </script>
 

@@ -51,6 +51,8 @@ const sourcePreparationSending = shallowRef<string | null>(null)
 const sourcePreparationRetrying = shallowRef<string | 'batch' | null>(null)
 const sourcePreparationError = shallowRef('')
 const sourcePreparation = shallowRef<SourcePreparationInput | null>(null)
+const hasRuntimeMask = computed(() => sessionLoading.value || Boolean(sessionError.value))
+const isRuntimeBlocked = computed(() => hasRuntimeMask.value || sessionBinding.value?.status === 'ARCHIVED')
 let sessionRequestSerial = 0
 let runtimeKey = ''
 const useApiSession = isHttpApiMode
@@ -250,14 +252,71 @@ async function reconcileSourcePreparation(targetWorkspaceId: string, failMissing
   }
 }
 
-async function loadSession(): Promise<void> {
-  const targetWorkspaceId = workspaceId.value
-  if (!targetWorkspaceId) return
-  const requestId = ++sessionRequestSerial
-  const canKeepChat = runtimeKey === `workspace:${targetWorkspaceId}` && Boolean(sessionAdapter.value)
-  if (!canKeepChat) {
-    // 新工作区尚未完成绑定时先隐藏旧前台目标，防止输入误发到旧工作区。
-    // 前台 ChatSurface 会被替换；后台任务由服务端独立运行，回来时通过 state/messages/events 恢复。
+/**
+ * 判断共享运行时中的前台目标是否仍属于本工作台上次激活的工作区。
+ *
+ * @returns 属于本工作台目标时为 true，外部路由遗留目标为 false
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function hasOwnForegroundTarget(): boolean {
+  const activeKey = sessionRuntime.activeTarget.value?.key
+  return Boolean(runtimeKey) && activeKey === runtimeKey
+}
+
+/**
+ * 为当前工作区激活已就绪绑定对应的前台聊天适配器。
+ *
+ * @param binding 已解析的会话绑定
+ * @param targetWorkspaceId 目标工作区标识
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function activateWorkspaceChat(binding: SessionBindingRecord, targetWorkspaceId: string): void {
+  if (!sessionAdapter.value && useApiSession) sessionAdapter.value = createNotifyingSessionAdapter(targetWorkspaceId)
+  if (!sessionAdapter.value) return
+  activateRuntimeTarget(binding, sessionAdapter.value)
+  // 聊天目标已就绪即可交互，后续源码预置使用自己的局部状态表达进度
+  sessionLoading.value = false
+}
+
+/**
+ * 应用已通过序号校验的工作区绑定，并执行非阻塞的来源预置校准。
+ *
+ * @param binding 已解析的会话绑定
+ * @param targetWorkspaceId 目标工作区标识
+ * @param requestId 本次加载请求序号
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+async function applySessionBinding(binding: SessionBindingRecord, targetWorkspaceId: string, requestId: number): Promise<void> {
+  sessionBinding.value = binding
+  sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
+  if (binding.status === 'ARCHIVED') {
+    // 归档会话不能交互，释放前台运行时并展示恢复入口
+    sessionRuntime.deactivate()
+    runtimeKey = ''
+    sessionAdapter.value = null
+    return
+  }
+  activateWorkspaceChat(binding, targetWorkspaceId)
+  ensureSourcePreparation(targetWorkspaceId, binding.repositories)
+  await reconcileSourcePreparation(targetWorkspaceId, false)
+  await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
+  if (requestId === sessionRequestSerial) sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
+}
+
+/**
+ * 准备一次会话绑定恢复请求的前台保留/清理策略与局部状态。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function prepareSessionLoadState(): void {
+  if (!hasOwnForegroundTarget()) {
+    // 外部路由遗留的前台目标先清理；本工作台自己的旧目标保留在遮罩与 inert 下待原子替换
     sessionRuntime.deactivate()
     runtimeKey = ''
     sessionAdapter.value = null
@@ -266,25 +325,27 @@ async function loadSession(): Promise<void> {
   sessionError.value = ''
   personalSkillSyncState.value = { status: 'idle', error: '' }
   sourcePreparationError.value = ''
+}
+
+/**
+ * 加载并恢复当前工作区的会话绑定。
+ *
+ * @returns 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+async function loadSession(): Promise<void> {
+  const targetWorkspaceId = workspaceId.value
+  if (!targetWorkspaceId) return
+  const requestId = ++sessionRequestSerial
+  prepareSessionLoadState()
   try {
     const binding = await getSessionBindingRequest(targetWorkspaceId)
-    if (requestId !== sessionRequestSerial || targetWorkspaceId !== workspaceId.value) return
-    sessionBinding.value = binding
-    sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
-    if (binding.status === 'ARCHIVED') {
-      sessionRuntime.deactivate()
-      runtimeKey = ''
-      sessionAdapter.value = null
-    }
-    if (binding.status !== 'ARCHIVED') {
-      if (!sessionAdapter.value && useApiSession) sessionAdapter.value = createNotifyingSessionAdapter(targetWorkspaceId)
-      if (sessionAdapter.value) activateRuntimeTarget(binding, sessionAdapter.value)
-      ensureSourcePreparation(targetWorkspaceId, binding.repositories)
-      await reconcileSourcePreparation(targetWorkspaceId, false)
-      await sendInitialSourcePreparation(targetWorkspaceId, binding, requestId)
-      sourcePreparation.value = readSourcePreparation(targetWorkspaceId)
+    if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
+      await applySessionBinding(binding, targetWorkspaceId, requestId)
     }
   } catch (error) {
+    // 仅最新请求且仍是当前工作区时展示恢复失败，保留遮罩防止误操作旧聊天
     if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
       sessionError.value = error instanceof Error ? error.message : t('sn.restoreFailed')
     }
@@ -503,16 +564,25 @@ async function archiveSession(): Promise<void> {
 
     <section class="session-layout" :aria-label="t('sn.layoutAria')">
       <div class="chat-column">
-        <div v-if="useApiSession && sessionBinding && sessionBinding.status !== 'ARCHIVED'" id="session-runtime-slot" class="session-runtime-slot" data-testid="session-runtime-slot"></div>
-        <div v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-archived" data-testid="session-archived" role="status">
-          <span class="session-archived__icon" aria-hidden="true">🗄</span>
-          <strong>{{ t('session.archivedTitle') }}</strong>
-          <p>{{ t('sn.archivedDesc') }}</p>
-          <ElButton type="primary" :loading="restoreLoading" :disabled="restoreLoading" data-testid="restore-session" @click="restoreSession">
-            {{ restoreLoading ? t('ws.snapshotRestoring') : t('sn.restore') }}
-          </ElButton>
+        <div class="session-runtime-frame">
+          <div
+            v-if="useApiSession"
+            id="session-runtime-slot"
+            class="session-runtime-slot"
+            :inert="isRuntimeBlocked"
+            data-testid="session-runtime-slot"
+          ></div>
+          <div v-if="useApiSession && hasRuntimeMask" class="session-runtime-mask" data-testid="session-runtime-mask" aria-hidden="true"></div>
+          <div v-else-if="sessionBinding?.status === 'ARCHIVED'" class="session-archived" :class="{ 'session-archived--overlay': useApiSession }" data-testid="session-archived" role="status">
+            <span class="session-archived__icon" aria-hidden="true">🗄</span>
+            <strong>{{ t('session.archivedTitle') }}</strong>
+            <p>{{ t('sn.archivedDesc') }}</p>
+            <ElButton type="primary" :loading="restoreLoading" :disabled="restoreLoading" data-testid="restore-session" @click="restoreSession">
+              {{ restoreLoading ? t('ws.snapshotRestoring') : t('sn.restore') }}
+            </ElButton>
+          </div>
+          <AgentPanel v-else-if="!useApiSession" :workspace-id="workspaceId" />
         </div>
-        <AgentPanel v-else :workspace-id="workspaceId" />
       </div>
 
       <WorkspaceDrawer
@@ -937,11 +1007,42 @@ async function archiveSession(): Promise<void> {
 .chat-column {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.session-runtime-frame {
+  display: flex;
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.session-runtime-slot {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.session-runtime-mask {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+}
+
+.session-archived--overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
   background: var(--color-surface);
 }
 

@@ -186,6 +186,46 @@ describe('SessionChatPane', () => {
     expect(sessionRuntime.activeTarget.value?.sessionId).toBe(second.id)
   })
 
+  it('delays the loading overlay for slow metadata and skips it for cached targets', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = session()
+      const cachedSecond = session({ id: 'session-cached', title: '缓存会话' })
+      const slowThird = session({ id: 'session-slow', title: '慢速会话' })
+      let resolveSlow!: (value: QuickSessionRecord) => void
+      const slowRequest = new Promise<QuickSessionRecord>((resolve) => { resolveSlow = resolve })
+      vi.mocked(getQuickSessionRequest).mockImplementationOnce(() => slowRequest)
+      const { store, wrapper } = mountChat(first)
+      store.$patch({
+        listState: {
+          items: [first, cachedSecond],
+          page: 1, pageSize: 20, total: 2, totalPages: 1, hasNext: false, loading: false, error: '',
+        },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(wrapper.find('.session-chat-pane__state--overlay').exists()).toBe(false)
+
+      await wrapper.setProps({ sessionId: slowThird.id })
+      await vi.advanceTimersByTimeAsync(20)
+      expect(wrapper.find('.session-chat-pane__state--overlay').exists()).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(200)
+      expect(wrapper.find('.session-chat-pane__state--overlay').exists()).toBe(true)
+
+      resolveSlow(slowThird)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sessionRuntime.activeTarget.value?.sessionId).toBe(slowThird.id)
+      expect(wrapper.find('.session-chat-pane__state--overlay').exists()).toBe(false)
+
+      await wrapper.setProps({ sessionId: cachedSecond.id })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sessionRuntime.activeTarget.value?.sessionId).toBe(cachedSecond.id)
+      expect(wrapper.find('.session-chat-pane__state--overlay').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not overwrite a title that was manually changed before sending', async () => {
     const { store, wrapper } = mountChat(session())
     const rename = vi.spyOn(store, 'renameSession').mockResolvedValue(session({ title: '人工标题', titleSource: 'MANUAL' }))

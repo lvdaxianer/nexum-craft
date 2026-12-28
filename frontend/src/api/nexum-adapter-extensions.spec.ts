@@ -59,7 +59,7 @@ function createExtensionAdapterStub() {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-26
  */
-describe('nexum-ai 1.3.1 frontend integration', () => {
+describe('nexum-ai 1.3.3 frontend integration', () => {
   // 每个用例结束后清理全局 token 与 mock，避免认证态串扰
   afterEach(() => {
     apiClient.setAccessToken(null)
@@ -67,17 +67,17 @@ describe('nexum-ai 1.3.1 frontend integration', () => {
   })
 
   /**
-   * 校验前端依赖声明精确锁定 nexum-ai 1.3.1。
+   * 校验前端依赖声明精确锁定 nexum-ai 1.3.3。
    *
    * @author lvdaxianer@yeah.net
    * @date 2026-12-26
    */
-  it('pins frontend nexum-ai to exact 1.3.1', () => {
+  it('pins frontend nexum-ai to exact 1.3.3', () => {
     // 必须精确锁版本，禁止 ^ 或 ~ 导致运行时与前端 minor 版本漂移
     const packageJson = JSON.parse(
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> }
-    expect(packageJson.dependencies?.['nexum-ai']).toBe('1.3.1')
+    expect(packageJson.dependencies?.['nexum-ai']).toBe('1.3.3')
   })
 
   /**
