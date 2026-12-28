@@ -140,6 +140,23 @@ public enum ApiErrorCode {
     VERSION_LIMIT_REACHED(HttpStatus.CONFLICT, "VERSION_LIMIT_REACHED", "版本数量已达到上限"),
     /** 当前差异文件数量达到服务端安全上限。 */
     WORKSPACE_DIFF_LIMIT(HttpStatus.CONFLICT, "WORKSPACE_DIFF_LIMIT", "差异文件数量超过上限"),
+    /** 文章分享记录不存在或不属于当前会话。 */
+    ARTICLE_SHARE_NOT_FOUND(HttpStatus.NOT_FOUND, "ARTICLE_SHARE_NOT_FOUND", "文章分享不存在"),
+    /** 文章分享链接当前状态不允许目标操作。 */
+    ARTICLE_SHARE_INVALID_STATE(HttpStatus.CONFLICT,
+            "ARTICLE_SHARE_INVALID_STATE", "文章分享状态不允许此操作"),
+    /** 文章分享源文件路径不符合工作区边界。 */
+    ARTICLE_SHARE_PATH_INVALID(HttpStatus.BAD_REQUEST,
+            "ARTICLE_SHARE_PATH_INVALID", "文章分享文件路径无效"),
+    /** 文章分享源文件类型或大小不符合约束。 */
+    ARTICLE_SHARE_CONTENT_INVALID(HttpStatus.BAD_REQUEST,
+            "ARTICLE_SHARE_CONTENT_INVALID", "文章分享内容无效"),
+    /** 文章分享令牌无效、撤销或已过期。 */
+    ARTICLE_SHARE_TOKEN_INVALID(HttpStatus.NOT_FOUND,
+            "ARTICLE_SHARE_TOKEN_INVALID", "文章分享链接不可用"),
+    /** 文章分享请求的幂等键与既有请求冲突。 */
+    ARTICLE_SHARE_IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT,
+            "ARTICLE_SHARE_IDEMPOTENCY_CONFLICT", "文章分享请求已存在冲突"),
     /** 当前工作区 raw 资料清单数量达到服务端安全上限。 */
     WORKSPACE_MATERIAL_LIST_LIMIT(HttpStatus.CONFLICT,
             "WORKSPACE_MATERIAL_LIST_LIMIT", "工作区资料数量超过清单上限"),
