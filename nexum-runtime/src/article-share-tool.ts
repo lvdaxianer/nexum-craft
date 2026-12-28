@@ -6,6 +6,7 @@ export const PUBLISH_WORKSPACE_FILE_PREVIEW_TOOL_ID = "publish_workspace_file_pr
 type ArticleShareToolOptions = {
   platformBaseUrl: string
   authToken: string
+  isExplicitlyRequested?: (sessionID: string) => boolean
   fetchImpl?: FetchLike
 }
 
@@ -37,7 +38,10 @@ export function createPublishWorkspaceFilePreviewToolResolver(
   return {
     resolverID: PUBLISH_WORKSPACE_FILE_PREVIEW_TOOL_ID,
     priority: 100,
-    resolve: async () => [binding],
+    resolve: async (context) => {
+      if (options.isExplicitlyRequested && !options.isExplicitlyRequested(context.sessionID)) return []
+      return [binding]
+    },
   }
 }
 
