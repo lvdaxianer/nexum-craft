@@ -5,6 +5,7 @@ import { ElMessageBox } from 'element-plus'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import * as sessionApi from '../api'
+import * as shareApi from '../article-share-api'
 import SessionWorkbenchPage from './SessionWorkbenchPage.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
@@ -307,6 +308,25 @@ describe('SessionWorkbenchPage', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="workspace-drawer"]').exists()).toBe(true)
+  })
+
+  it('opens the workspace shared links drawer with the current workspace scope', async () => {
+    const listShares = vi.spyOn(shareApi, 'listArticleSharesRequest').mockResolvedValue({
+      items: [], page: 1, pageSize: 20, total: 0, totalPages: 0, hasNext: false,
+    })
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    expect(listShares).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="session-share-entry"]').trigger('click')
+    await flushPromises()
+
+    expect(listShares).toHaveBeenCalledWith({ type: 'workspace', id: 'workspace-main' }, { page: 1, pageSize: 20 })
+    expect(wrapper.find('[data-testid="session-share-drawer"]').exists()).toBe(true)
   })
 
   it('shows a read-only archived state with a restore action instead of a composer', async () => {

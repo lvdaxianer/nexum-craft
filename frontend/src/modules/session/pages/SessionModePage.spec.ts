@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { QuickSessionRecord } from '../quick-session-api'
 import * as quickSessionApi from '../quick-session-api'
+import * as shareApi from '../article-share-api'
 import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
 import { useSessionStore } from '../stores/session.store'
@@ -87,6 +88,30 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionTagRail' }).props('selectedTagId')).toBe('tag-product')
     expect(wrapper.findComponent({ name: 'SessionListPane' }).props('archived')).toBe(false)
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('sessionId')).toBe('quick-session-1')
+  })
+
+  it('opens the quick-session shared links drawer only on demand and closes it when the session changes', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const listShares = vi.spyOn(shareApi, 'listArticleSharesRequest').mockResolvedValue({
+      items: [], page: 1, pageSize: 20, total: 0, totalPages: 0, hasNext: false,
+    })
+    const wrapper = mountPage(router)
+    await flushPromises()
+
+    expect(listShares).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="session-share-entry"]').trigger('click')
+    await flushPromises()
+    expect(listShares).toHaveBeenCalledWith({ type: 'quick', id: 'quick-session-1' }, { page: 1, pageSize: 20 })
+    expect(wrapper.find('[data-testid="session-share-drawer"]').exists()).toBe(true)
+
+    await router.push('/sessions?session=quick-session-2')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="session-share-drawer"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="session-share-entry"]').trigger('click')
+    await flushPromises()
+    expect(listShares).toHaveBeenLastCalledWith({ type: 'quick', id: 'quick-session-2' }, { page: 1, pageSize: 20 })
   })
 
   it('increments the chat reload token when selecting the active session again', async () => {
