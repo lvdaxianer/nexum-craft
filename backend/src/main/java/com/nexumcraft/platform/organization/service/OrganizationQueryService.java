@@ -25,13 +25,11 @@ import com.nexumcraft.platform.organization.web.RolePermissionResponse;
 import com.nexumcraft.platform.organization.web.RoleResponse;
 import com.nexumcraft.platform.organization.web.UserResponse;
 import com.nexumcraft.platform.organization.security.MenuPermissionCatalog;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
@@ -272,10 +270,19 @@ public class OrganizationQueryService {
         }
         departmentRepository.findByPlatformIdAndId(platformId, departmentId)
                 .orElseThrow(() -> new OrganizationException(ApiErrorCode.NOT_FOUND));
-        List<Department> departments = departmentRepository
-                .findByPlatformIdOrderBySortOrderAscIdAsc(platformId);
-        Map<UUID, List<UUID>> children = childrenByParent(departments);
-        return collectDescendants(departmentId, children);
+        Set<UUID> scope = new LinkedHashSet<>();
+        Set<UUID> frontier = Set.of(departmentId);
+        while (!frontier.isEmpty()) {
+            scope.addAll(frontier);
+            Set<UUID> next = departmentRepository
+                    .findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
+                            platformId, frontier).stream()
+                    .map(Department::getId)
+                    .filter(id -> !scope.contains(id))
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            frontier = next;
+        }
+        return scope;
     }
 
     /**
@@ -295,29 +302,6 @@ public class OrganizationQueryService {
             }
         }
         return children;
-    }
-
-    /**
-     * 使用访问集合遍历部门后代，避免异常数据形成无限循环。
-     *
-     * @param rootId 根部门主键
-     * @param children 子部门索引
-     * @return 根部门及全部后代
-     * @author lvdaxianer@yeah.net
-     * @date 2026-12-02
-     */
-    private Set<UUID> collectDescendants(UUID rootId, Map<UUID, List<UUID>> children) {
-        Set<UUID> result = new LinkedHashSet<>();
-        Queue<UUID> pending = new ArrayDeque<>();
-        pending.add(rootId);
-        while (!pending.isEmpty()) {
-            UUID current = pending.remove();
-            if (!result.add(current)) {
-                continue;
-            }
-            pending.addAll(children.getOrDefault(current, List.of()));
-        }
-        return result;
     }
 
     /**
