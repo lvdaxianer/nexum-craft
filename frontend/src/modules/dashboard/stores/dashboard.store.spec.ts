@@ -53,4 +53,28 @@ describe('dashboard store list lifecycle', () => {
     expect(store.statsError).toBe('')
     expect(store.activitiesError).toContain('动态暂不可用')
   })
+
+  it('does not let a response finish after the dashboard was reset', async () => {
+    const store = useDashboardStore()
+    mockApiControl.setDelay(40)
+
+    const refresh = store.loadProjects()
+    store.reset()
+    const resetProjects = [...store.projectsState]
+
+    await expect(refresh).resolves.toBe(false)
+    expect(store.projectsState).toEqual(resetProjects)
+    expect(store.projectsError).toBe('')
+  })
+
+  it('refreshes one section without reloading the other sections', async () => {
+    const store = useDashboardStore()
+    const projectCount = store.projectCount
+    const activities = [...store.activitiesState]
+
+    await expect(store.loadProjects()).resolves.toBe(true)
+
+    expect(store.projectCount).toBe(projectCount)
+    expect(store.activitiesState).toEqual(activities)
+  })
 })

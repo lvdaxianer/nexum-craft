@@ -54,6 +54,16 @@ public interface ProjectRepository extends JpaRepository<ProjectConfiguration, U
     List<ProjectConfiguration> findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
             String platformId, UUID ownerId);
 
+    Page<ProjectConfiguration> findByPlatformIdAndDeletedFalseOrderByIdDesc(
+            String platformId, Pageable pageable);
+
+    Page<ProjectConfiguration> findByPlatformIdAndOwnerIdAndDeletedFalseOrderByIdDesc(
+            String platformId, UUID ownerId, Pageable pageable);
+
+    long countByPlatformIdAndDeletedFalse(String platformId);
+
+    long countByPlatformIdAndOwnerIdAndDeletedFalse(String platformId, UUID ownerId);
+
     Optional<ProjectConfiguration> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
     Optional<ProjectConfiguration> findByPlatformIdAndOwnerIdAndIdAndDeletedFalse(

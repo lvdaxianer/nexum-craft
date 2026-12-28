@@ -29,9 +29,9 @@
 
 ## 5. Dashboard 独立资源与数据库分页
 
-- [ ] 5.1 修改 `DashboardQueryService.java`、`DashboardController.java` 和 `AuditLogRepository.java`/项目工作区 repositories：`projects()`、`activities()` 使用数据库分页、稳定排序和范围过滤，`stats()` 使用受控聚合，删除全量加载后内存 `slice`。
-- [ ] 5.2 更新 `DashboardQueryServiceTest.java`、`DashboardControllerTest.java` 的大数据分页、空平台、固定 query-count 和 envelope 测试；运行 `cd backend && mvn -q -Dtest='DashboardQueryServiceTest,DashboardControllerTest' test`。
-- [ ] 5.3 保持 `frontend/src/modules/dashboard/api.ts`、`stores/dashboard.store.ts`、`pages/DashboardPage.vue` 的 stats/projects/activities 独立 loading/error/retry，补充过期响应和单区域刷新测试；运行 dashboard Vitest、`npm run typecheck` 和 `npm run build`。
+- [x] 5.1 修改 `DashboardQueryService.java`、`DashboardController.java` 和 `AuditLogRepository.java`/项目工作区 repositories：`projects()`、`activities()` 使用数据库分页、稳定排序和范围过滤，`stats()` 使用受控聚合，删除全量加载后内存 `slice`。
+- [x] 5.2 更新 `DashboardQueryServiceTest.java`、`DashboardControllerTest.java` 的大数据分页、空平台、固定 query-count 和 envelope 测试；运行 `cd backend && mvn -q -Dtest='DashboardQueryServiceTest,DashboardControllerTest' test`。
+- [x] 5.3 保持 `frontend/src/modules/dashboard/api.ts`、`stores/dashboard.store.ts`、`pages/DashboardPage.vue` 的 stats/projects/activities 独立 loading/error/retry，补充过期响应和单区域刷新测试；运行 dashboard Vitest、`npm run typecheck` 和 `npm run build`。
 
 ## 6. 项目 options 与剩余页面入口治理
 

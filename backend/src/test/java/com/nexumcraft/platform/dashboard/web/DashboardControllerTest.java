@@ -230,6 +230,25 @@ class DashboardControllerTest {
     }
 
     @Test
+    void shouldReturnDatabasePageMetadataForProjects() throws Exception {
+        String token = login("admin");
+        saveProject("工作台分页项目一");
+        saveProject("工作台分页项目二");
+
+        mockMvc.perform(get("/api/v1/dashboard/projects")
+                        .param("page", "2")
+                        .param("pageSize", "1")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.pageSize").value(1))
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.totalPages").value(2));
+    }
+
+    @Test
     void shouldRejectInvalidPagination() throws Exception {
         String token = login("admin");
 

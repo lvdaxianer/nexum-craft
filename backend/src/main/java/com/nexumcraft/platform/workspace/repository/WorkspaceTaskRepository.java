@@ -32,6 +32,23 @@ public interface WorkspaceTaskRepository extends JpaRepository<WorkspaceTask, UU
             @Param("workspaceIds") List<UUID> workspaceIds,
             @Param("statuses") List<WorkspaceTaskStatus> statuses);
 
+    @Query("select count(task.id) from WorkspaceTask task "
+            + "where task.platformId = :platformId and task.status in :statuses")
+    long countActiveByPlatformIdAndStatuses(
+            @Param("platformId") String platformId,
+            @Param("statuses") List<WorkspaceTaskStatus> statuses);
+
+    @Query("select count(task.id) from WorkspaceTask task "
+            + "join WorkspaceConfiguration workspace on workspace.id = task.workspaceId "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where task.platformId = :platformId and workspace.platformId = :platformId "
+            + "and project.platformId = :platformId and project.ownerId = :ownerId "
+            + "and task.status in :statuses")
+    long countActiveByPlatformIdAndProjectOwnerIdAndStatuses(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            @Param("statuses") List<WorkspaceTaskStatus> statuses);
+
     /** 批量任务统计的 Repository 投影。 */
     interface ActiveTaskCount {
         /** @return 工作区标识 */
