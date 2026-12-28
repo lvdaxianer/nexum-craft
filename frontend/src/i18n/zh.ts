@@ -1655,6 +1655,7 @@ export const zh: Record<string, string> = {
   'share.retry': '重试',
   'share.active': '有效',
   'share.expiresAt': '有效期至 {date}',
+  'share.preview': '打开预览',
   'share.copy': '复制地址',
   'share.copying': '复制中…',
   'share.copied': '共享地址已复制',

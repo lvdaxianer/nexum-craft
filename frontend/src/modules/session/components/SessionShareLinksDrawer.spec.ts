@@ -86,4 +86,30 @@ describe('SessionShareLinksDrawer', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('clipboard denied')
     expect(wrapper.get('[data-testid="share-copy-share-1"]').attributes('disabled')).toBeUndefined()
   })
+
+  it('keeps existing rows mounted while a refresh is pending and exposes preview access', async () => {
+    let resolveRefresh!: (value: shareApi.ArticleSharePage) => void
+    const firstPage = { ...page(), total: 2, totalPages: 2, hasNext: true }
+    const list = vi.spyOn(shareApi, 'listArticleSharesRequest')
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(new Promise<shareApi.ArticleSharePage>((resolve) => { resolveRefresh = resolve }))
+    const wrapper = mount(SessionShareLinksDrawer, {
+      props: { scope: { type: 'quick', id: 'quick-1' } },
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="share-preview-share-1"]').attributes()).toMatchObject({
+      href: 'https://example.test/share/share-1',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    })
+    const row = wrapper.find('[data-testid="share-row-share-1"]')
+    await wrapper.get('.share-pagination button:last-child').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(row.exists()).toBe(true)
+    resolveRefresh(page())
+    await flushPromises()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
 })

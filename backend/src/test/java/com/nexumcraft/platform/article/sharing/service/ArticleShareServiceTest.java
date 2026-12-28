@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.TestIds;
@@ -32,6 +33,55 @@ import org.junit.jupiter.api.Test;
 
 /** 验证受保护分享服务创建地址时复用当前快速会话工作区边界。 */
 class ArticleShareServiceTest {
+    /** 验证相同正文的重试只复用同一份文章快照。 */
+    @Test
+    void reusesOnlyTheSameSnapshotForAnIdempotentRetry() {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+        UUID sessionId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
+        when(workspace.getPath()).thenReturn("/safe/workspace");
+        ConversationSessionRepository sessions = mock(ConversationSessionRepository.class);
+        ConversationSessionWorkspaceRepository workspaces = mock(ConversationSessionWorkspaceRepository.class);
+        when(sessions.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaces.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), workspaceId))
+                .thenReturn(Optional.of(workspace));
+        WorkspaceArticleSnapshot snapshot = new WorkspaceArticleSnapshot(
+                "article.md", "文章", "# 新正文", "hash-new", 7);
+        WorkspaceMarkdownSnapshotService snapshotService = mock(WorkspaceMarkdownSnapshotService.class);
+        when(snapshotService.snapshot(Path.of("/safe/workspace"), "article.md", ""))
+                .thenReturn(snapshot);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        when(tokenCipher.issue()).thenReturn("new-token");
+        when(tokenCipher.digest("new-token")).thenReturn("new-digest");
+        when(tokenCipher.encrypt("new-token")).thenReturn("new-cipher");
+        when(tokenCipher.decrypt("new-cipher")).thenReturn("new-token");
+        when(tokenCipher.decrypt("cipher")).thenReturn("raw-token");
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        ArticleShare existing = share(Instant.now().plusSeconds(60));
+        when(repository.findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(
+                "platform-1", ArticleShareScopeType.QUICK_SESSION, sessionId,
+                "article.md", "hash-new", "request-1")).thenReturn(Optional.of(existing));
+        when(repository.saveAndFlush(any(ArticleShare.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        ArticleShareService service = new ArticleShareService(
+                repository, sessions, workspaces, mock(WorkspaceAccessPolicy.class),
+                snapshotService, tokenCipher, properties("https://cloud.example.com"));
+
+        ArticleShareResponse response = service.create(
+                actor, ArticleShareScopeType.QUICK_SESSION, sessionId,
+                new ArticleShareCreateRequest("article.md", ""), "request-1");
+
+        assertThat(response.publicUrl()).isEqualTo("https://cloud.example.com/share/articles/raw-token");
+        verify(repository).findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(
+                "platform-1", ArticleShareScopeType.QUICK_SESSION, sessionId,
+                "article.md", "hash-new", "request-1");
+    }
+
     @Test
     void createsSnapshotAndReturnsCopyablePublicUrl() {
         AuthenticatedUser actor = new AuthenticatedUser(
@@ -62,8 +112,8 @@ class ArticleShareServiceTest {
         when(tokenCipher.encrypt("raw-token")).thenReturn("ciphertext");
         when(tokenCipher.decrypt("ciphertext")).thenReturn("raw-token");
         ArticleShareRepository repository = mock(ArticleShareRepository.class);
-        when(repository.findFirstByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndIdempotencyKeyOrderByCreatedAtDesc(
-                any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(repository.findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(
+                any(), any(), any(), any(), any(), any())).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(ArticleShare.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         PlatformProperties properties = new PlatformProperties();
@@ -145,13 +195,20 @@ class ArticleShareServiceTest {
         return new ArticleShareService(repository, null, null, null, null, tokenCipher, properties);
     }
 
+    /** 创建带有公开地址配置的测试平台属性。 */
+    private PlatformProperties properties(String publicBaseUrl) {
+        PlatformProperties properties = new PlatformProperties();
+        properties.setPublicBaseUrl(publicBaseUrl);
+        return properties;
+    }
+
     private ArticleShare share(Instant expiresAt) {
         return ArticleShare.create(ArticleShareDraft.builder()
                 .platformId("platform-1").scopeType(ArticleShareScopeType.WORKSPACE_SESSION)
                 .scopeId(UUID.randomUUID()).workspaceId(UUID.randomUUID())
                 .sourcePath("references/design/article.md").title("文章")
                 .contentSnapshot("# 正文").contentHash("hash")
-                .tokenDigest("digest").tokenCiphertext("cipher")
+                .tokenDigest("d".repeat(64)).tokenCiphertext("cipher")
                 .expiresAt(expiresAt).actorId(TestIds.id(7L)).idempotencyKey("request-1").build());
     }
 
