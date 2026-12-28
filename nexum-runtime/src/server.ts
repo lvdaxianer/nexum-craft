@@ -5,6 +5,7 @@ import {
 } from "./attachment-resources"
 import { createFileAttachmentDataSource } from "./attachment-data-source"
 import { createPublishWorkspaceFilePreviewToolResolver } from "./article-share-tool"
+import { createArticleShareIntentGate } from "./article-share-intent"
 import { assertPersistenceBoundary } from "./persistence-boundary"
 import { createDeliveryRuntime, type RuntimeDatabaseConfig, type RuntimeModel } from "./runtime-factory"
 
@@ -21,6 +22,7 @@ const attachmentRoot = resolveAttachmentRoot()
 const attachmentMaxResourceBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES")
 const attachmentMaxChunkBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_CHUNK_BYTES")
 const platformApiUrl = required("NEXUM_PLATFORM_API_URL")
+const articleShareIntentGate = createArticleShareIntentGate()
 let serverBaseUrl: string | undefined
 const attachmentResources = createLoopbackAttachmentResources({
   baseUrl: () => serverBaseUrl,
@@ -35,7 +37,9 @@ const bundle = await createDeliveryRuntime(model, database, {
   toolResolvers: [createPublishWorkspaceFilePreviewToolResolver({
     platformBaseUrl: platformApiUrl,
     authToken,
+    isExplicitlyRequested: articleShareIntentGate.isExplicitlyRequested,
   })],
+  loopHooks: articleShareIntentGate.loopHooks,
 })
 const server = await startNexumServer({
   hostname: process.env.NEXUM_HOST ?? "127.0.0.1",

@@ -5,7 +5,7 @@ import {
   type NexumApplicationPluginRegistry,
   type NexumDefaultRuntime,
 } from "nexum-ai/application"
-import type { NexumAttachmentResourcePort, NexumToolResolver } from "nexum-ai/core"
+import type { NexumAttachmentResourcePort, NexumLoopHookPort, NexumToolResolver } from "nexum-ai/core"
 import { createAttachmentToolResolver } from "nexum-ai/function-calling/attachment"
 import type { AttachmentDataSourcePort } from "nexum-ai/function-calling/ports"
 import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
@@ -65,6 +65,7 @@ export type RuntimeToolOptions = {
   attachmentResources?: NexumAttachmentResourcePort
   attachmentDataSource?: AttachmentDataSourcePort
   toolResolvers?: readonly NexumToolResolver[]
+  loopHooks?: NexumLoopHookPort
 }
 
 export async function createDeliveryRuntime(
@@ -123,6 +124,7 @@ export async function createDeliveryRuntime(
         automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
         attachmentResources: options.attachmentResources,
         ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
+        ...(options.loopHooks ? { loopHooks: options.loopHooks } : {}),
       })
       Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
         messageStore: runtime.messageStore,
@@ -142,6 +144,7 @@ export async function createDeliveryRuntime(
       automaticLoopPluginIDs: DELIVERY_AUTOMATIC_PLUGIN_IDS,
       attachmentResources: options.attachmentResources,
       ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
+      ...(options.loopHooks ? { loopHooks: options.loopHooks } : {}),
     })
     Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
       messageStore: runtime.messageStore,
