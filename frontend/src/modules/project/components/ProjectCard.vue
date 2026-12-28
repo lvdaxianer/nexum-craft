@@ -87,7 +87,7 @@ function openProject(): void {
       <h2>{{ project.name }}</h2>
       <p>{{ project.description }}</p>
       <div class="project-card__meta">
-        <span>{{ t('ws.wsCount', { count: projectWorkspaces.length }) }}</span>
+        <span>{{ t('ws.wsCount', { count: project.workspaceCount }) }}</span>
         <span>{{ t('pj.memberCount', { count: project.memberCount }) }}</span>
         <span>{{ project.updatedAt }}</span>
       </div>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
-import { getProjectRequest, listProjectsRequest, updateProjectRepositoriesRequest } from './api'
+import { getProjectRequest, getProjectSummaryRequest, listProjectsRequest, updateProjectRepositoriesRequest } from './api'
 import { listWorkspacesRequest } from '@/modules/workspace/api'
 
 describe('scoped overlay API requests', () => {
@@ -27,6 +27,24 @@ describe('scoped overlay API requests', () => {
       method: 'GET',
       path: '/projects',
       query: { page: 2, size: 10, like: '压测', archived: false },
+    }))
+  })
+
+  it('normalizes project cards without detail-only model payloads', async () => {
+    const page = await listProjectsRequest()
+
+    expect(page.items[0]).toMatchObject({ workspaceCount: 3, memberCount: 12 })
+    expect(page.items[0].textModelId).toBe('')
+    expect(page.items[0].textModel).toBeUndefined()
+  })
+
+  it('loads project tab counts through the independent summary endpoint', async () => {
+    const summary = await getProjectSummaryRequest()
+
+    expect(summary).toEqual({ activeCount: 3, archivedCount: 0 })
+    expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'GET',
+      path: '/projects/summary',
     }))
   })
 

@@ -68,6 +68,21 @@ describe('project store api lifecycle', () => {
     requestSpy.mockRestore()
   })
 
+  it('keeps cards when the independent summary request fails and can retry it', async () => {
+    const store = useProjectStore()
+    await expect(store.loadProjects()).resolves.toBe(true)
+    const firstProjectId = store.projectState[0].id
+    mockApiControl.failNext('/projects/summary', new ApiError(503, 'SUMMARY_UNAVAILABLE', '项目汇总暂不可用'))
+
+    await expect(store.loadProjectSummary()).resolves.toBe(false)
+
+    expect(store.projectState[0].id).toBe(firstProjectId)
+    expect(store.summaryErrorMessage).toContain('项目汇总暂不可用')
+    await expect(store.loadProjectSummary()).resolves.toBe(true)
+    expect(store.summaryErrorMessage).toBe('')
+    expect(store.activeTotal).toBe(3)
+  })
+
   it('creates a project with both selected model ids', async () => {
     const store = useProjectStore()
 

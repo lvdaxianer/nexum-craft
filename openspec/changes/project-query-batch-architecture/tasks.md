@@ -13,14 +13,14 @@
 
 ## 2. Frontend project cards, summary, and independent states
 
-- [ ] 2.1 Add API RED tests for card-list mapping and summary envelope unwrapping; verify with `cd frontend && npm run test:unit -- src/modules/project/api.spec.ts`.
-- [ ] 2.2 Add store RED tests for server workspace counts, independent summary state, summary failure isolation, and stale-list response rejection; verify with `cd frontend && npm run test:unit -- src/modules/project/stores/project.store.spec.ts`.
-- [ ] 2.3 Add page RED tests for parallel entry loads, cards-before-summary rendering, summary-only retry, and closed-drawer request absence; verify with focused project page/drawer tests.
-- [ ] 2.4 Implement typed summary API and card-only list mapping while preserving HTTP/mock envelope behavior; verify API tests pass.
-- [ ] 2.5 Implement independent card/summary store state and current-query stale-response protection; verify store tests pass.
-- [ ] 2.6 Update the project page for independent loading/error/retry and preserve URL filtering, pagination, empty, and stale-response behavior; verify page tests pass.
-- [ ] 2.7 Make the project card render the server-provided `workspaceCount` and preserve existing navigation/member semantics; verify component/page tests pass.
-- [ ] 2.8 Run `cd frontend && npm run typecheck && npm run build`; record clean type/build output before committing the frontend task.
+- [x] 2.1 Add API RED tests for card-list mapping and summary envelope unwrapping; verified with focused API tests.
+- [x] 2.2 Add store RED tests for server workspace counts, independent summary state, summary failure isolation, and stale-list response rejection; verified with focused store tests.
+- [x] 2.3 Add page RED tests for parallel entry loads, cards-before-summary rendering, summary-only retry, and closed-drawer request absence; verified with focused page/drawer tests.
+- [x] 2.4 Implement typed summary API and card-only list mapping while preserving HTTP/mock envelope behavior; verified API tests and mock contract coverage.
+- [x] 2.5 Implement independent card/summary store state and current-query stale-response protection; verified store tests and lifecycle refresh behavior.
+- [x] 2.6 Update the project page for independent loading/error/retry and preserve URL filtering, pagination, empty, and stale-response behavior; verified page tests.
+- [x] 2.7 Make the project card render the server-provided `workspaceCount` and preserve existing navigation/member semantics; verified component/page tests.
+- [x] 2.8 Run frontend typecheck, production build, and full unit suite; `vue-tsc --noEmit`, `vite build`, and `npm run test:unit` passed (132 files, 667 tests).
 
 ## 3. Platform layout boundary and cross-module verification
 

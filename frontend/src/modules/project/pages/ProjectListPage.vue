@@ -15,7 +15,7 @@ import { DEFAULT_PROJECT_PAGE, DEFAULT_PROJECT_PAGE_SIZE } from '../api'
 const { t } = useI18n()
 
 const store = useProjectStore()
-const { activeTotal, archivedTotal, projectPage, projectState } = storeToRefs(store)
+const { activeTotal, archivedTotal, isSummaryRefreshing, projectPage, projectState, summaryErrorMessage, summaryLoaded } = storeToRefs(store)
 const route = useRoute()
 const router = useRouter()
 
@@ -96,6 +96,16 @@ function refreshCurrentPage(): void {
   void loadCurrentPage(projectPage.value.page || DEFAULT_PROJECT_PAGE)
 }
 
+/**
+ * 仅重试项目页签汇总，不重新请求卡片列表。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function retryProjectSummary(): void {
+  void store.loadProjectSummary()
+}
+
 onBeforeUnmount(() => {
   if (keywordSyncTimer) clearTimeout(keywordSyncTimer)
 })
@@ -128,6 +138,7 @@ watch(() => route.query.page, (value) => {
 
 onMounted(() => {
   void loadCurrentPage(requestedPage)
+  void store.loadProjectSummary()
   const drawerTarget = typeof route.query.drawer === 'string' ? route.query.drawer : ''
   if (drawerTarget) {
     drawerProjectId.value = drawerTarget
@@ -155,8 +166,8 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
 
     <section class="project-toolbar" :aria-label="t('pj.toolbarAria')">
       <span class="project-filter" role="tablist" :aria-label="t('pj.filterAria')">
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="switchProjectFilter('active')">{{ t('pj.activeFilter') }} <strong>{{ activeTotal }}</strong></button>
-        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="switchProjectFilter('archived')">{{ t('pj.archivedFilter') }} <strong>{{ archivedTotal }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'active' }" type="button" data-testid="project-filter-active" @click="switchProjectFilter('active')">{{ t('pj.activeFilter') }} <strong>{{ summaryLoaded ? activeTotal : '…' }}</strong></button>
+        <button class="project-filter__item" :class="{ 'project-filter__item--on': projectFilter === 'archived' }" type="button" data-testid="project-filter-archived" @click="switchProjectFilter('archived')">{{ t('pj.archivedFilter') }} <strong>{{ summaryLoaded ? archivedTotal : '…' }}</strong></button>
       </span>
       <ElInput
         class="project-search"
@@ -173,6 +184,7 @@ function openDrawer(projectId: string, tab: 'workspaces' | 'members' | 'settings
     </section>
 
     <p v-if="store.errorMessage" class="inline-error" role="alert">{{ store.errorMessage }} <ElButton link type="primary" @click="refreshCurrentPage">{{ t('common.retry') }}</ElButton></p>
+    <p v-if="summaryErrorMessage" class="inline-error" data-testid="project-summary-error" role="alert">{{ summaryErrorMessage }} <ElButton link type="primary" data-testid="project-summary-retry" :disabled="isSummaryRefreshing" @click="retryProjectSummary">{{ isSummaryRefreshing ? t('common.refreshing') : t('common.retry') }}</ElButton></p>
 
     <ListSkeleton v-if="store.isRefreshing && !projectState.length" variant="card" />
     <section v-else-if="visibleProjects.length" class="project-grid" :aria-label="t('pj.projectsAria')">
