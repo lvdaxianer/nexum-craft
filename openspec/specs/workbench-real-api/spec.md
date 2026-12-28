@@ -7,7 +7,7 @@
 
 ### Requirement: Dashboard aggregates persisted resources
 
-系统 SHALL 从当前平台的项目、工作区和任务数据聚合工作台统计、项目摘要和活动记录，不得返回静态 fixture 数据。
+系统 SHALL 从当前平台的项目、工作区和任务数据聚合工作台统计、项目摘要和活动记录，不得返回静态 fixture 数据。统计卡片、项目摘要和活动记录 SHALL 由三个独立的模块接口提供；统计和项目聚合 SHALL 先批量读取所需数据，再在内存中聚合，禁止按单个工作区循环查询任务。
 
 #### Scenario: Dashboard reflects persisted counts
 
@@ -18,6 +18,16 @@
 
 - **WHEN** 当前平台没有项目或工作区
 - **THEN** 系统返回零值统计和空列表，前端展示明确空状态而不是示例项目
+
+#### Scenario: Dashboard modules query independently
+
+- **WHEN** 用户打开工作台
+- **THEN** 统计卡片、最近项目和最近动态分别请求各自的工作台接口，一个模块的响应或失败不得阻塞其他模块
+
+#### Scenario: Statistics aggregate tasks in batch
+
+- **WHEN** 统计接口需要计算多个工作区的运行中任务
+- **THEN** 系统批量读取相关任务结果并在内存中聚合 `QUEUED` 和 `PROCESSING` 状态，不得为每个工作区单独发起任务查询
 
 ### Requirement: Coding workspace reads and writes real files
 
@@ -59,7 +69,7 @@
 
 ### Requirement: Runtime pages use API states instead of fixture fallback
 
-HTTP 模式下，工作台、项目、工作区和代码工作台页面 SHALL 只展示接口返回的数据，并分别处理加载中、空数据、错误和重试状态。
+HTTP 模式下，工作台、项目、工作区和代码工作台页面 SHALL 只展示接口返回的数据，并分别处理加载中、空数据、错误和重试状态。工作台的统计、项目和活动模块 SHALL 分别维护自己的加载和错误状态。
 
 #### Scenario: API returns an empty result
 
@@ -70,6 +80,16 @@ HTTP 模式下，工作台、项目、工作区和代码工作台页面 SHALL �
 
 - **WHEN** 真实接口失败
 - **THEN** 页面保留错误提示和重试操作，重试成功后用接口数据替换错误状态
+
+#### Scenario: One dashboard module fails
+
+- **WHEN** 最近动态接口失败而统计或最近项目接口成功
+- **THEN** 最近动态模块显示自己的错误和重试操作，其他已成功模块继续显示数据
+
+#### Scenario: Dashboard modules show independent skeletons
+
+- **WHEN** 工作台三个接口处于不同的加载阶段
+- **THEN** 每个模块只显示自己的骨架屏或已加载内容，不因其他模块仍在请求而隐藏已完成模块
 
 ### Requirement: Coding workspace files can be deleted safely
 
