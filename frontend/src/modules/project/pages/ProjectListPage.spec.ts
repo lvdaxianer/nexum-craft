@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import { useProjectStore } from '../stores/project.store'
 import ProjectListPage from './ProjectListPage.vue'
@@ -17,6 +18,7 @@ vi.mock('vue-router', () => ({
 
 describe('ProjectListPage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     resetMockApi()
     mockApiControl.setDelay(0)
     routeState.query = {}
@@ -60,6 +62,47 @@ describe('ProjectListPage', () => {
     }))
   })
 
+  it('loads cards and summary independently and retries only the failed summary', async () => {
+    mockApiControl.failNext('/projects/summary', new ApiError(503, 'SUMMARY_UNAVAILABLE', '汇总接口失败'))
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+    expect(wrapper.findAll('.project-card')).toHaveLength(3)
+    expect(wrapper.get('[data-testid="project-summary-error"]').text()).toContain('汇总接口失败')
+    const listCallsBeforeRetry = requestSpy.mock.calls.filter(([request]) => request.path === '/projects').length
+
+    await wrapper.get('[data-testid="project-summary-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(requestSpy.mock.calls.filter(([request]) => request.path === '/projects').length).toBe(listCallsBeforeRetry)
+    expect(requestSpy.mock.calls.filter(([request]) => request.path === '/projects/summary').length).toBe(2)
+  })
+
+  it('renders cards while a slow summary request is still pending', async () => {
+    const originalRequest = mockApiTransport.request
+    const requestSpy = vi.spyOn(mockApiTransport, 'request').mockImplementation(async (request) => {
+      if (request.path === '/projects/summary') await new Promise((resolve) => setTimeout(resolve, 200))
+      return originalRequest.call(mockApiTransport, request)
+    })
+    const wrapper = mount(ProjectListPage, {
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await vi.waitFor(() => expect(wrapper.findAll('.project-card')).toHaveLength(3))
+    expect(wrapper.get('[data-testid="project-filter-active"] strong').text()).toBe('…')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="project-filter-active"] strong').text()).toBe('3'))
+    requestSpy.mockRestore()
+  })
+
   it('updates the URL, matches names only, and clears the keyword filter', async () => {
     routeState.query = { source: 'keep' }
     const wrapper = mount(ProjectListPage, {
@@ -72,7 +115,7 @@ describe('ProjectListPage', () => {
     await flushPromises()
     await wrapper.get('input[data-testid="project-keyword-input"]').setValue('payment')
     await vi.waitFor(() => expect(routerReplace).toHaveBeenLastCalledWith({ query: { source: 'keep', like: 'payment' } }))
-    expect(wrapper.get('.list-empty').text()).toContain('没有匹配的项目')
+    await vi.waitFor(() => expect(wrapper.get('.list-empty').text()).toContain('没有匹配的项目'))
     expect(wrapper.text()).not.toContain('支付流程探索')
 
     await wrapper.get('[data-testid="project-keyword-clear"]').trigger('click')

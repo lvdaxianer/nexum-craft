@@ -23,6 +23,7 @@ import { createAuthHandlers } from './auth.handlers'
 import { createSessionMonitorHandlers } from './session-monitor.handlers'
 import { createAuditHandlers } from './audit.handlers'
 const PROJECT_PATH = /^\/projects$/
+const PROJECT_SUMMARY_PATH = /^\/projects\/summary$/
 const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
 const PROJECT_METADATA_PATH = /^\/projects\/([^/]+)\/metadata$/
 const PROJECT_PROVISION_PATH = /^\/projects\/provision$/
@@ -571,11 +572,38 @@ function handleListProjects(request: ApiRequest, database: MockDatabase) {
   })
   const start = (page - 1) * pageSize
   return {
-    items: clone(filtered.slice(start, start + pageSize)),
+    items: clone(filtered.slice(start, start + pageSize).map((project) => ({
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      scenario: project.scenario,
+      type: project.type,
+      source: project.source,
+      workspaceCount: database.workspaces.filter((workspace) => workspace.projectId === project.id && !workspace.archived).length,
+      memberCount: project.memberCount,
+      updatedAt: project.updatedAt,
+      archived: Boolean(project.archived),
+      accent: project.accent,
+    }))),
     page,
     pageSize,
     total: filtered.length,
     totalPages: filtered.length === 0 ? 0 : Math.ceil(filtered.length / pageSize),
+  }
+}
+
+/**
+ * 处理项目页签汇总请求。
+ * @param _request 项目汇总请求
+ * @param database Mock 数据库
+ * @return 未归档与已归档项目数量
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function handleProjectSummary(_request: ApiRequest, database: MockDatabase) {
+  return {
+    activeCount: database.projects.filter((project) => !project.archived).length,
+    archivedCount: database.projects.filter((project) => Boolean(project.archived)).length,
   }
 }
 
@@ -1732,6 +1760,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'PUT', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'DELETE', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'GET', pattern: PROJECT_PATH, handler: handleListProjects },
+    { method: 'GET', pattern: PROJECT_SUMMARY_PATH, handler: handleProjectSummary },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },
     { method: 'PUT', pattern: PROJECT_ID_PATH, handler: handleProjectUpdate },

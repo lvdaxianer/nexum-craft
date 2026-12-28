@@ -104,6 +104,14 @@ export interface ProjectPage {
   totalPages: number
 }
 
+/**
+ * 项目页签汇总数量。
+ */
+export interface ProjectSummary {
+  activeCount: number
+  archivedCount: number
+}
+
 interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
   id: string
   textModelId?: string
@@ -166,6 +174,16 @@ export function listProjectsRequest(query: ProjectListQuery = {}): Promise<Proje
     total: result.total,
     totalPages: result.totalPages,
   }))
+}
+
+/**
+ * 获取项目页签汇总数量。
+ * @return 未归档与已归档项目数量
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+export function getProjectSummaryRequest(): Promise<ProjectSummary> {
+  return apiClient.get<ProjectSummary>('/projects/summary')
 }
 
 /**
