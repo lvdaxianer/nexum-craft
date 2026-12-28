@@ -70,7 +70,6 @@ public class DefaultConversationSessionRuntimeProvisioner
      */
     @Override
     public void syncCurrentModels(AuthenticatedUser actor, ConversationSessionWorkspace workspace) {
-        checkedPath(workspace.getPath());
         sessionGateway.syncModels(buildRequest(actor, workspace, null));
     }
 
