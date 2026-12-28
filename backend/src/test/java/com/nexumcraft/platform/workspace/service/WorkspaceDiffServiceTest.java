@@ -116,12 +116,14 @@ class WorkspaceDiffServiceTest {
                 .containsExactly("added.md", "changed.txt", "image.bin", "removed.txt");
         WorkspaceDiffFileResponse changed = response.items().get(1);
         assertThat(changed.changeType()).isEqualTo("modified");
-        assertThat(changed.addLines()).isEqualTo(1);
+        assertThat(changed.addLines()).isZero();
         assertThat(changed.delLines()).isEqualTo(0);
+        assertThat(changed.contentDeferred()).isTrue();
         WorkspaceDiffFileResponse binary = response.items().get(2);
-        assertThat(binary.binary()).isTrue();
+        assertThat(binary.binary()).isFalse();
         assertThat(binary.sizeFrom()).isEqualTo(4);
         assertThat(binary.sizeTo()).isEqualTo(5);
+        org.mockito.Mockito.verify(blobStore, org.mockito.Mockito.never()).open(any(), any());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.project.material.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,9 @@ import com.nexumcraft.platform.project.service.ProjectException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +80,29 @@ class ProjectMaterialServiceTest {
                 org.mockito.ArgumentMatchers.eq(com.nexumcraft.platform.project.material.domain.ProjectMaterialStatus.ACTIVE),
                 org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.eq("财务"),
                 org.mockito.ArgumentMatchers.eq("pdf"), org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
+    void pagesAiSearchInDatabaseInsteadOfLoadingAllMaterials() {
+        when(repository.findAll(org.mockito.ArgumentMatchers.any(
+                org.springframework.data.jpa.domain.Specification.class),
+                org.mockito.ArgumentMatchers.any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of()));
+
+        var result = service.searchForAi(actor, PROJECT_ID, "接口", " 技术资料 ",
+                java.util.List.of("API"), 3, 10);
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.page()).isEqualTo(3);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAll(org.mockito.ArgumentMatchers.any(
+                org.springframework.data.jpa.domain.Specification.class), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
+        verify(repository, org.mockito.Mockito.never()).search(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(Pageable.unpaged()));
     }
 
     @Test

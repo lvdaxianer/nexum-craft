@@ -12,9 +12,12 @@ import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiErrorCode;
 import com.nexumcraft.platform.common.config.PlatformProperties;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
+import com.nexumcraft.platform.workspace.domain.WorkspaceBlobObject;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersion;
+import com.nexumcraft.platform.workspace.domain.WorkspaceVersionFile;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionKind;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
+import com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
 import com.nexumcraft.platform.workspace.web.WorkspaceVersionCreateRequest;
@@ -28,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 /**
  * 验证 baseline/manual 版本上限、无变化和不可变边界。
@@ -46,6 +51,7 @@ class WorkspaceVersionLifecycleServiceTest {
     private WorkspaceRepository workspaceRepository;
     private WorkspaceVersionRepository versionRepository;
     private WorkspaceVersionFileRepository fileRepository;
+    private WorkspaceBlobObjectRepository blobRepository;
     private WorkspaceManifestBuilder manifestBuilder;
     private WorkspaceVersionManifestStore manifestStore;
     private WorkspaceBlobStore blobStore;
@@ -65,13 +71,14 @@ class WorkspaceVersionLifecycleServiceTest {
         workspaceRepository = Mockito.mock(WorkspaceRepository.class);
         versionRepository = Mockito.mock(WorkspaceVersionRepository.class);
         fileRepository = Mockito.mock(WorkspaceVersionFileRepository.class);
+        blobRepository = Mockito.mock(WorkspaceBlobObjectRepository.class);
         manifestBuilder = Mockito.mock(WorkspaceManifestBuilder.class);
         manifestStore = Mockito.mock(WorkspaceVersionManifestStore.class);
         blobStore = Mockito.mock(WorkspaceBlobStore.class);
         properties = new WorkspaceVersionProperties();
         service = new WorkspaceVersionLifecycleService(platformProperties, accessPolicy,
-                workspaceRepository, versionRepository, fileRepository, manifestBuilder,
-                manifestStore, blobStore, properties);
+                workspaceRepository, versionRepository, fileRepository, blobRepository,
+                manifestBuilder, manifestStore, blobStore, properties);
         workspace = Mockito.mock(WorkspaceConfiguration.class);
         when(workspace.getId()).thenReturn(WORKSPACE_ID);
         Path references = workspaceRoot.resolve("references");
@@ -147,6 +154,30 @@ class WorkspaceVersionLifecycleServiceTest {
                 PLATFORM_ID, WORKSPACE_ID, manual.getId())).thenReturn(Optional.of(manual));
         service.delete(WORKSPACE_ID, manual.getId());
         verify(manifestStore).release(PLATFORM_ID, manual);
+    }
+
+    @Test
+    void shouldBatchBlobMetadataForManifestPageAndSkipEmptyPage() {
+        WorkspaceVersion version = version(WorkspaceVersionKind.MANUAL, 2, NEW_HASH);
+        UUID versionId = version.getId();
+        String hash = "b".repeat(64);
+        WorkspaceVersionFile file = WorkspaceVersionFile.create(versionId, "a.md", hash, 12);
+        when(versionRepository.findByPlatformIdAndWorkspaceIdAndId(
+                PLATFORM_ID, WORKSPACE_ID, versionId)).thenReturn(Optional.of(version));
+        when(fileRepository.findByVersionId(eq(versionId), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(file), PageRequest.of(0, 50), 1));
+        when(blobRepository.findByPlatformIdAndHashIn(PLATFORM_ID, List.of(hash)))
+                .thenReturn(List.of(WorkspaceBlobObject.create(PLATFORM_ID, hash, 12)));
+
+        assertThat(service.detail(WORKSPACE_ID, versionId, 0, 50).files().get(0).blobIndexed())
+                .isTrue();
+        verify(blobRepository).findByPlatformIdAndHashIn(PLATFORM_ID, List.of(hash));
+
+        Mockito.reset(blobRepository);
+        when(fileRepository.findByVersionId(eq(versionId), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 50), 1));
+        assertThat(service.detail(WORKSPACE_ID, versionId, 1, 50).files()).isEmpty();
+        verify(blobRepository, never()).findByPlatformIdAndHashIn(any(), any());
     }
 
     /** 配置自动轮转时只淘汰最旧的 manual，不触碰 baseline。 */

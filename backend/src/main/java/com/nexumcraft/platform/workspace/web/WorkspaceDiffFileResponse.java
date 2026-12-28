@@ -9,5 +9,6 @@ public record WorkspaceDiffFileResponse(
         long sizeFrom,
         long sizeTo,
         boolean binary,
-        boolean truncated) {
+        boolean truncated,
+        boolean contentDeferred) {
 }

@@ -21,10 +21,12 @@ import com.nexumcraft.platform.project.service.ProjectException;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -200,20 +202,14 @@ public class ProjectMaterialService {
                                                                     int page, int pageSize) {
         findVisibleProject(actor, projectId);
         Pageable pageable = pageable(page, pageSize);
-        Page<ProjectMaterial> materials = repository.search(actor.platformId(), projectId,
-                ProjectMaterialStatus.ACTIVE, normalizeKeyword(keyword), Pageable.unpaged());
+        Page<ProjectMaterial> materials = repository.findAll(aiSearchSpecification(
+                actor.platformId(), projectId, normalizeKeyword(keyword), normalizeGroup(groupName), tags), pageable);
         List<ProjectMaterialSearchResponse> matches = materials.getContent().stream()
-                .filter(ProjectMaterial::isAiSearchable)
-                .filter(material -> groupName == null || groupName.isBlank()
-                        || groupName.equals(material.getGroupName()))
-                .filter(material -> containsTag(material, tags))
                 .map(material -> ProjectMaterialSearchResponse.from(material,
                         parseTags(material.getTagsJson()), snippet(material, keyword)))
                 .toList();
-        int fromIndex = (int) Math.min(pageable.getOffset(), matches.size());
-        int toIndex = Math.min(fromIndex + pageable.getPageSize(), matches.size());
-        return PageResponse.of(matches.subList(fromIndex, toIndex), pageable.getPageNumber() + 1,
-                pageable.getPageSize(), matches.size());
+        return PageResponse.of(matches, pageable.getPageNumber() + 1, pageable.getPageSize(),
+                materials.getTotalElements());
     }
 
     /** 读取 AI 搜索结果对应的正常资料正文。 */
@@ -288,6 +284,39 @@ public class ProjectMaterialService {
         return groupName.trim();
     }
 
+    /** 构造 AI 搜索条件，确保可见性、分组和标签过滤都在数据库分页前完成。 */
+    private Specification<ProjectMaterial> aiSearchSpecification(
+            String platformId, UUID projectId, String keyword, String groupName, List<String> tags) {
+        return (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new java.util.ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("platformId"), platformId));
+            predicates.add(criteriaBuilder.equal(root.get("projectId"), projectId));
+            predicates.add(criteriaBuilder.equal(root.get("status"), ProjectMaterialStatus.ACTIVE));
+            predicates.add(criteriaBuilder.isTrue(root.get("aiSearchable")));
+            if (!keyword.isEmpty()) {
+                String pattern = "%" + keyword + "%";
+                predicates.add(criteriaBuilder.or(
+                        criteriaBuilder.like(criteriaBuilder.lower(root.get("title")), pattern),
+                        criteriaBuilder.like(criteriaBuilder.lower(root.get("content")), pattern),
+                        criteriaBuilder.like(criteriaBuilder.lower(
+                                criteriaBuilder.coalesce(root.get("groupName"), "")), pattern),
+                        criteriaBuilder.like(criteriaBuilder.lower(root.get("tagsJson")), pattern)));
+            }
+            if (groupName != null && !groupName.isBlank()) {
+                predicates.add(criteriaBuilder.equal(root.get("groupName"), groupName));
+            }
+            if (tags != null) {
+                for (String tag : tags.stream().filter(tag -> tag != null && !tag.isBlank()).toList()) {
+                    String escaped = tag.trim().replace("\\", "\\\\")
+                            .replace("%", "\\%").replace("_", "\\_");
+                    predicates.add(criteriaBuilder.like(root.get("tagsJson"),
+                            "%\"" + escaped + "\"%", '\\'));
+                }
+            }
+            return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
     private String stripExtension(String filename) {
         String value = filename.trim();
         int dot = value.lastIndexOf('.');
@@ -317,13 +346,6 @@ public class ProjectMaterialService {
         } catch (JsonProcessingException exception) {
             return List.of();
         }
-    }
-
-    /** 判断资料是否包含所有筛选标签。 */
-    private boolean containsTag(ProjectMaterial material, List<String> tags) {
-        if (tags == null || tags.isEmpty()) return true;
-        List<String> current = parseTags(material.getTagsJson());
-        return tags.stream().allMatch(current::contains);
     }
 
     /** 根据关键词生成有限长度的正文摘要。 */

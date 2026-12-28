@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,7 +16,8 @@ import org.springframework.data.repository.query.Param;
  * @author lvdaxianer@yeah.net
  * @date 2026-12-24
  */
-public interface ProjectMaterialRepository extends JpaRepository<ProjectMaterial, UUID> {
+public interface ProjectMaterialRepository extends JpaRepository<ProjectMaterial, UUID>,
+        JpaSpecificationExecutor<ProjectMaterial> {
     /** 按项目、状态和关键字分页查询资料。 */
     @Query("""
             select material from ProjectMaterial material

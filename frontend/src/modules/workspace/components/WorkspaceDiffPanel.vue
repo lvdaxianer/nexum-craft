@@ -64,7 +64,8 @@ function formatBytes(value: number) { return value < 1024 ? `${value} B` : `${(v
       <button v-for="file in diffResponse.items" v-else :key="file.path" :data-testid="`workspace-diff-file-${file.path}`" class="workspace-diff-file" :class="{ 'is-selected': selectedPath === file.path }" type="button" @click="diff.selectFile(file.path)">
         <span class="workspace-diff-file__type" :class="`is-${file.changeType}`">{{ file.changeType === 'added' ? t('ws.changeAdded') : file.changeType === 'deleted' ? t('ws.changeDeleted') : t('ws.changeModified') }}</span>
         <span class="workspace-diff-file__path">{{ file.path }}</span>
-        <span v-if="file.binary" class="workspace-diff-file__meta">{{ t('ws.binaryMeta', { from: formatBytes(file.sizeFrom), to: formatBytes(file.sizeTo) }) }}</span>
+        <span v-if="file.contentDeferred" class="workspace-diff-file__meta">{{ t('ws.diffOpenToInspect') }} · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
+        <span v-else-if="file.binary" class="workspace-diff-file__meta">{{ t('ws.binaryMeta', { from: formatBytes(file.sizeFrom), to: formatBytes(file.sizeTo) }) }}</span>
         <span v-else class="workspace-diff-file__meta">+{{ file.addLines }} −{{ file.delLines }} · {{ formatBytes(file.sizeFrom) }} → {{ formatBytes(file.sizeTo) }}</span>
       </button>
     </div>

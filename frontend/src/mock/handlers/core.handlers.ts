@@ -1117,8 +1117,8 @@ function handleVersionDetail(request: ApiRequest, database: MockDatabase): Works
   const version = database.versions[workspaceId]?.find((item) => item.id === match?.[2])
   if (!version) throw new ApiError(404, 'NOT_FOUND', '版本不存在')
   const files: WorkspaceVersionFile[] = [
-    { path: '需求说明.md', blobHash: `${version.manifestHash}-a`, sizeBytes: 140 },
-    { path: '流程图.json', blobHash: `${version.manifestHash}-b`, sizeBytes: 80 },
+    { path: '需求说明.md', blobHash: `${version.manifestHash}-a`, sizeBytes: 140, blobIndexed: true },
+    { path: '流程图.json', blobHash: `${version.manifestHash}-b`, sizeBytes: 80, blobIndexed: true },
   ]
   const page = Number(request.query?.page ?? 0)
   const size = Number(request.query?.size ?? 50)
@@ -1152,8 +1152,8 @@ function diffFilesFor(request: ApiRequest): WorkspaceDiffFile[] {
   const to = String(request.query?.to || '')
   if (from === to) return []
   return [
-    { path: '需求说明.md', changeType: 'modified', addLines: 2, delLines: 1, sizeFrom: 140, sizeTo: 178, binary: false, truncated: false },
-    { path: '流程图.json', changeType: 'added', addLines: 4, delLines: 0, sizeFrom: 0, sizeTo: 80, binary: false, truncated: false },
+    { path: '需求说明.md', changeType: 'modified', addLines: 0, delLines: 0, sizeFrom: 140, sizeTo: 178, binary: false, truncated: false, contentDeferred: true },
+    { path: '流程图.json', changeType: 'added', addLines: 0, delLines: 0, sizeFrom: 0, sizeTo: 80, binary: false, truncated: false, contentDeferred: true },
   ]
 }
 

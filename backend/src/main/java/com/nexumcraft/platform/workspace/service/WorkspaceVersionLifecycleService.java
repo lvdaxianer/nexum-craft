@@ -8,6 +8,8 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceVersion;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionDraft;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionFile;
 import com.nexumcraft.platform.workspace.domain.WorkspaceVersionKind;
+import com.nexumcraft.platform.workspace.domain.WorkspaceBlobObject;
+import com.nexumcraft.platform.workspace.repository.WorkspaceBlobObjectRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionFileRepository;
 import com.nexumcraft.platform.workspace.repository.WorkspaceVersionRepository;
@@ -23,8 +25,11 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.HexFormat;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -44,6 +49,7 @@ public class WorkspaceVersionLifecycleService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceVersionRepository versionRepository;
     private final WorkspaceVersionFileRepository fileRepository;
+    private final WorkspaceBlobObjectRepository blobRepository;
     private final WorkspaceManifestBuilder manifestBuilder;
     private final WorkspaceVersionManifestStore manifestStore;
     private final WorkspaceBlobStore blobStore;
@@ -56,6 +62,7 @@ public class WorkspaceVersionLifecycleService {
             WorkspaceRepository workspaceRepository,
             WorkspaceVersionRepository versionRepository,
             WorkspaceVersionFileRepository fileRepository,
+            WorkspaceBlobObjectRepository blobRepository,
             WorkspaceManifestBuilder manifestBuilder,
             WorkspaceVersionManifestStore manifestStore,
             WorkspaceBlobStore blobStore,
@@ -65,6 +72,7 @@ public class WorkspaceVersionLifecycleService {
         this.workspaceRepository = workspaceRepository;
         this.versionRepository = versionRepository;
         this.fileRepository = fileRepository;
+        this.blobRepository = blobRepository;
         this.manifestBuilder = manifestBuilder;
         this.manifestStore = manifestStore;
         this.blobStore = blobStore;
@@ -131,9 +139,14 @@ public class WorkspaceVersionLifecycleService {
         WorkspaceVersion version = findVisibleVersion(workspaceId, versionId);
         Page<WorkspaceVersionFile> files = fileRepository.findByVersionId(versionId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "path")));
+        Map<String, WorkspaceBlobObject> blobs = files.isEmpty() ? Map.of() : blobRepository
+                .findByPlatformIdAndHashIn(platformId(), files.getContent().stream()
+                        .map(WorkspaceVersionFile::getBlobHash).distinct().toList()).stream()
+                .collect(Collectors.toMap(WorkspaceBlobObject::getHash, Function.identity()));
         return new WorkspaceVersionDetailResponse(
                 WorkspaceVersionSummaryResponse.from(version),
-                files.getContent().stream().map(WorkspaceVersionFileResponse::from).toList(),
+                files.getContent().stream().map(file -> WorkspaceVersionFileResponse.from(file,
+                        blobs.containsKey(file.getBlobHash()))).toList(),
                 page, size, files.getTotalElements(), files.getTotalPages());
     }
 

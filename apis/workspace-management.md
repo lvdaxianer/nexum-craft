@@ -647,7 +647,7 @@ curl --request POST 'http://localhost:8080/api/v1/workspaces/<WORKSPACE_ID>/mate
 {"scopeDir":"references","label":"支付流程初版"}
 ```
 
-成功返回 `201` 及版本摘要；当前内容与最近版本一致时返回 `409 NO_CHANGES`。摘要包含 `versionNo`、`kind`、`fileCount`、`totalBytes`、`manifestHash`、`createdBy` 和 `createdAt`。版本详情的 `files` 使用 `page`/`size` 分页，条目只暴露相对路径、blob hash 和文件大小，不返回物理目录。
+成功返回 `201` 及版本摘要；当前内容与最近版本一致时返回 `409 NO_CHANGES`。摘要包含 `versionNo`、`kind`、`fileCount`、`totalBytes`、`manifestHash`、`createdBy` 和 `createdAt`。版本详情的 `files` 使用 `page`/`size` 分页，条目只暴露相对路径、blob hash、文件大小和 `blobIndexed` 元数据，不返回物理目录；服务先分页读取 manifest，再按当前页 hash 批量读取 blob 索引，空页不执行 blob 查询。
 
 版本数量由 `nexum.workspace.version.max-count` 控制，默认值为 5，统计范围为 baseline+manual。默认 `nexum.workspace.version.on-limit=manual`：达到上限时返回 `409 VERSION_LIMIT_REACHED`，错误详情包含现有版本号，客户端选择一个 manual 调用删除接口后再生成。配置为 `auto-rotate` 时，服务端自动淘汰最旧的 manual；baseline 永远不能淘汰。
 
@@ -680,7 +680,7 @@ GET /api/v1/workspaces/{workspaceId}/diff
     ?scopeDir=references&from=v1&to=current&page=0&size=50
 ```
 
-返回 `added`、`modified`、`deleted` 文件及 `sizeFrom`、`sizeTo`。文本文件返回 `addLines`、`delLines`；二进制文件返回 `binary=true`，超过 2 MiB 的文本文件返回 `truncated=true`，两者都不返回内容级 diff。结果按虚拟路径排序并分页，`size` 范围为 1–200。
+返回 `added`、`modified`、`deleted` 文件及 `sizeFrom`、`sizeTo`。列表只返回文件摘要，并以 `contentDeferred=true` 标识内容尚未读取；不会为每个文件打开 blob 或读取工作区正文。结果按虚拟路径排序并分页，`size` 范围为 1–200。
 
 单文件接口：
 
@@ -689,7 +689,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
     ?scopeDir=references&from=v1&to=v2&path=需求.md
 ```
 
-成功响应包含 `fromContent`、`toContent`、`binary`、`truncated`、大小和行数统计。二进制、超大文件或不存在于两侧的路径不会泄露物理目录；跨平台工作区、无效版本引用、绝对路径和 `..` 路径统一返回安全错误。
+只有该请求会读取两侧文件正文。成功响应包含 `fromContent`、`toContent`、`binary`、`truncated`、大小和行数统计。二进制、超大文件或不存在于两侧的路径不会泄露物理目录；跨平台工作区、无效版本引用、绝对路径和 `..` 路径统一返回安全错误。
 
 ## 9. 灾备恢复
 
