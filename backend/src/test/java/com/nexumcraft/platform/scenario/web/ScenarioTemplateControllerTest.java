@@ -158,7 +158,8 @@ class ScenarioTemplateControllerTest {
 
     @Test
     void shouldReturnPaginatedTemplateManagementList() throws Exception {
-        when(service.list(PLATFORM_ID, 2, 10)).thenReturn(PageResponse.of(List.of(available), 2, 10, 11));
+        when(service.list(PLATFORM_ID, 2, 10)).thenReturn(
+                PageResponse.of(List.of(card(true, null)), 2, 10, 11));
 
         mockMvc.perform(get("/api/v1/scenario-templates")
                         .param("page", "2")
@@ -228,6 +229,12 @@ class ScenarioTemplateControllerTest {
                 "你是一名资深前端工程师", List.of(new ScenarioTemplateSkillResponse(
                         SKILL_ID, "代码规范", 3)), SkillReviewStatus.APPROVED,
                 SkillPublicationStatus.PUBLIC, true, 1L, available, reason, 1);
+    }
+
+    private static ScenarioTemplateCardResponse card(boolean available, String reason) {
+        return new ScenarioTemplateCardResponse(
+                TEMPLATE_ID, "前端研发", "🧩", "研发场景", PROMPT_ID, 2, 1,
+                SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC, true, 1L, available, reason, 1);
     }
 
     private static UsernamePasswordAuthenticationToken principal(String username, String permission) {

@@ -39,7 +39,9 @@
 
 `GET /api/v1/prompts?reviewStatus=REVIEWED&keyword=架构&page=1&pageSize=20`
 
-`reviewStatus` 可为 `PENDING` 或 `REVIEWED`（已审核，包含 `APPROVED` 与 `REJECTED`）；`pageSize` 范围为 1-100。列表响应为 `items/page/pageSize/total/totalPages` 分页结构。
+`reviewStatus` 可为 `PENDING` 或 `REVIEWED`（已审核，包含 `APPROVED` 与 `REJECTED`）；`pageSize` 范围为 1-100。列表响应为 `items/page/pageSize/total/totalPages` 分页结构。列表项是轻量卡片，包含名称、描述、标签、状态、当前版本和最多 240 字符的 `preview`，不返回完整 `content`；当前版本在服务端按当前页 Prompt ID 批量读取并内存组装，不会逐卡查询版本。
+
+打开编辑抽屉后，客户端再按 Prompt ID/版本请求 `GET /api/v1/prompts/{id}/versions/{version}` 读取正文；正文加载失败只影响当前抽屉，可局部重试。版本历史仍由 `/versions` 和单版本详情独立加载。
 
 `GET /api/v1/prompts/options` 只返回当前平台未删除、已审核、已启用、已公开的 Prompt，并包含当前版本的 `content`。该接口供新建项目能力选择器使用，不返回其它平台资源。
 
@@ -238,7 +240,9 @@ DELETE /api/v1/prompts/{id}?lockVersion=3
 
 `promptId` 必填；`skillIds` 可为空，最多 20 个且不能重复。Prompt 与 Skill 必须在当前平台内处于 `APPROVED + PUBLIC + enabled`。创建时会保存 Prompt 正文、Prompt 版本与 Skill 版本/名称/Object Key 快照；选项响应对源资源实时检查并返回 `available/unavailableReason`。
 
-管理列表使用 `page`（从 1 开始，默认 1）和 `pageSize`（默认 20，最大 100）分页，响应为统一 `PageResponse`，包含 `items`、`page`、`pageSize`、`total` 和 `totalPages`。刷新或切换页码时，客户端应保留已有内容直到请求完成。
+管理列表使用 `page`（从 1 开始，默认 1）和 `pageSize`（默认 20，最大 100）分页，响应为统一 `PageResponse`，包含 `items`、`page`、`pageSize`、`total` 和 `totalPages`。列表项只返回卡片字段、`skillCount` 和可用性摘要，不返回 `promptSnapshot` 或完整 `skills` 快照。服务端按当前页模板 ID 批量读取模板 Skill 关系、Prompt、Prompt 版本和 Skill 元数据，再以内存 Map 组装；列表映射不读取对象存储。刷新或切换页码时，客户端应保留已有内容直到请求完成。
+
+打开模板编辑抽屉后，客户端按 `GET /api/v1/scenario-templates/{id}` 惰性读取完整 Prompt/Skill 快照；对象存储存在性检查仅在详情或显式 options 读取边界执行。版本历史在打开版本抽屉后才请求 `/versions`，具体版本正文再按版本 ID 请求详情，失败均限制在当前抽屉并支持重试。
 
 所有模板写接口都要求平台管理员权限（`platform:skill:manage` 或 `platform:user:manage`），并通过 `lockVersion` 做乐观锁校验；版本查询允许 `platform:skill:read`。请求 Cookie 不适用，认证只使用 `Authorization: Bearer <ACCESS_TOKEN>`，请求和响应媒体类型为 `application/json`。
 

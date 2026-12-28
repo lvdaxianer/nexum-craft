@@ -42,7 +42,7 @@ const canDelete = computed(() => Boolean(template.value && !template.value.enabl
     <p class="scenario-template-card__description" :title="template.description">{{ template.description || t('pj.noDescription') }}</p>
     <div class="scenario-template-card__summary">
       <span>Prompt v{{ template.promptVersion }}</span>
-      <span>{{ t('sc.skillsCount', { n: template.skills.length }) }}</span>
+      <span>{{ t('sc.skillsCount', { n: template.skillCount ?? template.skills.length }) }}</span>
       <span>{{ template.enabled ? t('mk.enabledLabel') : t('mk.disabledLabel') }}</span>
       <span v-if="template.publishedVersion > 0">{{ t('sc.currentVersionV', { version: template.publishedVersion }) }}</span>
     </div>

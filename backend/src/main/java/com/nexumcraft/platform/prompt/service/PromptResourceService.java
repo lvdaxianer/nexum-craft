@@ -9,6 +9,7 @@ import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
 import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
 import com.nexumcraft.platform.prompt.web.PromptRequest;
+import com.nexumcraft.platform.prompt.web.PromptCardResponse;
 import com.nexumcraft.platform.prompt.web.PromptResponse;
 import com.nexumcraft.platform.prompt.web.PromptReviewRequest;
 import com.nexumcraft.platform.prompt.web.PromptVersionDetailResponse;
@@ -17,7 +18,9 @@ import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -77,17 +80,23 @@ public class PromptResourceService {
 
     /** 按审核状态和名称关键字分页查询 Prompt。 */
     @Transactional(readOnly = true)
-    public PageResponse<PromptResponse> list(String platformId, SkillReviewStatus reviewStatus,
+    public PageResponse<PromptCardResponse> list(String platformId, SkillReviewStatus reviewStatus,
                                              String keyword, int page, int pageSize) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(Math.max(1, pageSize), 100);
         Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "id"));
         Page<PromptResource> resources = repository.search(platformId, reviewStatus,
                 keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT), pageable);
-        List<PromptResponse> responses = resources.getContent().stream()
-                .map(resource -> PromptResponse.from(resource,
-                        versionRepository.findByPromptIdAndVersion(resource.getId(), resource.getCurrentVersion())
-                                .orElse(null), objectMapper))
+        List<UUID> promptIds = resources.getContent().stream().map(PromptResource::getId).toList();
+        if (promptIds.isEmpty()) {
+            return PageResponse.of(List.of(), safePage, safeSize, resources.getTotalElements());
+        }
+        Map<UUID, PromptVersion> versions = versionRepository.findByPromptIdIn(promptIds).stream()
+                .collect(Collectors.toMap(PromptVersion::getPromptId, version -> version,
+                        (first, second) -> first.getVersion() >= second.getVersion() ? first : second));
+        List<PromptCardResponse> responses = resources.getContent().stream()
+                .map(resource -> PromptCardResponse.from(resource, versions.get(resource.getId()),
+                        parseTags(resource.getTagsJson())))
                 .toList();
         return PageResponse.of(responses, safePage, safeSize, resources.getTotalElements());
     }
@@ -200,6 +209,15 @@ public class PromptResourceService {
             return objectMapper.writeValueAsString(tags == null ? List.of() : tags);
         } catch (JsonProcessingException exception) {
             throw new PromptDomainException(ApiErrorCode.PROMPT_INVALID_RESOURCE);
+        }
+    }
+
+    private List<String> parseTags(String tagsJson) {
+        try {
+            return objectMapper.readValue(tagsJson, objectMapper.getTypeFactory()
+                    .constructCollectionType(List.class, String.class));
+        } catch (JsonProcessingException exception) {
+            return List.of();
         }
     }
 }

@@ -22,10 +22,10 @@
 
 ## 4. 提示词与场景模板分层读取
 
-- [ ] 4.1 修改 `PromptResourceService.java`、`PromptController.java`、`PromptResourceRepository.java`、`PromptVersionRepository.java` 和 prompt DTO：列表返回卡片/预览，当前版本批量或受控读取，完整 `content` 迁移到 detail/edit 读取；同步 `PromptResourceServiceTest.java`、`PromptControllerTest.java`。
-- [ ] 4.2 修改 `frontend/src/modules/marketplace/prompt-api.ts`、`prompt.store.ts`、`PromptMarketplacePage.vue`、`PromptResourceCard.vue`、`PromptEditDrawer.vue` 和 mock：编辑抽屉打开才加载正文，卡片不依赖完整 content；运行 prompt API/store/page/action Vitest 和 `npm run typecheck`。
-- [ ] 4.3 修改 `ScenarioTemplateService.java`、`ScenarioTemplateController.java`、`ScenarioTemplateSkillRepository.java`、相关 prompt/skill/version repositories：模板列表批量装配技能、prompt、版本和可用性摘要，移除列表循环中的 repository/object-storage 调用；options/detail/history 保持独立。
-- [ ] 4.4 在 `ScenarioTemplateControllerTest.java`、`ScenarioTemplateVersionServiceTest.java`、frontend scenario-template API/store/page/form/history specs 中覆盖空页、固定查询次数、options 惰性加载、详情失败重试和版本历史不提前加载；运行对应 backend/frontend 测试。
+- [x] 4.1 修改 `PromptResourceService.java`、`PromptController.java`、`PromptResourceRepository.java`、`PromptVersionRepository.java` 和 prompt DTO：列表返回卡片/预览，当前版本批量或受控读取，完整 `content` 迁移到 detail/edit 读取；同步 `PromptResourceServiceTest.java`、`PromptControllerTest.java`。
+- [x] 4.2 修改 `frontend/src/modules/marketplace/prompt-api.ts`、`prompt.store.ts`、`PromptMarketplacePage.vue`、`PromptResourceCard.vue`、`PromptEditDrawer.vue` 和相关 mock：编辑抽屉打开才加载正文，卡片不依赖完整 content；运行 marketplace prompt/store/page/action Vitest 和 `npm run typecheck`。
+- [x] 4.3 修改 `ScenarioTemplateService.java`、`ScenarioTemplateController.java`、`ScenarioTemplateSkillRepository.java`、相关 prompt/skill/version repositories：模板列表批量装配技能、prompt、版本和可用性摘要，移除列表循环中的 repository/object-storage 调用；options/detail/history 保持独立。
+- [x] 4.4 在 `ScenarioTemplateControllerTest.java`、`ScenarioTemplateVersionServiceTest.java`、frontend scenario-template API/store/page/form/history specs 中覆盖空页、固定查询次数、options 惰性加载、详情失败重试和版本历史不提前加载；运行对应 backend/frontend 测试。
 
 ## 5. Dashboard 独立资源与数据库分页
 

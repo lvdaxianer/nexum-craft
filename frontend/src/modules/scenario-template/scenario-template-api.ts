@@ -36,8 +36,8 @@ export interface ScenarioTemplateListQuery {
   pageSize?: number
 }
 
-interface BackendScenarioTemplatePage extends Omit<PageResult<BackendScenarioTemplate>, 'items'> {
-  items: BackendScenarioTemplate[]
+type BackendScenarioTemplateCard = Omit<BackendScenarioTemplate, 'promptSnapshot' | 'skills'> & {
+  skillCount: number
 }
 
 type BackendPageResult<TItem> = PageResult<TItem> | TItem[]
@@ -121,9 +121,22 @@ function normalizePageResult<TBackend, TFrontend>(
 export function listScenarioTemplatesRequest(query: ScenarioTemplateListQuery = {}): Promise<PageResult<ScenarioTemplateResource>> {
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 20
-  return apiClient.get<BackendPageResult<BackendScenarioTemplate>>('/scenario-templates', {
+  return apiClient.get<BackendPageResult<BackendScenarioTemplateCard>>('/scenario-templates', {
     query: { page, pageSize },
-  }).then((result) => normalizePageResult(result, normalizeTemplate, page, pageSize, '场景模板'))
+  }).then((result) => normalizePageResult(result,
+    (template) => {
+      const legacy = template as BackendScenarioTemplate & Partial<BackendScenarioTemplateCard>
+      return normalizeTemplate({
+        ...template,
+        promptSnapshot: legacy.promptSnapshot ?? '',
+        skills: legacy.skills ?? [],
+      })
+    },
+    page, pageSize, '场景模板'))
+}
+
+export function getScenarioTemplateRequest(id: string): Promise<ScenarioTemplateResource> {
+  return apiClient.get<BackendScenarioTemplate>(`/scenario-templates/${encodeURIComponent(id)}`).then(normalizeTemplate)
 }
 
 export function listScenarioTemplateVersionsRequest(id: string, query: ScenarioTemplateVersionListQuery = {}): Promise<PageResult<ScenarioTemplateVersionSummary>> {

@@ -12,6 +12,7 @@ const props = defineProps<{ open: boolean; mode: 'create' | 'edit'; promptId: st
 const emit = defineEmits<{ close: []; submit: [input: PromptFormInput] }>()
 const store = usePromptStore()
 const prompt = computed(() => props.promptId ? store.findPrompt(props.promptId) ?? null : null)
+const promptVersionState = computed(() => props.promptId ? store.versionStates[props.promptId] : undefined)
 
 const formRef = ref<FormInstance>()
 const formKey = shallowRef(0)
@@ -40,7 +41,23 @@ function resetForm(): void {
   void nextTick(() => formRef.value?.clearValidate())
 }
 
-watch(() => [props.open, props.promptId, props.mode], resetForm, { immediate: true })
+async function loadCurrentContent(): Promise<void> {
+  const current = prompt.value
+  if (!props.open || props.mode !== 'edit' || !current || current.content) return
+  await store.loadPromptVersion(current.id, current.version)
+  if (props.open && props.promptId === current.id && promptVersionState.value?.detail) {
+    form.content = promptVersionState.value.detail.content
+  }
+}
+
+watch(() => [props.open, props.promptId, props.mode], () => {
+  resetForm()
+  void loadCurrentContent()
+}, { immediate: true })
+
+watch(() => promptVersionState.value?.detail?.content, (content) => {
+  if (props.open && content && !contentTouched.value) form.content = content
+})
 
 function validateContent(): void {
   contentTouched.value = true
@@ -83,6 +100,11 @@ async function submit(): Promise<void> {
           @blur="validateContent"
         />
       </ElFormItem>
+      <p v-if="promptVersionState?.detailLoading" class="form-hint" role="status">{{ t('session.loading') }}</p>
+      <p v-else-if="promptVersionState?.detailError" class="form-error" role="alert">
+        {{ promptVersionState.detailError }}
+        <ElButton text type="danger" @click="loadCurrentContent">{{ t('common.retry') }}</ElButton>
+      </p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="drawer-actions">
         <ElButton :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</ElButton>
@@ -97,6 +119,7 @@ async function submit(): Promise<void> {
 <style lang="scss" scoped>
 .drawer-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.2rem; }
 .form-error { margin: 0 0 1rem; padding: .6rem .7rem; border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: .72rem; }
+.form-hint { margin: 0 0 1rem; color: var(--color-text-muted); font-size: .72rem; }
 :deep(.el-form-item__label) { color: var(--color-text-secondary); font-weight: 700; }
 :deep(.el-form-item__error) { font-size: .7rem; }
 </style>

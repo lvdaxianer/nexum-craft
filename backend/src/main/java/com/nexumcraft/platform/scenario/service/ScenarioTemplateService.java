@@ -12,6 +12,7 @@ import com.nexumcraft.platform.scenario.domain.ScenarioTemplateSkill;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateRepository;
 import com.nexumcraft.platform.scenario.repository.ScenarioTemplateSkillRepository;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplatePublicationRequest;
+import com.nexumcraft.platform.scenario.web.ScenarioTemplateCardResponse;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateRequest;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateResponse;
 import com.nexumcraft.platform.scenario.web.ScenarioTemplateReviewRequest;
@@ -89,15 +90,49 @@ public class ScenarioTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ScenarioTemplateResponse> list(String platformId, int page, int pageSize) {
+    public PageResponse<ScenarioTemplateCardResponse> list(String platformId, int page, int pageSize) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(Math.max(1, pageSize), MAX_PAGE_SIZE);
         Page<ScenarioTemplate> result = templateRepository
                 .findByPlatformIdAndDeletedFalseOrderByIdDesc(platformId,
                         PageRequest.of(safePage - 1, safeSize));
-        List<ScenarioTemplateResponse> items = result.getContent().stream()
-                .map(template -> optionResponse(platformId, template)).toList();
+        List<ScenarioTemplateCardResponse> items = cardResponses(platformId, result.getContent());
         return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+    }
+
+    /** 批量装配模板卡片，列表阶段不执行对象存储读取。 */
+    private List<ScenarioTemplateCardResponse> cardResponses(
+            String platformId, List<ScenarioTemplate> templates) {
+        if (templates.isEmpty()) return List.of();
+        List<UUID> templateIds = templates.stream().map(ScenarioTemplate::getId).toList();
+        Map<UUID, List<ScenarioTemplateSkill>> skillsByTemplate = templateSkillRepository
+                .findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc(templateIds).stream()
+                .collect(Collectors.groupingBy(ScenarioTemplateSkill::getTemplateId));
+        Set<UUID> promptIds = templates.stream().map(ScenarioTemplate::getPromptId).collect(Collectors.toSet());
+        Map<UUID, PromptResource> prompts = promptRepository
+                .findByPlatformIdAndIdInAndDeletedFalse(platformId, promptIds).stream()
+                .collect(Collectors.toMap(PromptResource::getId, prompt -> prompt));
+        Set<UUID> promptVersionIds = templates.stream().map(ScenarioTemplate::getPromptVersionId)
+                .collect(Collectors.toSet());
+        Map<UUID, PromptVersion> promptVersions = promptVersionIds.isEmpty()
+                ? Map.of()
+                : promptVersionRepository.findAllById(promptVersionIds).stream()
+                        .collect(Collectors.toMap(PromptVersion::getId, version -> version));
+        Set<UUID> skillIds = skillsByTemplate.values().stream().flatMap(List::stream)
+                .map(ScenarioTemplateSkill::getSkillId).collect(Collectors.toSet());
+        Map<UUID, SkillResource> skills = skillIds.isEmpty() ? Map.of() : skillRepository
+                .findByPlatformIdAndIdInAndDeletedFalse(platformId, skillIds).stream()
+                .collect(Collectors.toMap(SkillResource::getId, skill -> skill));
+        return templates.stream().map(template -> {
+            List<ScenarioTemplateSkill> templateSkills = skillsByTemplate
+                    .getOrDefault(template.getId(), List.of());
+            PromptResource prompt = prompts.get(template.getPromptId());
+            String reason = unavailableCardReason(prompt, templateSkills, skills);
+            PromptVersion promptVersion = promptVersions.get(template.getPromptVersionId());
+            return ScenarioTemplateCardResponse.from(template,
+                    promptVersion == null ? 0 : promptVersion.getVersion(), templateSkills.size(),
+                    reason.isEmpty(), reason.isEmpty() ? null : reason);
+        }).toList();
     }
 
     @Transactional(readOnly = true)
@@ -273,6 +308,15 @@ public class ScenarioTemplateService {
         if (!isAvailable(prompt)) return "PROMPT_UNAVAILABLE";
         boolean skillUnavailable = skills.stream().anyMatch(skill ->
                 !isAvailable(sources.get(skill.getSkillId())) || !isStored(skill.getObjectKey()));
+        return skillUnavailable ? "SKILL_DISABLED" : "";
+    }
+
+    private String unavailableCardReason(PromptResource prompt, List<ScenarioTemplateSkill> skills,
+                                         Map<UUID, SkillResource> sources) {
+        if (!isAvailable(prompt)) return "PROMPT_UNAVAILABLE";
+        boolean skillUnavailable = skills.stream().anyMatch(skill ->
+                !isAvailable(sources.get(skill.getSkillId()))
+                        || skill.getObjectKey() == null || skill.getObjectKey().isBlank());
         return skillUnavailable ? "SKILL_DISABLED" : "";
     }
 

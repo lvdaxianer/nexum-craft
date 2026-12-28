@@ -16,6 +16,8 @@ interface BackendPromptVersionDetail extends Omit<PromptVersionDetail, 'id' | 'p
   promptId: string | number
 }
 
+type BackendPromptCard = Omit<BackendPromptResource, 'content'> & { preview: string }
+
 function normalizePrompt(prompt: BackendPromptResource): PromptResource {
   return { ...prompt, id: String(prompt.id), tags: Array.isArray(prompt.tags) ? prompt.tags : [] }
 }
@@ -37,9 +39,9 @@ function normalizePromptVersionPage(response: PageResult<BackendPromptVersionSum
 }
 
 export function listPromptResourcesRequest(query: PromptListQuery = {}): Promise<PageResult<PromptResource>> {
-  return apiClient.get<PageResult<BackendPromptResource>>('/prompts', {
+  return apiClient.get<PageResult<BackendPromptCard>>('/prompts', {
     query: { ...query, page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
-  }).then(normalizePage)
+  }).then((response) => normalizePage({ ...response, items: response.items.map((prompt) => ({ ...prompt, content: '' })) }))
 }
 
 export function listPromptVersionsRequest(id: string, query: PromptVersionListQuery = {}): Promise<PageResult<PromptVersionSummary>> {

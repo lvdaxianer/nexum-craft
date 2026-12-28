@@ -37,7 +37,7 @@ const canDelete = computed(() => Boolean(prompt.value && !prompt.value.enabled &
       <h3 class="resource-card__title" :title="prompt.name">{{ prompt.name }}</h3>
     </ElTooltip>
     <p v-if="prompt.description" class="resource-card__description" :title="prompt.description">{{ prompt.description }}</p>
-    <pre class="prompt-preview" :title="prompt.content" data-testid="prompt-card-preview">{{ prompt.content }}</pre>
+    <pre class="prompt-preview" :title="prompt.preview ?? prompt.content ?? ''" data-testid="prompt-card-preview">{{ prompt.preview ?? prompt.content ?? '' }}</pre>
     <div class="resource-meta"><span>v{{ prompt.version }}</span><span>{{ prompt.enabled ? t('mk.enabledLabel') : t('mk.disabledLabel') }}</span></div>
     <div class="resource-actions">
       <ElButton class="secondary-action" :disabled="pending" data-testid="prompt-edit-button" @click="emit('edit', prompt.id)">{{ t('mk.editModel') }}</ElButton>

@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import {
   createScenarioTemplateRequest,
   deleteScenarioTemplateRequest,
+  getScenarioTemplateRequest,
   listScenarioTemplateFormOptionsRequest,
   getScenarioTemplateVersionRequest,
   listScenarioTemplatesRequest,
@@ -50,11 +51,14 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
     optionsError: '',
     promptOptions: [] as PromptOption[],
     skillOptions: [] as SkillOption[],
+    detailLoading: {} as Record<string, boolean>,
+    detailError: {} as Record<string, string>,
   })
   const pendingActions = shallowRef<Record<string, boolean>>({})
   const versionStates = reactive<Record<string, ScenarioTemplateVersionState>>({})
   const versionRevisions = new Map<string, { list: number; detail: number }>()
   let listRevision = 0
+  const detailRevisions = new Map<string, number>()
 
   function ensureVersionState(id: string): ScenarioTemplateVersionState {
     if (!versionStates[id]) versionStates[id] = createVersionState()
@@ -108,6 +112,26 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
       return false
     } finally {
       state.optionsLoading = false
+    }
+  }
+
+  async function loadTemplateDetail(id: string): Promise<boolean> {
+    const current = findTemplate(id)
+    if (current?.promptSnapshot) return true
+    const revision = (detailRevisions.get(id) ?? 0) + 1
+    detailRevisions.set(id, revision)
+    state.detailLoading[id] = true
+    state.detailError[id] = ''
+    try {
+      const detail = await getScenarioTemplateRequest(id)
+      if (detailRevisions.get(id) !== revision) return false
+      mergeTemplate(detail)
+      return true
+    } catch (error) {
+      if (detailRevisions.get(id) === revision) state.detailError[id] = error instanceof Error ? error.message : '模板详情加载失败，请重试。'
+      return false
+    } finally {
+      if (detailRevisions.get(id) === revision) state.detailLoading[id] = false
     }
   }
 
@@ -199,6 +223,7 @@ export const useScenarioTemplateStore = defineStore('scenario-template', () => {
     createTemplate,
     findTemplate,
     loadFormOptions,
+    loadTemplateDetail,
     loadTemplates,
     pendingActions,
     removeTemplate,

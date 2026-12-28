@@ -42,12 +42,22 @@ async function submit(): Promise<void> {
   emit('submit', { ...form, name: form.name.trim(), skillIds: [...form.skillIds] })
 }
 
+async function ensureDetail(): Promise<void> {
+  if (props.mode !== 'edit' || !props.templateId) return
+  const template = store.findTemplate(props.templateId)
+  if (template?.promptSnapshot) return
+  if (await store.loadTemplateDetail(props.templateId)) resetForm()
+}
+
 function close(): void {
   if (!props.submitting) emit('close')
 }
 
 watch(() => [props.open, props.mode, props.templateId], ([open]) => {
-  if (open) resetForm()
+  if (open) {
+    resetForm()
+    void ensureDetail()
+  }
 }, { immediate: true })
 </script>
 
@@ -74,6 +84,10 @@ watch(() => [props.open, props.mode, props.templateId], ([open]) => {
     </template>
 
     <ElSkeleton v-if="store.state.optionsLoading && store.state.promptOptions.length === 0" :rows="6" animated />
+    <ElAlert v-if="templateId && store.state.detailError[templateId]" type="error" show-icon :closable="false" role="alert">
+      {{ store.state.detailError[templateId] }}
+      <ElButton text type="danger" @click="ensureDetail">{{ t('common.retry') }}</ElButton>
+    </ElAlert>
     <ElAlert v-if="store.state.optionsError" type="error" show-icon :closable="false" role="alert">
       {{ store.state.optionsError }}
       <ElButton text type="danger" @click="store.loadFormOptions">{{ t('common.retry') }}</ElButton>

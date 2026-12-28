@@ -81,10 +81,10 @@
 
 ## Task 4: Split prompt/scenario card and detail reads
 
-- [ ] Change prompt list mapping to use a card DTO and a batch/current-version query. Move full `content` to an explicit detail/edit read. Test that list mapping has no version repository call per prompt.
-- [ ] Change scenario template list mapping to batch template-skill, prompt, version and availability metadata for the current page. Keep form options, detail and version history independent; remove per-card repository and object-store calls.
-- [ ] Add backend tests for prompt/scenario empty pages, fixed query counts, scope, card field exclusion and detail-only content. Run prompt and scenario service/controller test classes.
-- [ ] Update `prompt-api.ts`, prompt store/card/edit drawer, scenario API/store/card/form/history drawer and mock handlers. Verify editor/history loads happen on open and each failure is locally retryable:
+- [x] Change prompt list mapping to use a card DTO and a batch/current-version query. Move full `content` to an explicit detail/edit read. Test that list mapping has no version repository call per prompt.
+- [x] Change scenario template list mapping to batch template-skill, prompt, version and availability metadata for the current page. Keep form options, detail and version history independent; remove per-card repository and object-store calls.
+- [x] Add backend tests for prompt/scenario empty pages, fixed query counts, scope, card field exclusion and detail-only content. Run prompt and scenario service/controller test classes.
+- [x] Update `prompt-api.ts`, prompt store/card/edit drawer, scenario API/store/card/form/history drawer and mock handlers. Verify editor/history loads happen on open and each failure is locally retryable:
 
   ```bash
   cd frontend && npx vitest run src/modules/marketplace src/modules/scenario-template && npm run typecheck
