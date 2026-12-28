@@ -112,6 +112,12 @@ export interface ProjectSummary {
   archivedCount: number
 }
 
+export interface ProjectOption {
+  id: string
+  name: string
+  archived: boolean
+}
+
 interface BackendProjectRecord extends Omit<ProjectRecord, 'id' | 'accent' | 'textModelId' | 'multimodalModelId' | 'textModel' | 'multimodalModel'> {
   id: string
   textModelId?: string
@@ -129,6 +135,12 @@ interface BackendProjectPage {
   pageSize: number
   total: number
   totalPages: number
+}
+
+interface BackendProjectOption {
+  id: string
+  name: string
+  archived?: boolean
 }
 
 function accentForType(type: ProjectRecord['type']): string {
@@ -184,6 +196,15 @@ export function listProjectsRequest(query: ProjectListQuery = {}): Promise<Proje
  */
 export function getProjectSummaryRequest(): Promise<ProjectSummary> {
   return apiClient.get<ProjectSummary>('/projects/summary')
+}
+
+/** 获取项目筛选器的轻量选项，调用方在真正展开筛选器时触发。 */
+export function listProjectOptionsRequest(): Promise<ProjectOption[]> {
+  return apiClient.get<BackendProjectOption[]>('/projects/options').then((items) => items.map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    archived: Boolean(item.archived),
+  })))
 }
 
 /**

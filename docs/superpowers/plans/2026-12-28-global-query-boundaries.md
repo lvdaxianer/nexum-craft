@@ -107,15 +107,15 @@
 
 ## Task 6: Add lightweight project options
 
-- [ ] Add an options response and route in the project query controller/service/repository with only ID, name and active/archive state. Use the same platform visibility boundary as project cards.
-- [ ] Add backend and frontend API/store contract tests proving options exclude project details and empty visibility returns a successful empty list.
-- [ ] Change `TokenUsagePage.vue` and token usage store to request options only when the selector is opened or an explicit filter operation needs them. Add retryable selector error state and keep stats/ranking usable when options fail:
+- [x] Add an options response and route in the project query controller/service/repository with only ID, name and active/archive state. Use the same platform visibility boundary as project cards.
+- [x] Add backend and frontend API/store contract tests proving options exclude project details and empty visibility returns a successful empty list.
+- [x] Change `TokenUsagePage.vue` and token usage store to request options only when the selector is opened or an explicit filter operation needs them. Add retryable selector error state and keep stats/ranking usable when options fail:
 
   ```bash
   cd frontend && npx vitest run src/modules/audit/pages/TokenUsagePage.spec.ts src/modules/audit/stores/token-usage.store.spec.ts && npm run typecheck
   ```
 
-- [ ] Review organization, model, skill, audit and marketplace lists. Record modules with no evidence of a list-loop read, and do not refactor them merely for symmetry.
+- [x] Review organization, model, skill, audit and marketplace lists. Record modules with no evidence of a list-loop read, and do not refactor them merely for symmetry.
 
 ## Task 7: Bound materials, manifests and diffs
 

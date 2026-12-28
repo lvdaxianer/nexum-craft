@@ -23,6 +23,7 @@ import { createAuthHandlers } from './auth.handlers'
 import { createSessionMonitorHandlers } from './session-monitor.handlers'
 import { createAuditHandlers } from './audit.handlers'
 const PROJECT_PATH = /^\/projects$/
+const PROJECT_OPTIONS_PATH = /^\/projects\/options$/
 const PROJECT_SUMMARY_PATH = /^\/projects\/summary$/
 const PROJECT_ID_PATH = /^\/projects\/([^/]+)$/
 const PROJECT_METADATA_PATH = /^\/projects\/([^/]+)\/metadata$/
@@ -605,6 +606,14 @@ function handleProjectSummary(_request: ApiRequest, database: MockDatabase) {
     activeCount: database.projects.filter((project) => !project.archived).length,
     archivedCount: database.projects.filter((project) => Boolean(project.archived)).length,
   }
+}
+
+function handleProjectOptions(_request: ApiRequest, database: MockDatabase) {
+  return clone(database.projects.map((project) => ({
+    id: project.id,
+    name: project.name,
+    archived: Boolean(project.archived),
+  })))
 }
 
 function handleProjectDetail(request: ApiRequest, database: MockDatabase) {
@@ -1769,6 +1778,7 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'PUT', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'DELETE', pattern: SESSION_TAG_ATTACH_PATH, handler: handleSessionTagBinding },
     { method: 'GET', pattern: PROJECT_PATH, handler: handleListProjects },
+    { method: 'GET', pattern: PROJECT_OPTIONS_PATH, handler: handleProjectOptions },
     { method: 'GET', pattern: PROJECT_SUMMARY_PATH, handler: handleProjectSummary },
     { method: 'GET', pattern: PROJECT_ID_PATH, handler: handleProjectDetail },
     { method: 'PATCH', pattern: PROJECT_METADATA_PATH, handler: handleProjectMetadataUpdate },

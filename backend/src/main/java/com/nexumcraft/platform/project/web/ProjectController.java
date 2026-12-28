@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.project.web;
 
 import java.util.UUID;
+import java.util.List;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
@@ -59,6 +60,12 @@ public class ProjectController {
     public ApiResponse<ProjectSummaryResponse> summary(
             @AuthenticationPrincipal AuthenticatedUser actor) {
         return ApiResponse.success(service.summary(actor));
+    }
+
+    @GetMapping("/options")
+    public ApiResponse<List<ProjectOptionResponse>> options(
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        return ApiResponse.success(service.options(actor));
     }
 
     @GetMapping("/{id}")

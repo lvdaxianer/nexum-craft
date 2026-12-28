@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, getProjectSummaryRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, updateProjectRepositoriesRequest, DEFAULT_PROJECT_PAGE, DEFAULT_PROJECT_PAGE_SIZE, MAX_PROJECT_PAGE_SIZE, type ProjectInput, type ProjectListQuery, type ProjectMetadataInput, type ProjectPage, type ProjectProvisionInput, type ProjectRepositoryInput, type ProjectRepositoryRecord, type ProjectSummary } from '../api'
+import { archiveProjectRequest, createProjectRequest, deleteProjectRequest, getProjectRequest, getProjectSummaryRequest, listProjectOptionsRequest, listProjectsRequest, provisionProjectRequest, restoreProjectRequest, updateProjectMetadataRequest, updateProjectRepositoriesRequest, DEFAULT_PROJECT_PAGE, DEFAULT_PROJECT_PAGE_SIZE, MAX_PROJECT_PAGE_SIZE, type ProjectInput, type ProjectListQuery, type ProjectMetadataInput, type ProjectOption, type ProjectPage, type ProjectProvisionInput, type ProjectRepositoryInput, type ProjectRepositoryRecord, type ProjectSummary } from '../api'
 import { projectFixtures } from '@/mock/fixtures/project.fixture'
 import { translate } from '@/i18n'
 
@@ -81,6 +81,10 @@ export const useProjectStore = defineStore('project', () => {
   const isSummaryRefreshing = shallowRef(false)
   const summaryErrorMessage = shallowRef('')
   const summaryLoaded = shallowRef(false)
+  const projectOptions = shallowRef<ProjectOption[]>([])
+  const projectOptionsLoading = shallowRef(false)
+  const projectOptionsError = shallowRef('')
+  const projectOptionsLoaded = shallowRef(false)
   const projectDetailStates = shallowRef<Record<string, ProjectDetailState>>({})
   const projectCount = computed(() => projectPage.value.total)
   const currentListQuery = shallowRef<ProjectListQuery>({ page: DEFAULT_PROJECT_PAGE, pageSize: DEFAULT_PROJECT_PAGE_SIZE, like: '', archived: false })
@@ -100,6 +104,10 @@ export const useProjectStore = defineStore('project', () => {
     isSummaryRefreshing.value = false
     summaryErrorMessage.value = ''
     summaryLoaded.value = false
+    projectOptions.value = []
+    projectOptionsLoading.value = false
+    projectOptionsError.value = ''
+    projectOptionsLoaded.value = false
   }
 
   function normalizeListQuery(query: ProjectListQuery): Required<ProjectListQuery> {
@@ -213,6 +221,24 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /** 首次展开项目筛选器时加载轻量选项，并隔离筛选器错误。 */
+  async function loadProjectOptions(): Promise<boolean> {
+    if (projectOptionsLoaded.value) return true
+    if (projectOptionsLoading.value) return false
+    projectOptionsLoading.value = true
+    projectOptionsError.value = ''
+    try {
+      projectOptions.value = await listProjectOptionsRequest()
+      projectOptionsLoaded.value = true
+      return true
+    } catch (error) {
+      projectOptionsError.value = error instanceof Error ? error.message : translate('pj.listLoadFailed')
+      return false
+    } finally {
+      projectOptionsLoading.value = false
+    }
+  }
+
   /**
    * 判断项目汇总响应是否仍属于当前请求。
    * @param revision 请求版本号
@@ -323,5 +349,5 @@ export const useProjectStore = defineStore('project', () => {
     return provision
   }
 
-  return { activeTotal, archiveProject, archivedTotal, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, isSummaryRefreshing, loadProjectDetail, loadProjects, loadProjectSummary, projectCount, projectPage, projectState, provisionProject, reset, restoreProject, summaryErrorMessage, summaryLoaded, updateProject, updateProjectRepositories }
+  return { activeTotal, archiveProject, archivedTotal, createProject, deleteProject, errorMessage, getProjectById, getProjectDetailState, isRefreshing, isSummaryRefreshing, loadProjectDetail, loadProjectOptions, loadProjects, loadProjectSummary, projectCount, projectOptions, projectOptionsError, projectOptionsLoaded, projectOptionsLoading, projectPage, projectState, provisionProject, reset, restoreProject, summaryErrorMessage, summaryLoaded, updateProject, updateProjectRepositories }
 })

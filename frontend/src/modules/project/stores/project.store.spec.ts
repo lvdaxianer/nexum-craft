@@ -177,6 +177,35 @@ describe('project store api lifecycle', () => {
     expect(store.getProjectDetailState('project-nexum').error).toBe('')
   })
 
+  it('loads lightweight project options only when explicitly requested', async () => {
+    const store = useProjectStore()
+    const requestSpy = vi.spyOn(mockApiTransport, 'request')
+
+    expect(store.projectOptions).toEqual([])
+    expect(requestSpy.mock.calls.some(([request]) => request.path === '/projects/options')).toBe(false)
+
+    await expect(store.loadProjectOptions()).resolves.toBe(true)
+
+    expect(store.projectOptions).toHaveLength(3)
+    expect(store.projectOptions[0]).toMatchObject({ id: expect.any(String), name: expect.any(String), archived: false })
+    expect(requestSpy.mock.calls.filter(([request]) => request.path === '/projects/options')).toHaveLength(1)
+
+    await store.loadProjectOptions()
+    expect(requestSpy.mock.calls.filter(([request]) => request.path === '/projects/options')).toHaveLength(1)
+  })
+
+  it('keeps project options error local and retries the options request', async () => {
+    const store = useProjectStore()
+    mockApiControl.failNext('/projects/options', new ApiError(503, 'OPTIONS_UNAVAILABLE', '项目选项暂不可用'))
+
+    await expect(store.loadProjectOptions()).resolves.toBe(false)
+    expect(store.projectOptionsError).toContain('项目选项暂不可用')
+    expect(store.errorMessage).toBe('')
+
+    await expect(store.loadProjectOptions()).resolves.toBe(true)
+    expect(store.projectOptionsError).toBe('')
+  })
+
   it('removes a deleted project from the list and clears its detail cache', async () => {
     const store = useProjectStore()
     await expect(store.loadProjectDetail('project-nexum')).resolves.toMatchObject({ id: 'project-nexum' })

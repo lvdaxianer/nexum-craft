@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDatePicker, ElOption, ElSelect } from 'element-plus'
@@ -18,12 +18,13 @@ const router = useRouter()
 const usageStore = useTokenUsageStore()
 const projectStore = useProjectStore()
 const { response, errorMessage, isRefreshing } = storeToRefs(usageStore)
+const { projectOptions, projectOptionsError, projectOptionsLoading } = storeToRefs(projectStore)
 const period = shallowRef<TokenUsagePeriod>(parsePeriod(route.query.period))
 const date = shallowRef(String(route.query.date || today()))
 const projectId = shallowRef(String(route.query.projectId || ''))
 const page = shallowRef(Number(route.query.page) || 1)
 const initialLoading = computed(() => isRefreshing.value && !response.value)
-const projects = computed(() => projectStore.projectState.filter((project) => !project.archived))
+const projects = computed(() => projectOptions.value.filter((project) => !project.archived))
 
 function today() {
   const now = new Date()
@@ -49,10 +50,6 @@ watch([period, date, projectId, page], () => {
   void usageStore.loadUsage(query())
 }, { immediate: true })
 
-onMounted(() => {
-  if (!projectStore.projectState.length) void projectStore.loadProjects()
-})
-
 function selectPeriod(next: TokenUsagePeriod) {
   period.value = next
   page.value = 1
@@ -65,6 +62,10 @@ function selectProject(next?: string) {
 
 function changePage(next: number) {
   page.value = next
+}
+
+function handleProjectFilterVisible(visible: boolean) {
+  if (visible) void projectStore.loadProjectOptions()
 }
 </script>
 
@@ -87,7 +88,10 @@ function changePage(next: number) {
         :aria-label="t('au.statDate')"
         data-testid="token-usage-date"
       /></label>
-      <label class="usage-filter usage-filter--project"><span>{{ t('au.project') }}</span><ElSelect :model-value="projectId" clearable :placeholder="t('au.allProjects')" @update:model-value="selectProject"><ElOption value="" :label="t('au.allProjects')" /><ElOption v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
+      <label class="usage-filter usage-filter--project"><span>{{ t('au.project') }}</span><ElSelect :model-value="projectId" clearable :placeholder="t('au.allProjects')" @visible-change="handleProjectFilterVisible" @update:model-value="selectProject"><ElOption value="" :label="t('au.allProjects')" /><ElOption v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" /></ElSelect></label>
+      <p v-if="projectOptionsError" class="usage-filter-error" role="alert" data-testid="token-project-options-error">
+        {{ projectOptionsError }} <ElButton link type="danger" data-testid="token-project-options-retry" :loading="projectOptionsLoading" @click="projectStore.loadProjectOptions">{{ t('common.retry') }}</ElButton>
+      </p>
       <ElButton class="usage-refresh" :disabled="isRefreshing" :loading="isRefreshing" @click="usageStore.retry()">{{ isRefreshing ? t('common.refreshing') : t('common.refresh') }}</ElButton>
     </section>
 
@@ -120,6 +124,7 @@ function changePage(next: number) {
 .usage-filter :deep(.el-date-editor .el-input__wrapper) { background: transparent; box-shadow: none; }
 .usage-refresh { min-height: 2.4rem; }
 .usage-error { margin: 0; padding: 0.7rem 0.85rem; border: 1px solid var(--color-danger-line); border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger); font-size: 0.72rem; }
+.usage-filter-error { align-self: center; margin: 0; color: var(--color-danger); font-size: 0.68rem; }
 .usage-error :deep(.el-button) { margin-left: 0.35rem; }
 .usage-refreshing { margin: -0.5rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; }
 .usage-unavailable { display: grid; place-items: center; gap: 0.45rem; min-height: 18rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); color: var(--color-text-secondary); text-align: center; }
