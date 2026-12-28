@@ -15,6 +15,7 @@ import com.nexumcraft.platform.prompt.domain.PromptResource;
 import com.nexumcraft.platform.prompt.domain.PromptVersion;
 import com.nexumcraft.platform.prompt.repository.PromptResourceRepository;
 import com.nexumcraft.platform.prompt.repository.PromptVersionRepository;
+import com.nexumcraft.platform.prompt.web.PromptResponse;
 import com.nexumcraft.platform.skill.domain.SkillPublicationStatus;
 import com.nexumcraft.platform.skill.domain.SkillReviewStatus;
 import java.time.Instant;
@@ -105,6 +106,37 @@ class PromptResourceServiceTest {
 
         assertThat(result.items()).isEmpty();
         verifyNoInteractions(versionRepository);
+    }
+
+    @Test
+    void shouldBatchPromptVersionsForPromptOptions() {
+        PromptResource first = org.mockito.Mockito.mock(PromptResource.class);
+        PromptResource second = org.mockito.Mockito.mock(PromptResource.class);
+        PromptVersion firstVersion = org.mockito.Mockito.mock(PromptVersion.class);
+        PromptVersion secondVersion = org.mockito.Mockito.mock(PromptVersion.class);
+        when(first.getId()).thenReturn(TestIds.id(111L));
+        when(first.getTagsJson()).thenReturn("[]");
+        when(first.getCurrentVersion()).thenReturn(2);
+        when(second.getId()).thenReturn(TestIds.id(112L));
+        when(second.getTagsJson()).thenReturn("[]");
+        when(second.getCurrentVersion()).thenReturn(1);
+        when(firstVersion.getPromptId()).thenReturn(TestIds.id(111L));
+        when(firstVersion.getContent()).thenReturn("第一份内容");
+        when(secondVersion.getPromptId()).thenReturn(TestIds.id(112L));
+        when(secondVersion.getContent()).thenReturn("第二份内容");
+        when(repository.findByPlatformIdAndReviewStatusAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
+                "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC))
+                .thenReturn(List.of(first, second));
+        when(versionRepository.findByPromptIdIn(List.of(TestIds.id(111L), TestIds.id(112L))))
+                .thenReturn(List.of(firstVersion, secondVersion));
+
+        var result = service.listOptions("platform-a");
+
+        assertThat(result).hasSize(2);
+        assertThat(result).extracting(PromptResponse::content)
+                .containsExactly("第一份内容", "第二份内容");
+        verify(versionRepository).findByPromptIdIn(List.of(TestIds.id(111L), TestIds.id(112L)));
+        verify(versionRepository, never()).findByPromptIdAndVersion(any(), any(Integer.class));
     }
 
     @Test

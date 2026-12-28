@@ -276,7 +276,8 @@ public class SkillResourceService {
         return versionRepository.findAvailableCurrent(
                         platformId, SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC)
                 .stream()
-                .filter(version -> isStored(version.getObjectKey()))
+                .filter(version -> version.getObjectKey() != null
+                        && !version.getObjectKey().isBlank())
                 .map(version -> SkillResponse.from(version.getSkillResource(), version))
                 .toList();
     }

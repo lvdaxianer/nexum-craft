@@ -137,10 +137,66 @@ public class ScenarioTemplateService {
 
     @Transactional(readOnly = true)
     public List<ScenarioTemplateResponse> listOptions(String platformId) {
-        return templateRepository
+        List<ScenarioTemplate> templates = templateRepository
                 .findByPlatformIdAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
-                        platformId, SkillPublicationStatus.PUBLIC)
-                .stream().map(template -> optionResponse(platformId, template)).toList();
+                        platformId, SkillPublicationStatus.PUBLIC);
+        return optionResponses(platformId, templates);
+    }
+
+    /** 批量装配模板选项，列表阶段不读取对象存储。 */
+    private List<ScenarioTemplateResponse> optionResponses(
+            String platformId, List<ScenarioTemplate> templates) {
+        if (templates.isEmpty()) return List.of();
+        List<UUID> templateIds = templates.stream().map(ScenarioTemplate::getId).toList();
+        Map<UUID, List<ScenarioTemplateSkill>> skillsByTemplate = templateSkillRepository
+                .findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc(templateIds).stream()
+                .collect(Collectors.groupingBy(ScenarioTemplateSkill::getTemplateId));
+        Map<UUID, PromptResource> prompts = loadPrompts(platformId, templates);
+        Map<UUID, PromptVersion> promptVersions = loadPromptVersions(templates);
+        Map<UUID, SkillResource> skills = loadSkills(platformId, skillsByTemplate);
+        return templates.stream().map(template -> optionResponse(template, skillsByTemplate,
+                prompts, promptVersions, skills)).toList();
+    }
+
+    /** 批量读取模板引用的 Prompt 源资源。 */
+    private Map<UUID, PromptResource> loadPrompts(
+            String platformId, List<ScenarioTemplate> templates) {
+        Set<UUID> promptIds = templates.stream().map(ScenarioTemplate::getPromptId)
+                .collect(Collectors.toSet());
+        return promptRepository.findByPlatformIdAndIdInAndDeletedFalse(platformId, promptIds).stream()
+                .collect(Collectors.toMap(PromptResource::getId, prompt -> prompt));
+    }
+
+    /** 批量读取模板固化的 Prompt 版本。 */
+    private Map<UUID, PromptVersion> loadPromptVersions(List<ScenarioTemplate> templates) {
+        Set<UUID> versionIds = templates.stream().map(ScenarioTemplate::getPromptVersionId)
+                .collect(Collectors.toSet());
+        if (versionIds.isEmpty()) return Map.of();
+        return promptVersionRepository.findAllById(versionIds).stream()
+                .collect(Collectors.toMap(PromptVersion::getId, version -> version));
+    }
+
+    /** 批量读取模板引用的 Skill 源资源。 */
+    private Map<UUID, SkillResource> loadSkills(
+            String platformId, Map<UUID, List<ScenarioTemplateSkill>> skillsByTemplate) {
+        Set<UUID> skillIds = skillsByTemplate.values().stream().flatMap(List::stream)
+                .map(ScenarioTemplateSkill::getSkillId).collect(Collectors.toSet());
+        if (skillIds.isEmpty()) return Map.of();
+        return skillRepository.findByPlatformIdAndIdInAndDeletedFalse(platformId, skillIds).stream()
+                .collect(Collectors.toMap(SkillResource::getId, skill -> skill));
+    }
+
+    /** 使用已批量加载的数据创建单个模板选项。 */
+    private ScenarioTemplateResponse optionResponse(ScenarioTemplate template,
+            Map<UUID, List<ScenarioTemplateSkill>> skillsByTemplate,
+            Map<UUID, PromptResource> prompts, Map<UUID, PromptVersion> promptVersions,
+            Map<UUID, SkillResource> skills) {
+        List<ScenarioTemplateSkill> templateSkills = skillsByTemplate
+                .getOrDefault(template.getId(), List.of());
+        String reason = unavailableCardReason(prompts.get(template.getPromptId()), templateSkills, skills);
+        PromptVersion promptVersion = promptVersions.get(template.getPromptVersionId());
+        return response(template, templateSkills, promptVersion == null ? 0 : promptVersion.getVersion(),
+                reason.isEmpty(), reason.isEmpty() ? null : reason);
     }
 
     @Transactional(readOnly = true)

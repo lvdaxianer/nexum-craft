@@ -109,6 +109,56 @@ class ScenarioTemplateQueryBoundaryTest {
         verify(skillFileStorage, never()).exists(any());
     }
 
+    @Test
+    void assemblesTemplateOptionsWithFixedBatchReads() {
+        UUID firstId = TestIds.id(211L);
+        UUID secondId = TestIds.id(212L);
+        UUID promptId = TestIds.id(213L);
+        UUID promptVersionId = TestIds.id(214L);
+        UUID skillId = TestIds.id(215L);
+        ScenarioTemplate first = template(firstId, promptId, promptVersionId);
+        ScenarioTemplate second = template(secondId, promptId, promptVersionId);
+        ScenarioTemplateSkill relation = mock(ScenarioTemplateSkill.class);
+        PromptResource prompt = mock(PromptResource.class);
+        PromptVersion promptVersion = mock(PromptVersion.class);
+        SkillResource skill = mock(SkillResource.class);
+        when(relation.getTemplateId()).thenReturn(firstId);
+        when(relation.getSkillId()).thenReturn(skillId);
+        when(relation.getObjectKey()).thenReturn("skills/review.zip");
+        when(prompt.getId()).thenReturn(promptId);
+        when(prompt.isEnabled()).thenReturn(true);
+        when(prompt.getReviewStatus()).thenReturn(SkillReviewStatus.APPROVED);
+        when(prompt.getPublicationStatus()).thenReturn(SkillPublicationStatus.PUBLIC);
+        when(promptVersion.getId()).thenReturn(promptVersionId);
+        when(promptVersion.getVersion()).thenReturn(3);
+        when(skill.getId()).thenReturn(skillId);
+        when(skill.isEnabled()).thenReturn(true);
+        when(skill.getReviewStatus()).thenReturn(SkillReviewStatus.APPROVED);
+        when(skill.getPublicationStatus()).thenReturn(SkillPublicationStatus.PUBLIC);
+        when(templateRepository
+                .findByPlatformIdAndEnabledTrueAndPublicationStatusAndDeletedFalseOrderByIdDesc(
+                        "platform-a", SkillPublicationStatus.PUBLIC))
+                .thenReturn(List.of(first, second));
+        when(templateSkillRepository.findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc(
+                List.of(firstId, secondId))).thenReturn(List.of(relation));
+        when(promptRepository.findByPlatformIdAndIdInAndDeletedFalse(
+                "platform-a", Set.of(promptId))).thenReturn(List.of(prompt));
+        when(promptVersionRepository.findAllById(Set.of(promptVersionId)))
+                .thenReturn(List.of(promptVersion));
+        when(skillRepository.findByPlatformIdAndIdInAndDeletedFalse(
+                "platform-a", Set.of(skillId))).thenReturn(List.of(skill));
+
+        var result = service.listOptions("platform-a");
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0).promptVersion()).isEqualTo(3);
+        verify(templateSkillRepository).findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc(
+                List.of(firstId, secondId));
+        verify(templateSkillRepository, never()).findByTemplateIdOrderBySortOrderAscIdAsc(any());
+        verify(promptVersionRepository, never()).findById(any());
+        verify(skillFileStorage, never()).exists(any());
+    }
+
     private ScenarioTemplate template(UUID id, UUID promptId, UUID promptVersionId) {
         ScenarioTemplate template = mock(ScenarioTemplate.class);
         when(template.getId()).thenReturn(id);

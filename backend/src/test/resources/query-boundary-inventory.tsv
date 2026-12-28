@@ -7,5 +7,16 @@ dashboard.projects|src/main/java/com/nexumcraft/platform/dashboard/service/Dashb
 dashboard.activities|src/main/java/com/nexumcraft/platform/dashboard/service/DashboardQueryService.java|public PageResponse<DashboardActivityResponse> activities(|PageRequest.of(safePage - 1, safeSize)
 project-material.searchForAi|src/main/java/com/nexumcraft/platform/project/material/service/ProjectMaterialService.java|public PageResponse<ProjectMaterialSearchResponse> searchForAi(|repository.findAll(aiSearchSpecification(
 workspace-version.manifest|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionLifecycleService.java|public WorkspaceVersionDetailResponse detail(|findByPlatformIdAndHashIn(platformId(), files.getContent()
-workspace-version.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionLifecycleService.java|public WorkspaceVersionListResponse list(|findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(..., Pageable)
-workspace-diff.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceDiffService.java|public WorkspaceDiffListResponse list(|diffSummary(...); contentDeferred=true; maxManifestFiles boundary
+workspace-version.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceVersionLifecycleService.java|public WorkspaceVersionListResponse list(|findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
+workspace-diff.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceDiffService.java|public WorkspaceDiffListResponse list(|diffSummary(
+workspace-material.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceMaterialService.java|public List<WorkspaceMaterialRecord> list(|Files.list(rawDirectory)
+prompt.options|src/main/java/com/nexumcraft/platform/prompt/service/PromptResourceService.java|public List<PromptResponse> listOptions(|currentPromptVersions(promptIds)
+scenario-template.options|src/main/java/com/nexumcraft/platform/scenario/service/ScenarioTemplateService.java|public List<ScenarioTemplateResponse> listOptions(|findByTemplateIdInOrderByTemplateIdAscSortOrderAscIdAsc
+workspace-snapshot.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java|public List<WorkspaceSnapshotResponse> listSnapshots(|findTop100ByPlatformIdAndWorkspaceIdOrderByIdDesc
+skill.options|src/main/java/com/nexumcraft/platform/skill/service/SkillResourceService.java|public List<SkillResponse> listOptions(|findAvailableCurrent(
+git-credential.list|src/main/java/com/nexumcraft/platform/identity/service/GitCredentialService.java|public List<GitCredentialResponse> list(|findByPlatformIdAndUserIdOrderByUpdatedAtDesc
+conversation-tag.list|src/main/java/com/nexumcraft/platform/session/service/ConversationTagService.java|public List<ConversationTagResponse> list(|findByPlatformIdAndOwnerIdOrderByNameAsc
+project.options|src/main/java/com/nexumcraft/platform/project/service/ProjectManagementService.java|public List<ProjectOptionResponse> options(|findOptionsByPlatformIdAndDeletedFalse
+personal-skill.list|src/main/java/com/nexumcraft/platform/skill/service/PersonalSkillLibraryService.java|public List<SkillResource> list(|findByPlatformIdAndOwnerIdAndDeletedFalse
+workspace-sync.status|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceSyncStatusService.java|public List<WorkspaceSyncStatusResponse> status(|managedScopeNames()
+session-binding.repositories|src/main/java/com/nexumcraft/platform/session/service/SessionBindingService.java|public List<ProjectRepositoryResponse> repositories(|repositoryConfigurationService.responses

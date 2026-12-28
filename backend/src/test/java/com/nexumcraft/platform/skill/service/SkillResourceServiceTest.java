@@ -177,8 +177,6 @@ class SkillResourceServiceTest {
         when(versionRepository.findAvailableCurrent(
                 "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC))
                 .thenReturn(List.of(current));
-        when(storage.exists(current.getObjectKey())).thenReturn(true);
-
         var result = service.listOptions("platform-a");
 
         assertThat(result).singleElement().satisfies(option -> {
@@ -189,6 +187,7 @@ class SkillResourceServiceTest {
         });
         verify(versionRepository).findAvailableCurrent(
                 "platform-a", SkillReviewStatus.APPROVED, SkillPublicationStatus.PUBLIC);
+        verify(storage, never()).exists(any());
     }
 
     /** 已发布资源的对象文件缺失时，不允许继续发布。 */

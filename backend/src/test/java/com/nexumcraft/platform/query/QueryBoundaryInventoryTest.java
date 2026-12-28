@@ -42,7 +42,19 @@ class QueryBoundaryInventoryTest {
                         "dashboard.activities",
                         "project-material.searchForAi",
                         "workspace-version.manifest",
-                        "workspace-diff.list");
+                        "workspace-version.list",
+                        "workspace-diff.list",
+                        "workspace-material.list",
+                        "prompt.options",
+                        "scenario-template.options",
+                        "workspace-snapshot.list",
+                        "skill.options",
+                        "git-credential.list",
+                        "conversation-tag.list",
+                        "project.options",
+                        "personal-skill.list",
+                        "workspace-sync.status",
+                        "session-binding.repositories");
     }
 
     /**

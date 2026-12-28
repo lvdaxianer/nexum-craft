@@ -20,6 +20,7 @@ public class WorkspaceVersionProperties {
     private Duration syncClaimTimeout = Duration.ofMinutes(5);
     private Duration syncInterval = Duration.ofSeconds(60);
     private int maxCount = 5;
+    private int maxRawMaterialFiles = 20_000;
     private String onLimit = "manual";
     private boolean startupRecoveryCheckEnabled = true;
 
@@ -175,6 +176,27 @@ public class WorkspaceVersionProperties {
             throw new IllegalArgumentException("version max count must be positive");
         }
         this.maxCount = maxCount;
+    }
+
+    /**
+     * 返回 raw 资料清单最大文件数。
+     *
+     * @return 最大文件数
+     */
+    public int getMaxRawMaterialFiles() {
+        return maxRawMaterialFiles;
+    }
+
+    /**
+     * 设置 raw 资料清单最大文件数。
+     *
+     * @param maxRawMaterialFiles 最大文件数
+     */
+    public void setMaxRawMaterialFiles(int maxRawMaterialFiles) {
+        if (maxRawMaterialFiles < 1) {
+            throw new IllegalArgumentException("raw material file limit must be positive");
+        }
+        this.maxRawMaterialFiles = maxRawMaterialFiles;
     }
 
     /** @return 版本达到上限时的处理策略 */
