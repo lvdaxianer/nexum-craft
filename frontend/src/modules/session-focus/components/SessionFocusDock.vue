@@ -28,6 +28,7 @@ const recentOpened = useRecentOpenedTracker(() => authStore.currentUser?.id)
 setMonitorRecentKeysProvider(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIMIT))
 
 let permissionController: PermissionNotificationController | null = null
+let monitorStarted = false
 
 const routeTarget = computed(() => resolveRouteSessionTarget(route.path, route.name, route.query.session))
 const currentTargetKey = computed(() => (routeTarget.value ? formatFocusTarget(routeTarget.value) : ''))
@@ -41,11 +42,10 @@ watch(recentKeysSignature, (next, previous) => {
   if (props.enableMonitor && authStore.isAuthenticated && next !== previous) void store.refreshNow()
 })
 watch(() => authStore.isAuthenticated, (authenticated) => {
-  if (authenticated && props.enableMonitor) {
-    store.start()
-    startPermissionNotifications()
-  }
-  if (!authenticated) {
+  if (authenticated) {
+    startMonitor()
+  } else {
+    monitorStarted = false
     stopPermissionNotifications()
     store.reset()
     resetSessionProgressHub()
@@ -53,17 +53,28 @@ watch(() => authStore.isAuthenticated, (authenticated) => {
 })
 
 onMounted(() => {
-  if (props.enableMonitor && authStore.isAuthenticated) {
-    store.start()
-    startPermissionNotifications()
-  }
+  startMonitor()
 })
 
 onBeforeUnmount(() => {
+  monitorStarted = false
   stopPermissionNotifications()
   store.stop()
   resetSessionProgressHub()
 })
+
+/**
+ * 启动常驻会话监控，合并认证监听与挂载时机，避免重复启动。
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+function startMonitor(): void {
+  if (monitorStarted || !props.enableMonitor || !authStore.isAuthenticated) return
+  monitorStarted = true
+  store.start()
+  startPermissionNotifications()
+}
 
 /**
  * 点击小卡片某行：直接跳转主页面到对应完整会话页；已在该页则仅聚焦现有聊天区域。

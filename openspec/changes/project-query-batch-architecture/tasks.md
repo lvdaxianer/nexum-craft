@@ -24,11 +24,12 @@
 
 ## 3. Platform layout boundary and cross-module verification
 
-- [ ] 3.1 Add or strengthen layout integration coverage for one session-monitor lifecycle plus one cards request and one summary request when entering `/projects`; verify focused layout/session/project tests.
-- [ ] 3.2 Apply only the minimal lifecycle fix needed to prevent duplicate layout monitor/project entry requests; verify no session-monitor business behavior changes.
-- [ ] 3.3 Run the combined frontend project/layout suite and verify all listed tests pass.
-- [ ] 3.4 Run `cd backend && ./mvnw test` and `cd ../frontend && npm run test:unit && npm run typecheck && npm run build`; verify all broader gates pass.
-- [ ] 3.5 Run `openspec validate project-query-batch-architecture --strict` and `git diff --check`; verify strict validation and whitespace checks pass.
+- [x] 3.1 Add or strengthen layout integration coverage for one session-monitor lifecycle plus one cards request and one summary request when entering `/projects`; verified by the focused layout/session/project suite.
+- [x] 3.2 Apply only the minimal lifecycle fix needed to prevent duplicate layout monitor/project entry requests; verified by the integration assertion that the monitor starts and stops once, with no session-monitor business behavior changes.
+- [x] 3.3 Run the combined frontend project/layout suite and verify all listed tests pass; verified with 6 files and 50 tests passing.
+- [x] 3.4 Run the broader verification gates; backend `mvn test` passed with 655 tests, frontend `npm run test:unit` passed with 132 files and 669 tests, and frontend typecheck/build passed.
+- [x] 3.5 Run `openspec validate project-query-batch-architecture --strict` and `git diff --check`; verified after the final task changes.
+- [x] 3.6 Commit the task-scoped changes with the required body/footer and merge them into `develop` after the closeout audit.
 
 ## Workflow follow-up
 
