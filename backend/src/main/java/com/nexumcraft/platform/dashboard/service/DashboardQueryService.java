@@ -1,7 +1,5 @@
 package com.nexumcraft.platform.dashboard.service;
 
-import java.util.UUID;
-
 import com.nexumcraft.platform.audit.domain.AuditLog;
 import com.nexumcraft.platform.audit.repository.AuditLogRepository;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
@@ -21,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** 工作台查询聚合服务，只读取当前私有化平台的数据。 */
 @Service
 public class DashboardQueryService {
+    private static final List<WorkspaceTaskStatus> ACTIVE_TASK_STATUSES =
+            List.of(WorkspaceTaskStatus.QUEUED, WorkspaceTaskStatus.PROCESSING);
     private static final String ACCENT_GIT = "#6ee7b7";
     private static final String ACCENT_FOLDER = "#93c5fd";
     private static final String ACCENT_BLANK = "#f9a8d4";
@@ -55,16 +56,34 @@ public class DashboardQueryService {
     public DashboardStatsResponse stats(AuthenticatedUser actor) {
         String platformId = platformId();
         List<WorkspaceConfiguration> workspaces = visibleWorkspaces(actor);
-        long activeTasks = workspaces.stream()
-                .flatMap(workspace -> taskRepository.findByPlatformIdAndWorkspaceId(
-                        platformId, workspace.getId()).stream())
-                .filter(task -> task.getStatus() == WorkspaceTaskStatus.QUEUED
-                        || task.getStatus() == WorkspaceTaskStatus.PROCESSING)
-                .count();
+        long activeTasks = countActiveTasks(platformId, workspaces);
         return new DashboardStatsResponse(
                 visibleProjects(actor).size(),
                 workspaces.size(),
                 activeTasks);
+    }
+
+    /**
+     * 批量读取可见工作区的运行中任务并在内存中汇总。
+     *
+     * @param platformId 平台标识
+     * @param workspaces 当前用户可见的工作区
+     * @return 运行中任务数量
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-28
+     */
+    private long countActiveTasks(String platformId, List<WorkspaceConfiguration> workspaces) {
+        List<UUID> workspaceIds = workspaces.stream()
+                .map(WorkspaceConfiguration::getId)
+                .toList();
+        // 没有可见工作区时直接返回，避免向数据库发出无意义的 IN 查询。
+        if (workspaceIds.isEmpty()) {
+            return 0L;
+        }
+        return taskRepository.findActiveTaskCountsByPlatformIdAndWorkspaceIdIn(
+                        platformId, workspaceIds, ACTIVE_TASK_STATUSES).stream()
+                .mapToLong(WorkspaceTaskRepository.ActiveTaskCount::getActiveCount)
+                .sum();
     }
 
     @Transactional(readOnly = true)

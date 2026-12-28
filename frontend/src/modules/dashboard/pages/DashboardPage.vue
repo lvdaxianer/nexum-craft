@@ -12,10 +12,28 @@ import { useI18n } from '@/i18n'
 const { t } = useI18n()
 
 const dashboardStore = useDashboardStore()
-const { activeTaskCount, errorMessage, isRefreshing, projectCount, projectsState, activitiesState, workspaceCount } = storeToRefs(dashboardStore)
+const {
+  activeTaskCount,
+  activitiesError,
+  activitiesState,
+  hasStatsLoaded,
+  isActivitiesRefreshing,
+  isProjectsRefreshing,
+  isRefreshing,
+  isStatsRefreshing,
+  projectCount,
+  projectsError,
+  projectsState,
+  statsError,
+  workspaceCount,
+} = storeToRefs(dashboardStore)
 const projectIds = computed(() => projectsState.value.map((project) => project.id))
 const activityIds = computed(() => activitiesState.value.map((activity) => activity.id))
-onMounted(() => { void dashboardStore.loadDashboard() })
+onMounted(() => {
+  void dashboardStore.loadStats()
+  void dashboardStore.loadProjects()
+  void dashboardStore.loadActivities()
+})
 </script>
 
 <template>
@@ -39,15 +57,17 @@ onMounted(() => { void dashboardStore.loadDashboard() })
       </ElButton>
     </section>
 
-    <p v-if="errorMessage" class="dashboard-error" role="alert">
-      {{ errorMessage }}
-      <ElButton link type="primary" :disabled="isRefreshing" @click="dashboardStore.loadDashboard()">{{ t('common.retry') }}</ElButton>
-    </p>
-
-    <section class="stats-grid" :aria-label="t('db.overviewAria')">
-      <DashboardStatCard :label="t('pj.listTitle')" :value="String(projectCount)" :hint="t('db.statProjectsHint')" tone="accent" />
-      <DashboardStatCard :label="t('ws.listTitle')" :value="String(workspaceCount)" :hint="t('db.statWorkspacesHint')" tone="cool" />
-      <DashboardStatCard :label="t('db.statTasks')" :value="String(activeTaskCount)" :hint="t('db.statTasksHint')" tone="neutral" />
+    <section class="stats-section" :aria-label="t('db.overviewAria')">
+      <ListSkeleton v-if="isStatsRefreshing && !hasStatsLoaded" data-testid="dashboard-stats-skeleton" variant="row" :count="3" />
+      <div v-else class="stats-grid">
+        <DashboardStatCard :label="t('pj.listTitle')" :value="String(projectCount)" :hint="t('db.statProjectsHint')" tone="accent" />
+        <DashboardStatCard :label="t('ws.listTitle')" :value="String(workspaceCount)" :hint="t('db.statWorkspacesHint')" tone="cool" />
+        <DashboardStatCard :label="t('db.statTasks')" :value="String(activeTaskCount)" :hint="t('db.statTasksHint')" tone="neutral" />
+      </div>
+      <p v-if="statsError" class="dashboard-error" role="alert" data-testid="dashboard-stats-error">
+        {{ statsError }}
+        <ElButton link type="primary" :disabled="isStatsRefreshing" @click="dashboardStore.loadStats()">{{ t('common.retry') }}</ElButton>
+      </p>
     </section>
 
     <div class="dashboard-grid">
@@ -60,7 +80,11 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           <RouterLink to="/projects">{{ t('db.viewAll') }}</RouterLink>
         </div>
         <div class="dashboard-panel__body">
-          <ListSkeleton v-if="isRefreshing && !projectsState.length" variant="row" :count="3" />
+          <p v-if="projectsError" class="dashboard-error" role="alert" data-testid="dashboard-project-error">
+            {{ projectsError }}
+            <ElButton link type="primary" :disabled="isProjectsRefreshing" @click="dashboardStore.loadProjects()">{{ t('common.retry') }}</ElButton>
+          </p>
+          <ListSkeleton v-if="isProjectsRefreshing && !projectsState.length" data-testid="dashboard-projects-skeleton" variant="row" :count="3" />
           <RecentProjectList v-else :project-ids="projectIds" />
         </div>
       </section>
@@ -74,7 +98,11 @@ onMounted(() => { void dashboardStore.loadDashboard() })
           <RouterLink to="/audit">{{ t('au.pageTitle') }}</RouterLink>
         </div>
         <div class="dashboard-panel__body dashboard-panel__body--timeline">
-          <ListSkeleton v-if="isRefreshing && !activitiesState.length" variant="row" :count="3" />
+          <p v-if="activitiesError" class="dashboard-error" role="alert" data-testid="dashboard-activity-error">
+            {{ activitiesError }}
+            <ElButton link type="primary" :disabled="isActivitiesRefreshing" @click="dashboardStore.loadActivities()">{{ t('common.retry') }}</ElButton>
+          </p>
+          <ListSkeleton v-if="isActivitiesRefreshing && !activitiesState.length" data-testid="dashboard-activities-skeleton" variant="row" :count="3" />
           <ActivityTimeline v-else :activity-ids="activityIds" />
         </div>
       </section>
