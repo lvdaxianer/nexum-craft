@@ -24,12 +24,15 @@ import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRe
 import com.nexumcraft.platform.session.repository.ConversationTagRepository;
 import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
 import com.nexumcraft.platform.session.web.ConversationSessionResponse;
+import com.nexumcraft.platform.session.repository.ConversationSessionTagRepository.SessionTagLink;
+import com.nexumcraft.platform.session.domain.ConversationTag;
 import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.mockito.InOrder;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.transaction.annotation.Transactional;
 
 class ConversationSessionServiceTest {
@@ -45,6 +48,90 @@ class ConversationSessionServiceTest {
             mock(ConversationSessionRuntimeProvisioner.class);
     private final ConversationSessionService service = new ConversationSessionService(
             sessionRepository, workspaceRepository, tagRepository, sessionTagRepository, runtimeProvisioner);
+
+    @Test
+    void assemblesSessionCardTagsWithFixedBatchReads() {
+        UUID firstId = TestIds.id(101L);
+        UUID secondId = TestIds.id(102L);
+        UUID tagId = TestIds.id(103L);
+        ConversationSession first = mock(ConversationSession.class);
+        ConversationSession second = mock(ConversationSession.class);
+        ConversationTag tag = mock(ConversationTag.class);
+        SessionTagLink link = mock(SessionTagLink.class);
+        when(first.getId()).thenReturn(firstId);
+        when(first.getPlatformId()).thenReturn(actor.platformId());
+        when(first.getOwnerId()).thenReturn(actor.id());
+        when(second.getId()).thenReturn(secondId);
+        when(second.getPlatformId()).thenReturn(actor.platformId());
+        when(second.getOwnerId()).thenReturn(actor.id());
+        when(link.getSessionId()).thenReturn(firstId);
+        when(link.getTagId()).thenReturn(tagId);
+        when(tag.getId()).thenReturn(tagId);
+        when(tag.getName()).thenReturn("产品");
+        when(tag.getColor()).thenReturn("#7c3aed");
+        when(sessionRepository.findPageByUpdatedAt(
+                eq(actor.platformId()), eq(actor.id()), eq("ACTIVE"), eq(""), eq(null), any()))
+                .thenReturn(new PageImpl<>(List.of(first, second)));
+        when(sessionTagRepository.findTagLinksBySessionIdIn(List.of(firstId, secondId)))
+                .thenReturn(List.of(link));
+        when(tagRepository.findByPlatformIdAndOwnerIdAndIdIn(
+                actor.platformId(), actor.id(), Set.of(tagId))).thenReturn(List.of(tag));
+
+        var page = service.list(actor, null, null, ConversationSessionStatus.ACTIVE,
+                0, 20, "updatedAt", "desc");
+
+        assertThat(page.items()).hasSize(2);
+        assertThat(page.items().get(0).tags()).extracting("name").containsExactly("产品");
+        assertThat(page.items().get(1).tags()).isEmpty();
+        verify(sessionTagRepository).findTagLinksBySessionIdIn(List.of(firstId, secondId));
+        verify(sessionTagRepository, never()).findTagIdsBySessionId(any());
+        verify(tagRepository).findByPlatformIdAndOwnerIdAndIdIn(
+                actor.platformId(), actor.id(), Set.of(tagId));
+    }
+
+    @Test
+    void emptySessionPageDoesNotReadTags() {
+        when(sessionRepository.findPageByUpdatedAt(
+                eq(actor.platformId()), eq(actor.id()), eq("ACTIVE"), eq(""), eq(null), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        var page = service.list(actor, null, null, ConversationSessionStatus.ACTIVE,
+                0, 20, "updatedAt", "desc");
+
+        assertThat(page.items()).isEmpty();
+        verifyNoInteractions(sessionTagRepository, tagRepository);
+    }
+
+    @Test
+    void platformAdminUsesPlatformScopedBatchTags() {
+        AuthenticatedUser admin = new AuthenticatedUser(
+                TestIds.id(8L), actor.platformId(), "admin", Set.of("platform-admin"), Set.of());
+        UUID sessionId = TestIds.id(104L);
+        UUID tagId = TestIds.id(105L);
+        ConversationSession session = mock(ConversationSession.class);
+        SessionTagLink link = mock(SessionTagLink.class);
+        ConversationTag tag = mock(ConversationTag.class);
+        when(session.getId()).thenReturn(sessionId);
+        when(link.getSessionId()).thenReturn(sessionId);
+        when(link.getTagId()).thenReturn(tagId);
+        when(tag.getId()).thenReturn(tagId);
+        when(tag.getName()).thenReturn("平台标签");
+        when(tag.getColor()).thenReturn("#18a058");
+        when(sessionRepository.findPageByPlatformUpdatedAt(
+                eq(actor.platformId()), eq("ACTIVE"), eq(""), eq(null), any()))
+                .thenReturn(new PageImpl<>(List.of(session)));
+        when(sessionTagRepository.findTagLinksBySessionIdIn(List.of(sessionId)))
+                .thenReturn(List.of(link));
+        when(tagRepository.findByPlatformIdAndIdIn(actor.platformId(), Set.of(tagId)))
+                .thenReturn(List.of(tag));
+
+        var page = service.list(admin, null, null, ConversationSessionStatus.ACTIVE,
+                0, 20, "updatedAt", "desc");
+
+        assertThat(page.items().get(0).tags()).extracting("name").containsExactly("平台标签");
+        verify(tagRepository).findByPlatformIdAndIdIn(actor.platformId(), Set.of(tagId));
+        verify(tagRepository, never()).findByPlatformIdAndOwnerIdAndIdIn(any(), any(), any());
+    }
 
     @Test
     void repeatedCreateWithSameKeyReturnsTheOriginalSession() {

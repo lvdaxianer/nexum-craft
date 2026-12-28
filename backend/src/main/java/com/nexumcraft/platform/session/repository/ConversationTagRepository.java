@@ -13,6 +13,7 @@ public interface ConversationTagRepository extends JpaRepository<ConversationTag
 
     Optional<ConversationTag> findByPlatformIdAndId(String platformId, UUID id);
 
+    /** 按当前平台批量读取标签实体，供平台管理员的会话卡片组装使用。 */
     List<ConversationTag> findByPlatformIdAndIdIn(String platformId, Collection<UUID> ids);
 
     List<ConversationTag> findByPlatformIdAndOwnerIdOrderByNameAsc(
@@ -24,6 +25,7 @@ public interface ConversationTagRepository extends JpaRepository<ConversationTag
     Optional<ConversationTag> findByPlatformIdAndOwnerIdAndNormalizedName(
             String platformId, UUID ownerId, String normalizedName);
 
+    /** 按当前平台和所有者批量读取标签实体，供普通用户的会话卡片组装使用。 */
     List<ConversationTag> findByPlatformIdAndOwnerIdAndIdIn(
             String platformId, UUID ownerId, Collection<UUID> ids);
 }

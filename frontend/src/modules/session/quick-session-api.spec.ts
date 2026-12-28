@@ -28,6 +28,9 @@ describe('quick session API', () => {
       pageSize: 20,
     })
 
+    const page = await listSessionsRequest()
+    expect(page.items[0]?.messageSummary).toBe('')
+
     expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
       method: 'GET',
       path: '/sessions',

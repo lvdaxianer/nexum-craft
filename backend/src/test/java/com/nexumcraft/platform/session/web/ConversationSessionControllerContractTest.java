@@ -97,6 +97,21 @@ class ConversationSessionControllerContractTest {
     }
 
     @Test
+    void sessionListReturnsCardsWithoutRuntimeMessageBody() throws Exception {
+        ConversationSessionCardResponse card = new ConversationSessionCardResponse(
+                TestIds.id(35L), "卡片会话", "MANUAL", "ACTIVE", TestIds.id(36L), null,
+                null, null, List.of(), 1L);
+        when(service.list(any(), eq(null), eq(null), eq(null), eq(0), eq(20),
+                eq("updatedAt"), eq("desc")))
+                .thenReturn(new ConversationSessionPageResponse(List.of(card), 0, 20, 1, 1, false));
+
+        mockMvc.perform(get("/api/v1/sessions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(TestIds.id(35L).toString()))
+                .andExpect(jsonPath("$.data.items[0].messageSummary").doesNotExist());
+    }
+
+    @Test
     void forksSessionWithRequiredIdempotencyHeader() throws Exception {
         ConversationSessionResponse response = new ConversationSessionResponse(
                 TestIds.id(41L), "新会话", "DEFAULT", "ACTIVE", TestIds.id(42L), TestIds.id(43L),

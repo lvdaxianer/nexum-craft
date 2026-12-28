@@ -65,15 +65,15 @@
 
 ## Task 3: Refactor session/tag reads
 
-- [ ] Add batch methods to `ConversationSessionTagRepository` and `ConversationTagRepository` for all session IDs on the current page. Change `ConversationSessionService.list` to build tag maps once and keep `toResponse` free of repository calls.
-- [ ] Add RED/GREEN coverage in the session service/controller/contract tests for empty pages, 1 vs many sessions, owner/platform scope and no runtime body in cards. Run:
+- [x] Add batch methods to `ConversationSessionTagRepository` and `ConversationTagRepository` for all session IDs on the current page. Change `ConversationSessionService.list` to build tag maps once and keep `toResponse` free of repository calls.
+- [x] Add RED/GREEN coverage in the session service/controller/contract tests for empty pages, 1 vs many sessions, owner/platform scope and no runtime body in cards. Run:
 
   ```bash
   cd backend && mvn -q -Dtest='ConversationSessionServiceTest,ConversationSessionControllerTest,ConversationSessionControllerContractTest' test
   ```
 
-- [ ] Update session API/store/list/workbench so runtime and message reads are triggered only after selecting a session. Add request generation/resource-ID guards so stale session A responses cannot overwrite session B.
-- [ ] Run:
+- [x] Update session API/store/list/workbench so runtime and message reads are triggered only after selecting a session. Add request generation/resource-ID guards so stale session A responses cannot overwrite session B.
+- [x] Run:
 
   ```bash
   cd frontend && npx vitest run src/modules/session && npm run typecheck

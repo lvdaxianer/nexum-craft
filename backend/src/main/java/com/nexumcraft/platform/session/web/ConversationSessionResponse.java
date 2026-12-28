@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** 快速会话详情和列表项响应。 */
+/** 快速会话详情响应。 */
 public record ConversationSessionResponse(
         UUID id,
         String title,

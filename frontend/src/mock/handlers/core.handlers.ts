@@ -1445,7 +1445,7 @@ function filterQuickSessions(sessions: MockQuickSession[], filters: { query: str
 function paginateQuickSessions(sessions: MockQuickSession[], page: number, size: number) {
   const start = page * size
   return {
-    items: clone(sessions.slice(start, start + size)),
+    items: clone(sessions.slice(start, start + size)).map(({ messageSummary: _messageSummary, ...card }) => card),
     page,
     size,
     totalElements: sessions.length,
