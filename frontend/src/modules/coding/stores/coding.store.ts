@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { isHttpApiMode } from '@/api'
-import { deleteWorkspaceFile, getCodingWorkspace, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus } from '../api'
+import { deleteWorkspaceFile, getCodingWorkspace, getWorkspaceFile, saveWorkspaceFile, type CodingFile, type DiffLine, type FileSaveStatus } from '../api'
 import { codingFilesByWorkspace, diffFixtures } from '@/mock/fixtures/coding.fixture'
 import { translate } from '@/i18n'
 
@@ -131,6 +131,7 @@ export const useCodingStore = defineStore('coding', () => {
       activeFileId.value = visibleFiles.find((file) => file.kind === 'file' && !file.binary)?.id || ''
       openTabs.value = activeFileId.value ? [activeFileId.value] : []
       diffState.value = data.diffLines
+      if (activeFileId.value) await loadFileContent(activeFileId.value, currentRun)
     } catch (error) {
       if (currentRun === loadRun) loadError.value = error instanceof Error ? error.message : translate('cd.storeLoadFailed')
     } finally {
@@ -145,11 +146,33 @@ export const useCodingStore = defineStore('coding', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-02
    */
-  function selectFile(id: string) {
+  async function selectFile(id: string) {
     const file = fileStateById.value.get(id)
     if (file?.kind !== 'file') return
     activeFileId.value = id
     if (!openTabs.value.includes(id)) openTabs.value = [...openTabs.value, id]
+    await loadFileContent(id, loadRun)
+  }
+
+  /**
+   * 只为当前编辑器加载一次正文，文件树和其它文件保持元数据状态。
+   * @param id 文件标识
+   * @param expectedRun 当前工作区加载序号
+   * @return void
+   */
+  async function loadFileContent(id: string, expectedRun = loadRun) {
+    if (!isHttpApiMode || expectedRun !== loadRun) return
+    const file = fileStateById.value.get(id)
+    if (!file || file.kind !== 'file' || file.binary || file.content !== undefined) return
+    try {
+      const loaded = await getWorkspaceFile(workspaceId.value, id)
+      if (expectedRun !== loadRun) return
+      fileState.value = fileState.value.map((item) => item.id === id
+        ? { ...item, ...loaded, saveStatus: item.saveStatus || loaded.saveStatus || 'saved' }
+        : item)
+    } catch {
+      if (expectedRun === loadRun) loadError.value = translate('cd.storeLoadFailed')
+    }
   }
 
   /**
@@ -274,9 +297,17 @@ export const useCodingStore = defineStore('coding', () => {
     const data = await getCodingWorkspace(workspaceId.value)
     const drafts = fileState.value.filter((file) => file.saveStatus === 'unsaved' || file.saveStatus === 'failed')
     const draftPaths = new Set(drafts.map((file) => file.path))
-    fileState.value = [...data.files.filter((file) => !isHiddenFilePath(file.path) && !draftPaths.has(file.path)), ...drafts]
+    const cachedFiles = new Map(fileState.value.map((file) => [file.id, file]))
+    const refreshedFiles = data.files
+      .filter((file) => !isHiddenFilePath(file.path) && !draftPaths.has(file.path))
+      .map((file) => {
+        const cached = cachedFiles.get(file.id)
+        return cached?.content !== undefined ? { ...file, content: cached.content } : file
+      })
+    fileState.value = [...refreshedFiles, ...drafts]
     openTabs.value = openTabs.value.filter((id) => fileStateById.value.has(id))
     if (activeFileId.value && !fileStateById.value.has(activeFileId.value)) activeFileId.value = openTabs.value[0] || ''
+    if (activeFileId.value) await loadFileContent(activeFileId.value)
   }
 
   return { activeFile, activeFileId, closeTab, createFile, deleteNode, diffState, fileState, fileTree, isLoading, loadError, loadWorkspace, openTabFiles, openTabs, refreshFiles, saveFile, selectFile, updateFileContent }

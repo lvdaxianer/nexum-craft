@@ -85,6 +85,22 @@ public class WorkspaceController {
         return ApiResponse.success(codingService.get(actor, id));
     }
 
+    /**
+     * 按文件标识读取工作区内单个文本文件正文。
+     *
+     * @param actor 当前主体
+     * @param id 工作区标识
+     * @param fileId 文件标识
+     * @return 单个文件响应
+     */
+    @GetMapping("/{id}/files/{fileId}")
+    public ApiResponse<CodingFileResponse> getFile(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID id,
+            @PathVariable String fileId) {
+        return ApiResponse.success(codingService.getFile(actor, id, fileId));
+    }
+
     @PutMapping("/{id}/files/{fileId}")
     public ApiResponse<CodingFileResponse> saveFile(
             @AuthenticationPrincipal AuthenticatedUser actor,

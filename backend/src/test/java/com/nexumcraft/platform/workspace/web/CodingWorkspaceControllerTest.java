@@ -166,9 +166,16 @@ class CodingWorkspaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.files[0].path").value("src"))
                 .andExpect(jsonPath("$.data.files[1].path").value("src/App.vue"))
-                .andExpect(jsonPath("$.data.files[1].content").value("<template>old</template>\n"))
+                .andExpect(jsonPath("$.data.files[1].content").doesNotExist())
                 .andExpect(jsonPath("$.data.terminalLines").isEmpty())
                 .andExpect(jsonPath("$.data.diffLines").isEmpty());
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(),
+                        fileId("src/App.vue"))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.path").value("src/App.vue"))
+                .andExpect(jsonPath("$.data.content").value("<template>old</template>\n"));
 
         mockMvc.perform(put("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(), "src-App-vue")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -237,6 +244,18 @@ class CodingWorkspaceControllerTest {
 
         org.assertj.core.api.Assertions.assertThat(response)
                 .contains("\"binary\":true");
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(),
+                        fileId("git/nexum-ai-test/image.bin"))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/workspaces/{id}/files/{fileId}", workspace.getId(),
+                        fileId("git/nexum-ai-test"))
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
     @Test
