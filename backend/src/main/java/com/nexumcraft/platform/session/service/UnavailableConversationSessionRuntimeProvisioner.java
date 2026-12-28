@@ -33,6 +33,13 @@ public class UnavailableConversationSessionRuntimeProvisioner {
             }
 
             @Override
+            public void syncCurrentModels(
+                    AuthenticatedUser actor, ConversationSessionWorkspace workspace) {
+                throw new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
+                        Map.of("reason", "快速会话 Runtime 模型桥接未配置"));
+            }
+
+            @Override
             public void cleanup(
                     AuthenticatedUser actor, ConversationSessionWorkspace workspace,
                     String runtimeSessionId) {

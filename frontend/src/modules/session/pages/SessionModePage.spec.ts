@@ -51,7 +51,7 @@ function mountPage(router = createTestRouter()) {
         },
         SessionChatPane: {
           name: 'SessionChatPane',
-          props: ['sessionId', 'readOnly', 'composerDisabledHint'],
+          props: ['sessionId', 'readOnly', 'composerDisabledHint', 'reloadToken'],
           template: '<main data-testid="session-chat-pane">聊天列</main>',
         },
       },
@@ -87,6 +87,23 @@ describe('SessionModePage', () => {
     expect(wrapper.findComponent({ name: 'SessionTagRail' }).props('selectedTagId')).toBe('tag-product')
     expect(wrapper.findComponent({ name: 'SessionListPane' }).props('archived')).toBe(false)
     expect(wrapper.findComponent({ name: 'SessionChatPane' }).props('sessionId')).toBe('quick-session-1')
+  })
+
+  it('increments the chat reload token when selecting the active session again', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+
+    const wrapper = mountPage(router)
+    const list = wrapper.findComponent({ name: 'SessionListPane' })
+    const chat = wrapper.findComponent({ name: 'SessionChatPane' })
+    expect(chat.props('reloadToken')).toBe(0)
+
+    list.vm.$emit('select', 'quick-session-1')
+    await flushPromises()
+
+    expect(chat.props('reloadToken')).toBe(1)
+    expect(router.currentRoute.value.query.session).toBe('quick-session-1')
   })
 
   it('clears URL filters while keeping the selected session context', async () => {
