@@ -99,8 +99,8 @@ async function loadSession(): Promise<void> {
   const serial = ++requestSerial
   adapter.value = null
   errorMessage.value = ''
-  session.value = null
   if (!sessionId) {
+    session.value = null
     sessionRuntime.deactivate()
     return
   }
@@ -152,20 +152,20 @@ onBeforeUnmount(() => {
       <span v-if="props.readOnly" class="read-only-badge">{{ t('session.readOnlyBadge') }}</span>
     </header>
 
-    <div class="session-chat-pane__body">
-      <div v-if="loading" class="session-chat-pane__state" role="status">{{ t('session.opening') }}</div>
-      <div v-else-if="errorMessage" class="session-chat-pane__state session-chat-pane__state--error" data-testid="session-chat-error" role="alert">
+    <div class="session-chat-pane__body" :aria-busy="loading">
+      <div id="session-runtime-slot" class="session-chat-pane__runtime-slot" data-testid="session-runtime-slot"></div>
+      <div v-if="loading" class="session-chat-pane__state session-chat-pane__state--overlay" role="status">{{ t('session.opening') }}</div>
+      <div v-else-if="errorMessage" class="session-chat-pane__state session-chat-pane__state--error session-chat-pane__state--overlay" data-testid="session-chat-error" role="alert">
         <strong>{{ t('session.chatLoadFailed') }}</strong>
         <span>{{ errorMessage }}</span>
         <button type="button" data-testid="session-chat-retry" @click="retry">{{ t('session.retry') }}</button>
       </div>
-      <div v-else-if="!session" class="session-chat-pane__state" role="status">{{ t('session.selectToChat') }}</div>
-      <div v-else-if="props.readOnly || session.status === 'ARCHIVED'" class="session-chat-pane__archived" data-testid="session-readonly" role="status">
+      <div v-else-if="!session" class="session-chat-pane__state session-chat-pane__state--overlay" role="status">{{ t('session.selectToChat') }}</div>
+      <div v-else-if="props.readOnly || session.status === 'ARCHIVED'" class="session-chat-pane__archived session-chat-pane__state--overlay" data-testid="session-readonly" role="status">
         <span class="session-chat-pane__archived-icon" aria-hidden="true">□</span>
         <strong>{{ t('session.archivedTitle') }}</strong>
         <span>{{ t('session.archivedDesc') }}</span>
       </div>
-      <div v-else id="session-runtime-slot" class="session-chat-pane__runtime-slot" data-testid="session-runtime-slot"></div>
     </div>
   </section>
 </template>
@@ -195,6 +195,7 @@ h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); fo
 
 .session-chat-pane__body {
   display: flex;
+  position: relative;
   min-height: 0;
   flex: 1;
   flex-direction: column;
@@ -202,6 +203,15 @@ h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); fo
 }
 .session-chat-pane__body :deep(.agent-chat-surface) { min-height: 0; flex: 1; }
 .session-chat-pane__runtime-slot { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+
+.session-chat-pane__state--overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  min-height: 0;
+  flex: none;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+}
 
 .session-chat-pane__state,
 .session-chat-pane__archived {
