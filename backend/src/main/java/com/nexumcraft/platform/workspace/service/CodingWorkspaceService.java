@@ -106,6 +106,29 @@ public class CodingWorkspaceService {
         return new CodingWorkspaceResponse(listFiles(root), List.of(), List.of());
     }
 
+    /**
+     * 按文件标识惰性读取单个工作区文本文件。
+     *
+     * @param actor 当前主体
+     * @param workspaceId 工作区标识
+     * @param fileId 文件标识
+     * @return 单个文件响应
+     */
+    @Transactional(readOnly = true)
+    public CodingFileResponse getFile(
+            AuthenticatedUser actor, UUID workspaceId, String fileId) {
+        Path root = root(accessPolicy.requireActiveWorkspace(actor, workspaceId));
+        Path target = resolve(root, decodeFileId(fileId));
+        if (!Files.exists(target) || Files.isDirectory(target) || Files.isSymbolicLink(target)) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        CodingFileResponse response = toFileResponse(root, target, "saved", true);
+        if (response.binary()) {
+            throw new WorkspaceException(ApiErrorCode.VALIDATION_ERROR);
+        }
+        return response;
+    }
+
     @Transactional
     public CodingFileResponse saveFile(
             AuthenticatedUser actor, UUID workspaceId, String ignoredFileId, CodingFileRequest request) {
@@ -120,7 +143,7 @@ public class CodingWorkspaceService {
             Files.writeString(target, request.content(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             enqueueFileChange(workspaceId, root, request.path());
-            CodingFileResponse saved = toFileResponse(root, target, "saved");
+            CodingFileResponse saved = toFileResponse(root, target, "saved", true);
             auditService.record(actor, "CODING_FILE_SAVED", workspaceId, "path=" + request.path());
             return saved;
         } catch (IOException exception) {
@@ -234,14 +257,15 @@ public class CodingWorkspaceService {
                     .filter(path -> !isHiddenRepositoryPath(root, path))
                     .filter(path -> !Files.isSymbolicLink(path))
                     .sorted(Comparator.comparing(path -> root.relativize(path).toString()))
-                    .map(path -> toFileResponse(root, path, "saved"))
+                    .map(path -> toFileResponse(root, path, "saved", false))
                     .toList();
         } catch (IOException exception) {
             throw new WorkspaceException(ApiErrorCode.INTERNAL_ERROR);
         }
     }
 
-    private CodingFileResponse toFileResponse(Path root, Path path, String saveStatus) {
+    private CodingFileResponse toFileResponse(
+            Path root, Path path, String saveStatus, boolean includeContent) {
         String relativePath = root.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
         boolean directory = Files.isDirectory(path);
         String content = null;
@@ -249,7 +273,7 @@ public class CodingWorkspaceService {
         if (!directory) {
             try {
                 binary = isBinary(path);
-                if (!binary) {
+                if (!binary && includeContent) {
                     content = decodeText(path);
                 }
             } catch (IOException exception) {

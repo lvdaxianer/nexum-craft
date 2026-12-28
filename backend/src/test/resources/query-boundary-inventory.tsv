@@ -19,4 +19,6 @@ conversation-tag.list|src/main/java/com/nexumcraft/platform/session/service/Conv
 project.options|src/main/java/com/nexumcraft/platform/project/service/ProjectManagementService.java|public List<ProjectOptionResponse> options(|findOptionsByPlatformIdAndDeletedFalse
 personal-skill.list|src/main/java/com/nexumcraft/platform/skill/service/PersonalSkillLibraryService.java|public List<SkillResource> list(|findByPlatformIdAndOwnerIdAndDeletedFalse
 workspace-sync.status|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceSyncStatusService.java|public List<WorkspaceSyncStatusResponse> status(|managedScopeNames()
+organization.departments|src/main/java/com/nexumcraft/platform/organization/service/OrganizationQueryService.java|public PageResponse<DepartmentResponse> findDepartments(|findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc
+coding.workspace|src/main/java/com/nexumcraft/platform/workspace/service/CodingWorkspaceService.java|public CodingWorkspaceResponse get(|toFileResponse(root, path, "saved", false)
 session-binding.repositories|src/main/java/com/nexumcraft/platform/session/service/SessionBindingService.java|public List<ProjectRepositoryResponse> repositories(|repositoryConfigurationService.responses

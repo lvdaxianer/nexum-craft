@@ -7,7 +7,7 @@ export type FileSaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed'
  * 工作区 Coding 文件契约。
  *
  * 文件树为相对工作区根目录的扁平列表（目录以 kind=folder 显式给出，path 为其完整相对路径），
- * 由前端聚合成嵌套树；后端不返回 `.git/` 元数据节点，文件内容随树返回。
+ * 由前端聚合成嵌套树；后端不返回 `.git/` 元数据节点，文件正文由单文件接口按需返回。
  * 以下为前端按现有约定定义的客户端契约，以后端最终契约为准。
  */
 export interface CodingFile {
@@ -49,6 +49,18 @@ export interface CodingWorkspaceResponse {
  */
 export function getCodingWorkspace(workspaceId: string): Promise<CodingWorkspaceResponse> {
   return apiClient.get<CodingWorkspaceResponse>(`/workspaces/${workspaceId}/coding`)
+}
+
+/**
+ * 按文件标识读取工作区内单个文件正文。
+ * @param workspaceId 工作区标识
+ * @param fileId 服务端返回的文件标识
+ * @return 文件元数据和正文
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+export function getWorkspaceFile(workspaceId: string, fileId: string): Promise<CodingFile> {
+  return apiClient.get<CodingFile>(`/workspaces/${workspaceId}/files/${fileId}`)
 }
 
 /**

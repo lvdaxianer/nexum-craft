@@ -19,7 +19,7 @@
 
 | Controller | 对外端点 | 覆盖状态 |
 | --- | --- | --- |
-| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；资料上传接受任意文件类型，Coding 支持完整工作区读写和安全删除 |
+| `WorkspaceController` | `/api/v1/workspaces` 下的工作区、任务、资料上传、快照、版本、恢复和 Coding 路由 | 已覆盖；资料上传接受任意文件类型，Coding 支持元数据文件树、单文件正文惰性读取、写入和安全删除 |
 | `SessionBindingController` | `GET /api/v1/workspaces/{workspaceId}/session`、`POST /api/v1/workspaces/{workspaceId}/session/archive`、`POST /api/v1/workspaces/{workspaceId}/session/restore` | 已覆盖；返回会话恢复信息及项目多仓库来源配置 |
 
 终端仅保留受控命令执行；终端上传接口、按钮和拖拽入口已移除，文件资料统一使用 `materials` 接口写入 `references/raw/`。
@@ -52,7 +52,8 @@
 | GET | `/api/v1/workspaces/{workspaceId}/diff?scopeDir=references&from=v1&to=current&page=0&size=50` | 查询版本或当前工作副本的文件级差异 |
 | GET | `/api/v1/workspaces/{workspaceId}/diff/file?scopeDir=references&from=v1&to=v2&path=需求.md` | 查询单文件内容差异 |
 | POST | `/api/v1/workspaces/{workspaceId}/recover` | 从最近 checkpoint 原子恢复缺失或空工作区 |
-| GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树、内容和差异 |
+| GET | `/api/v1/workspaces/{id}/coding` | 查询工作区真实文件树元数据和差异；文件正文按需读取 |
+| GET | `/api/v1/workspaces/{id}/files/{fileId}` | 读取单个工作区文本文件正文 |
 | PUT | `/api/v1/workspaces/{id}/files/{fileId}` | 保存工作区 root 内的文件 |
 | DELETE | `/api/v1/workspaces/{id}/files/{fileId}` | 删除工作区 root 内的文件或递归删除目录 |
 | POST | `/api/v1/workspaces/{id}/terminal/exec` | 在虚拟工作区根目录内执行白名单终端命令 |
@@ -738,7 +739,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 ### 11.1 查询文件和输出
 
-`GET /api/v1/workspaces/{id}/coding` 读取整个工作区 root 下的真实文件树。响应中的 `files[].path` 始终是相对 workspace root 的路径；普通 `git/` 目录及其子目录正常返回，任意隐藏仓库控制目录 `.git/` 及其内容不返回；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。
+`GET /api/v1/workspaces/{id}/coding` 读取整个工作区 root 下的真实文件树元数据。响应中的 `files[].path` 始终是相对 workspace root 的路径；普通 `git/` 目录及其子目录正常返回，任意隐藏仓库控制目录 `.git/` 及其内容不返回；没有文件时返回空数组，`terminalLines` 和 `diffLines` 也返回空数组。为避免把整个工作区的正文一次性加载到内存，普通文本文件的 `content` 为 `null`；客户端选中文件后调用单文件接口。
 
 ```json
 {
@@ -749,7 +750,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
       "path": "src/App.vue",
       "kind": "file",
       "language": "vue",
-      "content": "<template>hello</template>\n",
+      "content": null,
       "saveStatus": "saved",
       "binary": false
     }
@@ -759,7 +760,40 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 }
 ```
 
-### 11.2 保存文件
+### 11.2 按需读取单个文件正文
+
+```http
+GET /api/v1/workspaces/{id}/files/{fileId}
+```
+
+`id` 是当前用户可访问的工作区 UUID，`fileId` 必须是文件树接口返回的 URL-safe Base64 相对路径标识。请求不使用 Query 参数、请求体或 Cookie，只需要 `Authorization: Bearer <ACCESS_TOKEN>` 和可选的 `Accept: application/json`。
+
+接口只读取目标单个文件并返回完整 UTF-8 正文，目录、二进制文件、超过 1 MB 的文件、符号链接、隐藏 `.git/` 路径、越界路径和不存在目标返回 `400 VALIDATION_ERROR`；跨平台或无权工作区返回 `404 NOT_FOUND`。响应结构与文件树节点一致，但 `content` 只在本接口返回：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "id": "c3JjL0FwcC52dWU",
+    "name": "App.vue",
+    "path": "src/App.vue",
+    "kind": "file",
+    "language": "vue",
+    "content": "<template>hello</template>\n",
+    "saveStatus": "saved",
+    "binary": false
+  }
+}
+```
+
+```bash
+curl --request GET "${BASE}/api/v1/workspaces/${WORKSPACE_ID}/files/${FILE_ID}" \
+  --header "Authorization: Bearer ${TOKEN}" \
+  --header "Accept: application/json"
+```
+
+### 11.3 保存文件
 
 `PUT /api/v1/workspaces/{id}/files/{fileId}` 的请求体至少包含相对路径和 UTF-8 内容：
 
@@ -772,7 +806,7 @@ GET /api/v1/workspaces/{workspaceId}/diff/file
 
 服务端会规范化路径，并拒绝绝对路径、`..` 越出 workspace root、符号链接越界和 `.git/` 元数据路径的请求，成功返回 `200` 和保存后的文件摘要。超过 1 MB 或无法严格按 UTF-8 解码的文件返回 `binary: true`、`content: null`，不可编辑和保存。
 
-### 11.3 删除文件或目录
+### 11.4 删除文件或目录
 
 `DELETE /api/v1/workspaces/{id}/files/{fileId}` 使用服务端返回的文件树 `id`，不接受客户端路径替代 `fileId`。文件删除直接移除目标；目录删除递归移除目录及其子项。工作区根目录、`.git/`、符号链接、越界路径和不存在目标均返回 `400 VALIDATION_ERROR`，不会影响其它工作区。
 
@@ -789,7 +823,7 @@ curl --request DELETE "${BASE}/api/v1/workspaces/${WORKSPACE_ID}/files/${FILE_ID
 
 删除的受管文件会写入同步 outbox，并记录 `CODING_FILE_DELETED` 审计事件；普通 `git/` 可删除，隐藏 `.git/` 不可删除。
 
-### 11.4 Coding 工作台终端
+### 11.5 Coding 工作台终端
 
 `POST /api/v1/workspaces/{id}/terminal` 请求体为：
 
@@ -801,7 +835,7 @@ curl --request DELETE "${BASE}/api/v1/workspaces/${WORKSPACE_ID}/files/${FILE_ID
 
 当前 POC 白名单命令为 `pwd`、`ls`、`git`、`npm`、`pnpm` 和 `mvn`。服务端不经过 shell 拼接，所有进程工作目录固定为目标 workspace root，并限制命令参数、输出长度和执行时长。未通过白名单或边界校验返回 `403 FORBIDDEN`。
 
-### 11.4 会话工作区终端
+### 11.6 会话工作区终端
 
 会话页使用更严格的解释器接口，不启动 shell，也不会把命令拼接后交给操作系统执行：
 

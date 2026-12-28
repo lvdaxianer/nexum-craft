@@ -54,6 +54,8 @@ class QueryBoundaryInventoryTest {
                         "project.options",
                         "personal-skill.list",
                         "workspace-sync.status",
+                        "organization.departments",
+                        "coding.workspace",
                         "session-binding.repositories");
     }
 
