@@ -16,6 +16,7 @@ import com.nexumcraft.platform.workspace.domain.WorkspaceSyncStatus;
 import com.nexumcraft.platform.workspace.web.WorkspaceSyncRetryResponse;
 import com.nexumcraft.platform.workspace.web.WorkspaceSyncStatusResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,8 +47,12 @@ class WorkspaceSyncStatusServiceTest {
                 com.nexumcraft.platform.workspace.repository.WorkspaceSyncEntryRepository.class);
         worker = Mockito.mock(WorkspaceSyncWorker.class);
         service = new WorkspaceSyncStatusService(platformProperties, accessPolicy, repository, worker);
-        when(repository.findByPlatformIdAndWorkspaceIdAndScopeDirOrderByUpdatedAtDesc(
-                any(), any(), any())).thenReturn(List.of());
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatusIn(
+                any(), any(), any(), any())).thenReturn(0L);
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatus(
+                any(), any(), any(), any())).thenReturn(0L);
+        when(repository.findTopByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByUpdatedAtDesc(
+                any(), any(), any(), any())).thenReturn(Optional.empty());
     }
 
     /** 状态应区分同步中、失败和已同步，并保留最后成功时间。 */
@@ -63,10 +68,22 @@ class WorkspaceSyncStatusServiceTest {
                 "build.zip", null);
         failed.markUploading();
         failed.markFailed();
-        when(repository.findByPlatformIdAndWorkspaceIdAndScopeDirOrderByUpdatedAtDesc(
-                PLATFORM_ID, WORKSPACE_ID, "references")).thenReturn(List.of(done));
-        when(repository.findByPlatformIdAndWorkspaceIdAndScopeDirOrderByUpdatedAtDesc(
-                PLATFORM_ID, WORKSPACE_ID, "artifacts")).thenReturn(List.of(failed));
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatusIn(
+                PLATFORM_ID, WORKSPACE_ID, "references", List.of(
+                        WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING))).thenReturn(0L);
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatus(
+                PLATFORM_ID, WORKSPACE_ID, "references", WorkspaceSyncStatus.FAILED)).thenReturn(0L);
+        when(repository.findTopByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByUpdatedAtDesc(
+                PLATFORM_ID, WORKSPACE_ID, "references", WorkspaceSyncStatus.DONE))
+                .thenReturn(Optional.of(done));
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatusIn(
+                PLATFORM_ID, WORKSPACE_ID, "artifacts", List.of(
+                        WorkspaceSyncStatus.PENDING, WorkspaceSyncStatus.UPLOADING))).thenReturn(0L);
+        when(repository.countByPlatformIdAndWorkspaceIdAndScopeDirAndStatus(
+                PLATFORM_ID, WORKSPACE_ID, "artifacts", WorkspaceSyncStatus.FAILED)).thenReturn(1L);
+        when(repository.findTopByPlatformIdAndWorkspaceIdAndScopeDirAndStatusOrderByUpdatedAtDesc(
+                PLATFORM_ID, WORKSPACE_ID, "artifacts", WorkspaceSyncStatus.DONE))
+                .thenReturn(Optional.empty());
 
         List<WorkspaceSyncStatusResponse> statuses = service.status(WORKSPACE_ID);
 

@@ -34,6 +34,13 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID> {
     List<Department> findByPlatformIdAndParentIdOrderBySortOrderAscIdAsc(
             @Param("platformId") String platformId, @Param("parentId") UUID parentId);
 
+    /** 按当前分页部门主键批量查询直属子部门。 */
+    @Query("select d from Department d where d.platformId = :platformId "
+            + "and d.parentId in :parentIds and d.deleted = false "
+            + "order by d.parentId asc, d.sortOrder asc, d.id asc")
+    List<Department> findByPlatformIdAndParentIdInOrderByParentIdAscSortOrderAscIdAsc(
+            @Param("platformId") String platformId, @Param("parentIds") Collection<UUID> parentIds);
+
     /**
      * 按平台和部门主键查询部门。
      *
