@@ -150,7 +150,10 @@ export class ApiClient {
    */
   async request<TResponse>(request: ApiRequest, hasRetried = false): Promise<TResponse> {
     // 后台静默轮询可显式跳过全局 Loading，避免全屏遮罩周期性打断用户视线。
-    const stopGlobalLoading = request.skipGlobalLoading ? NOOP_STOP : beginGlobalLoading()
+    const loadingSource = `${request.method} ${request.path}`
+    const stopGlobalLoading = request.skipGlobalLoading
+      ? NOOP_STOP
+      : beginGlobalLoading(undefined, loadingSource)
     const headers = { ...request.headers }
     if (this.accessToken && !request.skipAuth) {
       headers.Authorization = `Bearer ${this.accessToken}`

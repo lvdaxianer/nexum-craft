@@ -142,7 +142,7 @@ describe('SessionChatPane', () => {
     expect(sessionRuntime.activeTarget.value?.key).toBe('quick:session-1')
   })
 
-  it('deactivates the previous foreground target while the next session is loading', async () => {
+  it('keeps the previous foreground target until the next session is ready', async () => {
     const first = session()
     const second = session({ id: 'session-2', title: '第二个会话' })
     let resolveSecond!: (value: QuickSessionRecord) => void
@@ -155,7 +155,7 @@ describe('SessionChatPane', () => {
     await wrapper.setProps({ sessionId: second.id })
     await Promise.resolve()
 
-    expect(sessionRuntime.activeTarget.value).toBeNull()
+    expect(sessionRuntime.activeTarget.value?.sessionId).toBe('session-1')
 
     // The next target is activated only after its session data is available.
     resolveSecond(second)

@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import GlobalLoadingIndicator from './GlobalLoadingIndicator.vue'
-import { beginGlobalLoading, withGlobalLoading } from './global-loading'
+import {
+  beginGlobalLoading,
+  GLOBAL_LOADING_WATCHDOG_MS,
+  getGlobalLoadingSnapshot,
+  globalLoadingPendingCount,
+  withGlobalLoading,
+} from './global-loading'
 
 describe('GlobalLoadingIndicator', () => {
   beforeEach(() => {
@@ -64,5 +70,23 @@ describe('GlobalLoadingIndicator', () => {
 
     expect(document.body.querySelector('.el-loading-mask.is-fullscreen')).toBeNull()
     wrapper.unmount()
+  })
+
+  it('exposes a safe source snapshot and releases a stuck task after the watchdog deadline', async () => {
+    const stop = beginGlobalLoading(undefined, 'GET /sessions')
+
+    const snapshot = getGlobalLoadingSnapshot()
+    expect(snapshot.pendingCount).toBe(1)
+    expect(snapshot.tasks).toHaveLength(1)
+    expect(snapshot.tasks[0].source).toBe('GET /sessions')
+    expect(snapshot.tasks[0].startedAt).toEqual(expect.any(Number))
+
+    await vi.advanceTimersByTimeAsync(GLOBAL_LOADING_WATCHDOG_MS + 1)
+
+    expect(globalLoadingPendingCount.value).toBe(0)
+    expect(getGlobalLoadingSnapshot().tasks).toEqual([])
+
+    stop()
+    expect(globalLoadingPendingCount.value).toBe(0)
   })
 })

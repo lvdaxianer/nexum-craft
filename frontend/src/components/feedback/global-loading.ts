@@ -2,11 +2,30 @@ import { readonly, shallowRef } from 'vue'
 
 const SHOW_DELAY_MS = 180
 const HIDE_DELAY_MS = 120
+export const GLOBAL_LOADING_WATCHDOG_MS = 15_000
+
+interface ActiveLoadingTask {
+  source: string
+  startedAt: number
+  watchdogTimer: ReturnType<typeof setTimeout>
+}
+
+export interface GlobalLoadingTaskSnapshot {
+  id: number
+  source: string
+  startedAt: number
+}
+
+export interface GlobalLoadingSnapshot {
+  pendingCount: number
+  tasks: GlobalLoadingTaskSnapshot[]
+}
 
 const pendingCount = shallowRef(0)
 const visible = shallowRef(false)
 const loadingText = shallowRef('')
 const activeTexts = new Map<number, string>()
+const activeTasks = new Map<number, ActiveLoadingTask>()
 let nextTaskId = 0
 let showTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
@@ -24,11 +43,12 @@ function syncLoadingText(): void {
  * 多处并发调用共享同一计数与遮罩，全部停止后才关闭。
  *
  * @param text 可选的自定义加载文案，不传则显示默认“正在加载”
+ * @param source 可选的非敏感任务来源，用于诊断卡住的请求
  * @returns 只应调用一次的停止函数
  * @author lvdaxianer@yeah.net
  * @date 2026-12-03
  */
-export function beginGlobalLoading(text?: string): () => void {
+export function beginGlobalLoading(text?: string, source?: string): () => void {
   const taskId = ++nextTaskId
   if (text?.trim()) activeTexts.set(taskId, text.trim())
   pendingCount.value += 1
@@ -42,9 +62,12 @@ export function beginGlobalLoading(text?: string): () => void {
   }
 
   let stopped = false
-  return () => {
+  const stop = () => {
     if (stopped) return
     stopped = true
+    const activeTask = activeTasks.get(taskId)
+    if (activeTask) clearTimeout(activeTask.watchdogTimer)
+    activeTasks.delete(taskId)
     activeTexts.delete(taskId)
     pendingCount.value = Math.max(0, pendingCount.value - 1)
     syncLoadingText()
@@ -58,6 +81,14 @@ export function beginGlobalLoading(text?: string): () => void {
       hideTimer = undefined
     }, HIDE_DELAY_MS)
   }
+
+  activeTasks.set(taskId, {
+    source: source?.trim() || 'unknown',
+    startedAt: Date.now(),
+    watchdogTimer: setTimeout(stop, GLOBAL_LOADING_WATCHDOG_MS),
+  })
+
+  return stop
 }
 
 /**
@@ -81,3 +112,14 @@ export async function withGlobalLoading<T>(task: () => T | Promise<T>, text?: st
 export const globalLoadingVisible = readonly(visible)
 export const globalLoadingPendingCount = readonly(pendingCount)
 export const globalLoadingText = readonly(loadingText)
+
+export function getGlobalLoadingSnapshot(): GlobalLoadingSnapshot {
+  return {
+    pendingCount: pendingCount.value,
+    tasks: Array.from(activeTasks.entries()).map(([id, task]) => ({
+      id,
+      source: task.source,
+      startedAt: task.startedAt,
+    })),
+  }
+}
