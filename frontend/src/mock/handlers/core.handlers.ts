@@ -806,8 +806,17 @@ function createWorkspace(request: ApiRequest, database: MockDatabase) {
 
 function handleListWorkspaces(request: ApiRequest, database: MockDatabase) {
   const projectId = typeof request.query?.projectId === 'string' ? request.query.projectId : undefined
-  const workspaces = projectId ? database.workspaces.filter((workspace) => workspace.projectId === projectId) : database.workspaces
-  return clone(workspaces)
+  const page = Math.max(1, Number(request.query?.page ?? 1))
+  const pageSize = Math.min(100, Math.max(1, Number(request.query?.pageSize ?? 50)))
+  const filtered = projectId ? database.workspaces.filter((workspace) => workspace.projectId === projectId) : database.workspaces
+  const start = (page - 1) * pageSize
+  return {
+    items: clone(filtered.slice(start, start + pageSize).map(({ path: _path, agentTask: _agentTask, ...card }) => card)),
+    page,
+    pageSize,
+    total: filtered.length,
+    totalPages: filtered.length === 0 ? 0 : Math.ceil(filtered.length / pageSize),
+  }
 }
 
 function handleWorkspaceDetail(request: ApiRequest, database: MockDatabase) {

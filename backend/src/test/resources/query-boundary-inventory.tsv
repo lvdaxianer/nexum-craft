@@ -1,5 +1,5 @@
 # key|source path|list/detail method marker|known query-boundary finding marker
-workspace.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java|public List<WorkspaceResponse> list(|taskRepository.findByPlatformIdAndWorkspaceIdAndTaskKey
+workspace.list|src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java|public PageResponse<WorkspaceCardResponse> list(|loadProjects(workspaces.getContent())
 session.list|src/main/java/com/nexumcraft/platform/session/service/ConversationSessionService.java|public ConversationSessionPageResponse list(|tagRepository.findByPlatformIdAndOwnerIdAndIdIn
 prompt.list|src/main/java/com/nexumcraft/platform/prompt/service/PromptResourceService.java|public PageResponse<PromptResponse> list(|versionRepository.findByPromptIdAndVersion
 scenario-template.list|src/main/java/com/nexumcraft/platform/scenario/service/ScenarioTemplateService.java|public PageResponse<ScenarioTemplateResponse> list(|findByTemplateIdOrderBySortOrderAscIdAsc

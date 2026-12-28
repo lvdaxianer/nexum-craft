@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
+import com.nexumcraft.platform.common.api.PageResponse;
 import com.nexumcraft.platform.workspace.service.CodingWorkspaceService;
 import com.nexumcraft.platform.workspace.service.WorkspaceManagementService;
 import com.nexumcraft.platform.workspace.service.WorkspaceMaterialService;
@@ -15,6 +16,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceDiffService;
 import com.nexumcraft.platform.workspace.service.WorkspaceRecoveryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Max;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -119,10 +121,12 @@ public class WorkspaceController {
     }
 
     @GetMapping
-    public ApiResponse<List<WorkspaceResponse>> list(
+    public ApiResponse<PageResponse<WorkspaceCardResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser actor,
-            @RequestParam(required = false) UUID projectId) {
-        return ApiResponse.success(service.list(actor, projectId));
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(defaultValue = "1") @Positive int page,
+            @RequestParam(defaultValue = "50") @Positive @Max(100) int pageSize) {
+        return ApiResponse.success(service.list(actor, projectId, page, pageSize));
     }
 
     @GetMapping("/{id}")

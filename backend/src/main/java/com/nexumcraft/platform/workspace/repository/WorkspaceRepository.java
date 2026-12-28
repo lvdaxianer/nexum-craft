@@ -9,10 +9,36 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 
 /** 工作区持久化接口。 */
 public interface WorkspaceRepository extends JpaRepository<WorkspaceConfiguration, UUID> {
+    Page<WorkspaceConfiguration> findByPlatformId(String platformId, Pageable pageable);
+
+    Page<WorkspaceConfiguration> findByPlatformIdAndProjectId(
+            String platformId, UUID projectId, Pageable pageable);
+
+    @Query("select workspace from WorkspaceConfiguration workspace "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where workspace.platformId = :platformId and project.ownerId = :ownerId "
+            + "order by workspace.id desc")
+    Page<WorkspaceConfiguration> findPageByPlatformIdAndProjectOwnerId(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            Pageable pageable);
+
+    @Query("select workspace from WorkspaceConfiguration workspace "
+            + "join ProjectConfiguration project on project.id = workspace.projectId "
+            + "where workspace.platformId = :platformId and workspace.projectId = :projectId "
+            + "and project.ownerId = :ownerId order by workspace.id desc")
+    Page<WorkspaceConfiguration> findPageByPlatformIdAndProjectIdAndProjectOwnerId(
+            @Param("platformId") String platformId,
+            @Param("projectId") UUID projectId,
+            @Param("ownerId") UUID ownerId,
+            Pageable pageable);
+
     List<WorkspaceConfiguration> findByPlatformIdOrderByIdDesc(String platformId);
 
     List<WorkspaceConfiguration> findByPlatformIdAndProjectIdOrderByIdDesc(

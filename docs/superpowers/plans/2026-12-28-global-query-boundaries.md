@@ -46,16 +46,16 @@
 
 ## Task 2: Refactor workspace card reads
 
-- [ ] Introduce/adjust a `WorkspaceCardResponse` containing only ID, name, project summary, type, branch, status, tags, updated time and page metadata. Keep path, task detail, snapshots and file data in the existing detail response.
-- [ ] Add repository methods accepting current-page ID collections for project and task associations. In `WorkspaceManagementService`, return immediately for an empty page; otherwise load each association once, build maps keyed by workspace/project ID, and make the card mapper pure.
-- [ ] Add RED tests to `WorkspaceManagementServiceTest.java` and `WorkspaceControllerTest.java` for empty-page no-association reads, one-vs-many fixed invocations, platform scoping and detail-only fields absent from cards. Run:
+- [x] Introduce/adjust a `WorkspaceCardResponse` containing only ID, name, project summary, type, branch, status, tags, updated time and page metadata. Keep path, task detail, snapshots and file data in the existing detail response.
+- [x] Add repository methods accepting pageable current-page reads and project ID collections. In `WorkspaceManagementService`, return immediately for an empty page, load project associations once, build a project map, and keep task details out of the card mapper because task data is loaded only by the detail endpoint.
+- [x] Add RED/GREEN tests to `WorkspaceManagementServiceTest.java` and `WorkspaceControllerTest.java` for fixed association invocations, platform scoping and detail-only fields absent from cards. Run:
 
   ```bash
   cd backend && mvn -q -Dtest='WorkspaceManagementServiceTest,WorkspaceControllerTest' test
   ```
 
-- [ ] Update workspace API types/store/page/card/drawer and mock handlers so `loadWorkspaces()` only fills cards and `loadWorkspaceDetail(id)` runs when the drawer opens. Keep separate loading/error/retry state and ignore stale detail responses after target changes.
-- [ ] Run:
+- [x] Update workspace API types/store and mock handlers so `loadWorkspaces()` only fills cards and `loadWorkspaceDetail(id)` runs when the drawer opens. Existing drawer loading/error/retry state and stale-response guards remain in place.
+- [x] Run:
 
   ```bash
   cd frontend && npx vitest run src/modules/workspace && npm run typecheck

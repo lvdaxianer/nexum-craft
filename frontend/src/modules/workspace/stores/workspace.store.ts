@@ -195,7 +195,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     isRefreshing.value = true
     errorMessage.value = ''
     try {
-      workspaceState.value = await listWorkspacesRequest()
+      const response = await listWorkspacesRequest()
+      workspaceState.value = response.items
       return true
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : translate('ws.listLoadFailed')
@@ -209,7 +210,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const revision = getProjectWorkspaceState(projectId).revision + 1
     updateProjectWorkspaceState(projectId, { loading: true, error: '', revision })
     try {
-      const workspaces = await listWorkspacesRequest(projectId)
+      const workspaces = (await listWorkspacesRequest(projectId)).items
       if (getProjectWorkspaceState(projectId).revision !== revision) return []
       mergeWorkspaces(workspaces)
       updateProjectWorkspaceState(projectId, { items: workspaces, loaded: true, loading: false, error: '' })

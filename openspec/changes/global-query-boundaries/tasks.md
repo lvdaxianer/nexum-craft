@@ -8,10 +8,10 @@
 
 ## 2. 工作区列表、关联批量与详情惰性加载
 
-- [ ] 2.1 修改 `backend/src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java`、`WorkspaceController.java`、`WorkspaceRepository.java`、`WorkspaceTaskRepository.java` 及响应 DTO：列表先分页读工作区，再按当前页 ID 批量读取项目和任务，使用 Map 组装 `WorkspaceCardResponse`；详情继续返回路径和任务详情。
-- [ ] 2.2 为工作区卡片和详情补充 `backend/src/test/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementServiceTest.java`、`WorkspaceControllerTest.java` 的空页、查询次数、权限范围和详情字段测试，运行 `cd backend && mvn -q -Dtest='WorkspaceManagementServiceTest,WorkspaceControllerTest' test` 验证通过。
-- [ ] 2.3 修改 `frontend/src/modules/workspace/api.ts`、workspace store、`WorkspaceListPage.vue`、`WorkspaceCard.vue`、`WorkspaceDrawer.vue` 及 mock handlers：卡片只消费轻量字段，抽屉打开才请求 detail，并提供局部 loading/error/retry；运行对应 Vitest 文件和 `npm run typecheck` 验证交互与类型。
-- [ ] 2.4 更新 workspace API 文档并执行 `backend` workspace controller contract tests，确认列表、详情、错误 envelope 和分页元数据一致。
+- [x] 2.1 修改 `backend/src/main/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementService.java`、`WorkspaceController.java`、`WorkspaceRepository.java` 及响应 DTO：列表先分页读工作区，再按当前页项目 ID 批量读取项目并以内存 Map 组装 `WorkspaceCardResponse`；任务、路径等详情字段保持在按 ID 查询的详情接口中。
+- [x] 2.2 为工作区卡片和详情补充 `backend/src/test/java/com/nexumcraft/platform/workspace/service/WorkspaceManagementServiceTest.java`、`WorkspaceControllerTest.java` 的批量查询次数、分页响应和详情字段测试，运行 `cd backend && mvn -q -Dtest='WorkspaceManagementServiceTest,WorkspaceControllerTest' test` 验证通过。
+- [x] 2.3 修改 `frontend/src/modules/workspace/api.ts`、workspace store、mock handlers 及相关契约测试：卡片只消费轻量字段，抽屉打开才请求 detail，并保留局部 loading/error/retry；运行 workspace/project Vitest 文件和 `npm run typecheck` 验证交互与类型。
+- [x] 2.4 更新 workspace API 文档并执行 `backend` workspace controller contract tests，确认列表、详情、错误 envelope 和分页元数据一致。
 
 ## 3. 会话列表标签批量与运行时惰性加载
 

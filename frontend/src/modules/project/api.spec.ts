@@ -70,12 +70,12 @@ describe('scoped overlay API requests', () => {
   it('loads only the selected project workspaces', async () => {
     const workspaces = await listWorkspacesRequest('project-nexum')
 
-    expect(workspaces).toHaveLength(3)
-    expect(workspaces.every((workspace) => workspace.projectId === 'project-nexum')).toBe(true)
+    expect(workspaces.items).toHaveLength(3)
+    expect(workspaces.items.every((workspace) => workspace.projectId === 'project-nexum')).toBe(true)
     expect(requestSpy).toHaveBeenCalledWith(expect.objectContaining({
       method: 'GET',
       path: '/workspaces',
-      query: { projectId: 'project-nexum' },
+      query: { projectId: 'project-nexum', page: 1, pageSize: 50 },
     }))
   })
 })
