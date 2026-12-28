@@ -36,4 +36,33 @@ class ArticleShareTest {
         assertThat(share.isRevoked()).isTrue();
         assertThat(share.isAccessibleAt(Instant.parse("2026-12-30T00:00:00Z"))).isFalse();
     }
+
+    @Test
+    void keepsFileRepresentationMetadataForPreviewAndDownload() {
+        ArticleShare share = ArticleShare.create(ArticleShareDraft.builder()
+                .platformId("article-share-test")
+                .scopeType(ArticleShareScopeType.QUICK_SESSION)
+                .scopeId(UUID.randomUUID())
+                .workspaceId(UUID.randomUUID())
+                .sourcePath("reports/budget.xlsx")
+                .title("预算")
+                .contentSnapshot("UEsDBA==")
+                .contentHash("content-sha256")
+                .fileName("budget.xlsx")
+                .contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .previewKind("XLSX")
+                .contentEncoding("BASE64")
+                .fileSize(4)
+                .tokenDigest("token-digest")
+                .expiresAt(Instant.parse("2026-12-31T00:00:00Z"))
+                .actorId(UUID.randomUUID())
+                .idempotencyKey("request-1")
+                .build());
+
+        assertThat(share.getFileName()).isEqualTo("budget.xlsx");
+        assertThat(share.getContentType()).isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        assertThat(share.getPreviewKind()).isEqualTo("XLSX");
+        assertThat(share.getContentEncoding()).isEqualTo("BASE64");
+        assertThat(share.getFileSize()).isEqualTo(4);
+    }
 }

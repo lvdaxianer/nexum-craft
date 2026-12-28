@@ -12,12 +12,14 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
- * 在工作区边界内安全读取 Markdown 文件并生成不可变正文快照。
+ * 在工作区边界内安全读取文件并生成不可变预览快照。
  *
  * @author lvdaxianer@yeah.net
  * @date 2026-12-28
@@ -27,9 +29,14 @@ public class WorkspaceMarkdownSnapshotService {
     /** 公开文章快照允许的最大原始字节数。 */
     public static final int MAX_SNAPSHOT_BYTES = 256_000;
     private static final String SHA_256 = "SHA-256";
+    private static final Set<String> TEXT_EXTENSIONS = Set.of(
+            "txt", "properties", "json", "yaml", "yml", "xml", "html", "htm", "css", "scss",
+            "js", "jsx", "ts", "tsx", "vue", "java", "kt", "py", "go", "rs", "sql", "sh",
+            "bat", "log", "csv", "ini", "conf", "toml", "env", "gitignore", "gitattributes",
+            "editorconfig");
 
     /**
-     * 读取并校验当前工作区中的 Markdown 文件。
+     * 读取并校验当前工作区中的任意安全文件。
      *
      * @param workspaceRoot 已授权的工作区物理根目录
      * @param sourcePath 工作区相对路径
@@ -45,11 +52,16 @@ public class WorkspaceMarkdownSnapshotService {
         Path relative = normalizeRelativePath(sourcePath);
         Path file = resolveFile(root, relative);
         byte[] bytes = readBounded(file);
-        String content = decodeUtf8(bytes);
-        rejectNul(content);
+        String contentType = contentType(file);
+        String previewKind = previewKind(file, contentType);
+        String contentEncoding = isText(previewKind, contentType) ? "UTF8" : "BASE64";
+        String content = "UTF8".equals(contentEncoding)
+                ? decodeText(bytes)
+                : Base64.getEncoder().encodeToString(bytes);
         return new WorkspaceArticleSnapshot(
                 relative.toString(), resolveTitle(file, requestedTitle), content,
-                sha256(bytes), bytes.length);
+                sha256(bytes), bytes.length, file.getFileName().toString(), contentType,
+                previewKind, contentEncoding);
     }
 
     private Path resolveRoot(Path workspaceRoot) {
@@ -94,7 +106,7 @@ public class WorkspaceMarkdownSnapshotService {
         try {
             Path realFile = candidate.toRealPath();
             if (!realFile.startsWith(root)) throw pathInvalid();
-            if (!Files.isRegularFile(realFile) || !isMarkdown(realFile)) throw contentInvalid();
+            if (!Files.isRegularFile(realFile)) throw contentInvalid();
             return realFile;
         } catch (IOException | SecurityException exception) {
             throw contentInvalid();
@@ -112,12 +124,14 @@ public class WorkspaceMarkdownSnapshotService {
         }
     }
 
-    private String decodeUtf8(byte[] bytes) {
+    private String decodeText(byte[] bytes) {
         try {
-            return StandardCharsets.UTF_8.newDecoder()
+            String content = StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes)).toString();
+            rejectNul(content);
+            return content;
         } catch (CharacterCodingException exception) {
             throw contentInvalid();
         }
@@ -127,9 +141,55 @@ public class WorkspaceMarkdownSnapshotService {
         if (content.indexOf('\0') >= 0) throw contentInvalid();
     }
 
-    private boolean isMarkdown(Path file) {
+    private String contentType(Path file) {
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-        return name.endsWith(".md") || name.endsWith(".markdown");
+        String extension = extension(name);
+        String known = switch (extension) {
+            case "md", "markdown" -> "text/markdown";
+            case "txt", "properties", "log", "ini", "conf", "env", "gitignore", "gitattributes", "editorconfig" -> "text/plain";
+            case "json" -> "application/json";
+            case "yaml", "yml" -> "application/yaml";
+            case "xml" -> "application/xml";
+            case "pdf" -> "application/pdf";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "doc" -> "application/msword";
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "xls" -> "application/vnd.ms-excel";
+            case "csv" -> "text/csv";
+            default -> null;
+        };
+        if (known != null) return known;
+        try {
+            String detected = Files.probeContentType(file);
+            return detected == null || detected.isBlank() ? "application/octet-stream" : detected;
+        } catch (IOException | SecurityException exception) {
+            return "application/octet-stream";
+        }
+    }
+
+    private String previewKind(Path file, String contentType) {
+        String extension = extension(file.getFileName().toString().toLowerCase(Locale.ROOT));
+        if ("md".equals(extension) || "markdown".equals(extension)
+                || contentType.equals("text/markdown")) return "MARKDOWN";
+        if ("pdf".equals(extension) || contentType.equals("application/pdf")) return "PDF";
+        if ("docx".equals(extension) || contentType.endsWith("wordprocessingml.document")) return "DOCX";
+        if (Set.of("xls", "xlsx").contains(extension) || contentType.contains("spreadsheet")
+                || contentType.equals("application/vnd.ms-excel")) return "XLSX";
+        if (contentType.startsWith("image/")) return "IMAGE";
+        if (TEXT_EXTENSIONS.contains(extension) || contentType.startsWith("text/")
+                || contentType.equals("application/json") || contentType.equals("application/xml")
+                || contentType.equals("application/yaml")) return "TEXT";
+        return "BINARY";
+    }
+
+    private boolean isText(String previewKind, String contentType) {
+        return previewKind.equals("MARKDOWN") || previewKind.equals("TEXT")
+                || contentType.startsWith("text/");
+    }
+
+    private String extension(String name) {
+        int index = name.lastIndexOf('.');
+        return index >= 0 && index < name.length() - 1 ? name.substring(index + 1) : name;
     }
 
     private String resolveTitle(Path file, String requestedTitle) {

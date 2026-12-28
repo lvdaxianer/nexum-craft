@@ -17,9 +17,11 @@ import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -83,6 +85,9 @@ public class ArticleShareService {
                 .platformId(actor.platformId()).scopeType(scopeType).scopeId(scopeId)
                 .workspaceId(scope.workspaceId()).sourcePath(snapshot.sourcePath())
                 .title(snapshot.title()).contentSnapshot(snapshot.content())
+                .fileName(snapshot.fileName()).contentType(snapshot.contentType())
+                .previewKind(snapshot.previewKind()).contentEncoding(snapshot.contentEncoding())
+                .fileSize(snapshot.byteSize())
                 .contentHash(snapshot.contentHash()).tokenDigest(tokenCipher.digest(token))
                 .tokenCiphertext(tokenCipher.encrypt(token)).expiresAt(Instant.now().plus(DEFAULT_SHARE_TTL))
                 .actorId(actor.id()).idempotencyKey(key).build());
@@ -120,12 +125,26 @@ public class ArticleShareService {
     /** 按 bearer token 读取匿名公开快照。 */
     @Transactional(readOnly = true)
     public ArticleSharePublicResponse publicRead(String token) {
-        if (token == null || token.isBlank()) throw tokenInvalid();
-        ArticleShare share = repository.findByPlatformIdAndTokenDigest(
-                        platformProperties.getPlatformId(), tokenCipher.digest(token))
-                .filter(item -> item.isAccessibleAt(Instant.now()))
-                .orElseThrow(this::tokenInvalid);
-        return new ArticleSharePublicResponse(share.getTitle(), share.getContentSnapshot(), share.getExpiresAt());
+        ArticleShare share = activeShare(token);
+        String content = "UTF8".equals(share.getContentEncoding()) ? share.getContentSnapshot() : null;
+        return new ArticleSharePublicResponse(
+                share.getTitle(), content, share.getExpiresAt(), share.getFileName(),
+                share.getContentType(), share.getPreviewKind(), share.getFileSize(), publicDownloadUrl(token));
+    }
+
+    /** 按 bearer token 返回已发布文件的原始字节。 */
+    @Transactional(readOnly = true)
+    public ArticleShareDownload download(String token) {
+        ArticleShare share = activeShare(token);
+        byte[] bytes;
+        try {
+            bytes = "BASE64".equals(share.getContentEncoding())
+                    ? Base64.getDecoder().decode(share.getContentSnapshot())
+                    : share.getContentSnapshot().getBytes(StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException exception) {
+            throw new ArticleShareException(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
+        }
+        return new ArticleShareDownload(share.getFileName(), share.getContentType(), bytes);
     }
 
     private ScopeContext resolveScope(
@@ -161,6 +180,20 @@ public class ArticleShareService {
         String base = platformProperties.getPublicBaseUrl();
         if (base == null || base.isBlank()) throw new ArticleShareException(ApiErrorCode.INTERNAL_ERROR);
         return base.replaceAll("/+$", "") + SHARE_PATH + token;
+    }
+
+    private String publicDownloadUrl(String token) {
+        String base = platformProperties.getPublicBaseUrl();
+        if (base == null || base.isBlank()) throw new ArticleShareException(ApiErrorCode.INTERNAL_ERROR);
+        return base.replaceAll("/+$", "") + "/api/v1/public/article-shares/" + token + "/download";
+    }
+
+    private ArticleShare activeShare(String token) {
+        if (token == null || token.isBlank()) throw tokenInvalid();
+        return repository.findByPlatformIdAndTokenDigest(
+                        platformProperties.getPlatformId(), tokenCipher.digest(token))
+                .filter(item -> item.isAccessibleAt(Instant.now()))
+                .orElseThrow(this::tokenInvalid);
     }
 
     private String requireKey(String key) {

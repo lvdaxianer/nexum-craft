@@ -137,6 +137,7 @@ class ArticleShareServiceTest {
         ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
         PlatformProperties properties = new PlatformProperties();
         properties.setPlatformId("platform-1");
+        properties.setPublicBaseUrl("https://cloud.example.com");
         ArticleShare share = share(Instant.now().plusSeconds(60));
         when(tokenCipher.digest("raw-token")).thenReturn("digest");
         when(repository.findByPlatformIdAndTokenDigest("platform-1", "digest"))
@@ -146,6 +147,41 @@ class ArticleShareServiceTest {
 
         assertThat(response.title()).isEqualTo("文章");
         assertThat(response.content()).isEqualTo("# 正文");
+    }
+
+    @Test
+    void returnsBinaryMetadataWithoutEmbeddingBytesAndProvidesDownloadBytes() {
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        PlatformProperties properties = new PlatformProperties();
+        properties.setPlatformId("platform-1");
+        properties.setPublicBaseUrl("https://cloud.example.com");
+        ArticleShare share = ArticleShare.create(ArticleShareDraft.builder()
+                .platformId("platform-1").scopeType(ArticleShareScopeType.WORKSPACE_SESSION)
+                .scopeId(UUID.randomUUID()).workspaceId(UUID.randomUUID())
+                .sourcePath("reports/budget.xlsx").title("预算")
+                .contentSnapshot("AQID").contentHash("hash")
+                .fileName("budget.xlsx")
+                .contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .previewKind("XLSX").contentEncoding("BASE64").fileSize(3)
+                .tokenDigest("digest").tokenCiphertext("cipher")
+                .expiresAt(Instant.now().plusSeconds(60)).actorId(TestIds.id(7L))
+                .idempotencyKey("request-1").build());
+        when(tokenCipher.digest("raw-token")).thenReturn("digest");
+        when(repository.findByPlatformIdAndTokenDigest("platform-1", "digest"))
+                .thenReturn(Optional.of(share));
+
+        ArticleShareService service = service(repository, tokenCipher, properties);
+
+        ArticleSharePublicResponse response = service.publicRead("raw-token");
+        ArticleShareDownload download = service.download("raw-token");
+
+        assertThat(response.content()).isNull();
+        assertThat(response.previewKind()).isEqualTo("XLSX");
+        assertThat(response.downloadUrl()).isEqualTo(
+                "https://cloud.example.com/api/v1/public/article-shares/raw-token/download");
+        assertThat(download.fileName()).isEqualTo("budget.xlsx");
+        assertThat(download.bytes()).containsExactly(1, 2, 3);
     }
 
     @Test

@@ -18,6 +18,11 @@ public final class ArticleShareDraft {
     private final String title;
     private final String contentSnapshot;
     private final String contentHash;
+    private final String fileName;
+    private final String contentType;
+    private final String previewKind;
+    private final String contentEncoding;
+    private final Long fileSize;
     private final String tokenDigest;
     private final String tokenCiphertext;
     private final Instant expiresAt;
@@ -33,6 +38,11 @@ public final class ArticleShareDraft {
         this.title = builder.title;
         this.contentSnapshot = builder.contentSnapshot;
         this.contentHash = builder.contentHash;
+        this.fileName = builder.fileName;
+        this.contentType = builder.contentType;
+        this.previewKind = builder.previewKind;
+        this.contentEncoding = builder.contentEncoding;
+        this.fileSize = builder.fileSize;
         this.tokenDigest = builder.tokenDigest;
         this.tokenCiphertext = builder.tokenCiphertext;
         this.expiresAt = builder.expiresAt;
@@ -61,6 +71,16 @@ public final class ArticleShareDraft {
     public String getContentSnapshot() { return contentSnapshot; }
     /** 返回正文摘要。 */
     public String getContentHash() { return contentHash; }
+    /** 返回文件名。 */
+    public String getFileName() { return fileName; }
+    /** 返回文件媒体类型。 */
+    public String getContentType() { return contentType; }
+    /** 返回公开页预览模式。 */
+    public String getPreviewKind() { return previewKind; }
+    /** 返回快照内容编码。 */
+    public String getContentEncoding() { return contentEncoding; }
+    /** 返回文件原始字节数。 */
+    public Long getFileSize() { return fileSize; }
     /** 返回令牌摘要。 */
     public String getTokenDigest() { return tokenDigest; }
     /** 返回令牌密文。 */
@@ -87,6 +107,11 @@ public final class ArticleShareDraft {
         private String title;
         private String contentSnapshot;
         private String contentHash;
+        private String fileName;
+        private String contentType;
+        private String previewKind;
+        private String contentEncoding;
+        private Long fileSize;
         private String tokenDigest;
         private String tokenCiphertext;
         private Instant expiresAt;
@@ -109,6 +134,16 @@ public final class ArticleShareDraft {
         public Builder contentSnapshot(String value) { contentSnapshot = value; return this; }
         /** 设置正文摘要。 */
         public Builder contentHash(String value) { contentHash = value; return this; }
+        /** 设置文件名。 */
+        public Builder fileName(String value) { fileName = value; return this; }
+        /** 设置文件媒体类型。 */
+        public Builder contentType(String value) { contentType = value; return this; }
+        /** 设置公开页预览模式。 */
+        public Builder previewKind(String value) { previewKind = value; return this; }
+        /** 设置快照内容编码。 */
+        public Builder contentEncoding(String value) { contentEncoding = value; return this; }
+        /** 设置文件原始字节数。 */
+        public Builder fileSize(long value) { fileSize = value; return this; }
         /** 设置令牌摘要。 */
         public Builder tokenDigest(String value) { tokenDigest = value; return this; }
         /** 设置令牌密文。 */

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.nexumcraft.platform.TestIds;
 import com.nexumcraft.platform.article.sharing.domain.ArticleShareScopeType;
+import com.nexumcraft.platform.article.sharing.service.ArticleShareDownload;
 import com.nexumcraft.platform.article.sharing.service.ArticleShareService;
 import com.nexumcraft.platform.auth.security.AuthenticatedUser;
 import com.nexumcraft.platform.common.api.ApiResponse;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
 /** 验证共享管理接口保留统一响应和分页契约。 */
@@ -41,5 +43,23 @@ class ArticleShareControllerTest {
         assertThat(response.data().items()).hasSize(1);
         assertThat(response.data().items().getFirst().publicUrl())
                 .isEqualTo("https://example.com/share/articles/t");
+    }
+
+    @Test
+    void downloadsPublishedFileWithSafeContentHeaders() {
+        when(service.download("token")).thenReturn(
+                new ArticleShareDownload("release\nnotes.pdf", "application/pdf", new byte[] {1, 2, 3}));
+
+        var response = controller.publicDownload("token");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getContentType().toString()).isEqualTo("application/pdf");
+        assertThat(response.getHeaders().getContentLength()).isEqualTo(3L);
+        assertThat(response.getHeaders().getFirst("Content-Disposition"))
+                .contains("attachment")
+                .doesNotContain("\\n")
+                .doesNotContain("\\r")
+                .contains("release_notes.pdf");
+        assertThat(response.getBody()).containsExactly(1, 2, 3);
     }
 }
