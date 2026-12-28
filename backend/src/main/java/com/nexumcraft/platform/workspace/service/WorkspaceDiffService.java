@@ -23,13 +23,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,22 +55,35 @@ public class WorkspaceDiffService {
     private final WorkspaceVersionFileRepository fileRepository;
     private final WorkspaceManifestBuilder manifestBuilder;
     private final WorkspaceBlobStore blobStore;
+    private final WorkspaceVersionProperties properties;
     private final WorkspaceDirectoryCatalog directoryCatalog = new WorkspaceDirectoryCatalog();
 
-    /** 创建差异服务。 */
+    /**
+     * 创建差异服务。
+     *
+     * @param platformProperties 平台配置
+     * @param accessPolicy 工作区访问策略
+     * @param versionRepository 版本仓储
+     * @param fileRepository 版本文件仓储
+     * @param manifestBuilder 实时 manifest 构建器
+     * @param blobStore Blob 存储
+     * @param properties 版本边界配置
+     */
     public WorkspaceDiffService(
             PlatformProperties platformProperties,
             WorkspaceAccessPolicy accessPolicy,
             WorkspaceVersionRepository versionRepository,
             WorkspaceVersionFileRepository fileRepository,
             WorkspaceManifestBuilder manifestBuilder,
-            WorkspaceBlobStore blobStore) {
+            WorkspaceBlobStore blobStore,
+            WorkspaceVersionProperties properties) {
         this.platformProperties = platformProperties;
         this.accessPolicy = accessPolicy;
         this.versionRepository = versionRepository;
         this.fileRepository = fileRepository;
         this.manifestBuilder = manifestBuilder;
         this.blobStore = blobStore;
+        this.properties = properties;
     }
 
     /** 查询分页文件差异。 */
@@ -77,12 +92,9 @@ public class WorkspaceDiffService {
             UUID workspaceId, String scopeDir, String fromRef, String toRef, int page, int size) {
         validatePage(page, size);
         DiffContext context = context(workspaceId, scopeDir, fromRef, toRef);
-        List<WorkspaceDiffFileResponse> all = diffFiles(context.from(), context.to());
-        int from = (int) Math.min((long) page * size, all.size());
-        int to = Math.min(from + size, all.size());
-        int totalPages = all.isEmpty() ? 0 : (int) Math.ceil((double) all.size() / size);
-        return new WorkspaceDiffListResponse(all.subList(from, to), page, size,
-                all.size(), totalPages);
+        DiffSummaryPage summary = diffSummary(context.from(), context.to(), page, size);
+        return new WorkspaceDiffListResponse(summary.items(), page, size,
+                summary.totalElements(), summary.totalPages());
     }
 
     /** 按当前主体查询工作区差异。 */
@@ -139,20 +151,28 @@ public class WorkspaceDiffService {
             if (!scopeRoot.startsWith(Path.of(workspace.getPath()).toAbsolutePath().normalize())) {
                 throw new WorkspaceException(ApiErrorCode.PATH_OUT_OF_BOUND);
             }
-            WorkspaceManifestSnapshot snapshot = Files.isDirectory(scopeRoot)
-                    ? manifestBuilder.build(scopeRoot)
-                    : new WorkspaceManifestSnapshot(List.of(), "empty", 0L);
-            Map<String, FileState> files = new HashMap<>();
-            for (WorkspaceManifestFile file : snapshot.files()) {
-                Path path = scopeRoot.resolve(file.path()).normalize();
-                if (!path.startsWith(scopeRoot) || !Files.isRegularFile(path)) {
-                    throw new WorkspaceException(ApiErrorCode.PATH_OUT_OF_BOUND);
-                }
-                files.put(file.path(), FileState.live(file.path(), file.hash(), file.sizeBytes(), path));
-            }
-            return new Side(files);
+            return resolveCurrentSide(scopeRoot);
         }
         int versionNo = parseVersionNumber(ref);
+        return resolveVersionSide(workspace, scope, versionNo);
+    }
+
+    /** 读取并校验当前工作副本侧的受控 manifest。 */
+    private Side resolveCurrentSide(Path scopeRoot) {
+        WorkspaceManifestSnapshot snapshot = buildCurrentSnapshot(scopeRoot);
+        Map<String, FileState> files = new HashMap<>();
+        for (WorkspaceManifestFile file : snapshot.files()) {
+            Path path = scopeRoot.resolve(file.path()).normalize();
+            if (!path.startsWith(scopeRoot) || !Files.isRegularFile(path)) {
+                throw new WorkspaceException(ApiErrorCode.PATH_OUT_OF_BOUND);
+            }
+            files.put(file.path(), FileState.live(file.path(), file.hash(), file.sizeBytes(), path));
+        }
+        return new Side(files);
+    }
+
+    /** 读取并校验版本侧的受控 manifest。 */
+    private Side resolveVersionSide(WorkspaceConfiguration workspace, String scope, int versionNo) {
         WorkspaceVersion version = versionRepository
                 .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
                         platformId(), workspace.getId(), scope, VISIBLE_KINDS).stream()
@@ -160,27 +180,101 @@ public class WorkspaceDiffService {
                         && candidate.getVersionNo() == versionNo)
                 .findFirst()
                 .orElseThrow(() -> new WorkspaceException(ApiErrorCode.NOT_FOUND));
+        Page<WorkspaceVersionFile> versionFiles = fileRepository.findByVersionId(version.getId(),
+                PageRequest.of(0, properties.getMaxManifestFiles() + 1,
+                        Sort.by(Sort.Direction.ASC, "path")));
+        if (versionFiles.getTotalElements() > properties.getMaxManifestFiles()) {
+            throw diffLimitExceeded();
+        }
         Map<String, FileState> files = new HashMap<>();
-        for (WorkspaceVersionFile file : fileRepository.findByVersionIdOrderByPath(version.getId())) {
+        for (WorkspaceVersionFile file : versionFiles.getContent()) {
             String safePath = validatePath(file.getPath());
             files.put(safePath, FileState.blob(safePath, file.getBlobHash(), file.getSizeBytes()));
         }
         return new Side(files);
     }
 
-    private List<WorkspaceDiffFileResponse> diffFiles(Side from, Side to) {
-        Set<String> paths = new HashSet<>(from.files().keySet());
+    /**
+     * 构建受上限保护的当前工作副本 manifest。
+     *
+     * @param scopeRoot scope 物理目录
+     * @return 当前 manifest 快照
+     */
+    private WorkspaceManifestSnapshot buildCurrentSnapshot(Path scopeRoot) {
+        try {
+            return Files.isDirectory(scopeRoot)
+                    ? manifestBuilder.build(scopeRoot)
+                    : new WorkspaceManifestSnapshot(List.of(), "empty", 0L);
+        } catch (IllegalArgumentException exception) {
+            if ("workspace manifest file limit exceeded".equals(exception.getMessage())) {
+                throw diffLimitExceeded();
+            }
+            throw exception;
+        }
+    }
+
+    /**
+     * 只组装当前页差异摘要，并返回完整计数。
+     *
+     * @param from 基准文件侧
+     * @param to 目标文件侧
+     * @param page 页码
+     * @param size 页大小
+     * @return 当前页摘要与总数
+     */
+    private DiffSummaryPage diffSummary(Side from, Side to, int page, int size) {
+        validateDiffBoundary(from);
+        validateDiffBoundary(to);
+        long start = (long) page * size;
+        List<WorkspaceDiffFileResponse> items = new ArrayList<>(size);
+        long total = appendPageItems(from, to, unionPaths(from, to), start, size, items);
+        int totalPages = total == 0L ? 0 : (int) ((total + size - 1) / size);
+        return new DiffSummaryPage(List.copyOf(items), total, totalPages);
+    }
+
+    /** 合并两侧路径并保持稳定字典序。 */
+    private Set<String> unionPaths(Side from, Side to) {
+        Set<String> paths = new TreeSet<>(from.files().keySet());
         paths.addAll(to.files().keySet());
-        return paths.stream().sorted(Comparator.naturalOrder()).map(path -> {
+        return paths;
+    }
+
+    /** 遍历受控路径集合并只写入当前页摘要。 */
+    private long appendPageItems(Side from, Side to, Set<String> paths,
+            long start, int size, List<WorkspaceDiffFileResponse> items) {
+        long total = 0L;
+        for (String path : paths) {
             FileState oldFile = from.files().get(path);
             FileState newFile = to.files().get(path);
             if (same(oldFile, newFile)) {
-                return null;
+                continue;
             }
-            String changeType = oldFile == null ? "added" : newFile == null ? "deleted" : "modified";
-            return new WorkspaceDiffFileResponse(path, changeType, 0, 0,
-                    size(oldFile), size(newFile), false, false, true);
-        }).filter(java.util.Objects::nonNull).toList();
+            if (total >= start && items.size() < size) {
+                items.add(summary(path, oldFile, newFile));
+            }
+            total++;
+        }
+        return total;
+    }
+
+    /** 将单个路径映射为不含正文的差异摘要。 */
+    private WorkspaceDiffFileResponse summary(String path, FileState oldFile, FileState newFile) {
+        String changeType = oldFile == null ? "added" : newFile == null ? "deleted" : "modified";
+        return new WorkspaceDiffFileResponse(path, changeType, 0, 0,
+                size(oldFile), size(newFile), false, false, true);
+    }
+
+    /** 校验单侧 manifest 是否超过统一安全边界。 */
+    private void validateDiffBoundary(Side side) {
+        if (side.files().size() > properties.getMaxManifestFiles()) {
+            throw diffLimitExceeded();
+        }
+    }
+
+    /** 创建不会泄露文件内容的差异超限错误。 */
+    private WorkspaceException diffLimitExceeded() {
+        return new WorkspaceException(ApiErrorCode.WORKSPACE_DIFF_LIMIT,
+                Map.of("maxFiles", properties.getMaxManifestFiles()));
     }
 
     private Analysis analyze(FileState from, FileState to, String path) {
@@ -419,6 +513,9 @@ public class WorkspaceDiffService {
     }
 
     private record DiffContext(Side from, Side to) { }
+
+    private record DiffSummaryPage(
+            List<WorkspaceDiffFileResponse> items, long totalElements, int totalPages) { }
 
     private record Side(Map<String, FileState> files) { }
 

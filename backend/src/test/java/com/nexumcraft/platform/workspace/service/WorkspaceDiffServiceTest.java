@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 /** 验证版本与当前工作副本的文件级差异契约。 */
 class WorkspaceDiffServiceTest {
@@ -49,6 +51,7 @@ class WorkspaceDiffServiceTest {
     private WorkspaceVersionFileRepository fileRepository;
     private WorkspaceManifestBuilder manifestBuilder;
     private WorkspaceBlobStore blobStore;
+    private WorkspaceVersionProperties properties;
     private WorkspaceDiffService service;
     private WorkspaceVersion baseline;
     private WorkspaceVersion manual;
@@ -62,6 +65,7 @@ class WorkspaceDiffServiceTest {
         fileRepository = Mockito.mock(WorkspaceVersionFileRepository.class);
         manifestBuilder = Mockito.mock(WorkspaceManifestBuilder.class);
         blobStore = Mockito.mock(WorkspaceBlobStore.class);
+        properties = new WorkspaceVersionProperties();
         WorkspaceConfiguration workspace = Mockito.mock(WorkspaceConfiguration.class);
         when(workspace.getId()).thenReturn(WORKSPACE_ID);
         when(workspace.getPath()).thenReturn(workspaceRoot.toString());
@@ -83,14 +87,16 @@ class WorkspaceDiffServiceTest {
                 .findByPlatformIdAndWorkspaceIdAndScopeDirAndKindInOrderByVersionNoDesc(
                         eq(PLATFORM_ID), eq(WORKSPACE_ID), eq("references"), any()))
                 .thenReturn(List.of(manual, baseline));
-        when(fileRepository.findByVersionIdOrderByPath(BASELINE_ID)).thenReturn(List.of(
+        when(fileRepository.findByVersionId(eq(BASELINE_ID), any(PageRequest.class))).thenReturn(
+                new PageImpl<>(List.of(
                 WorkspaceVersionFile.create(BASELINE_ID, "changed.txt", OLD_TEXT_HASH, 8),
                 WorkspaceVersionFile.create(BASELINE_ID, "removed.txt", OLD_TEXT_HASH, 8),
-                WorkspaceVersionFile.create(BASELINE_ID, "image.bin", BINARY_HASH, 4)));
-        when(fileRepository.findByVersionIdOrderByPath(MANUAL_ID)).thenReturn(List.of(
+                WorkspaceVersionFile.create(BASELINE_ID, "image.bin", BINARY_HASH, 4))));
+        when(fileRepository.findByVersionId(eq(MANUAL_ID), any(PageRequest.class))).thenReturn(
+                new PageImpl<>(List.of(
                 WorkspaceVersionFile.create(MANUAL_ID, "changed.txt", NEW_TEXT_HASH, 14),
                 WorkspaceVersionFile.create(MANUAL_ID, "added.md", ADDED_HASH, 4),
-                WorkspaceVersionFile.create(MANUAL_ID, "image.bin", "e".repeat(64), 5)));
+                WorkspaceVersionFile.create(MANUAL_ID, "image.bin", "e".repeat(64), 5))));
         when(blobStore.open(eq(PLATFORM_ID), eq(OLD_TEXT_HASH)))
                 .thenReturn(download("one\ntwo\n"));
         when(blobStore.open(eq(PLATFORM_ID), eq(NEW_TEXT_HASH)))
@@ -103,7 +109,7 @@ class WorkspaceDiffServiceTest {
                 .thenReturn(download(new byte[] {0, 4, 5, 6, 7}));
 
         service = new WorkspaceDiffService(platformProperties, accessPolicy, versionRepository,
-                fileRepository, manifestBuilder, blobStore);
+                fileRepository, manifestBuilder, blobStore, properties);
     }
 
     @Test
@@ -139,6 +145,29 @@ class WorkspaceDiffServiceTest {
     }
 
     @Test
+    void shouldRejectDiffWhenManifestBoundaryIsExceeded() {
+        properties.setMaxManifestFiles(2);
+
+        assertThatThrownBy(() -> service.list(
+                WORKSPACE_ID, "references", "v1", "v2", 0, 20))
+                .isInstanceOf(WorkspaceException.class)
+                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
+                .isEqualTo(ApiErrorCode.WORKSPACE_DIFF_LIMIT);
+    }
+
+    @Test
+    void shouldTranslateCurrentManifestLimitToStableDiffError() {
+        when(manifestBuilder.build(any(Path.class)))
+                .thenThrow(new IllegalArgumentException("workspace manifest file limit exceeded"));
+
+        assertThatThrownBy(() -> service.list(
+                WORKSPACE_ID, "references", "v1", "current", 0, 20))
+                .isInstanceOf(WorkspaceException.class)
+                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
+                .isEqualTo(ApiErrorCode.WORKSPACE_DIFF_LIMIT);
+    }
+
+    @Test
     void shouldReturnTextContentAndRejectUnsafePath() {
         WorkspaceDiffContentResponse response = service.file(
                 WORKSPACE_ID, "references", "v1", "v2", "changed.txt");
@@ -160,10 +189,12 @@ class WorkspaceDiffServiceTest {
         String hash = "f".repeat(64);
         byte[] large = new byte[2 * 1024 * 1024 + 1];
         java.util.Arrays.fill(large, (byte) 'x');
-        when(fileRepository.findByVersionIdOrderByPath(BASELINE_ID)).thenReturn(List.of(
-                WorkspaceVersionFile.create(BASELINE_ID, "large.txt", hash, large.length)));
-        when(fileRepository.findByVersionIdOrderByPath(MANUAL_ID)).thenReturn(List.of(
-                WorkspaceVersionFile.create(MANUAL_ID, "large.txt", "e".repeat(64), large.length)));
+        when(fileRepository.findByVersionId(eq(BASELINE_ID), any(PageRequest.class))).thenReturn(
+                new PageImpl<>(List.of(
+                WorkspaceVersionFile.create(BASELINE_ID, "large.txt", hash, large.length))));
+        when(fileRepository.findByVersionId(eq(MANUAL_ID), any(PageRequest.class))).thenReturn(
+                new PageImpl<>(List.of(
+                WorkspaceVersionFile.create(MANUAL_ID, "large.txt", "e".repeat(64), large.length))));
         when(blobStore.open(eq(PLATFORM_ID), eq(hash))).thenReturn(download(large));
         when(blobStore.open(eq(PLATFORM_ID), eq("e".repeat(64))))
                 .thenReturn(download(large));

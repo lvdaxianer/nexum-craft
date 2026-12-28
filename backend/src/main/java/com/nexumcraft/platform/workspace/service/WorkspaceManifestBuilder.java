@@ -66,15 +66,19 @@ public class WorkspaceManifestBuilder {
         List<String> gitignoreRules = WorkspaceDirectoryCatalog.GIT.equals(scopeDir)
                 ? ignoreRules.loadGitignore(root) : List.of();
         try (Stream<Path> paths = Files.walk(root)) {
-            return paths.filter(path -> path.startsWith(root))
+            List<WorkspaceManifestFile> files = paths.filter(path -> path.startsWith(root))
                     .filter(path -> !Files.isSymbolicLink(path))
                     .filter(path -> !isIgnored(root, scopeDir, path, gitignoreRules))
                     .filter(Files::isRegularFile)
                     .filter(path -> !isTemporary(path.getFileName().toString()))
                     .map(path -> toManifestFile(root, path))
                     .flatMap(Optional::stream)
-                    .sorted(Comparator.comparing(WorkspaceManifestFile::path))
+                    .limit((long) properties.getMaxManifestFiles() + 1L)
                     .toList();
+            if (files.size() > properties.getMaxManifestFiles()) {
+                throw new IllegalArgumentException("workspace manifest file limit exceeded");
+            }
+            return files.stream().sorted(Comparator.comparing(WorkspaceManifestFile::path)).toList();
         } catch (IOException exception) {
             throw new WorkspaceBlobStorageException(exception);
         }
