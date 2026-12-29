@@ -12,9 +12,11 @@ import {
 } from './progress-hub'
 import type { NexumEvent } from 'nexum-ai/chat-surface'
 import type { SessionMonitorItem } from './types'
+import { WORKSPACE_BINDING_CACHE_TTL_MS } from './constants'
 
 let sharedHub: SessionProgressHub | undefined
 let sessionEventListener: ((key: string, event: NexumEvent) => void) | undefined
+const bindingSessionCache = new Map<string, { sessionId: string; expiresAt: number }>()
 
 /**
  * 返回跨路由共享的进度订阅 Hub 单例；仅在抽屉或卡片模块调用时创建。
@@ -28,7 +30,7 @@ export function getSessionProgressHub(): SessionProgressHub {
     sharedHub = createSessionProgressHub({
       resolveConnection: resolveBackgroundConnection,
       onPatch: (key, patch) => { useSessionMonitorStore().applyProgressPatch(key, patch) },
-      requestSnapshotRefresh: () => { void useSessionMonitorStore().refreshNow() },
+      requestSnapshotRefresh: () => { void useSessionMonitorStore().refreshCoalesced() },
       onSessionEvent: (key, event) => { sessionEventListener?.(key, event) },
     })
   }
@@ -59,6 +61,7 @@ export function resetSessionProgressHub(): void {
   sharedHub?.dispose()
   sharedHub = undefined
   sessionEventListener = undefined
+  bindingSessionCache.clear()
 }
 
 /**
@@ -82,7 +85,13 @@ const resolveBackgroundConnection: HubConnectionResolver = resolveConnection
  */
 async function resolveConnection(item: SessionMonitorItem): Promise<HubTargetConnection | undefined> {
   if (item.kind === 'WORKSPACE' && item.workspaceId) {
+    // 工作区 Runtime sessionId 缓存 60 秒，流重连时不重复打绑定查询接口；登出时随 Hub 重置清空。
+    const cached = bindingSessionCache.get(item.workspaceId)
+    if (cached && cached.expiresAt > Date.now()) {
+      return { adapter: createSessionNexumAdapter(item.workspaceId), sessionId: cached.sessionId }
+    }
     const binding = await getSessionBindingRequest(item.workspaceId, { skipGlobalLoading: true })
+    bindingSessionCache.set(item.workspaceId, { sessionId: binding.sessionId, expiresAt: Date.now() + WORKSPACE_BINDING_CACHE_TTL_MS })
     return { adapter: createSessionNexumAdapter(item.workspaceId), sessionId: binding.sessionId }
   }
   if (item.kind === 'QUICK' && item.conversationSessionId) {

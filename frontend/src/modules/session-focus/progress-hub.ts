@@ -1,6 +1,6 @@
 import type { ChatProtocolAdapter, ChatEventSubscription, NexumEvent } from 'nexum-ai/chat-surface'
 import { translate } from '@/i18n'
-import { MAX_LIVE_SSE, MONITOR_STATUS } from './constants'
+import { MAX_LIVE_SSE, MONITOR_STATUS, STREAM_RETRY_COOLDOWN_MS } from './constants'
 import type { SessionMonitorItem, SessionMonitorStatus } from './types'
 
 export interface ProgressRowPatch {
@@ -112,6 +112,9 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   const streams = new Map<string, BackgroundStreamTask>()
   const pendingKeys = new Set<string>()
   const sequences = new Map<string, number>()
+  const retryNotBefore = new Map<string, number>()
+  let cooldownTimer: ReturnType<typeof setTimeout> | undefined
+  let lastItems: SessionMonitorItem[] = []
   let desiredKeys = new Set<string>()
   let disposed = false
   const maxLiveSse = options.maxLiveSse ?? MAX_LIVE_SSE
@@ -130,7 +133,12 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   function syncSubscriptions(items: SessionMonitorItem[]): void {
     // 已销毁实例忽略后续订阅同步调用；后台预算直接取配置上限 maxLiveSse
     if (disposed) return
+    lastItems = items
     desiredKeys = computeDesiredKeys(items, Math.max(0, maxLiveSse))
+    for (const key of Array.from(retryNotBefore.keys())) {
+      // 清理已退出期望订阅集合的冷却记录，避免 Map 无限增长
+      if (!desiredKeys.has(key)) retryNotBefore.delete(key)
+    }
     for (const key of Array.from(streams.keys())) {
       // 已超出预算或不再是高优目标的后台流立即停止并从计数中移除。
       if (!desiredKeys.has(key)) stopStream(key)
@@ -145,17 +153,45 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   function dispose(): void {
     if (disposed) return
     disposed = true
+    if (cooldownTimer !== undefined) clearTimeout(cooldownTimer)
+    cooldownTimer = undefined
+    retryNotBefore.clear()
     desiredKeys = new Set()
     for (const key of Array.from(streams.keys())) stopStream(key)
   }
 
   function startMissingStreams(items: SessionMonitorItem[]): void {
+    const now = Date.now()
     for (const item of items) {
-      // 只为当前期望集合中且尚未建立流的目标解析并建立新订阅。
-      if (desiredKeys.has(item.key) && !streams.has(item.key) && !pendingKeys.has(item.key)) {
-        void openStream(item)
-      }
+      if (!desiredKeys.has(item.key) || streams.has(item.key) || pendingKeys.has(item.key)) continue
+      // 失败冷却期内的目标不立即重开流，避免断流-刷新-重开紧循环放大后端压力
+      if ((retryNotBefore.get(item.key) ?? 0) > now) continue
+      void openStream(item)
     }
+  }
+
+  /**
+   * 调度下一次冷却到期重试：合并为一个定时器，到期清理过期冷却项并重新同步订阅。
+   *
+   * @returns 无返回值
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-29
+   */
+  function scheduleCooldownRetry(): void {
+    if (cooldownTimer !== undefined) clearTimeout(cooldownTimer)
+    const now = Date.now()
+    const times = Array.from(retryNotBefore.values()).filter((t) => t > now)
+    if (!times.length || disposed) return
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = undefined
+      if (disposed) return
+      const currentTime = Date.now()
+      for (const [key, until] of retryNotBefore) {
+        // 删除已经到期的冷却记录后再触发订阅同步
+        if (until <= currentTime) retryNotBefore.delete(key)
+      }
+      syncSubscriptions(lastItems)
+    }, Math.max(0, Math.min(...times) - now))
   }
 
   async function openStream(item: SessionMonitorItem): Promise<void> {
@@ -199,7 +235,9 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
 
   function handleStreamFailure(task: BackgroundStreamTask, error: unknown): void {
     if (disposed || task.controller.signal.aborted || isAbortError(error)) return
-    // 非主动中断的流异常不自行疯狂重连，交给有界快照轮询对齐最新状态。
+    // 非主动中断的流异常进入 15 秒冷却期，期间由有界快照轮询兜底对齐状态，到期再尝试恢复流。
+    retryNotBefore.set(task.key, Date.now() + STREAM_RETRY_COOLDOWN_MS)
+    scheduleCooldownRetry()
     options.requestSnapshotRefresh?.()
   }
 

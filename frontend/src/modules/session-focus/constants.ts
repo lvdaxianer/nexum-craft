@@ -9,6 +9,8 @@ export const RECENT_OPENED_MAX_STORED = 20
 export const RECENT_OPENED_STORAGE_PREFIX = 'nexum.sessionFocus.recentOpened'
 export const MONITOR_POLL_INTERVAL_MS = 5000
 export const MONITOR_MAX_BACKOFF_MS = 30000
+export const STREAM_RETRY_COOLDOWN_MS = 15_000
+export const WORKSPACE_BINDING_CACHE_TTL_MS = 60_000
 
 // 浏览器同源 HTTP/1.1 连接预算必须优先留给当前会话和普通恢复请求。
 // 后台会话状态由 5 秒监控轮询兜底；最多保留 1 条后台 SSE，避免 15 个长任务

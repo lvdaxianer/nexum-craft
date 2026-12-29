@@ -184,4 +184,23 @@ describe('session monitor store logic', () => {
     logic.reset()
     expect(logic.recentItems.value).toEqual([])
   })
+
+
+  it('coalesces concurrent refreshCoalesced calls into one request and allows next round after settle', async () => {
+    const d1 = deferredPage()
+    const fetchMonitors = vi.fn()
+      .mockReturnValueOnce(d1.promise)
+      .mockResolvedValueOnce(pageOf([sampleItem('quick:b', 'B')]))
+    const logic = createSessionMonitorLogic({ fetchMonitors, scheduler: createFakeScheduler().scheduler })
+
+    const first = logic.refreshCoalesced()
+    const second = logic.refreshCoalesced()
+    expect(fetchMonitors).toHaveBeenCalledTimes(1)
+    d1.resolve(pageOf([sampleItem('quick:a', 'A')]))
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+
+    await expect(logic.refreshCoalesced()).resolves.toBe(true)
+    expect(fetchMonitors).toHaveBeenCalledTimes(2)
+    logic.stop()
+  })
 })

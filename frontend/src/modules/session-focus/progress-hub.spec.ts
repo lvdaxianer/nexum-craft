@@ -188,3 +188,43 @@ describe('progress hub onSessionEvent side-channel', () => {
     expect(seen.length).toBe(countAtDispose)
   })
 })
+
+
+describe('progress hub failure cooldown', () => {
+  it('does not immediately reopen a failed stream during cooldown and retries after cooldown expires', async () => {
+    vi.useFakeTimers()
+    try {
+      const adapter = {
+        subscribeEvents: async function* () {
+          throw new Error('stream disconnected')
+        },
+      } as unknown as ChatProtocolAdapter
+      const resolver = vi.fn(() => ({ adapter, sessionId: 'rt-cool' }))
+      const refresh = vi.fn()
+      const hub = createSessionProgressHub({
+        resolveConnection: resolver,
+        onPatch: () => {},
+        requestSnapshotRefresh: refresh,
+      })
+      const item = runningItem('quick:cool', 'ws-cool')
+      hub.syncSubscriptions([item])
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(resolver).toHaveBeenCalledTimes(1)
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expect(hub.activeBackgroundStreamCount()).toBe(0)
+
+      hub.syncSubscriptions([item])
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(resolver).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(5_100)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(resolver).toHaveBeenCalledTimes(2)
+      hub.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

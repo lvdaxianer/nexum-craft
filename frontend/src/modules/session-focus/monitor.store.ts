@@ -40,6 +40,7 @@ export interface SessionMonitorLogic {
   stop: () => void
   reset: () => void
   refreshNow: () => Promise<boolean>
+  refreshCoalesced: () => Promise<boolean>
   applyProgressPatch: (key: string, patch: ProgressRowPatch) => void
   findMonitorItem: (targetKey: string) => SessionMonitorItem | undefined
 }
@@ -86,6 +87,7 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
 
   const controllers = new Set<AbortController>()
   let timerHandle: unknown = null
+  let coalescedInflight: Promise<boolean> | null = null
   let requestSerial = 0
   let failures = 0
   let pollingEnabled = false
@@ -125,6 +127,21 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
       refreshing.value = controllers.size > 0
       scheduleNextPoll()
     }
+  }
+
+  /**
+   * 外部事件触发的合并刷新：已有进行中请求时直接复用同一 Promise，避免并发重入重复请求接口。
+   *
+   * @returns 本轮或共享请求的刷新结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-29
+   */
+  function refreshCoalesced(): Promise<boolean> {
+    if (coalescedInflight) return coalescedInflight
+    coalescedInflight = refreshNow().finally(() => {
+      coalescedInflight = null
+    })
+    return coalescedInflight
   }
 
   function commitSuccess(requestId: number, page: SessionMonitorPage): boolean {
@@ -211,7 +228,7 @@ export function createSessionMonitorLogic(deps: MonitorLogicDeps): SessionMonito
 
   return {
     items, recentItems, refreshing, errorMessage, lastSyncedAt,
-    start, stop, reset, refreshNow, applyProgressPatch, findMonitorItem,
+    start, stop, reset, refreshNow, refreshCoalesced, applyProgressPatch, findMonitorItem,
   }
 }
 

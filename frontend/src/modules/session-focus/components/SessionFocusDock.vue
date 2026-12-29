@@ -37,12 +37,18 @@ const routeTarget = computed(() => resolveRouteSessionTarget(route.path, route.n
 const currentTargetKey = computed(() => (routeTarget.value ? formatFocusTarget(routeTarget.value) : ''))
 const recentKeysSignature = computed(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIMIT).join(','))
 
-watch(() => store.items, () => { getSessionProgressHub().syncSubscriptions(store.items) }, { deep: true })
+const runningKeysSignature = computed(() => store.items
+  .filter((item) => item.status === 'RUNNING')
+  .map((item) => item.key)
+  .join('|'))
+
+// 进度 Hub 只订阅 RUNNING 项：仅当运行中 key 集合或顺序变化时重同步，避免每次进展文本更新触发流重扫。
+watch(runningKeysSignature, () => { getSessionProgressHub().syncSubscriptions(store.items) }, { immediate: true })
 watch(() => route.query[LEGACY_FOCUS_QUERY_KEY], (raw) => handleLegacyFocusQuery(raw), { immediate: true })
 watch(() => [route.path, route.query.session], () => recordFullPageOpen(), { immediate: true })
 watch(recentKeysSignature, (next, previous) => {
   // 最近打开键顺序变化且已登录监控开启时立即刷新以拉取最新 recentItems
-  if (props.enableMonitor && authStore.isAuthenticated && next !== previous) void store.refreshNow()
+  if (props.enableMonitor && authStore.isAuthenticated && next !== previous) void store.refreshCoalesced()
 })
 watch(() => authStore.isAuthenticated, (authenticated) => {
   if (authenticated) {
