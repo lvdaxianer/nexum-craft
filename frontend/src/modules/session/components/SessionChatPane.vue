@@ -79,6 +79,7 @@ function activateRuntimeTarget(): void {
     title: session.value.title,
     readOnly: false,
     composerDisabledHint: props.composerDisabledHint,
+    manualReloadToken: props.reloadToken,
   })
 }
 

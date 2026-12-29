@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
-import { sessionRuntime } from './session-runtime'
+import { sessionRuntime, sessionRuntimeAdapter } from './session-runtime'
 
 const target = computed(() => sessionRuntime.activeTarget.value)
 const teleportTarget = shallowRef<HTMLElement>()
 const STASH_SELECTOR = '#session-runtime-stash'
 const activeKey = computed(() => target.value?.key ?? '')
+// 默认恒定 key 让切会话原地更新 session-id；仅手动点击当前会话刷新时 key 变化触发显式重建。
+const entryKey = computed(() => String(target.value?.manualReloadToken ?? 0))
 
 const targetSelector = computed(() => target.value?.slotSelector || STASH_SELECTOR)
 
@@ -26,7 +28,7 @@ function findMountTarget(): HTMLElement | undefined {
 }
 
 /**
- * 检查当前路由是否已渲染出新的聊天挂载槽位，并同步 Teleport 目标引用。
+ * 查找当前挂载目标是否有效；常见稳定态走 O(1) isConnected 与 ID 检查，不触发 querySelector。
  *
  * @return 无返回值
  * @author lvdaxianer@yeah.net
@@ -45,17 +47,25 @@ async function refreshSlotAvailability(): Promise<void> {
  * @date 2026-12-28
  */
 function slotTargetChanged(): boolean {
-  return findMountTarget() !== teleportTarget.value
+  const current = teleportTarget.value
+  // 宿主仍在当前目标槽位且槽位仍挂在文档中时直接判定未变，流式输出期间零 DOM 查询
+  if (current && current.isConnected && current.id === targetSelector.value.slice(1)) return false
+  return findMountTarget() !== current
 }
 
 watch([targetSelector, target], refreshSlotAvailability, { immediate: true })
 
 let domObserver: MutationObserver | null = null
+let observerCheckQueued = false
 
 onMounted(() => {
   domObserver = new MutationObserver(() => {
-    // 只有挂载目标 DOM 引用变化时才重新同步，避免宿主自身插入触发无意义更新
-    if (slotTargetChanged()) void refreshSlotAvailability()
+    if (observerCheckQueued) return
+    observerCheckQueued = true
+    queueMicrotask(() => {
+      observerCheckQueued = false
+      if (slotTargetChanged()) void refreshSlotAvailability()
+    })
   })
   domObserver.observe(document.body, { childList: true, subtree: true })
   void refreshSlotAvailability()
@@ -70,10 +80,10 @@ onBeforeUnmount(() => {
 <template>
   <Teleport v-if="teleportTarget" :to="teleportTarget">
     <div v-show="Boolean(activeKey)" class="session-runtime-host">
-      <div v-if="target" :key="activeKey" class="session-runtime-host__entry">
+      <div v-if="target" :key="entryKey" class="session-runtime-host__entry">
         <AgentChatSurface
           :session-id="target.sessionId"
-          :adapter="target.adapter"
+          :adapter="sessionRuntimeAdapter"
           :title="target.title || ''"
           :composer-disabled-hint="target.composerDisabledHint"
         />

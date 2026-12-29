@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import AgentChatSurface from '@/components/chat/AgentChatSurface.vue'
 import SessionRuntimeHost from './SessionRuntimeHost.vue'
-import { sessionRuntime } from './session-runtime'
+import { sessionRuntime, sessionRuntimeAdapter } from './session-runtime'
 
 function createAdapter(): ChatProtocolAdapter {
   return {
@@ -115,5 +115,36 @@ describe('SessionRuntimeHost', () => {
     expect(document.querySelectorAll('.session-runtime-host')).toHaveLength(1)
     expect(secondSlot.querySelector('.session-runtime-host')).toBe(hostElement)
     expect(hostElement?.isConnected).toBe(true)
+  })
+
+  it('reuses the same nexum-chat element across session switches and only remounts on manual reload token', async () => {
+    const slot = document.createElement('div')
+    slot.id = 'runtime-slot'
+    document.body.append(slot)
+    const wrapper = mount(SessionRuntimeHost, { attachTo: document.body })
+    activeWrapper = wrapper
+    const firstAdapter = createAdapter()
+    const secondAdapter = createAdapter()
+
+    sessionRuntime.activate({ key: 'quick:q1', sessionId: 'runtime-1', adapter: firstAdapter, slotSelector: '#runtime-slot' })
+    await nextTick()
+    const initialChatEl = document.querySelector('nexum-chat')
+    expect(initialChatEl).not.toBeNull()
+
+    sessionRuntime.activate({ key: 'quick:q2', sessionId: 'runtime-2', adapter: secondAdapter, slotSelector: '#runtime-slot' })
+    await nextTick()
+
+    // 切会话不销毁 Web Component 实例，仅更新 session-id，adapter 引用保持为稳定代理
+    expect(document.querySelector('nexum-chat')).toBe(initialChatEl)
+    expect(initialChatEl?.getAttribute('session-id')).toBe('runtime-2')
+    const stateSpy = vi.spyOn(secondAdapter, 'loadState')
+    await sessionRuntimeAdapter.loadState('runtime-2')
+    expect(stateSpy).toHaveBeenCalled()
+
+    sessionRuntime.activate({
+      key: 'quick:q2', sessionId: 'runtime-2', adapter: secondAdapter, slotSelector: '#runtime-slot', manualReloadToken: 1,
+    })
+    await nextTick()
+    expect(document.querySelector('nexum-chat')).not.toBe(initialChatEl)
   })
 })

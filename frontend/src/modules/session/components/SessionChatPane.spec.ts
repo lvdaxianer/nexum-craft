@@ -92,7 +92,7 @@ describe('SessionChatPane', () => {
     const notice = wrapper.get('[data-testid="chat-notice"]').element
     expect(header.nextElementSibling).toBe(notice)
     expect(notice.nextElementSibling?.classList.contains('session-chat-pane__body')).toBe(true)
-    expect(wrapper.get('.session-chat-pane__header [data-testid="chat-header-action"]').exists()).toBe(true)
+    expect(wrapper.find('.session-chat-pane__header [data-testid="chat-header-action"]').exists()).toBe(true)
   })
 
   it('shows an archived session as read-only without mounting chat input', async () => {

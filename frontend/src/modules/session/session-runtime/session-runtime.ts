@@ -22,6 +22,8 @@ export interface SessionRuntimeTarget {
   readonly readOnly?: boolean
   /** 运行时不可编辑时展示给输入框的原因。 */
   readonly composerDisabledHint?: string
+  /** 仅手动点击当前会话刷新时递增；普通切换会话保持默认 0，避免聊天 Web Component 重建。 */
+  readonly manualReloadToken?: number
   readonly skillSyncState?: SessionRuntimeSkillSyncState
 }
 
