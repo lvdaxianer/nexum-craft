@@ -41,6 +41,11 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
     private static final Logger LOG = LoggerFactory.getLogger(HttpNexumSessionGateway.class);
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final String SESSION_CREATE_PATH = "/api/nexum/session";
+    private static final String SESSION_NOT_FOUND_ERROR_CODE = "NEXUM_SESSION_NOT_FOUND";
+    private static final String LEGACY_SESSION_UPDATE_FAILED_ERROR_CODE = "NEXUM_SESSION_UPDATE_FAILED";
+    private static final String HTTP_PUT_METHOD = "PUT";
+    private static final int HTTP_NOT_FOUND_STATUS = 404;
+    private static final int HTTP_INTERNAL_SERVER_ERROR_STATUS = 500;
     private static final String TOKEN_USAGE_ACTIVATE_PATH = "/api/nexum/plugins/token-usage/activate";
     private static final String MODEL_UPSERT_PATH = "/api/experimental/nexum/models";
     private final ObjectMapper objectMapper;
@@ -433,7 +438,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
                         objectMapper.writeValueAsBytes(body))).build();
         HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            if (isMissingRuntimeSession(path, response)) {
+            if (isMissingRuntimeSession(method, path, response)) {
                 throw new NexumSessionMissingException();
             }
             throw unavailable(failureReason);
@@ -448,11 +453,18 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
      * @return 是否为绑定会话缺失
      * @author lvdaxianer@yeah.net
      */
-    private boolean isMissingRuntimeSession(String path, HttpResponse<byte[]> response) {
-        if (response.statusCode() != 404 || !path.startsWith("/api/nexum/session/")) return false;
+    private boolean isMissingRuntimeSession(
+            String method, String path, HttpResponse<byte[]> response) {
+        if (!path.startsWith("/api/nexum/session/")) return false;
         try {
-            return "NEXUM_SESSION_NOT_FOUND".equals(
-                    objectMapper.readTree(response.body()).path("errorCode").asText());
+            String errorCode = objectMapper.readTree(response.body()).path("errorCode").asText();
+            if (response.statusCode() == HTTP_NOT_FOUND_STATUS) {
+                return SESSION_NOT_FOUND_ERROR_CODE.equals(errorCode);
+            }
+            // nexum-ai 1.3.4 将不存在 Session 的 PUT 更新错误编码为 500。
+            return HTTP_PUT_METHOD.equalsIgnoreCase(method)
+                    && response.statusCode() == HTTP_INTERNAL_SERVER_ERROR_STATUS
+                    && LEGACY_SESSION_UPDATE_FAILED_ERROR_CODE.equals(errorCode);
         } catch (IOException exception) {
             return false;
         }
