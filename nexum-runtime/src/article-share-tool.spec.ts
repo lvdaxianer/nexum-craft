@@ -77,6 +77,20 @@ describe("publish workspace file preview tool", () => {
     expect(result.output).toContain("ARTICLE_SHARE_PATH_INVALID")
   })
 
+  test("translates the platform errorCode field used by the Spring API", async () => {
+    const resolver = createPublishWorkspaceFilePreviewToolResolver({
+      platformBaseUrl: "http://platform.internal",
+      authToken: "runtime-token",
+      fetchImpl: async () => new Response(JSON.stringify({ errorCode: "ARTICLE_SHARE_NOT_FOUND" }), { status: 404 }),
+    })
+    const [binding] = await resolver.resolve(context())
+
+    const result = await binding.execute(request({ filePath: "article.md" }))
+
+    expect(result).toMatchObject({ ok: false, status: "failed", errorCode: "tool_failed" })
+    expect(result.output).toContain("ARTICLE_SHARE_NOT_FOUND")
+  })
+
   test("accepts text, configuration, office and unknown binary paths", async () => {
     const paths = ["notes/readme.txt", "config/application.properties", "docs/manual.docx", "reports/budget.xlsx", "archives/source.zip"]
     const submitted: string[] = []
