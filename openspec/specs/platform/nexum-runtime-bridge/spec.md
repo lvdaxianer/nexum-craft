@@ -142,7 +142,7 @@
 
 #### Scenario: Existing Session is missing from the Runtime persistence boundary
 - **WHEN** 平台恢复已绑定 Session 时，Runtime 返回 `NEXUM_SESSION_NOT_FOUND`
-- **THEN** 平台保留原绑定并返回可重试的 `DELIVERY_NEXUM_UNAVAILABLE`，details.reason 明确要求核对平台与 Runtime 的 PostgreSQL 配置，而不是创建新的 Session
+- **THEN** 平台使用原工作区的模型、Prompt 和 Skill 上下文创建替代 Session，并原子更新该工作区绑定；并发恢复最终只保留一个有效绑定，无法提交的替代 Session 被清理，其他 Runtime 错误不触发重建
 
 ### Requirement: Nexum bridge URLs are absolute
 
