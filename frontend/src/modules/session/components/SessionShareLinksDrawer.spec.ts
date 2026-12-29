@@ -66,7 +66,8 @@ describe('SessionShareLinksDrawer', () => {
     await flushPromises()
 
     expect(confirm).toHaveBeenCalled()
-    expect(wrapper.get('[data-testid="share-row-share-1"]').text()).toContain('REVOKED')
+    expect(wrapper.get('[data-testid="share-row-share-1"]').text()).toContain('已撤销')
+    expect(wrapper.get('.share-list__status').classes()).toContain('is-revoked')
     expect(wrapper.get('[data-testid="share-copy-share-1"]').attributes('disabled')).toBeDefined()
   })
 
