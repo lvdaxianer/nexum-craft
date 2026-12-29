@@ -35,6 +35,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggingOut = shallowRef(false)
   const isInitialized = shallowRef(false)
   let initializationPromise: Promise<boolean> | null = null
+  let refreshCurrentUserPromise: Promise<AuthUser> | null = null
   let authenticationLossNavigation: (() => void) | null = null
 
   const isAuthenticated = computed(() => currentUser.value !== null)
@@ -134,7 +135,23 @@ export const useAuthStore = defineStore('auth', () => {
    * @author lvdaxianer@yeah.net
    * @date 2026-12-29
    */
-  async function refreshCurrentUser(): Promise<AuthUser> {
+  function refreshCurrentUser(): Promise<AuthUser> {
+    // 并发调用复用同一个进行中请求，避免同一次会话切换重复请求 /auth/me。
+    if (refreshCurrentUserPromise) return refreshCurrentUserPromise
+    refreshCurrentUserPromise = fetchCurrentUserSummary().finally(() => {
+      refreshCurrentUserPromise = null
+    })
+    return refreshCurrentUserPromise
+  }
+
+  /**
+   * 执行用户摘要拉取与本地状态合并，由 refreshCurrentUser 统一做单飞复用。
+   *
+   * @returns 最新用户摘要
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-29
+   */
+  async function fetchCurrentUserSummary(): Promise<AuthUser> {
     const user = await meRequest()
     currentUser.value = user
     if (!isHttpApiMode) {

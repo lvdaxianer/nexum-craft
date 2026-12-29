@@ -105,8 +105,8 @@ function updateQuery(next: Record<string, string | undefined>): void {
  * @date 2026-12-15
  */
 async function loadPage(): Promise<void> {
+  // 标签仅在首次进入页面加载；本地标签 CRUD 已直接维护 tagStore，筛选/分页无需重复拉标签。
   await Promise.all([sessionStore.loadTags(), sessionStore.loadSessions(currentListQuery())])
-  if (activeSessionId.value && !archived.value) await refreshPersonalSkillVersion(activeSessionId.value)
 }
 
 /**
@@ -359,13 +359,22 @@ async function renameSession(id: string, title: string): Promise<void> {
   }
 }
 
-watch(() => [route.name, route.query.tag, route.query.q, route.query.page], loadPage)
+// 多源数组写法按元素浅比较：仅切 session 参数时不重拉列表，筛选/分页/归档切换才重拉会话列表。
+watch([() => route.name, () => route.query.tag, () => route.query.q, () => route.query.page], () => {
+  void sessionStore.loadSessions(currentListQuery())
+})
 watch(() => route.query.session, (sessionId) => {
   if (sessionId) mobilePane.value = 'chat'
   shareDrawerOpen.value = false
-  personalSkillVersionQueryState.value = { status: 'idle', error: '' }
-  if (sessionId && !archived.value) void refreshPersonalSkillVersion(String(sessionId))
 })
+// 个人 Skill 版本检查统一由当前会话 ID 驱动，initial 与切换各触发一次，避免与 loadPage 重复请求 /auth/me。
+watch(activeSessionId, (sessionId, previousId) => {
+  if (sessionId && sessionId !== previousId && !archived.value) {
+    void refreshPersonalSkillVersion(sessionId)
+  } else if (!sessionId) {
+    personalSkillVersionQueryState.value = { status: 'idle', error: '' }
+  }
+}, { immediate: true })
 watch([activeSessionId, archived], () => cancelSkillSyncReload())
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'

@@ -79,4 +79,27 @@ describe('auth store', () => {
     expect(store.currentUser?.personalSkillVersion).toBe(7)
     expect(apiClient.getAccessToken()).toBe(accessToken)
   })
+
+
+  it('shares a single in-flight request across concurrent refreshCurrentUser calls', async () => {
+    const store = useAuthStore()
+    store.currentUser = {
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 1,
+    }
+    let resolveMe: ((user: NonNullable<typeof store.currentUser>) => void) | undefined
+    const deferred = new Promise<NonNullable<typeof store.currentUser>>((resolve) => { resolveMe = resolve })
+    const meSpy = vi.spyOn(authApi, 'meRequest').mockReturnValue(deferred)
+
+    const first = store.refreshCurrentUser()
+    const second = store.refreshCurrentUser()
+    expect(meSpy).toHaveBeenCalledTimes(1)
+    resolveMe?.({ ...store.currentUser!, personalSkillVersion: 9 })
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2)
+    expect(store.currentUser?.personalSkillVersion).toBe(9)
+
+    meSpy.mockResolvedValueOnce({ ...store.currentUser!, personalSkillVersion: 10 })
+    await store.refreshCurrentUser()
+    expect(meSpy).toHaveBeenCalledTimes(2)
+  })
 })

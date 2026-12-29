@@ -108,7 +108,8 @@ export async function refreshRequest(): Promise<BackendLoginResponse> {
  * @date 2026-12-02
  */
 export async function meRequest(): Promise<AuthUser> {
-  const response = await apiClient.get<BackendUserSummary>('/auth/me', { skipRefresh: false })
+  // 用户摘要属于后台静默刷新，禁止弹全屏 Loading 遮罩打断会话切换与阅读。
+  const response = await apiClient.get<BackendUserSummary>('/auth/me', { skipRefresh: false, skipGlobalLoading: true })
   return normalizeAuthUser({ accessToken: '', expiresAt: '', user: response })
 }
 
