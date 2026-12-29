@@ -41,6 +41,7 @@ class HttpNexumSessionGatewayTest {
     private final AtomicBoolean delayRuntimeResponse = new AtomicBoolean();
     private final AtomicBoolean deleteReturnsNotFound = new AtomicBoolean();
     private final AtomicBoolean sessionReturnsNotFound = new AtomicBoolean();
+    private final AtomicBoolean sessionReturnsLegacyUpdateFailure = new AtomicBoolean();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -64,9 +65,12 @@ class HttpNexumSessionGatewayTest {
         runtime.createContext("/api/nexum/session/session-1", exchange -> {
             sessionUpdateRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             if (sessionReturnsNotFound.get()) {
-                byte[] body = "{\"errorCode\":\"NEXUM_SESSION_NOT_FOUND\",\"message\":\"Session 不存在\"}"
+                String errorCode = sessionReturnsLegacyUpdateFailure.get()
+                        ? "NEXUM_SESSION_UPDATE_FAILED" : "NEXUM_SESSION_NOT_FOUND";
+                int status = sessionReturnsLegacyUpdateFailure.get() ? 500 : 404;
+                byte[] body = ("{\"errorCode\":\"" + errorCode + "\",\"message\":\"Session 不存在\"}")
                         .getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(404, body.length);
+                exchange.sendResponseHeaders(status, body.length);
                 try (var output = exchange.getResponseBody()) {
                     output.write(body);
                 }
@@ -227,6 +231,19 @@ class HttpNexumSessionGatewayTest {
                     assertThat(exception.getDetails().get("reason").toString())
                             .contains("Runtime Session 不存在");
                 });
+    }
+
+    @Test
+    void identifiesLegacyMissingRuntimeSessionForRecovery() {
+        sessionReturnsNotFound.set(true);
+        sessionReturnsLegacyUpdateFailure.set(true);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        assertThatThrownBy(() -> gateway.updatePrompt("session-1", new NexumSessionRequest(
+                "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
+                TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"))))
+                .isInstanceOf(NexumSessionMissingException.class);
     }
 
     @Test
