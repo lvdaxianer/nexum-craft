@@ -79,7 +79,9 @@ async function executePublish(
       signal: controller.signal,
     })
     const body = await readJson(response)
-    if (!response.ok) return failure("tool_failed", String(body?.code ?? "ARTICLE_SHARE_PUBLISH_FAILED"))
+    if (!response.ok) {
+      return failure("tool_failed", String(body?.code ?? body?.errorCode ?? "ARTICLE_SHARE_PUBLISH_FAILED"))
+    }
     const data = body?.data
     if (!data || typeof data !== "object" || typeof (data as Record<string, unknown>).publicUrl !== "string") {
       return failure("tool_failed", "平台未返回公开预览地址")
