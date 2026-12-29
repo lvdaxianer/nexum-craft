@@ -190,4 +190,51 @@ describe('SessionFocusDock direct full-page navigation without drawer', () => {
     wrapper.unmount()
     expect(permissionControllerMocks.stop).toHaveBeenCalledTimes(1)
   })
+
+  it('drags from card header within viewport bounds, persists position, Escape cancels and double-click resets', async () => {
+    const { wrapper } = await mountDock('/sessions')
+    const dockEl = wrapper.get('[data-testid="focus-dock"]').element as HTMLElement
+    dockEl.getBoundingClientRect = () => ({
+      x: 700, y: 560, left: 700, top: 560, right: 1000, bottom: 760, width: 300, height: 200, toJSON: () => ({}),
+    }) as DOMRect
+    const head = wrapper.get('[data-testid="mini-card-drag-head"]')
+    const storageKey = 'nexum.sessionFocus.cardPosition'
+
+    // 位移未超过阈值时不改变位置
+    await head.trigger('pointerdown', { button: 0, pointerId: 1, clientX: 800, clientY: 600 })
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 802, clientY: 601 }))
+    expect(dockEl.style.left).toBe('')
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 802, clientY: 601 }))
+
+    // 正式拖动后写入 left/top 并在抬起时持久化
+    await head.trigger('pointerdown', { button: 0, pointerId: 2, clientX: 800, clientY: 600 })
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientX: 600, clientY: 400 }))
+    await flushPromises()
+    expect(dockEl.style.left).toBe('500px')
+    expect(dockEl.style.top).toBe('360px')
+    expect(wrapper.get('[data-testid="focus-dock"]').classes()).toContain('is-dragging')
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, clientX: 600, clientY: 400 }))
+    await flushPromises()
+    expect(JSON.parse(window.localStorage.getItem(storageKey) ?? 'null')).toEqual({ x: 500, y: 360 })
+
+    // 拖出视口上边界会被夹紧到最小边距，Escape 取消则还原拖动前坐标
+    await head.trigger('pointerdown', { button: 0, pointerId: 3, clientX: 600, clientY: 400 })
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, clientX: -900, clientY: -900 }))
+    await flushPromises()
+    expect(dockEl.style.left).toBe('8px')
+    expect(dockEl.style.top).toBe('8px')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(dockEl.style.left).toBe('500px')
+    expect(dockEl.style.top).toBe('360px')
+    expect(wrapper.get('[data-testid="focus-dock"]').classes()).not.toContain('is-dragging')
+
+    // 双击标题恢复默认右下角定位并清除持久化坐标
+    await head.trigger('dblclick')
+    await flushPromises()
+    expect(dockEl.style.left).toBe('')
+    expect(dockEl.style.top).toBe('')
+    expect(window.localStorage.getItem(storageKey)).toBeNull()
+    wrapper.unmount()
+  })
 })

@@ -16,6 +16,10 @@ export const MONITOR_MAX_BACKOFF_MS = 30000
 export const MAX_LIVE_SSE = 1
 
 export const CARD_COLLAPSED_STORAGE_KEY = 'nexum.sessionFocus.cardCollapsed'
+export const CARD_POSITION_STORAGE_KEY = 'nexum.sessionFocus.cardPosition'
+export const CARD_DRAG_THRESHOLD_PX = 4
+export const CARD_DEFAULT_OFFSET_PX = 16
+export const CARD_VIEWPORT_MARGIN_PX = 8
 
 export const PERMISSION_ALERT_DEBOUNCE_MS = 4_000
 export const PERMISSION_ALERT_MIN_INTERVAL_MS = 8_000

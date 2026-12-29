@@ -8,7 +8,7 @@ import { useSessionMonitorStore } from '../monitor.store'
 import type { SessionMonitorItem } from '../types'
 
 const props = withDefaults(defineProps<{ currentTargetKey?: string }>(), { currentTargetKey: '' })
-const emit = defineEmits<{ select: [itemKey: string] }>()
+const emit = defineEmits<{ select: [itemKey: string]; resetPosition: [] }>()
 
 const { t } = useI18n()
 const store = useSessionMonitorStore()
@@ -64,20 +64,39 @@ function isActiveRow(item: SessionMonitorItem): boolean {
     :aria-label="t('sessionFocus.title')"
     data-testid="session-mini-card"
   >
-    <button
-      type="button"
+    <div
       class="session-mini-card__head"
-      :aria-expanded="!isCollapsed"
-      aria-controls="session-mini-card-list"
-      data-testid="mini-card-toggle"
-      :title="isCollapsed ? t('sessionFocus.expandCard') : t('sessionFocus.collapseCard')"
-      @click="toggleCollapsed"
+      :title="t('sessionFocus.dragHint')"
+      data-testid="mini-card-drag-head"
+      @dblclick="emit('resetPosition')"
     >
+      <span class="session-mini-card__grip" aria-hidden="true">
+        <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+          <circle cx="2.5" cy="2.5" r="1.2" />
+          <circle cx="7.5" cy="2.5" r="1.2" />
+          <circle cx="2.5" cy="7" r="1.2" />
+          <circle cx="7.5" cy="7" r="1.2" />
+          <circle cx="2.5" cy="11.5" r="1.2" />
+          <circle cx="7.5" cy="11.5" r="1.2" />
+        </svg>
+      </span>
       <span class="session-mini-card__title">{{ t('sessionFocus.title') }}</span>
       <span class="session-mini-card__count">{{ totalVisible }}</span>
       <span class="session-mini-card__spacer"></span>
-      <span class="session-mini-card__icon" aria-hidden="true">{{ isCollapsed ? '+' : '−' }}</span>
-    </button>
+      <button
+        type="button"
+        class="session-mini-card__toggle"
+        :aria-expanded="!isCollapsed"
+        aria-controls="session-mini-card-list"
+        data-testid="mini-card-toggle"
+        :aria-label="isCollapsed ? t('sessionFocus.expandCard') : t('sessionFocus.collapseCard')"
+        :title="isCollapsed ? t('sessionFocus.expandCard') : t('sessionFocus.collapseCard')"
+        @pointerdown.stop
+        @click="toggleCollapsed"
+      >
+        <span class="session-mini-card__icon" aria-hidden="true">{{ isCollapsed ? '+' : '−' }}</span>
+      </button>
+    </div>
     <div v-if="!isCollapsed" id="session-mini-card-list" class="session-mini-card__list">
       <div
         v-if="activeGroup.length"
@@ -158,15 +177,33 @@ function isActiveRow(item: SessionMonitorItem): boolean {
   gap: 0.45rem;
   width: 100%;
   height: 2.4rem;
-  padding: 0 0.65rem 0 0.8rem;
-  border: 0;
+  padding: 0 0.4rem 0 0.7rem;
   background: var(--color-surface);
   color: var(--color-text-primary);
   text-align: left;
-  cursor: pointer;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
 .session-mini-card:not(.is-collapsed) .session-mini-card__head { border-bottom: 1px solid var(--color-border); }
 .session-mini-card__head:hover { background: var(--color-surface-inset); }
+.session-mini-card__grip { display: inline-flex; flex: none; color: var(--color-text-muted); opacity: 0.75; }
+.session-mini-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.session-mini-card__toggle:hover { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.session-mini-card__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .session-mini-card__title { font-size: 0.82rem; font-weight: 700; }
 .session-mini-card__count { padding: 0.05rem 0.38rem; border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 0.7rem; font-weight: 700; }
 .session-mini-card__spacer { flex: 1; }

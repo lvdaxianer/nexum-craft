@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { setMonitorRecentKeysProvider, useSessionMonitorStore } from '../monitor.store'
@@ -17,12 +17,15 @@ import {
   type SessionMonitorItem,
 } from '../types'
 import SessionFocusMiniCard from './SessionFocusMiniCard.vue'
+import { useDockDrag } from '../use-dock-drag'
 
 const props = withDefaults(defineProps<{ enableMonitor?: boolean }>(), { enableMonitor: true })
 
 const route = useRoute()
 const router = useRouter()
 const store = useSessionMonitorStore()
+const dockRef = shallowRef<HTMLElement | null>(null)
+const { isDragging, dockStyle, handleDockPointerDown, resetDockPosition } = useDockDrag(dockRef)
 const authStore = useAuthStore()
 const recentOpened = useRecentOpenedTracker(() => authStore.currentUser?.id)
 setMonitorRecentKeysProvider(() => recentOpened.topKeys(MONITOR_RECENT_QUERY_LIMIT))
@@ -215,8 +218,19 @@ function stopPermissionNotifications(): void {
 </script>
 
 <template>
-  <div class="focus-dock">
-    <SessionFocusMiniCard :current-target-key="currentTargetKey" @select="handleSelectRow" />
+  <div
+    ref="dockRef"
+    class="focus-dock"
+    :class="{ 'is-dragging': isDragging }"
+    :style="dockStyle"
+    data-testid="focus-dock"
+    @pointerdown="handleDockPointerDown"
+  >
+    <SessionFocusMiniCard
+      :current-target-key="currentTargetKey"
+      @select="handleSelectRow"
+      @reset-position="resetDockPosition"
+    />
   </div>
 </template>
 
@@ -225,8 +239,13 @@ function stopPermissionNotifications(): void {
   position: fixed;
   right: 16px;
   bottom: 16px;
+  width: max-content;
   z-index: 1900;
   pointer-events: none;
 }
 .focus-dock > * { pointer-events: auto; }
+.focus-dock.is-dragging :deep(.session-mini-card) {
+  box-shadow: 0 1.2rem 2.8rem rgba(20, 32, 24, 0.22);
+}
+.focus-dock.is-dragging :deep(.session-mini-card__head) { cursor: grabbing; }
 </style>

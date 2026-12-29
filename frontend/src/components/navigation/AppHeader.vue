@@ -7,6 +7,7 @@ import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n, type Locale } from '@/i18n'
 import ActionConfirmPopover from '@/components/feedback/ActionConfirmPopover.vue'
 import SystemNotifyToggle from '@/components/feedback/SystemNotifyToggle.vue'
+import HeaderTipsFlip from './HeaderTipsFlip.vue'
 
 const emit = defineEmits<{ toggleSidebar: [] }>()
 const route = useRoute()
@@ -131,6 +132,10 @@ function submitSearch() {
           </span>
         </template>
       </nav>
+    </div>
+
+    <div class="app-header__tips">
+      <HeaderTipsFlip />
     </div>
 
     <div class="app-header__actions">
@@ -308,6 +313,13 @@ function submitSearch() {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
+}
+
+.app-header__tips {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
 }
 
 .app-header__actions {
@@ -560,6 +572,12 @@ function submitSearch() {
 .logout-button:hover:not(:disabled) {
   background: var(--color-danger-soft);
   color: var(--color-danger);
+}
+
+@media (max-width: 78rem) {
+  .app-header__tips {
+    display: none;
+  }
 }
 
 @media (max-width: 64rem) {
