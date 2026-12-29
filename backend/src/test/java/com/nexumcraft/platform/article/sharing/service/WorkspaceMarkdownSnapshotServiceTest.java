@@ -83,6 +83,12 @@ class WorkspaceMarkdownSnapshotServiceTest {
                 .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
                 .isEqualTo(ApiErrorCode.ARTICLE_SHARE_PATH_INVALID);
 
+        Files.createDirectories(root.resolve("artifacts"));
+        assertThatThrownBy(() -> service.snapshot(root, "artifacts", ""))
+                .isInstanceOf(WorkspaceException.class)
+                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
+                .isEqualTo(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
+
         Path link = root.resolve("link.md");
         Files.createSymbolicLink(link, outside);
         assertThatThrownBy(() -> service.snapshot(root, "link.md", ""))
@@ -110,5 +116,15 @@ class WorkspaceMarkdownSnapshotServiceTest {
                 .isInstanceOf(WorkspaceException.class)
                 .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
                 .isEqualTo(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
+    }
+
+    @Test
+    void reportsUnavailableWorkspaceRootSeparatelyFromInvalidRelativePath() throws Exception {
+        Path missingRoot = temp.resolve("missing-workspace");
+
+        assertThatThrownBy(() -> service.snapshot(missingRoot, "artifacts/a.md", ""))
+                .isInstanceOf(WorkspaceException.class)
+                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
+                .isEqualTo(ApiErrorCode.ARTICLE_SHARE_WORKSPACE_UNAVAILABLE);
     }
 }

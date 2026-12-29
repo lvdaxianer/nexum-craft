@@ -24,15 +24,20 @@ import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** 验证受保护分享服务创建地址时复用当前快速会话工作区边界。 */
 class ArticleShareServiceTest {
+    @TempDir
+    Path temp;
+
     /** 验证相同正文的重试只复用同一份文章快照。 */
     @Test
     void reusesOnlyTheSameSnapshotForAnIdempotentRetry() {
@@ -129,6 +134,54 @@ class ArticleShareServiceTest {
         assertThat(response.publicUrl()).isEqualTo("https://cloud.example.com/share/articles/raw-token");
         assertThat(response.title()).isEqualTo("文章");
         assertThat(response.sourcePath()).isEqualTo("references/design/article.md");
+    }
+
+    @Test
+    void resolvesLegacyPendingQuickWorkspaceToItsManagedDirectory() throws Exception {
+        AuthenticatedUser actor = new AuthenticatedUser(
+                TestIds.id(7L), "platform-1", "operator", Set.of(), Set.of());
+        UUID sessionId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        ConversationSession session = mock(ConversationSession.class);
+        ConversationSessionWorkspace workspace = mock(ConversationSessionWorkspace.class);
+        when(session.getWorkspaceId()).thenReturn(workspaceId);
+        when(session.getStatus()).thenReturn(com.nexumcraft.platform.session.domain.ConversationSessionStatus.ACTIVE);
+        when(workspace.getId()).thenReturn(workspaceId);
+        when(workspace.getPath()).thenReturn("_pending/legacy-workspace");
+        Path managedRoot = temp.resolve("_sessions").resolve(workspaceId.toString());
+        Files.createDirectories(managedRoot.resolve("artifacts"));
+
+        ConversationSessionRepository sessions = mock(ConversationSessionRepository.class);
+        ConversationSessionWorkspaceRepository workspaces = mock(ConversationSessionWorkspaceRepository.class);
+        when(sessions.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), sessionId))
+                .thenReturn(Optional.of(session));
+        when(workspaces.findByPlatformIdAndOwnerIdAndId("platform-1", actor.id(), workspaceId))
+                .thenReturn(Optional.of(workspace));
+        WorkspaceArticleSnapshot snapshot = new WorkspaceArticleSnapshot(
+                "artifacts/a.md", "a", "# 内容", "hash-1", 5);
+        WorkspaceMarkdownSnapshotService snapshotService = mock(WorkspaceMarkdownSnapshotService.class);
+        when(snapshotService.snapshot(managedRoot, "artifacts/a.md", ""))
+                .thenReturn(snapshot);
+        ArticleShareTokenCipher tokenCipher = mock(ArticleShareTokenCipher.class);
+        when(tokenCipher.issue()).thenReturn("raw-token");
+        when(tokenCipher.digest("raw-token")).thenReturn("digest");
+        when(tokenCipher.encrypt("raw-token")).thenReturn("ciphertext");
+        when(tokenCipher.decrypt("ciphertext")).thenReturn("raw-token");
+        ArticleShareRepository repository = mock(ArticleShareRepository.class);
+        when(repository.findByPlatformIdAndScopeTypeAndScopeIdAndSourcePathAndContentHashAndIdempotencyKey(
+                any(), any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(repository.saveAndFlush(any(ArticleShare.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PlatformProperties properties = properties("https://cloud.example.com");
+        properties.setPlatformId("platform-1");
+        properties.setRootDirectory(temp.toString());
+        ArticleShareService service = new ArticleShareService(
+                repository, sessions, workspaces, mock(WorkspaceAccessPolicy.class),
+                snapshotService, tokenCipher, properties);
+
+        service.create(actor, ArticleShareScopeType.QUICK_SESSION, sessionId,
+                new ArticleShareCreateRequest("artifacts/a.md", ""), "request-1");
+
+        verify(snapshotService).snapshot(managedRoot, "artifacts/a.md", "");
     }
 
     @Test
