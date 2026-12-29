@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 /** 将当前用户个人 Skill 集合同步到一个快速会话。 */
 @Service
 public class PersonalSkillSessionSyncService {
+    private static final String LEGACY_PENDING_PATH_PREFIX = "_pending/";
     private final ConversationSessionRepository sessionRepository;
     private final ConversationSessionWorkspaceRepository workspaceRepository;
     private final PlatformProperties platformProperties;
@@ -154,6 +155,13 @@ public class PersonalSkillSessionSyncService {
         try {
             Path expected = new WorkspacePathBoundary(platformProperties.getRootDirectory())
                     .sessionDirectory(workspaceId.toString());
+            // 旧记录只允许回退到按 workspace ID 计算的受控目录。
+            if (workspacePath != null
+                    && workspacePath.replace('\\', '/').startsWith(LEGACY_PENDING_PATH_PREFIX)) {
+                // 受控目录缺失或是符号链接时保持路径越界失败。
+                if (!Files.isDirectory(expected) || Files.isSymbolicLink(expected)) throw pathFailure();
+                return expected;
+            }
             Path actual = Path.of(workspacePath).toAbsolutePath().normalize();
             if (!actual.equals(expected) || Files.isSymbolicLink(actual)) throw pathFailure();
             return actual;

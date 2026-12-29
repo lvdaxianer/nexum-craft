@@ -158,6 +158,14 @@
 - **WHEN** 用户进入活动会话且个人 Skill 指纹发生变化
 - **THEN** 页面先恢复会话历史和状态，同时显示可恢复的 Skill 同步进行状态；同步成功后更新会话能力，失败后保留历史并提供重试
 
+#### Scenario: Legacy pending workspace is recoverable for personal Skill synchronization
+- **WHEN** 快速会话仍保存 `_pending/...` 路径，且按 workspace ID 计算的受控 `_sessions/<workspaceId>` 目录真实存在并不是符号链接
+- **THEN** 个人 Skill 同步使用该受控目录完成物化和 Runtime 对账，不因遗留路径记录返回路径越界错误
+
+#### Scenario: Missing managed workspace remains rejected
+- **WHEN** 快速会话仍保存 `_pending/...` 路径，但按 workspace ID 计算的受控目录不存在、不可用或是符号链接
+- **THEN** 个人 Skill 同步返回稳定的路径边界错误，不接受 `_pending` 或其他任意路径作为物化目标
+
 ### Requirement: Session entry exposes recoverable Skill synchronization failure
 
 系统 SHALL 在个人 Skill 同步失败时保留会话和用户当前操作上下文，显示稳定错误和重试入口，不得伪造“已同步”状态或阻止用户查看已持久化聊天内容。

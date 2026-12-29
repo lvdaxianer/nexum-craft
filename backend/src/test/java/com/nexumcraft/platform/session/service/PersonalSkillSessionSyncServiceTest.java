@@ -2,6 +2,7 @@ package com.nexumcraft.platform.session.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
 import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.session.web.PersonalSkillSyncResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -21,10 +23,11 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(MockitoExtension.class)
 class PersonalSkillSessionSyncServiceTest {
@@ -126,5 +129,44 @@ class PersonalSkillSessionSyncServiceTest {
         assertFalse(response.changed());
         verify(synchronizer, never()).synchronize(any(), any());
         verify(libraryService, never()).list(any(), any());
+    }
+
+    @Test
+    void resolvesLegacyPendingWorkspaceToTheManagedDirectory() throws Exception {
+        Path managedDirectory = platformRoot.resolve("_sessions").resolve(WORKSPACE_ID.toString());
+        Files.createDirectories(managedDirectory);
+        when(workspace.getPath()).thenReturn("_pending/legacy-workspace");
+        when(synchronizer.synchronize(any())).thenReturn(
+                new PersonalSkillRuntimeSynchronizer.SyncResult("fingerprint", List.of(), false));
+
+        service.sync(actor, SESSION_ID);
+
+        ArgumentCaptor<PersonalSkillRuntimeSynchronizer.SyncTarget> target =
+                ArgumentCaptor.forClass(PersonalSkillRuntimeSynchronizer.SyncTarget.class);
+        verify(synchronizer).synchronize(target.capture());
+        assertEquals(managedDirectory.toAbsolutePath().normalize(), target.getValue().workspaceDirectory());
+    }
+
+    @Test
+    void rejectsLegacyPendingWorkspaceWhenManagedDirectoryIsMissing() {
+        when(workspace.getPath()).thenReturn("_pending/legacy-workspace");
+
+        assertThrows(ConversationSessionException.class, () -> service.sync(actor, SESSION_ID));
+
+        verify(synchronizer, never()).synchronize(any());
+    }
+
+    @Test
+    void rejectsLegacyPendingWorkspaceWhenManagedDirectoryIsASymbolicLink() throws Exception {
+        Path managedParent = platformRoot.resolve("_sessions");
+        Files.createDirectories(managedParent);
+        Path target = Files.createTempDirectory(platformRoot, "outside-");
+        Path managedDirectory = managedParent.resolve(WORKSPACE_ID.toString());
+        Files.createSymbolicLink(managedDirectory, target);
+        when(workspace.getPath()).thenReturn("_pending/legacy-workspace");
+
+        assertThrows(ConversationSessionException.class, () -> service.sync(actor, SESSION_ID));
+
+        verify(synchronizer, never()).synchronize(any());
     }
 }
