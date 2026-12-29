@@ -4,6 +4,7 @@ import { apiClient } from '@/api'
 import { ApiError } from '@/api/client'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
 import { useAuthStore } from './auth.store'
+import * as authApi from '../api'
 
 describe('auth store', () => {
   beforeEach(() => {
@@ -62,5 +63,20 @@ describe('auth store', () => {
     expect(store.isAuthenticated).toBe(false)
     expect(apiClient.getAccessToken()).toBeNull()
     expect(navigateToLogin).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes the current user personal Skill version without replacing the access token', async () => {
+    const store = useAuthStore()
+    await store.login({ username: 'admin', password: 'demo-password', captchaId: 'mock-captcha', captchaCode: 'ABCD', rememberMe: false })
+    const accessToken = apiClient.getAccessToken()
+    vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      ...store.currentUser!,
+      personalSkillVersion: 7,
+    })
+
+    await expect(store.refreshCurrentUser()).resolves.toMatchObject({ personalSkillVersion: 7 })
+
+    expect(store.currentUser?.personalSkillVersion).toBe(7)
+    expect(apiClient.getAccessToken()).toBe(accessToken)
   })
 })

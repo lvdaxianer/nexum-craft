@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { apiClient, isHttpApiMode } from '@/api'
-import { loginRequest, logoutRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
+import { loginRequest, logoutRequest, meRequest, refreshRequest, normalizeAuthUser, type AuthUser, type LoginPayload } from '../api'
 import { useDashboardStore } from '@/modules/dashboard/stores/dashboard.store'
 import { useProjectStore } from '@/modules/project/stores/project.store'
 import { useSessionStore } from '@/modules/session/stores/session.store'
@@ -127,6 +127,23 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * 从服务端刷新当前用户摘要，保留现有访问令牌和登录态。
+   *
+   * @return 最新用户摘要
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-29
+   */
+  async function refreshCurrentUser(): Promise<AuthUser> {
+    const user = await meRequest()
+    currentUser.value = user
+    if (!isHttpApiMode) {
+      // Mock 模式也持久化最新摘要，保证刷新后的版本与当前登录态一致。
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user))
+    }
+    return user
+  }
+
   async function initialize() {
     if (isInitialized.value) return isAuthenticated.value
     if (initializationPromise) return initializationPromise
@@ -173,6 +190,7 @@ export const useAuthStore = defineStore('auth', () => {
     isInitialized,
     initialize,
     login,
+    refreshCurrentUser,
     refreshSession,
     logout,
   }

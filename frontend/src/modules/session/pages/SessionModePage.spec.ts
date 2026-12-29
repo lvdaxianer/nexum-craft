@@ -10,6 +10,8 @@ import { resetMockApi, mockApiControl } from '@/api/mock-api'
 import SessionModePage from './SessionModePage.vue'
 import { useSessionStore } from '../stores/session.store'
 import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import * as authApi from '@/modules/auth/api'
 import * as notifyModule from '@/utils/notify'
 
 const sessionFixture: QuickSessionRecord = {
@@ -201,6 +203,10 @@ describe('SessionModePage', () => {
     await router.isReady()
     const pinia = createPinia()
     useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    const me = vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
     const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
       .mockResolvedValue({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
 
@@ -224,6 +230,10 @@ describe('SessionModePage', () => {
     await router.isReady()
     const pinia = createPinia()
     useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
     const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
       .mockRejectedValueOnce(new Error('同步服务暂不可用'))
       .mockResolvedValueOnce({ sessionId: 'quick-session-1', fingerprint: 'fingerprint-2', changed: true, skillVersion: 2 })
@@ -239,6 +249,57 @@ describe('SessionModePage', () => {
     await flushPromises()
     expect(sync).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+  })
+
+  it('queries the current user version and shows manual sync for a never-synced session', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const pinia = createPinia()
+    useAuthStore(pinia).currentUser = {
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 0,
+    }
+    const me = vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      ...useAuthStore(pinia).currentUser!,
+      personalSkillVersion: 2,
+    })
+    vi.spyOn(quickSessionApi, 'listSessionsRequest').mockResolvedValue({
+      page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false,
+      items: [{ ...sessionFixture, id: 'quick-session-1', personalSkillVersion: null }],
+    })
+    const sync = vi.spyOn(quickSessionApi, 'syncPersonalSkillsRequest')
+    const wrapper = mountPageWithPinia(router, pinia)
+    await flushPromises()
+
+    await vi.waitFor(() => expect(me).toHaveBeenCalled())
+    expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(true)
+    expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('queries the current user version again when switching to another quick session', async () => {
+    const router = createTestRouter()
+    await router.push('/sessions?session=quick-session-1')
+    await router.isReady()
+    const pinia = createPinia()
+    const me = vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
+    vi.spyOn(quickSessionApi, 'listSessionsRequest').mockResolvedValue({
+      page: 1, pageSize: 20, total: 2, totalPages: 1, hasNext: false,
+      items: [
+        { ...sessionFixture, id: 'quick-session-1', personalSkillVersion: 2 },
+        { ...sessionFixture, id: 'quick-session-2', personalSkillVersion: 2 },
+      ],
+    })
+    const wrapper = mountPageWithPinia(router, pinia)
+    await vi.waitFor(() => expect(me).toHaveBeenCalledTimes(1))
+
+    await router.push('/sessions?session=quick-session-2')
+    await vi.waitFor(() => expect(me).toHaveBeenCalledTimes(2))
+
+    expect(router.currentRoute.value.query.session).toBe('quick-session-2')
   })
 
   it('disables repeated create clicks while the request is still pending', async () => {

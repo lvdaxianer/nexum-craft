@@ -139,6 +139,8 @@ export const zh: Record<string, string> = {
   'session.personalSkillVersionChanged': '个人 Skill 版本已变化',
   'session.personalSkillVersionChangedHint': '当前会话使用的 Skill 版本与最新版本不同；你可以继续问答，或手动同步。',
   'session.personalSkillSyncHint': '同步进行中，你仍然可以继续查看和发送消息。',
+  'session.personalSkillVersionQueryFailed': '个人 Skill 版本查询失败。',
+  'session.personalSkillVersionQueryRetry': '重试查询',
   'session.forkFailed': 'Fork 会话失败，请重试。',
   'session.archiveFailed': '归档会话失败，请重试。',
   'session.restoreFailed': '恢复会话失败，请重试。',

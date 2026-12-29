@@ -11,6 +11,8 @@ import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import { sessionRuntime } from '../session-runtime/session-runtime'
 import { saveSourcePreparation } from '../source-preparation'
 import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
+import { useAuthStore } from '@/modules/auth/stores/auth.store'
+import * as authApi from '@/modules/auth/api'
 
 vi.mock('@/modules/coding/monaco-adapter', () => ({
   createCodeEditor: vi.fn(async (_container: HTMLElement, options: Record<string, unknown>) => ({
@@ -159,6 +161,10 @@ describe('SessionWorkbenchPage', () => {
   it('shows a non-blocking version mismatch and keeps chat available', async () => {
     const pinia = createPinia()
     useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
     vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
       ...archivedBinding,
       status: 'ACTIVE',
@@ -181,6 +187,10 @@ describe('SessionWorkbenchPage', () => {
   it('syncs personal Skills only after clicking the button and clears the warning', async () => {
     const pinia = createPinia()
     useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
     vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
       ...archivedBinding,
       status: 'ACTIVE',
@@ -207,6 +217,10 @@ describe('SessionWorkbenchPage', () => {
   it('keeps chat available when manual Skill sync fails and lets the user retry', async () => {
     const pinia = createPinia()
     useMarketplaceStore(pinia).setPersonalSkillVersion(2)
+    vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 2,
+    })
     vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
       ...archivedBinding,
       status: 'ACTIVE',
@@ -231,6 +245,32 @@ describe('SessionWorkbenchPage', () => {
     await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2))
     await flushPromises()
     expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+  })
+
+  it('queries the current user version and shows manual sync for a never-synced workspace binding', async () => {
+    const pinia = createPinia()
+    useAuthStore(pinia).currentUser = {
+      id: 'user-1', name: '管理员', username: 'admin', email: '', roleName: '管理员', departmentName: '研发中心',
+      permissionCodes: [], personalSkillVersion: 0,
+    }
+    const me = vi.spyOn(authApi, 'meRequest').mockResolvedValue({
+      ...useAuthStore(pinia).currentUser!,
+      personalSkillVersion: 2,
+    })
+    vi.spyOn(sessionApi, 'getSessionBindingRequest').mockResolvedValue({
+      ...archivedBinding,
+      status: 'ACTIVE',
+      personalSkillVersion: null,
+    })
+    const sync = vi.spyOn(sessionApi, 'syncWorkspacePersonalSkillsRequest')
+    const wrapper = mount(SessionWorkbenchPage, {
+      global: { plugins: [pinia], stubs: { RouterLink: true } },
+    })
+    await flushPromises()
+
+    await vi.waitFor(() => expect(me).toHaveBeenCalled())
+    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(true)
+    expect(sync).not.toHaveBeenCalled()
   })
 
   it('opens the workspace editor drawer from the topbar toggle', async () => {

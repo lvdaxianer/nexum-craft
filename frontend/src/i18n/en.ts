@@ -139,6 +139,8 @@ export const en: Record<string, string> = {
   'session.personalSkillVersionChanged': 'Personal Skill version changed',
   'session.personalSkillVersionChangedHint': 'This session uses a different Skill version. You can keep chatting or sync manually.',
   'session.personalSkillSyncHint': 'You can keep viewing and sending messages while sync runs.',
+  'session.personalSkillVersionQueryFailed': 'Unable to query the personal Skill version.',
+  'session.personalSkillVersionQueryRetry': 'Retry query',
   'session.forkFailed': 'Failed to fork session. Please try again.',
   'session.archiveFailed': 'Failed to archive session. Please try again.',
   'session.restoreFailed': 'Failed to restore session. Please try again.',
