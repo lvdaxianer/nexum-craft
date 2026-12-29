@@ -455,22 +455,30 @@ async function renameSession(id: string, title: string): Promise<void> {
 }
 
 .session-list-pane__header {
-  display: grid;
-  gap: 0.55rem;
-  padding: 1rem 0.95rem 0.85rem;
+  display: flex;
+  box-sizing: border-box;
+  height: 4.75rem;
+  min-height: 4.75rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.95rem;
   border-bottom: 1px solid var(--color-border);
 }
 
 .session-list-pane__heading {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
 .eyebrow {
+  display: block;
   color: var(--color-accent);
   font-size: 0.58rem;
+  line-height: 1.2;
   font-weight: 900;
   letter-spacing: 0.14em;
 }
@@ -479,6 +487,7 @@ h1 {
   margin: 0.18rem 0 0;
   color: var(--color-text-primary);
   font-size: 1.12rem;
+  line-height: 1.2;
   letter-spacing: -0.01em;
 }
 
@@ -494,6 +503,7 @@ h1 {
   cursor: pointer;
   font: inherit;
   font-size: 0.66rem;
+  line-height: 1.2;
   font-weight: 700;
 }
 

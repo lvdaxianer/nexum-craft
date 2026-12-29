@@ -77,6 +77,20 @@ describe('SessionChatPane', () => {
     expect(rename).toHaveBeenCalledWith('session-1', '整理接口')
   })
 
+  it('renders the notice slot between the chat header and message body', async () => {
+    const wrapper = mount(SessionChatPane, {
+      props: { sessionId: session().id, readOnly: false, reloadToken: 0 },
+      global: { plugins: [createPinia()], stubs: { AgentChatSurface: true } },
+      slots: { notice: '<div data-testid="chat-notice">同步提示</div>' },
+    })
+    await flushPromises()
+
+    const header = wrapper.get('.session-chat-pane__header').element
+    const notice = wrapper.get('[data-testid="chat-notice"]').element
+    expect(header.nextElementSibling).toBe(notice)
+    expect(notice.nextElementSibling?.classList.contains('session-chat-pane__body')).toBe(true)
+  })
+
   it('shows an archived session as read-only without mounting chat input', async () => {
     const { wrapper } = mountChat(session({ status: 'ARCHIVED' }), true)
     await flushPromises()

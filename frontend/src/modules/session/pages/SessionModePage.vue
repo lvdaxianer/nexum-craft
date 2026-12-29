@@ -55,6 +55,14 @@ const personalSkillVersionMismatch = computed(() => Boolean(
     && personalSkillSyncState.value.skillVersion === currentPersonalSkillVersion.value),
 ))
 const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
+const isPersonalSkillSyncError = computed(() => personalSkillVersionQueryState.value.status === 'error' || personalSkillSyncState.value.status === 'error')
+const showPersonalSkillSync = computed(() => Boolean(
+  activeSessionId.value
+  && !archived.value
+  && (isPersonalSkillSyncError.value
+    || personalSkillVersionMismatch.value
+    || personalSkillSyncState.value.status === 'pending'),
+))
 
 /**
  * 从路由查询参数生成可复用的会话列表查询。
@@ -410,22 +418,25 @@ onBeforeUnmount(() => {
         @rename="renameSession"
       />
       <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
-        <SessionChatPane :session-id="activeSessionId" :read-only="archived" :reload-token="sessionReloadToken" />
-        <section v-if="activeSessionId && !archived && (personalSkillVersionQueryState.status === 'error' || personalSkillVersionMismatch || personalSkillSyncState.status === 'pending' || personalSkillSyncState.status === 'error')" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
-          <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
-          <div>
-            <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
-            <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
-            <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
-            <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
-            <p v-if="personalSkillVersionQueryState.status === 'error'">{{ personalSkillVersionQueryState.error }}</p>
-            <p v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
-            <p v-else-if="personalSkillSyncState.status === 'error'">{{ personalSkillSyncState.error }}</p>
-            <p v-else>{{ t('session.personalSkillVersionChangedHint') }}</p>
-          </div>
-          <button v-if="personalSkillVersionQueryState.status === 'error'" type="button" @click="refreshPersonalSkillVersion()">{{ t('session.personalSkillVersionQueryRetry') }}</button>
-          <button v-else-if="personalSkillSyncState.status !== 'pending'" type="button" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
-        </section>
+        <SessionChatPane :session-id="activeSessionId" :read-only="archived" :reload-token="sessionReloadToken">
+          <template #notice>
+            <section v-if="showPersonalSkillSync" class="session-skill-sync" :class="{ 'session-skill-sync--error': isPersonalSkillSyncError }" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+              <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
+              <div class="session-skill-sync__content">
+                <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
+                <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+                <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
+                <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
+                <p v-if="personalSkillVersionQueryState.status === 'error'">{{ personalSkillVersionQueryState.error }}</p>
+                <p v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
+                <p v-else-if="personalSkillSyncState.status === 'error'">{{ personalSkillSyncState.error }}</p>
+                <p v-else>{{ t('session.personalSkillVersionChangedHint') }}</p>
+              </div>
+              <button v-if="personalSkillVersionQueryState.status === 'error'" type="button" @click="refreshPersonalSkillVersion()">{{ t('session.personalSkillVersionQueryRetry') }}</button>
+              <button v-else type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'pending' ? t('session.personalSkillSyncing') : personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
+            </section>
+          </template>
+        </SessionChatPane>
       </div>
     </div>
     <SessionShareLinksDrawer v-if="shareDrawerOpen && shareScope" :key="`${shareScope.type}:${shareScope.id}`" :scope="shareScope" @close="closeShareDrawer" />
@@ -481,11 +492,41 @@ onBeforeUnmount(() => {
 
 .session-mobile-nav { display: none; }
 
-.session-skill-sync { display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 0.55rem 0.85rem; border-top: 1px solid var(--color-border); background: var(--color-fill-subtle); color: var(--color-text-secondary); }
-.session-skill-sync__icon { display: grid; width: 1.65rem; height: 1.65rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); }
-.session-skill-sync strong { color: var(--color-text-primary); font-size: 0.74rem; }
-.session-skill-sync p { margin: 0.12rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.35; }
-.session-skill-sync button { min-height: 2.2rem; padding: 0 0.85rem; border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 800; }
+.session-skill-sync {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.7rem 0.85rem 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(196, 125, 14, 0.3);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-text-secondary);
+}
+.session-skill-sync__icon { display: grid; width: 1.7rem; height: 1.7rem; flex: 0 0 auto; place-items: center; border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-warning); font-size: 0.82rem; }
+.session-skill-sync__content { min-width: 0; flex: 1; }
+.session-skill-sync strong { display: block; color: var(--color-text-primary); font-size: 0.74rem; line-height: 1.35; }
+.session-skill-sync p { margin: 0.1rem 0 0; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.4; overflow-wrap: anywhere; }
+.session-skill-sync button {
+  min-height: 2rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-accent-strong);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.session-skill-sync button:hover:not(:disabled) { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.session-skill-sync button:disabled { cursor: wait; opacity: 0.65; }
+.session-skill-sync--error { border-color: var(--color-danger-line); background: var(--color-danger-soft); }
+.session-skill-sync--error .session-skill-sync__icon { color: var(--color-danger); }
 
 @media (max-width: 72rem) {
   .session-mode-page__columns { grid-template-columns: 4.5rem 14.5rem minmax(0, 1fr); }
@@ -501,5 +542,6 @@ onBeforeUnmount(() => {
   .session-mode-page__columns > * { display: none; min-height: 0; flex: 1; }
   .session-mode-page__columns > *.is-mobile-visible { display: flex; }
   .session-chat-column > :deep(.session-chat-pane) { min-height: 0; flex: 1; }
+  .session-skill-sync { margin: 0.5rem 0.55rem 0; }
 }
 </style>

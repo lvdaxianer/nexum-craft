@@ -204,6 +204,8 @@ onBeforeUnmount(() => {
       <span v-if="props.readOnly" class="read-only-badge">{{ t('session.readOnlyBadge') }}</span>
     </header>
 
+    <slot name="notice" />
+
     <div class="session-chat-pane__body" :aria-busy="loading">
       <div id="session-runtime-slot" class="session-chat-pane__runtime-slot" data-testid="session-runtime-slot"></div>
       <div v-if="loading" class="session-chat-pane__state session-chat-pane__state--overlay" role="status">{{ t('session.opening') }}</div>
@@ -233,16 +235,18 @@ onBeforeUnmount(() => {
 
 .session-chat-pane__header {
   display: flex;
+  box-sizing: border-box;
+  height: 4.75rem;
+  min-height: 4.75rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 4.15rem;
-  padding: 0.75rem 1.15rem;
+  padding: 0.7rem 1.15rem;
   border-bottom: 1px solid var(--color-border);
 }
 
-.eyebrow { color: var(--color-accent); font-size: 0.64rem; font-weight: 900; letter-spacing: 0.14em; }
-h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.eyebrow { display: block; color: var(--color-accent); font-size: 0.64rem; line-height: 1.2; font-weight: 900; letter-spacing: 0.14em; }
+h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .read-only-badge { padding: 0.35rem 0.55rem; border-radius: var(--radius-pill); background: var(--color-fill-subtle); color: var(--color-text-muted); font-size: 0.68rem; font-weight: 750; }
 
 .session-chat-pane__body {
