@@ -1,23 +1,25 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
+import { useWorkspaceStore } from '../stores/workspace.store'
 
 const { t } = useI18n()
+const workspaceStore = useWorkspaceStore()
 
 interface Props {
   open: boolean
   x: number
   y: number
-  workspaceName: string
+  workspaceId: string
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ clone: []; rename: []; close: [] }>()
+const emit = defineEmits<{ rename: [] }>()
 const renameButton = ref<HTMLButtonElement | null>(null)
-const cloneButton = ref<HTMLButtonElement | null>(null)
+const workspaceName = computed(() => workspaceStore.getWorkspaceById(props.workspaceId)?.name ?? t('cd.unknownWorkspace'))
 
 const MENU_WIDTH = 200
-const MENU_HEIGHT = 96
+const MENU_HEIGHT = 52
 const VIEWPORT_GAP = 8
 
 const menuStyle = computed(() => {
@@ -53,14 +55,6 @@ watch(() => props.open, (open) => {
       data-testid="workspace-context-rename"
       @click="emit('rename')"
     >{{ t('ws.rename') }}</button>
-    <button
-      ref="cloneButton"
-      class="workspace-context-menu__item"
-      type="button"
-      role="menuitem"
-      :aria-label="t('ws.cloneSessionAria', { name: workspaceName })"
-      @click="emit('clone')"
-    >{{ t('ws.cloneSession') }}</button>
   </div>
 </template>
 

@@ -11,6 +11,9 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const emit = defineEmits<{
+  contextmenu: [payload: { workspaceId: string; x: number; y: number }]
+}>()
 const router = useRouter()
 const store = useWorkspaceStore()
 
@@ -71,6 +74,20 @@ function switchWorkspace(id: string): void {
   void router.push(`/workspaces/${id}/session`)
 }
 
+/**
+ * 在工作区标签上打开受限右键菜单。
+ *
+ * @param event 浏览器右键事件
+ * @param id 被右击的工作区标识
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function handleContextMenu(event: MouseEvent, id: string): void {
+  event.preventDefault()
+  emit('contextmenu', { workspaceId: id, x: event.clientX, y: event.clientY })
+}
+
 let resizeObserver: ResizeObserver | null = null
 
 watch(() => props.workspaceId, () => { void load() }, { immediate: true })
@@ -123,6 +140,7 @@ onBeforeUnmount(() => {
         :aria-current="workspace.id === workspaceId ? 'page' : undefined"
         :title="`${workspace.name} · ${workspaceStatusLabels[workspace.status]}`"
         @click="switchWorkspace(workspace.id)"
+        @contextmenu="handleContextMenu($event, workspace.id)"
       >
         <span class="status-dot" :class="`is-${workspace.status}`" aria-hidden="true"></span>
         <span class="ws-tab__name">{{ workspace.name }}</span>

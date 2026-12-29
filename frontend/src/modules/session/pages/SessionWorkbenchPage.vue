@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspaceStore } from '@/modules/workspace/stores/workspace.store'
 import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
@@ -10,6 +10,8 @@ import AgentPanel from '@/modules/coding/components/AgentPanel.vue'
 import WorkspaceTerminal from '../components/WorkspaceTerminal.vue'
 import WorkspaceDrawer from '@/modules/workspace/components/WorkspaceDrawer.vue'
 import WorkspaceTabStrip from '@/modules/workspace/components/WorkspaceTabStrip.vue'
+import WorkspaceContextMenu from '@/modules/workspace/components/WorkspaceContextMenu.vue'
+import WorkspaceRenameDialog from '@/modules/workspace/components/WorkspaceRenameDialog.vue'
 import WorkspaceVersionDrawer from '@/modules/workspace/components/WorkspaceVersionDrawer.vue'
 import SessionShareLinksDrawer from '../components/SessionShareLinksDrawer.vue'
 import type { ArticleShareScope } from '../article-share-api'
@@ -103,6 +105,10 @@ watch(() => route.query.editor, (value) => {
 const workspaceDrawerOpen = shallowRef(false)
 const versionDrawerOpen = shallowRef(false)
 const shareDrawerOpen = shallowRef(false)
+const contextMenu = shallowRef<{ workspaceId: string; x: number; y: number } | null>(null)
+const renameWorkspaceId = shallowRef<string | null>(null)
+const renameSubmitting = shallowRef(false)
+const renameError = shallowRef('')
 
 const currentWorkspace = computed(() => workspaceStore.getWorkspaceById(workspaceId.value))
 const shareScope = computed<ArticleShareScope | null>(() => workspaceId.value
@@ -147,6 +153,115 @@ function closeShareDrawer(): void {
 function openVersionDrawer(): void {
   editorOpen.value = true
   versionDrawerOpen.value = true
+}
+
+/**
+ * 记录工作区标签右键菜单的目标和位置。
+ *
+ * @param payload 右键菜单目标和视口坐标
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function openWorkspaceContextMenu(payload: { workspaceId: string; x: number; y: number }): void {
+  contextMenu.value = payload
+}
+
+/**
+ * 关闭工作区标签右键菜单。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function closeWorkspaceContextMenu(): void {
+  contextMenu.value = null
+}
+
+/**
+ * 从右键菜单打开指定工作区的重命名弹窗。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function openRenameFromWorkspaceContextMenu(): void {
+  const targetWorkspaceId = contextMenu.value?.workspaceId
+  closeWorkspaceContextMenu()
+  if (!targetWorkspaceId) {
+    // 菜单已被外部事件关闭时不创建空目标弹窗。
+    return
+  }
+  renameWorkspaceId.value = targetWorkspaceId
+  renameError.value = ''
+}
+
+/**
+ * 关闭工作区重命名弹窗。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function closeRenameDialog(): void {
+  if (renameSubmitting.value) {
+    // 提交中的弹窗必须保留，避免用户误以为请求已取消。
+    return
+  }
+  renameWorkspaceId.value = null
+  renameError.value = ''
+}
+
+/**
+ * 提交工作区名称并在服务端确认后关闭弹窗。
+ *
+ * @param name 用户输入的新名称
+ * @return 重命名请求完成
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+async function confirmRename(name: string): Promise<void> {
+  const targetWorkspaceId = renameWorkspaceId.value
+  if (!targetWorkspaceId || renameSubmitting.value) {
+    // 没有目标或已有请求时忽略重复触发。
+    return
+  }
+  renameSubmitting.value = true
+  renameError.value = ''
+  try {
+    await workspaceStore.renameWorkspace(targetWorkspaceId, name)
+    renameWorkspaceId.value = null
+  } catch (error) {
+    renameError.value = error instanceof Error ? error.message : t('ws.renameFailed')
+  } finally {
+    renameSubmitting.value = false
+  }
+}
+
+/**
+ * 关闭页面瞬态右键菜单。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function handleWindowPointerDown(): void {
+  closeWorkspaceContextMenu()
+}
+
+/**
+ * 使用 Escape 关闭页面瞬态右键菜单。
+ *
+ * @param event 键盘事件
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function handleWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    // Escape 只关闭右键菜单，重命名弹窗沿用自身的提交保护。
+    closeWorkspaceContextMenu()
+  }
 }
 const rightOpen = shallowRef(window.localStorage.getItem(RIGHT_PANEL_KEY) === 'expanded')
 const terminalMounted = shallowRef(rightOpen.value)
@@ -467,6 +582,9 @@ watch(workspaceId, (id, previousId) => {
   if (!id) return
   if (id !== previousId) {
     shareDrawerOpen.value = false
+    closeWorkspaceContextMenu()
+    renameWorkspaceId.value = null
+    renameError.value = ''
     sessionBinding.value = null
     sessionAdapter.value = null
     sessionError.value = ''
@@ -479,9 +597,16 @@ watch(workspaceId, (id, previousId) => {
   void loadSession()
 }, { immediate: true })
 
+onMounted(() => {
+  window.addEventListener('pointerdown', handleWindowPointerDown)
+  window.addEventListener('keydown', handleWindowKeydown)
+})
+
 onBeforeUnmount(() => {
   sessionRequestSerial += 1
   personalSkillVersionQuerySerial += 1
+  window.removeEventListener('pointerdown', handleWindowPointerDown)
+  window.removeEventListener('keydown', handleWindowKeydown)
 })
 
 async function archiveSession(): Promise<void> {
@@ -630,7 +755,25 @@ async function archiveSession(): Promise<void> {
       <p v-if="sourcePreparationError" class="source-preparation__error" role="alert">{{ sourcePreparationError }}</p>
     </section>
 
-    <WorkspaceTabStrip :workspace-id="workspaceId" />
+    <WorkspaceTabStrip :workspace-id="workspaceId" @contextmenu="openWorkspaceContextMenu" />
+
+    <WorkspaceContextMenu
+      v-if="contextMenu"
+      :open="true"
+      :x="contextMenu.x"
+      :y="contextMenu.y"
+      :workspace-id="contextMenu.workspaceId"
+      @rename="openRenameFromWorkspaceContextMenu"
+    />
+
+    <WorkspaceRenameDialog
+      :open="Boolean(renameWorkspaceId)"
+      :workspace-id="renameWorkspaceId || ''"
+      :submitting="renameSubmitting"
+      :error="renameError"
+      @close="closeRenameDialog"
+      @confirm="confirmRename"
+    />
 
     <section class="session-layout" :aria-label="t('sn.layoutAria')">
       <div class="chat-column">

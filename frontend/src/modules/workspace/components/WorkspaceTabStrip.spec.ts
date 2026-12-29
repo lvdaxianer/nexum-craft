@@ -61,13 +61,15 @@ describe('WorkspaceTabStrip', () => {
     expect(pushMock).toHaveBeenCalledWith('/workspaces/workspace-auth/session')
   })
 
-  it('does not prevent default or handle contextmenu on workspace tabs', async () => {
+  it('prevents the browser menu on a workspace tab and emits its position', async () => {
     const wrapper = mountStrip()
     await vi.waitFor(() => expect(wrapper.findAll('.ws-tab').length).toBe(3))
 
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 })
+    const prevented = vi.spyOn(event, 'preventDefault')
     wrapper.get('[data-testid="workspace-tab-workspace-main"]').element.dispatchEvent(event)
 
-    expect(event.defaultPrevented).toBe(false)
+    expect(prevented).toHaveBeenCalled()
+    expect(wrapper.emitted('contextmenu')).toEqual([[{ workspaceId: 'workspace-main', x: 120, y: 80 }]])
   })
 })
