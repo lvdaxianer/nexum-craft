@@ -197,11 +197,14 @@ onBeforeUnmount(() => {
 <template>
   <section class="session-chat-pane" data-testid="session-chat-pane" :aria-label="t('session.chatAria')">
     <header class="session-chat-pane__header">
-      <div>
+      <div class="session-chat-pane__title">
         <span class="eyebrow">CHAT</span>
         <h2>{{ title }}</h2>
       </div>
-      <span v-if="props.readOnly" class="read-only-badge">{{ t('session.readOnlyBadge') }}</span>
+      <div class="session-chat-pane__actions">
+        <span v-if="props.readOnly" class="read-only-badge">{{ t('session.readOnlyBadge') }}</span>
+        <slot name="actions" />
+      </div>
     </header>
 
     <slot name="notice" />
@@ -245,6 +248,8 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--color-border);
 }
 
+.session-chat-pane__title { min-width: 0; }
+.session-chat-pane__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 0.6rem; }
 .eyebrow { display: block; color: var(--color-accent); font-size: 0.64rem; line-height: 1.2; font-weight: 900; letter-spacing: 0.14em; }
 h2 { overflow: hidden; margin: 0.25rem 0 0; color: var(--color-text-primary); font-size: 1rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .read-only-badge { padding: 0.35rem 0.55rem; border-radius: var(--radius-pill); background: var(--color-fill-subtle); color: var(--color-text-muted); font-size: 0.68rem; font-weight: 750; }

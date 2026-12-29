@@ -55,7 +55,7 @@ function mountPage(router = createTestRouter()) {
         SessionChatPane: {
           name: 'SessionChatPane',
           props: ['sessionId', 'readOnly', 'composerDisabledHint', 'reloadToken'],
-          template: '<main data-testid="session-chat-pane"><slot name="notice" />聊天列</main>',
+          template: '<main data-testid="session-chat-pane"><header><slot name="actions" /></header><slot name="notice" />聊天列</main>',
         },
       },
     },
@@ -103,6 +103,9 @@ describe('SessionModePage', () => {
     await flushPromises()
 
     expect(listShares).not.toHaveBeenCalled()
+    expect(wrapper.find('.session-mode-page__intro').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('QUICK SESSION MODE')
+    expect(wrapper.get('[data-testid="session-chat-pane"] header').find('[data-testid="session-share-entry"]').exists()).toBe(true)
     await wrapper.get('[data-testid="session-share-entry"]').trigger('click')
     await flushPromises()
     expect(listShares).toHaveBeenCalledWith({ type: 'quick', id: 'quick-session-1' }, { page: 1, pageSize: 20 })
@@ -480,7 +483,7 @@ function mountPageWithPinia(router: ReturnType<typeof createTestRouter>, pinia: 
           props: ['createPending'],
           template: '<section data-testid="session-list-pane"><button data-testid="create-session" :disabled="createPending" @click="$emit(\'create\')">创建</button><button data-testid="request-delete" @click="$emit(\'delete\', \'quick-session-2\')">删除</button><button data-testid="request-batch-delete" @click="$emit(\'batch-delete\', [\'quick-session-1\', \'quick-session-2\'])">批量删除</button></section>',
         },
-        SessionChatPane: { name: 'SessionChatPane', template: '<main data-testid="session-chat-pane"><slot name="notice" />聊天列</main>' },
+        SessionChatPane: { name: 'SessionChatPane', template: '<main data-testid="session-chat-pane"><header><slot name="actions" /></header><slot name="notice" />聊天列</main>' },
       },
     },
   })

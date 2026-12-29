@@ -81,7 +81,10 @@ describe('SessionChatPane', () => {
     const wrapper = mount(SessionChatPane, {
       props: { sessionId: session().id, readOnly: false, reloadToken: 0 },
       global: { plugins: [createPinia()], stubs: { AgentChatSurface: true } },
-      slots: { notice: '<div data-testid="chat-notice">同步提示</div>' },
+      slots: {
+        notice: '<div data-testid="chat-notice">同步提示</div>',
+        actions: '<button type="button" data-testid="chat-header-action">共享地址</button>',
+      },
     })
     await flushPromises()
 
@@ -89,6 +92,7 @@ describe('SessionChatPane', () => {
     const notice = wrapper.get('[data-testid="chat-notice"]').element
     expect(header.nextElementSibling).toBe(notice)
     expect(notice.nextElementSibling?.classList.contains('session-chat-pane__body')).toBe(true)
+    expect(wrapper.get('.session-chat-pane__header [data-testid="chat-header-action"]').exists()).toBe(true)
   })
 
   it('shows an archived session as read-only without mounting chat input', async () => {

@@ -371,23 +371,6 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="session-mode-page" data-testid="session-mode-page">
-    <div class="session-mode-page__intro">
-      <div>
-        <span class="eyebrow">QUICK SESSION MODE</span>
-        <p>{{ t('session.introDesc') }}</p>
-      </div>
-      <div class="session-mode-page__actions">
-        <button
-          type="button"
-          class="session-mode-page__share"
-          data-testid="session-share-entry"
-          :disabled="!shareScope"
-          @click="openShareDrawer"
-        >↗ {{ t('share.title') }}</button>
-        <span class="session-mode-page__route">{{ archived ? 'ARCHIVE' : 'INBOX' }}</span>
-      </div>
-    </div>
-
     <nav class="session-mobile-nav" :aria-label="t('session.mobileNavAria')">
       <button data-testid="mobile-pane-tags" :class="{ 'is-active': mobilePane === 'tags' }" type="button" @click="selectMobilePane('tags')">{{ t('session.mobilePaneTags') }}</button>
       <button data-testid="mobile-pane-list" :class="{ 'is-active': mobilePane === 'list' }" type="button" @click="selectMobilePane('list')">{{ t('session.mobilePaneList') }}</button>
@@ -419,6 +402,15 @@ onBeforeUnmount(() => {
       />
       <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
         <SessionChatPane :session-id="activeSessionId" :read-only="archived" :reload-token="sessionReloadToken">
+          <template #actions>
+            <button
+              type="button"
+              class="session-mode-page__share"
+              data-testid="session-share-entry"
+              :disabled="!shareScope"
+              @click="openShareDrawer"
+            >↗ {{ t('share.title') }}</button>
+          </template>
           <template #notice>
             <section v-if="showPersonalSkillSync" class="session-skill-sync" :class="{ 'session-skill-sync--error': isPersonalSkillSyncError }" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
               <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
@@ -453,25 +445,20 @@ onBeforeUnmount(() => {
   gap: 0.65rem;
 }
 
-.session-mode-page__intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.05rem 0.2rem;
+.session-mode-page__share {
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
-
-.session-mode-page__intro > div {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.eyebrow { color: var(--color-accent); font-size: 0.62rem; font-weight: 900; letter-spacing: 0.14em; white-space: nowrap; }
-.session-mode-page__intro p { margin: 0; color: var(--color-text-muted); font-size: 0.72rem; }
-.session-mode-page__route { color: var(--color-text-muted); font-size: 0.64rem; font-weight: 850; letter-spacing: 0.1em; }
-.session-mode-page__actions { display: flex; align-items: center; gap: 0.75rem; }
-.session-mode-page__share { min-height: 2rem; padding: 0 0.7rem; border: 1px solid var(--color-accent-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-accent); cursor: pointer; font: inherit; font-size: 0.7rem; font-weight: 800; }
+.session-mode-page__share:hover:not(:disabled) { background: var(--color-accent-soft); }
 .session-mode-page__share:disabled { cursor: default; opacity: 0.45; }
 
 .session-mode-page__columns {
@@ -534,7 +521,6 @@ onBeforeUnmount(() => {
 
 @media (max-width: 40rem) {
   .session-mode-page { height: calc(100vh - 5.75rem); height: calc(100dvh - 5.75rem); min-height: 28rem; }
-  .session-mode-page__intro { padding-inline: 0.1rem; }
   .session-mobile-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; padding: 0.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
   .session-mobile-nav button { padding: 0.6rem 0.4rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; font-size: 0.75rem; font-weight: 750; }
   .session-mobile-nav button.is-active { background: var(--color-accent-soft); color: var(--color-accent); }
