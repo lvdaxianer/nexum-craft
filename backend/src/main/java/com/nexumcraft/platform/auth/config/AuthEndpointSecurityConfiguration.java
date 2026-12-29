@@ -90,6 +90,7 @@ public class AuthEndpointSecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC)
                         .permitAll()
                         .requestMatchers(
+                                "/api/v1/public/**",
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/captcha",
                                 "/api/v1/auth/password-key",

@@ -20,7 +20,7 @@ nexum:
   platform-id: ${NEXUM_PLATFORM_ID:poc-platform}
   root-directory: ${NEXUM_ROOT_DIRECTORY:${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}}
   workspace-root: ${NEXUM_WORKSPACE_ROOT:${NEXUM_RUNTIME_ROOT:${user.dir}/../runtime}/workspaces}
-  public-base-url: ${NEXUM_PUBLIC_BASE_URL:http://127.0.0.1:5173}
+  public-base-url: ${NEXUM_PUBLIC_BASE_URL:http://127.0.0.1:11112}
   article-share:
     token-key: ${NEXUM_ARTICLE_SHARE_TOKEN_KEY:poc-article-share-token-key}
   model:
