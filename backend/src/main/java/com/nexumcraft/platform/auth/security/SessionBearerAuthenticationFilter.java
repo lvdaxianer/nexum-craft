@@ -30,6 +30,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
+    private static final String NEXUM_INTERNAL_PREFIX = "/api/internal/nexum/";
     private static final Logger LOG = LoggerFactory
             .getLogger(SessionBearerAuthenticationFilter.class);
     private final AuthService authService;
@@ -88,6 +89,19 @@ public class SessionBearerAuthenticationFilter extends OncePerRequestFilter {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    /**
+     * 内部 Runtime 回调使用服务间 Token，由各自 Controller/Service 独立校验，不能按用户会话 Token 处理。
+     *
+     * @param request HTTP 请求
+     * @return 是否跳过用户 Bearer 会话认证
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-29
+     */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith(NEXUM_INTERNAL_PREFIX);
     }
 
     /**
