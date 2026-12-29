@@ -70,6 +70,7 @@ Spring 根据工作区绑定校验 session ID 和允许的路径，再注入 Run
 - 浏览器重连时携带 `afterSequence` 或 `Last-Event-ID`。
 - Runtime 从 PostgreSQL 重新读取消息/事件并只发送游标之后的事件。
 - 页面刷新、断线、换设备、Spring 重启或 Runtime 重启都通过数据库绑定和 PostgreSQL 会话恢复，不创建第二个主会话。
+- 当已绑定 Session 在 Runtime 持久化边界中缺失时，Spring 兼容新版 `404 NEXUM_SESSION_NOT_FOUND` 和旧版 `PUT` 更新返回的 `500 NEXUM_SESSION_UPDATE_FAILED`，并进入替代 Session 恢复流程；其它 Runtime 更新错误不触发重建。
 
 ## 错误与安全
 

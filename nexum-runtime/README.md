@@ -6,7 +6,8 @@
 
 ```bash
 cd nexum-runtime
-npm install
+npm ci
+npm ls nexum-ai --depth=0
 
 export NEXUM_MODEL_ID=poc-model
 export NEXUM_MODEL_BASE_URL=https://api.example.com/v1
@@ -44,7 +45,7 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 ## 升级依赖与 node_modules 缓存
 
-升级 `nexum-ai` 后在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。重装后用 `npm ls nexum-ai` 确认只有一个 `1.3.5` 实例，再重新执行构建或类型检查生成新的依赖产物。
+升级或排查 `nexum-ai` 兼容性时，在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。Runtime 启动前必须执行 `npm ls nexum-ai --depth=0`，确认实际安装为唯一的 `1.3.5` 实例；如果显示旧版本或 empty，禁止直接运行 `bun run start`，先重新执行 `npm ci`。
 
 ## 校验
 
