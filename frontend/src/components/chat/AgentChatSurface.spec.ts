@@ -158,3 +158,12 @@ describe('AgentChatSurface native composer sizing', () => {
     expect(surfaceSource).not.toMatch(/min-height:\s*36px/)
   })
 })
+
+describe('AgentChatSurface chat scroll stability', () => {
+  it('isolates vertical gestures and prevents transcript reflow from changing scroll height', () => {
+    expect(surfaceSource).toMatch(/\.agent-chat-surface :deep\(\.nexum-chat-body\)[\s\S]*touch-action:\s*pan-y/)
+    expect(surfaceSource).toMatch(/\.agent-chat-surface :deep\(\.nexum-chat-body\)[\s\S]*overscroll-behavior-y:\s*contain/)
+    expect(surfaceSource).toMatch(/\.agent-chat-surface :deep\(\.nexum-chat-body\)[\s\S]*overflow-anchor:\s*none/)
+    expect(surfaceSource).toMatch(/\.agent-chat-surface :deep\(\.nexum-chat-item\)[\s\S]*content-visibility:\s*visible/)
+  })
+})

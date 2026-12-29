@@ -65,6 +65,18 @@ watch([elementRef, () => props.composerDisabledHint], syncComposerDisabledHint, 
   min-height: 0;
 }
 
+/* 聊天消息区由自身处理纵向滚动，避免手势串到页面滚动链。 */
+.agent-chat-surface :deep(.nexum-chat-body) {
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+}
+
+/* 历史消息使用真实高度，避免离屏消息重新物化时滚动高度突变。 */
+.agent-chat-surface :deep(.nexum-chat-item) {
+  content-visibility: visible;
+}
+
 .agent-chat-surface :deep(.nexum-chat-user-bubble) {
   padding: 7px 12px;
   line-height: 1.6;
