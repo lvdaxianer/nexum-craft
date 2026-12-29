@@ -212,7 +212,7 @@ class HttpNexumSessionGatewayTest {
     }
 
     @Test
-    void explainsDatabaseAlignmentWhenBoundSessionIsMissingFromRuntime() {
+    void identifiesMissingRuntimeSessionForRecovery() {
         sessionReturnsNotFound.set(true);
         HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
@@ -220,13 +220,12 @@ class HttpNexumSessionGatewayTest {
         assertThatThrownBy(() -> gateway.updatePrompt("session-1", new NexumSessionRequest(
                 "platform-1", TestIds.id(7L), TestIds.id(1L), TestIds.id(2L), ProjectScenario.DELIVERY,
                 TestIds.id(3L), TestIds.id(4L), Path.of("/data/1/2"))))
-                .isInstanceOf(ProjectException.class)
+                .isInstanceOf(NexumSessionMissingException.class)
                 .satisfies(error -> {
                     ProjectException exception = (ProjectException) error;
                     assertThat(exception.getErrorCode()).isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
                     assertThat(exception.getDetails().get("reason").toString())
-                            .contains("NEXUM_DATABASE_URL")
-                            .contains("重启 Runtime");
+                            .contains("Runtime Session 不存在");
                 });
     }
 

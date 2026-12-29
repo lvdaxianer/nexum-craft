@@ -80,6 +80,35 @@ public interface SessionBindingRepository extends JpaRepository<SessionBinding, 
     int advanceEventSequence(String platformId, UUID workspaceId, long sequence);
 
     /**
+     * 仅在绑定仍指向预期 Runtime Session 时替换会话并重置事件游标。
+     *
+     * @param platformId 平台标识
+     * @param workspaceId 工作区标识
+     * @param expectedSessionId 恢复开始时观察到的旧 Session ID
+     * @param replacementSessionId 新建的替代 Session ID
+     * @return 成功替换的绑定数量
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-29
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            UPDATE nexum_session_bindings
+               SET session_id = :replacementSessionId,
+                   last_event_sequence = 0,
+                   version = version + 1,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE platform_id = :platformId
+               AND workspace_id = :workspaceId
+               AND status = 'ACTIVE'
+               AND session_id = :expectedSessionId
+            """, nativeQuery = true)
+    int replaceRuntimeSessionIfCurrent(
+            @Param("platformId") String platformId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("expectedSessionId") String expectedSessionId,
+            @Param("replacementSessionId") String replacementSessionId);
+
+    /**
      * 以用户版本条件写入工作区的个人 Skill 快照，不使用悲观写锁。
      *
      * @param platformId 平台标识

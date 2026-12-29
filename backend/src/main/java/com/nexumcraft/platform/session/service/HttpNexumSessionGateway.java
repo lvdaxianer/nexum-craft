@@ -434,7 +434,7 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             if (isMissingRuntimeSession(path, response)) {
-                throw unavailable("Runtime Session 不存在，请检查 NEXUM_DATABASE_URL 与平台数据库配置一致后重启 Runtime");
+                throw new NexumSessionMissingException();
             }
             throw unavailable(failureReason);
         }
