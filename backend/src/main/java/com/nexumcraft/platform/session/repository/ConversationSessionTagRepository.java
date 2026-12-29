@@ -32,6 +32,24 @@ public interface ConversationSessionTagRepository extends Repository<Conversatio
             + "VALUES (:sessionId, :tagId, CURRENT_TIMESTAMP)", nativeQuery = true)
     int add(UUID sessionId, UUID tagId);
 
+    /**
+     * 将源会话的全部标签关系一次性复制到目标会话，避免逐标签写入。
+     *
+     * @param sourceId 源会话标识
+     * @param targetId 目标会话标识
+     * @return 实际复制的标签关系数量
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-29
+     */
+    @Modifying
+    @Query(value = "INSERT INTO conversation_session_tags(session_id, tag_id, created_at) "
+            + "SELECT :targetId, tag_id, CURRENT_TIMESTAMP "
+            + "FROM conversation_session_tags WHERE session_id = :sourceId",
+            nativeQuery = true)
+    int copyBySessionId(
+            @Param("sourceId") UUID sourceId,
+            @Param("targetId") UUID targetId);
+
     @Modifying
     @Query(value = "DELETE FROM conversation_session_tags WHERE session_id = :sessionId AND tag_id = :tagId",
             nativeQuery = true)

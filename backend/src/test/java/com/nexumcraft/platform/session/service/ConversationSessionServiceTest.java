@@ -339,7 +339,8 @@ class ConversationSessionServiceTest {
 
         assertThat(response.id()).isEqualTo(targetId);
         verify(runtimeProvisioner).fork(actor, sourceWorkspace, targetWorkspace, "runtime-source");
-        verify(sessionTagRepository).add(targetId, TestIds.id(18L));
+        verify(sessionTagRepository).copyBySessionId(sourceId, targetId);
+        verify(sessionTagRepository, never()).add(any(), any());
     }
 
     @Test

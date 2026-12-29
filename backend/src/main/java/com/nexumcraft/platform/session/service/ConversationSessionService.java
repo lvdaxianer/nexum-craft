@@ -142,10 +142,7 @@ public class ConversationSessionService {
     }
 
     private void copyTags(UUID sourceId, UUID targetId) {
-        var tagIds = sessionTagRepository.findTagIdsBySessionId(sourceId);
-        if (tagIds != null) {
-            tagIds.forEach(tagId -> sessionTagRepository.add(targetId, tagId));
-        }
+        sessionTagRepository.copyBySessionId(sourceId, targetId);
     }
 
     private ConversationSessionWorkspace workspaceRequired(AuthenticatedUser actor, UUID id) {
