@@ -105,6 +105,23 @@ class SessionBindingRepositoryTest {
     }
 
     @Test
+    void replacesRuntimeSessionOnlyWhenExpectedSessionIsStillBound() {
+        assertThat(inTransaction(() -> repository.replaceRuntimeSessionIfCurrent(
+                PLATFORM_ID, WORKSPACE_ID, "checkpoint-session", "replacement-session")))
+                .isEqualTo(1);
+        assertThat(inTransaction(() -> repository.replaceRuntimeSessionIfCurrent(
+                PLATFORM_ID, WORKSPACE_ID, "checkpoint-session", "stale-replacement")))
+                .isZero();
+
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT session_id, last_event_sequence, version FROM nexum_session_bindings WHERE id = ?",
+                BINDING_ID))
+                .containsEntry("session_id", "replacement-session")
+                .containsEntry("last_event_sequence", 0L)
+                .containsEntry("version", 1L);
+    }
+
+    @Test
     void concurrentAdvancesDoNotThrowOptimisticLockingAndKeepTheMaximum() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
