@@ -87,7 +87,12 @@
 
 ### Requirement: Workspace rename is reflected across workspace surfaces
 
-系统 SHALL 在重命名成功后将最新名称同步到工作区列表、工作区标签和当前会话的标题展示；当请求失败、超时或因服务不可达而无法建立连接时，系统 SHALL 停止提交中的 loading，保留用户输入，显示可理解的错误，并允许用户重试；不得让重命名界面无限停留在提交中状态。
+系统 SHALL 在重命名成功后将最新名称同步到工作区列表、工作区标签和当前会话的标题展示；当请求失败、超时或因服务不可达而无法建立连接时，系统 SHALL 停止提交中的 loading，保留用户输入，显示可理解的错误，并允许用户重试；不得让重命名界面无限停留在提交中状态。云端会话页的工作区标签 SHALL 提供右键重命名入口。
+
+#### Scenario: Open rename from a project session tab
+
+- **WHEN** 用户在云端会话页右击任意可访问的工作区标签
+- **THEN** 系统阻止该标签区域的浏览器默认菜单，显示包含“重命名”的工作区菜单，并以被右击的工作区为目标
 
 #### Scenario: Update all visible workspace labels after rename
 
