@@ -67,16 +67,119 @@ describe('PublicArticleSharePage', () => {
     expect(wrapper.get('[data-testid="public-share-file-meta"]').text()).toContain('application.properties')
   })
 
-  it('uses the published download endpoint as an inline PDF preview', async () => {
+  it('previews PDF inline through a same-origin fetched Blob URL and exposes new-tab access', async () => {
+    const createObjectURL = vi.fn().mockReturnValue('blob:pdf-preview')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
     vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
       title: 'PDF', content: null, expiresAt: 'later', fileName: 'report.pdf',
-      contentType: 'application/pdf', previewKind: 'PDF', fileSize: 3, downloadUrl: 'https://example.com/download/report',
+      contentType: 'application/pdf', previewKind: 'PDF', fileSize: 3,
+      downloadUrl: 'http://127.0.0.1:11112/api/v1/public/article-shares/token-1/download',
+    })
+    const download = vi.spyOn(shareApi, 'downloadPublicArticleShareRequest')
+      .mockResolvedValue(new Blob(['%PDF'], { type: 'application/octet-stream' }))
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(download).toHaveBeenCalledWith('/api/v1/public/article-shares/token-1/download')
+    expect(wrapper.get('[data-testid="public-pdf-preview"]').attributes('src')).toBe('blob:pdf-preview')
+    expect(wrapper.get('[data-testid="public-pdf-open-external"]').attributes()).toMatchObject({
+      href: 'blob:pdf-preview', target: '_blank', rel: 'noopener noreferrer',
+    })
+    expect(wrapper.get('[data-testid="public-share-download"]').attributes('href'))
+      .toBe('http://127.0.0.1:11112/api/v1/public/article-shares/token-1/download')
+    wrapper.unmount()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:pdf-preview')
+  })
+
+  it('renders pom.xml as highlighted code lines with wrap and copy tools', async () => {
+    vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
+      title: 'Maven 配置', content: '<project version="1">\n  <artifactId>demo</artifactId>\n</project>', expiresAt: 'later',
+      fileName: 'pom.xml', contentType: 'application/xml', previewKind: 'TEXT', fileSize: 48,
+      downloadUrl: 'https://example.com/download/pom',
     })
     const { wrapper } = await mountPage()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="public-pdf-preview"]').attributes('src')).toBe('https://example.com/download/report')
-    expect(wrapper.find('[data-testid="public-share-download"]').exists()).toBe(true)
+    const viewer = wrapper.get('[data-testid="public-text-content"]')
+    expect(viewer.text()).toContain('POM XML')
+    expect(viewer.findAll('.share-code__line')).toHaveLength(3)
+    expect(viewer.html()).toContain('tok-tag')
+    expect(viewer.html()).toContain('tok-attr')
+
+    await wrapper.get('[data-testid="share-code-wrap"]').trigger('click')
+    expect(wrapper.get('[data-testid="share-code-scroll"]').classes()).toContain('is-nowrap')
+  })
+
+  it('previews CSV as a table and can switch back to raw text', async () => {
+    vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
+      title: '数据表', content: '名称,数量\n苹果,12\n香蕉,8', expiresAt: 'later',
+      fileName: 'fruits.csv', contentType: 'text/csv', previewKind: 'TEXT', fileSize: 32,
+      downloadUrl: 'https://example.com/download/csv',
+    })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="public-csv-preview"]').findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.get('[data-testid="public-csv-preview"]').text()).toContain('苹果')
+
+    await wrapper.get('[data-testid="public-csv-mode-raw"]').trigger('click')
+    expect(wrapper.find('[data-testid="public-csv-preview"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('名称,数量')
+  })
+
+  it('switches Markdown into source mode', async () => {
+    vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
+      title: '说明', content: '# 标题\n正文', expiresAt: 'later', fileName: 'README.md',
+      contentType: 'text/markdown', previewKind: 'MARKDOWN', fileSize: 12,
+      downloadUrl: 'https://example.com/download/md',
+    })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="public-article-content"]').find('h1').exists()).toBe(true)
+    await wrapper.get('[data-testid="public-md-mode-source"]').trigger('click')
+    expect(wrapper.get('[data-testid="public-markdown-source"]').text()).toContain('# 标题')
+  })
+
+  it('shows a legacy .doc hint when a binary doc cannot be previewed inline', async () => {
+    vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
+      title: '旧文档', content: null, expiresAt: 'later', fileName: 'legacy.doc',
+      contentType: 'application/msword', previewKind: 'BINARY', fileSize: 1024,
+      downloadUrl: 'https://example.com/download/doc',
+    })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="public-binary-preview"]').text()).toContain('.doc')
+    expect(wrapper.get('[data-testid="public-share-download"]').attributes('href')).toBe('https://example.com/download/doc')
+  })
+
+  it('switches workbook sheets using cached bytes without re-downloading', async () => {
+    const xlsxMod = await import('xlsx')
+    const XLSX = (xlsxMod as unknown as { default?: typeof xlsxMod }).default ?? xlsxMod
+    const sheetBook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(sheetBook, XLSX.utils.aoa_to_sheet([['A1 内容', 10], ['第二行', 20]]), '汇总')
+    XLSX.utils.book_append_sheet(sheetBook, XLSX.utils.aoa_to_sheet([['明细表头'], ['明细值']]), '明细')
+    const bytes = XLSX.write(sheetBook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+
+    vi.spyOn(shareApi, 'getPublicArticleShareRequest').mockResolvedValue({
+      title: '工作簿', content: null, expiresAt: 'later', fileName: 'report.xlsx',
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      previewKind: 'XLSX', fileSize: bytes.byteLength, downloadUrl: 'https://example.com/download/xlsx',
+    })
+    const download = vi.spyOn(shareApi, 'downloadPublicArticleShareRequest').mockResolvedValue(new Blob([bytes]))
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    const preview = wrapper.get('[data-testid="public-xlsx-preview"]')
+    expect(preview.text()).toContain('汇总')
+    expect(preview.text()).toContain('A1 内容')
+
+    await wrapper.get('[data-testid="public-xlsx-tab-1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="public-xlsx-preview"]').text()).toContain('明细值')
+    expect(download).toHaveBeenCalledTimes(1)
   })
 
   it('shows binary metadata and download without trying to parse the file', async () => {

@@ -22,7 +22,7 @@ Content-Type: application/json
 
 workspace session 使用相同请求体，将路径中的 `sessions` 换为 `workspaces`。
 
-服务接受工作区内的任意相对文件，在发布时保存不超过 256000 字节的不可变快照。UTF-8 文本直接保存，其他文件以 Base64 保存；系统同时记录文件名、媒体类型、大小和预览模式（`MARKDOWN`、`TEXT`、`PDF`、`DOCX`、`XLSX`、`IMAGE` 或 `BINARY`）。`Idempotency-Key` 必填，重复请求返回同一条分享记录和地址。
+服务接受工作区内的任意相对文件，在发布时保存不超过 20971520 字节（20 MiB）的不可变快照。除 PDF、DOCX、XLS/XLSX、图片等已知二进制格式外，文件会按内容尝试文本解码：有效 UTF-8（不含 NUL 字符）文本（含 `pom.xml`、JSON/YAML、代码、配置、CSV 以及 `Dockerfile` 等无扩展名文本）以 UTF-8 字符串直接保存；带 BOM 的 UTF-16 文本以 Base64 保存原始字节并标记为 `TEXT`/`MARKDOWN`；无法解码为文本的字节才归为 `BINARY`。系统同时记录文件名、媒体类型、大小和预览模式（`MARKDOWN`、`TEXT`、`PDF`、`DOCX`、`XLSX`、`IMAGE` 或 `BINARY`），下载接口始终返回原始文件字节。`Idempotency-Key` 必填，重复请求返回同一条分享记录和地址。
 
 成功返回 `201`：
 
@@ -102,7 +102,15 @@ GET /api/v1/public/article-shares/{token}
 }
 ```
 
-前端公开页面地址为 `GET /share/articles/{token}`，页面通过上述匿名 API 获取元数据；PDF 使用浏览器内嵌预览，DOCX/XLSX 使用前端安全解析器，图片使用 Blob URL，未知类型显示文件信息并降级为下载。快照不会跟随磁盘文件后续修改。
+前端公开页面地址为 `GET /share/articles/{token}`，页面通过上述匿名 API 获取元数据。当 `previewKind` 为 `TEXT` 或 `MARKDOWN` 但 `content` 为 `null`（UTF-16 原始字节以 Base64 存储）时，前端从 `downloadUrl` 同源路径拉取字节并自动按 BOM/UTF-8 解码。不同文件类型的在线预览方式：
+
+- `PDF`：同源拉取字节构造 `application/pdf` Blob URL，浏览器内嵌预览（不受 `Content-Disposition: attachment` 影响），支持新窗口打开。
+- `DOCX`：mammoth 转 HTML 并白名单消毒后以纸张排版渲染；旧版 `.doc` 属二进制，提示下载查看。
+- `XLSX`（含 `.xls`）：SheetJS 解析，支持多工作表标签切换、行列标头、公式悬停提示与截断提示，缓存原始字节不重复下载。
+- `MARKDOWN`：渲染排版结果，支持切换「源码」模式查看原始文本。
+- `TEXT`：`.csv` / `.tsv` 支持表格/原文切换（支持引号与换行转义、截断提示）；`pom.xml` 等 XML、JSON（支持一键格式化）、YAML、properties 与代码文件带行号、语法高亮、自动换行开关和复制内容；纯文本 TXT 带行号预览。
+- `IMAGE`：Blob URL 自适应预览。
+- `BINARY`（压缩包、可执行文件、旧版 `.doc`、不可解码字节等）：展示文件信息并提供下载。
 
 ## 匿名下载公开文件
 

@@ -87,6 +87,7 @@ export function renderMarkdown(source: string): string {
   let inCodeBlock = false
   let listType: 'ul' | 'ol' | null = null
   let paragraph: string[] = []
+  let codeLines: string[] = []
 
   const closeList = () => {
     if (listType) {
@@ -108,16 +109,16 @@ export function renderMarkdown(source: string): string {
       flushParagraph()
       closeList()
       if (inCodeBlock) {
-        html.push('</code></pre>')
+        html.push(`<pre><code>${codeLines.join('\n')}</code></pre>`)
+        codeLines = []
         inCodeBlock = false
       } else {
-        html.push('<pre><code>')
         inCodeBlock = true
       }
       continue
     }
     if (inCodeBlock) {
-      html.push(escapeHtml(line))
+      codeLines.push(escapeHtml(line))
       continue
     }
     if (trimmed.startsWith('|') && isTableSeparator(lines[lineIndex + 1])) {
@@ -185,7 +186,7 @@ export function renderMarkdown(source: string): string {
     closeList()
     paragraph.push(line)
   }
-  if (inCodeBlock) html.push('</code></pre>')
+  if (inCodeBlock) html.push(`<pre><code>${codeLines.join('\n')}</code></pre>`)
   flushParagraph()
   closeList()
   return html.join('')

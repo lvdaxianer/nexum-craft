@@ -5,6 +5,7 @@ import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,14 +27,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class WorkspaceMarkdownSnapshotService {
-    /** 公开文章快照允许的最大原始字节数。 */
-    public static final int MAX_SNAPSHOT_BYTES = 256_000;
+    /** 公开文章快照允许的最大原始字节数（20 MiB），兼顾 PDF/Office 二进制文档与普通文本。 */
+    public static final int MAX_SNAPSHOT_BYTES = 20 * 1024 * 1024;
     private static final String SHA_256 = "SHA-256";
-    private static final Set<String> TEXT_EXTENSIONS = Set.of(
-            "txt", "properties", "json", "yaml", "yml", "xml", "html", "htm", "css", "scss",
-            "js", "jsx", "ts", "tsx", "vue", "java", "kt", "py", "go", "rs", "sql", "sh",
-            "bat", "log", "csv", "ini", "conf", "toml", "env", "gitignore", "gitattributes",
-            "editorconfig");
 
     /**
      * 读取并校验当前工作区中的任意安全文件。
@@ -53,11 +49,30 @@ public class WorkspaceMarkdownSnapshotService {
         Path file = resolveFile(root, relative);
         byte[] bytes = readBounded(file);
         String contentType = contentType(file);
-        String previewKind = previewKind(file, contentType);
-        String contentEncoding = isText(previewKind, contentType) ? "UTF8" : "BASE64";
-        String content = "UTF8".equals(contentEncoding)
-                ? decodeText(bytes)
-                : Base64.getEncoder().encodeToString(bytes);
+        String binaryKind = binaryPreviewKind(file, contentType);
+        String previewKind;
+        String contentEncoding;
+        String content;
+        if (binaryKind != null) {
+            previewKind = binaryKind;
+            contentEncoding = "BASE64";
+            content = Base64.getEncoder().encodeToString(bytes);
+        } else {
+            String utf8 = decodeUtf8(bytes);
+            if (utf8 != null) {
+                previewKind = isMarkdown(file, contentType) ? "MARKDOWN" : "TEXT";
+                contentEncoding = "UTF8";
+                content = utf8;
+            } else if (isUtf16Text(bytes)) {
+                previewKind = isMarkdown(file, contentType) ? "MARKDOWN" : "TEXT";
+                contentEncoding = "BASE64";
+                content = Base64.getEncoder().encodeToString(bytes);
+            } else {
+                previewKind = "BINARY";
+                contentEncoding = "BASE64";
+                content = Base64.getEncoder().encodeToString(bytes);
+            }
+        }
         return new WorkspaceArticleSnapshot(
                 relative.toString(), resolveTitle(file, requestedTitle), content,
                 sha256(bytes), bytes.length, file.getFileName().toString(), contentType,
@@ -124,28 +139,41 @@ public class WorkspaceMarkdownSnapshotService {
         }
     }
 
-    private String decodeText(byte[] bytes) {
+    private String decodeUtf8(byte[] bytes) {
         try {
             String content = StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes)).toString();
-            rejectNul(content);
-            return content;
+            if (content.indexOf('\0') >= 0) return null;
+            return content.startsWith("\uFEFF") ? content.substring(1) : content;
         } catch (CharacterCodingException exception) {
-            throw contentInvalid();
+            return null;
         }
     }
 
-    private void rejectNul(String content) {
-        if (content.indexOf('\0') >= 0) throw contentInvalid();
+    private boolean isUtf16Text(byte[] bytes) {
+        if (bytes.length < 4) return false;
+        boolean littleEndian = (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xFE;
+        boolean bigEndian = (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF;
+        if (!littleEndian && !bigEndian) return false;
+        try {
+            Charset charset = littleEndian ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16BE;
+            String content = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, 2, bytes.length - 2)).toString();
+            return content.indexOf('\0') < 0;
+        } catch (CharacterCodingException exception) {
+            return false;
+        }
     }
 
     private String contentType(Path file) {
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         String extension = extension(name);
         String known = switch (extension) {
-            case "md", "markdown" -> "text/markdown";
+            case "md", "markdown", "mdx" -> "text/markdown";
             case "txt", "properties", "log", "ini", "conf", "env", "gitignore", "gitattributes", "editorconfig" -> "text/plain";
             case "json" -> "application/json";
             case "yaml", "yml" -> "application/yaml";
@@ -156,6 +184,7 @@ public class WorkspaceMarkdownSnapshotService {
             case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             case "xls" -> "application/vnd.ms-excel";
             case "csv" -> "text/csv";
+            case "tsv" -> "text/tab-separated-values";
             default -> null;
         };
         if (known != null) return known;
@@ -167,24 +196,20 @@ public class WorkspaceMarkdownSnapshotService {
         }
     }
 
-    private String previewKind(Path file, String contentType) {
+    private String binaryPreviewKind(Path file, String contentType) {
         String extension = extension(file.getFileName().toString().toLowerCase(Locale.ROOT));
-        if ("md".equals(extension) || "markdown".equals(extension)
-                || contentType.equals("text/markdown")) return "MARKDOWN";
         if ("pdf".equals(extension) || contentType.equals("application/pdf")) return "PDF";
         if ("docx".equals(extension) || contentType.endsWith("wordprocessingml.document")) return "DOCX";
         if (Set.of("xls", "xlsx").contains(extension) || contentType.contains("spreadsheet")
                 || contentType.equals("application/vnd.ms-excel")) return "XLSX";
         if (contentType.startsWith("image/")) return "IMAGE";
-        if (TEXT_EXTENSIONS.contains(extension) || contentType.startsWith("text/")
-                || contentType.equals("application/json") || contentType.equals("application/xml")
-                || contentType.equals("application/yaml")) return "TEXT";
-        return "BINARY";
+        return null;
     }
 
-    private boolean isText(String previewKind, String contentType) {
-        return previewKind.equals("MARKDOWN") || previewKind.equals("TEXT")
-                || contentType.startsWith("text/");
+    private boolean isMarkdown(Path file, String contentType) {
+        String extension = extension(file.getFileName().toString().toLowerCase(Locale.ROOT));
+        return Set.of("md", "markdown", "mdx").contains(extension)
+                || contentType.equals("text/markdown");
     }
 
     private String extension(String name) {

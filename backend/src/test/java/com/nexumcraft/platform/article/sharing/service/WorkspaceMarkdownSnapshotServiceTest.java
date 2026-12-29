@@ -96,26 +96,71 @@ class WorkspaceMarkdownSnapshotServiceTest {
                 .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
                 .isEqualTo(ApiErrorCode.ARTICLE_SHARE_PATH_INVALID);
 
-        Path binary = root.resolve("binary.md");
-        Files.write(binary, new byte[]{'#', ' ', 'x', 0});
-        assertThatThrownBy(() -> service.snapshot(root, "binary.md", ""))
-                .isInstanceOf(WorkspaceException.class)
-                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
-                .isEqualTo(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
-
-        Path invalidUtf8 = root.resolve("invalid.md");
-        Files.write(invalidUtf8, new byte[]{(byte) 0xC3, (byte) 0x28});
-        assertThatThrownBy(() -> service.snapshot(root, "invalid.md", ""))
-                .isInstanceOf(WorkspaceException.class)
-                .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
-                .isEqualTo(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
-
         Path oversized = root.resolve("oversized.md");
-        Files.write(oversized, new byte[256_001]);
+        Files.write(oversized, new byte[WorkspaceMarkdownSnapshotService.MAX_SNAPSHOT_BYTES + 1]);
         assertThatThrownBy(() -> service.snapshot(root, "oversized.md", ""))
                 .isInstanceOf(WorkspaceException.class)
                 .extracting(exception -> ((WorkspaceException) exception).getErrorCode())
                 .isEqualTo(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID);
+    }
+
+    @Test
+    void classifiesNonBinaryFilesWithoutKnownExtensionsAsTextAndKeepsUndecodableBytesAsBinary() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("workspace-types"));
+        Files.writeString(root.resolve("Dockerfile"), "FROM eclipse-temurin:21-jre\n", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("pom.xml"), "<project>\n  <artifactId>demo</artifactId>\n</project>\n", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("script.customlang"), "print('hello')\n", StandardCharsets.UTF_8);
+
+        var dockerfile = service.snapshot(root, "Dockerfile", "");
+        assertThat(dockerfile.previewKind()).isEqualTo("TEXT");
+        assertThat(dockerfile.contentEncoding()).isEqualTo("UTF8");
+        assertThat(dockerfile.content()).contains("FROM");
+
+        var pom = service.snapshot(root, "pom.xml", "");
+        assertThat(pom.previewKind()).isEqualTo("TEXT");
+        assertThat(pom.contentType()).isEqualTo("application/xml");
+
+        assertThat(service.snapshot(root, "script.customlang", "").previewKind()).isEqualTo("TEXT");
+
+        Path binaryNamedText = root.resolve("binary.txt");
+        byte[] binaryBytes = new byte[] {'x', 0, (byte) 0xFF, 1};
+        Files.write(binaryNamedText, binaryBytes);
+        var binary = service.snapshot(root, "binary.txt", "");
+        assertThat(binary.previewKind()).isEqualTo("BINARY");
+        assertThat(binary.contentEncoding()).isEqualTo("BASE64");
+        assertThat(binary.content()).isEqualTo(java.util.Base64.getEncoder().encodeToString(binaryBytes));
+    }
+
+    @Test
+    void supportsUtf16BomTextPreviewWhilePreservingOriginalDownloadBytes() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("workspace-utf16"));
+        byte[] body = "你好，Nexum\n".getBytes(StandardCharsets.UTF_16LE);
+        byte[] utf16 = new byte[body.length + 2];
+        utf16[0] = (byte) 0xFF;
+        utf16[1] = (byte) 0xFE;
+        System.arraycopy(body, 0, utf16, 2, body.length);
+        Files.write(root.resolve("utf16.txt"), utf16);
+
+        var snapshot = service.snapshot(root, "utf16.txt", "");
+
+        assertThat(snapshot.previewKind()).isEqualTo("TEXT");
+        assertThat(snapshot.contentEncoding()).isEqualTo("BASE64");
+        assertThat(java.util.Base64.getDecoder().decode(snapshot.content())).containsExactly(utf16);
+        assertThat(snapshot.byteSize()).isEqualTo(utf16.length);
+    }
+
+    @Test
+    void acceptsLargeOfficeSnapshotsAboveLegacyLimit() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("workspace-large-pdf"));
+        byte[] pdf = new byte[600_000];
+        System.arraycopy("%PDF-1.7\n".getBytes(StandardCharsets.US_ASCII), 0, pdf, 0, 9);
+        Files.write(root.resolve("manual.pdf"), pdf);
+
+        var snapshot = service.snapshot(root, "manual.pdf", "");
+
+        assertThat(snapshot.previewKind()).isEqualTo("PDF");
+        assertThat(snapshot.byteSize()).isEqualTo(pdf.length);
+        assertThat(snapshot.contentEncoding()).isEqualTo("BASE64");
     }
 
     @Test
