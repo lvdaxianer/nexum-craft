@@ -46,6 +46,7 @@ const sessionBinding = shallowRef<SessionBindingRecord | null>(null)
 const sessionLoading = shallowRef(false)
 const sessionError = shallowRef('')
 const personalSkillSyncState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
+const personalSkillVersionQueryState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
 const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
@@ -56,6 +57,7 @@ const sourcePreparation = shallowRef<SourcePreparationInput | null>(null)
 const hasRuntimeMask = computed(() => sessionLoading.value || Boolean(sessionError.value))
 const isRuntimeBlocked = computed(() => hasRuntimeMask.value || sessionBinding.value?.status === 'ARCHIVED')
 let sessionRequestSerial = 0
+let personalSkillVersionQuerySerial = 0
 let runtimeKey = ''
 const useApiSession = isHttpApiMode
 const sourcePreparationRepositories = computed(() => sourcePreparation.value?.repositories ?? [])
@@ -64,18 +66,22 @@ const sourcePreparationHasPending = computed(() => hasIncompleteSourcePreparatio
 const sourcePreparationRetryableCount = computed(() => sourcePreparationRepositories.value.filter(canRetrySourceRepository).length)
 const sourcePreparationCanRetry = computed(() => sourcePreparationRetryableCount.value > 0 && Boolean(sessionAdapter.value && sessionBinding.value?.status !== 'ARCHIVED'))
 const sourcePreparationSessionActive = computed(() => sessionBinding.value?.status !== 'ARCHIVED')
-const currentPersonalSkillVersion = computed(() => marketplaceStore.personalSkillVersion
-  || authStore.currentUser?.personalSkillVersion || 0)
+const currentPersonalSkillVersion = computed(() => authStore.currentUser?.personalSkillVersion
+  ?? marketplaceStore.personalSkillVersion
+  ?? 0)
 const personalSkillVersionMismatch = computed(() => Boolean(
-  sessionBinding.value?.personalSkillVersion
+  sessionBinding.value
+  && personalSkillVersionQueryState.value.status === 'success'
   && currentPersonalSkillVersion.value > 0
-  && sessionBinding.value.personalSkillVersion !== currentPersonalSkillVersion.value
+  && (sessionBinding.value.personalSkillVersion == null
+    || sessionBinding.value.personalSkillVersion !== currentPersonalSkillVersion.value)
   && personalSkillSyncState.value.status !== 'success',
 ))
 const shouldShowPersonalSkillSync = computed(() => Boolean(
   sessionBinding.value
   && sessionBinding.value.status !== 'ARCHIVED'
-  && (personalSkillVersionMismatch.value
+  && (personalSkillVersionQueryState.value.status === 'error'
+    || personalSkillVersionMismatch.value
     || personalSkillSyncState.value.status === 'pending'
     || personalSkillSyncState.value.status === 'error'),
 ))
@@ -236,6 +242,33 @@ async function syncPersonalSkills(): Promise<void> {
   }
 }
 
+async function refreshPersonalSkillVersion(targetWorkspaceId = workspaceId.value): Promise<void> {
+  if (!targetWorkspaceId || sessionBinding.value?.status === 'ARCHIVED') {
+    // 归档或缺少目标工作区时不查询个人 Skill 版本。
+    return
+  }
+  const requestId = ++personalSkillVersionQuerySerial
+  personalSkillVersionQueryState.value = { status: 'pending', error: '' }
+  try {
+    const user = await authStore.refreshCurrentUser()
+    if (requestId !== personalSkillVersionQuerySerial || targetWorkspaceId !== workspaceId.value) {
+      // 旧工作区的查询结果不得覆盖当前路由目标。
+      return
+    }
+    marketplaceStore.setPersonalSkillVersion(user.personalSkillVersion ?? 0)
+    personalSkillVersionQueryState.value = { status: 'success', error: '' }
+  } catch (error) {
+    if (requestId !== personalSkillVersionQuerySerial || targetWorkspaceId !== workspaceId.value) {
+      // 旧工作区的错误也不得污染当前目标。
+      return
+    }
+    personalSkillVersionQueryState.value = {
+      status: 'error',
+      error: error instanceof Error ? error.message : t('session.personalSkillVersionQueryFailed'),
+    }
+  }
+}
+
 function canRetrySourceRepository(repository: SourcePreparationRepository): boolean {
   return repository.status === 'FAILED' && repository.retryable !== false
 }
@@ -358,6 +391,7 @@ async function loadSession(): Promise<void> {
     const binding = await getSessionBindingRequest(targetWorkspaceId)
     if (requestId === sessionRequestSerial && targetWorkspaceId === workspaceId.value) {
       await applySessionBinding(binding, targetWorkspaceId, requestId)
+      if (binding.status !== 'ARCHIVED') await refreshPersonalSkillVersion(targetWorkspaceId)
     }
   } catch (error) {
     // 仅最新请求且仍是当前工作区时展示恢复失败，保留遮罩防止误操作旧聊天
@@ -431,6 +465,7 @@ watch(workspaceId, (id, previousId) => {
     sessionAdapter.value = null
     sessionError.value = ''
     personalSkillSyncState.value = { status: 'idle', error: '' }
+    personalSkillVersionQueryState.value = { status: 'idle', error: '' }
     sourcePreparation.value = null
     sourcePreparationError.value = ''
     sourcePreparationRetrying.value = null
@@ -440,6 +475,7 @@ watch(workspaceId, (id, previousId) => {
 
 onBeforeUnmount(() => {
   sessionRequestSerial += 1
+  personalSkillVersionQuerySerial += 1
 })
 
 async function archiveSession(): Promise<void> {
@@ -518,13 +554,15 @@ async function archiveSession(): Promise<void> {
     </header>
 
     <section v-if="shouldShowPersonalSkillSync" class="session-feedback session-feedback--skill" data-testid="workspace-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
-      <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+      <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
+      <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
       <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
       <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
-      <span v-if="personalSkillSyncState.status === 'error'">：{{ personalSkillSyncState.error }}</span>
+      <span v-if="personalSkillVersionQueryState.status === 'error'">：{{ personalSkillVersionQueryState.error }}</span>
+      <span v-else-if="personalSkillSyncState.status === 'error'">：{{ personalSkillSyncState.error }}</span>
       <span v-else>{{ t('session.personalSkillVersionChangedHint') }}</span>
-      <button type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="syncPersonalSkills">
-        {{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}
+      <button type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="personalSkillVersionQueryState.status === 'error' ? refreshPersonalSkillVersion() : syncPersonalSkills()">
+        {{ personalSkillVersionQueryState.status === 'error' ? t('session.personalSkillVersionQueryRetry') : (personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow')) }}
       </button>
     </section>
     <p v-else-if="sessionLoading" class="session-feedback" role="status">{{ t('sn.restoring') }}</p>

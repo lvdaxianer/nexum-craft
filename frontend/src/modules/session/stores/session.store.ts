@@ -85,6 +85,12 @@ export const useSessionStore = defineStore('quick-session', () => {
           },
         }
         marketplaceStore.markPersonalSkillsSynced(result.skillVersion)
+        listState.value = {
+          ...listState.value,
+          items: listState.value.items.map((item) => item.id === sessionId
+            ? { ...item, personalSkillVersion: result.skillVersion }
+            : item),
+        }
         return true
       })
       .catch((error) => {

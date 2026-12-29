@@ -25,6 +25,8 @@ const sessionReloadToken = shallowRef(0)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
 const shareDrawerOpen = shallowRef(false)
+const personalSkillVersionQueryState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
+let personalSkillVersionQuerySerial = 0
 
 const archived = computed(() => route.name === 'session-archive')
 const selectedTagId = computed(() => String(route.query.tag ?? ''))
@@ -34,8 +36,9 @@ const activeSessionId = computed(() => String(route.query.session ?? sessionStor
 const personalSkillSyncState = computed(() => activeSessionId.value
   ? sessionStore.personalSkillSyncStateFor(activeSessionId.value)
   : { status: 'idle' as const, fingerprint: '', error: '' })
-const currentPersonalSkillVersion = computed(() => marketplaceStore.personalSkillVersion
-  || authStore.currentUser?.personalSkillVersion || 0)
+const currentPersonalSkillVersion = computed(() => authStore.currentUser?.personalSkillVersion
+  ?? marketplaceStore.personalSkillVersion
+  ?? 0)
 const activeSession = computed(() => activeSessionId.value
   ? sessionStore.getSessionById(activeSessionId.value)
   : undefined)
@@ -43,9 +46,11 @@ const shareScope = computed<ArticleShareScope | null>(() => activeSessionId.valu
   ? { type: 'quick', id: activeSessionId.value }
   : null)
 const personalSkillVersionMismatch = computed(() => Boolean(
-  activeSession.value?.personalSkillVersion
+  activeSession.value
+  && personalSkillVersionQueryState.value.status === 'success'
   && currentPersonalSkillVersion.value > 0
-  && activeSession.value.personalSkillVersion !== currentPersonalSkillVersion.value
+  && (activeSession.value.personalSkillVersion == null
+    || activeSession.value.personalSkillVersion !== currentPersonalSkillVersion.value)
   && !(personalSkillSyncState.value.status === 'success'
     && personalSkillSyncState.value.skillVersion === currentPersonalSkillVersion.value),
 ))
@@ -89,6 +94,42 @@ function updateQuery(next: Record<string, string | undefined>): void {
  */
 async function loadPage(): Promise<void> {
   await Promise.all([sessionStore.loadTags(), sessionStore.loadSessions(currentListQuery())])
+  if (activeSessionId.value && !archived.value) await refreshPersonalSkillVersion(activeSessionId.value)
+}
+
+/**
+ * 查询当前用户个人 Skill 版本并把结果绑定到当前快速会话。
+ *
+ * @param targetSessionId - 需要校验的快速会话标识
+ * @returns 查询完成，无论结果是否成功
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+async function refreshPersonalSkillVersion(targetSessionId = activeSessionId.value): Promise<void> {
+  if (!targetSessionId || archived.value) {
+    // 归档页面不参与个人 Skill 会话校验。
+    return
+  }
+  const requestId = ++personalSkillVersionQuerySerial
+  personalSkillVersionQueryState.value = { status: 'pending', error: '' }
+  try {
+    const user = await authStore.refreshCurrentUser()
+    if (requestId !== personalSkillVersionQuerySerial || targetSessionId !== activeSessionId.value) {
+      // 旧会话的查询结果不得覆盖当前路由目标。
+      return
+    }
+    marketplaceStore.setPersonalSkillVersion(user.personalSkillVersion ?? 0)
+    personalSkillVersionQueryState.value = { status: 'success', error: '' }
+  } catch (error) {
+    if (requestId !== personalSkillVersionQuerySerial || targetSessionId !== activeSessionId.value) {
+      // 旧会话的错误也不得污染当前目标。
+      return
+    }
+    personalSkillVersionQueryState.value = {
+      status: 'error',
+      error: error instanceof Error ? error.message : t('session.personalSkillVersionQueryFailed'),
+    }
+  }
 }
 
 async function syncActiveSessionSkills(): Promise<void> {
@@ -306,13 +347,18 @@ watch(() => [route.name, route.query.tag, route.query.q, route.query.page], load
 watch(() => route.query.session, (sessionId) => {
   if (sessionId) mobilePane.value = 'chat'
   shareDrawerOpen.value = false
+  personalSkillVersionQueryState.value = { status: 'idle', error: '' }
+  if (sessionId && !archived.value) void refreshPersonalSkillVersion(String(sessionId))
 })
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'
   window.addEventListener('keydown', handleKeydown)
   void loadPage()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
+onBeforeUnmount(() => {
+  personalSkillVersionQuerySerial += 1
+  window.removeEventListener('keydown', handleKeydown)
+})
 </script>
 
 <template>
@@ -365,17 +411,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
       />
       <div class="session-chat-column" :class="{ 'is-mobile-visible': mobilePane === 'chat' }">
         <SessionChatPane :session-id="activeSessionId" :read-only="archived" :reload-token="sessionReloadToken" />
-        <section v-if="activeSessionId && !archived && (personalSkillVersionMismatch || personalSkillSyncState.status === 'pending' || personalSkillSyncState.status === 'error')" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+        <section v-if="activeSessionId && !archived && (personalSkillVersionQueryState.status === 'error' || personalSkillVersionMismatch || personalSkillSyncState.status === 'pending' || personalSkillSyncState.status === 'error')" class="session-skill-sync" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
           <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
           <div>
-            <strong v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
+            <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
+            <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
             <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
             <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
-            <p v-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
+            <p v-if="personalSkillVersionQueryState.status === 'error'">{{ personalSkillVersionQueryState.error }}</p>
+            <p v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
             <p v-else-if="personalSkillSyncState.status === 'error'">{{ personalSkillSyncState.error }}</p>
             <p v-else>{{ t('session.personalSkillVersionChangedHint') }}</p>
           </div>
-          <button v-if="personalSkillSyncState.status !== 'pending'" type="button" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
+          <button v-if="personalSkillVersionQueryState.status === 'error'" type="button" @click="refreshPersonalSkillVersion()">{{ t('session.personalSkillVersionQueryRetry') }}</button>
+          <button v-else-if="personalSkillSyncState.status !== 'pending'" type="button" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
         </section>
       </div>
     </div>

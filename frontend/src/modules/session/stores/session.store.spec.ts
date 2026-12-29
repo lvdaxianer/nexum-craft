@@ -165,4 +165,23 @@ describe('quick session store', () => {
 
     expect(store.personalSkillSyncStateFor('session-2')).toMatchObject({ status: 'error', error: '同步失败' })
   })
+
+  it('updates the active list row with the confirmed personal Skill version after sync', async () => {
+    vi.spyOn(sessionApi, 'listSessionsRequest').mockResolvedValue({
+      ...basePage,
+      items: [session('session-1', '会话一', 1)],
+    })
+    vi.spyOn(sessionApi, 'syncPersonalSkillsRequest').mockResolvedValue({
+      sessionId: 'session-1',
+      fingerprint: 'fingerprint-2',
+      changed: true,
+      skillVersion: 2,
+    })
+    const store = useSessionStore()
+    await store.loadSessions({ page: 1 })
+
+    await expect(store.syncPersonalSkills('session-1')).resolves.toBe(true)
+
+    expect(store.getSessionById('session-1')?.personalSkillVersion).toBe(2)
+  })
 })
