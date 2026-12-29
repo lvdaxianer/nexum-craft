@@ -141,8 +141,12 @@
 - **THEN** 系统保留已持久化消息、执行状态和事件，恢复后允许轮次继续或进入可诊断失败状态
 
 #### Scenario: Existing Session is missing from the Runtime persistence boundary
-- **WHEN** 平台恢复已绑定 Session 时，Runtime 返回 `NEXUM_SESSION_NOT_FOUND`
-- **THEN** 平台使用原工作区的模型、Prompt 和 Skill 上下文创建替代 Session，并原子更新该工作区绑定；并发恢复最终只保留一个有效绑定，无法提交的替代 Session 被清理，其他 Runtime 错误不触发重建
+- **WHEN** 平台恢复已绑定 Session 时，Runtime 返回新版 `404 NEXUM_SESSION_NOT_FOUND` 或兼容旧版 `500 NEXUM_SESSION_UPDATE_FAILED`，且请求是绑定 Session 的提示词更新
+- **THEN** 平台使用原工作区的模型、Prompt 和 Skill 上下文创建替代 Session，并原子更新该工作区绑定；并发恢复最终只保留一个有效绑定，无法提交的替代 Session 被清理
+
+#### Scenario: Ordinary Runtime update failure does not rebuild a Session
+- **WHEN** Runtime 返回非缺失会话错误，或更新请求不是绑定 Session 的提示词更新
+- **THEN** 平台返回稳定的可重试 Runtime 错误，不创建替代 Session、不替换平台绑定
 
 ### Requirement: Nexum bridge URLs are absolute
 
