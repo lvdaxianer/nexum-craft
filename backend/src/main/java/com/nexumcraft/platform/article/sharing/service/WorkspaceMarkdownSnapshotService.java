@@ -65,13 +65,13 @@ public class WorkspaceMarkdownSnapshotService {
     }
 
     private Path resolveRoot(Path workspaceRoot) {
-        if (workspaceRoot == null) throw pathInvalid();
+        if (workspaceRoot == null) throw workspaceUnavailable();
         try {
             Path root = workspaceRoot.toRealPath();
-            if (!Files.isDirectory(root)) throw pathInvalid();
+            if (!Files.isDirectory(root)) throw workspaceUnavailable();
             return root;
         } catch (IOException | SecurityException exception) {
-            throw pathInvalid();
+            throw workspaceUnavailable();
         }
     }
 
@@ -213,6 +213,10 @@ public class WorkspaceMarkdownSnapshotService {
 
     private WorkspaceException pathInvalid() {
         return new WorkspaceException(ApiErrorCode.ARTICLE_SHARE_PATH_INVALID);
+    }
+
+    private WorkspaceException workspaceUnavailable() {
+        return new WorkspaceException(ApiErrorCode.ARTICLE_SHARE_WORKSPACE_UNAVAILABLE);
     }
 
     private WorkspaceException contentInvalid() {

@@ -17,6 +17,8 @@ import com.nexumcraft.platform.session.repository.ConversationSessionRepository;
 import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRepository;
 import com.nexumcraft.platform.workspace.domain.WorkspaceConfiguration;
 import com.nexumcraft.platform.workspace.service.WorkspaceAccessPolicy;
+import com.nexumcraft.platform.workspace.service.WorkspacePathBoundary;
+import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -166,7 +168,22 @@ public class ArticleShareService {
         var workspace = quickWorkspaces.findByPlatformIdAndOwnerIdAndId(
                         actor.platformId(), actor.id(), session.getWorkspaceId())
                 .orElseThrow(() -> new ArticleShareException(ApiErrorCode.ARTICLE_SHARE_NOT_FOUND));
-        return new ScopeContext(session.getWorkspaceId(), Path.of(workspace.getPath()));
+        return new ScopeContext(session.getWorkspaceId(), resolveQuickWorkspaceRoot(workspace));
+    }
+
+    private Path resolveQuickWorkspaceRoot(
+            com.nexumcraft.platform.session.domain.ConversationSessionWorkspace workspace) {
+        String storedPath = workspace.getPath();
+        if (storedPath == null || storedPath.isBlank()) return null;
+        try {
+            Path stored = Path.of(storedPath);
+            if (!storedPath.startsWith("_pending/")) return stored;
+            Path managed = new WorkspacePathBoundary(platformProperties.getRootDirectory())
+                    .sessionDirectory(workspace.getId().toString());
+            return Files.isDirectory(managed) ? managed : stored;
+        } catch (RuntimeException exception) {
+            return null;
+        }
     }
 
     private ArticleShareResponse toResponse(ArticleShare share) {

@@ -26,6 +26,30 @@ describe("publish workspace file preview tool", () => {
         additionalProperties: false,
       },
     })
+    expect(bindings[0].definition.description).toContain("当前会话工作区根目录下的相对文件路径")
+    expect(bindings[0].definition.description).toContain("artifacts/a.md")
+    expect(bindings[0].definition.description).toContain("_sessions/<sessionId>/ 前缀")
+  })
+
+  test("rejects non-canonical path forms before calling the platform", async () => {
+    let calls = 0
+    const resolver = createPublishWorkspaceFilePreviewToolResolver({
+      platformBaseUrl: "http://platform.internal",
+      authToken: "runtime-token",
+      fetchImpl: async () => {
+        calls += 1
+        return new Response(JSON.stringify({
+          data: { publicUrl: "https://cloud.example.com/share/articles/token" },
+        }), { status: 201 })
+      },
+    })
+    const [binding] = await resolver.resolve(context())
+
+    for (const filePath of ["./artifacts/a.md", "/tmp/a.md", "_sessions/runtime-session-1/artifacts/a.md", "../a.md", "artifacts/"]) {
+      const result = await binding.execute(request({ filePath }))
+      expect(result).toMatchObject({ ok: false, errorCode: "invalid_input", status: "failed" })
+    }
+    expect(calls).toBe(0)
   })
 
   test("posts any relative file path and returns the real public URL", async () => {

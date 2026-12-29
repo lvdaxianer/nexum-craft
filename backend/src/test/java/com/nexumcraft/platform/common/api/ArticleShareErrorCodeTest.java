@@ -13,6 +13,8 @@ class ArticleShareErrorCodeTest {
                 .isEqualTo("ARTICLE_SHARE_INVALID_STATE");
         assertThat(ApiErrorCode.ARTICLE_SHARE_PATH_INVALID.code())
                 .isEqualTo("ARTICLE_SHARE_PATH_INVALID");
+        assertThat(ApiErrorCode.ARTICLE_SHARE_WORKSPACE_UNAVAILABLE.code())
+                .isEqualTo("ARTICLE_SHARE_WORKSPACE_UNAVAILABLE");
         assertThat(ApiErrorCode.ARTICLE_SHARE_CONTENT_INVALID.code())
                 .isEqualTo("ARTICLE_SHARE_CONTENT_INVALID");
         assertThat(ApiErrorCode.ARTICLE_SHARE_TOKEN_INVALID.code())

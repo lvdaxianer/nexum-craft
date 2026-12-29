@@ -183,6 +183,7 @@ class ConversationSessionServiceTest {
         InOrder order = inOrder(workspaceRepository, runtimeProvisioner, sessionRepository);
         order.verify(workspaceRepository).saveAndFlush(any(ConversationSessionWorkspace.class));
         order.verify(runtimeProvisioner).provision(any(), eq(workspace), any());
+        order.verify(workspaceRepository).saveAndFlush(workspace);
         order.verify(sessionRepository).saveAndFlush(any(ConversationSession.class));
     }
 

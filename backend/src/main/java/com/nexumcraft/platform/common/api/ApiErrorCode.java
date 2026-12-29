@@ -148,6 +148,9 @@ public enum ApiErrorCode {
     /** 文章分享源文件路径不符合工作区边界。 */
     ARTICLE_SHARE_PATH_INVALID(HttpStatus.BAD_REQUEST,
             "ARTICLE_SHARE_PATH_INVALID", "文章分享文件路径无效"),
+    /** 当前会话绑定的文章分享工作区根目录不可用。 */
+    ARTICLE_SHARE_WORKSPACE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
+            "ARTICLE_SHARE_WORKSPACE_UNAVAILABLE", "文章分享工作区暂不可用"),
     /** 文章分享源文件类型或大小不符合约束。 */
     ARTICLE_SHARE_CONTENT_INVALID(HttpStatus.BAD_REQUEST,
             "ARTICLE_SHARE_CONTENT_INVALID", "文章分享内容无效"),

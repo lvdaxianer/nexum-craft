@@ -171,6 +171,9 @@ public class ConversationSessionService {
         try {
             provisioned = runtimeProvisioner.provision(actor, workspace, request);
             requireProvisioned(provisioned);
+            // Runtime provisioner writes the real physical root onto the detached workspace
+            // entity. Persist it before the session becomes shareable.
+            workspaceRepository.saveAndFlush(workspace);
         } catch (RuntimeException exception) {
             cleanupAfterFailure(actor, workspace, null);
             throw exception;

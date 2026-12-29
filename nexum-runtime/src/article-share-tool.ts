@@ -22,11 +22,11 @@ export function createPublishWorkspaceFilePreviewToolResolver(
   const binding: NexumToolBinding = {
     definition: {
       name: PUBLISH_WORKSPACE_FILE_PREVIEW_TOOL_ID,
-      description: "仅当用户明确要求分享、公开、生成链接或发给他人时，发布当前工作区内的文件并返回可复制的公开预览地址。普通写文件、预览、总结或任务完成不得调用。",
+      description: "仅当用户明确要求分享、公开、生成链接或发给他人时，发布当前工作区内的文件并返回可复制的公开预览地址。调用前先使用文件工具确认目标存在。filePath 必须是当前会话工作区根目录下的相对文件路径，例如 artifacts/a.md；不得传入绝对路径、./ 前缀、_sessions/<sessionId>/ 前缀、路径穿越或目录路径。支持任意文件类型，但目标必须是工作区内的真实文件并满足平台大小与内容校验。普通写文件、预览、总结或任务完成不得调用。",
       parameters: {
         type: "object",
         properties: {
-          filePath: { type: "string", description: "工作区内的相对文件路径，可为文本、文档、表格或二进制文件，不得传入绝对路径。" },
+          filePath: { type: "string", description: "当前会话工作区根目录下的规范化相对文件路径。正确：artifacts/a.md、docs/manual.pdf；错误：/tmp/a.md、./artifacts/a.md、_sessions/<sessionId>/artifacts/a.md、artifacts/。只能传文件，不能传目录。" },
           title: { type: "string", description: "可选的公开文章标题。" },
         },
         required: ["filePath"],
@@ -51,10 +51,8 @@ async function executePublish(
   authToken: string,
   fetchImpl: FetchLike,
 ): Promise<{ ok: boolean; output: string; errorCode?: "tool_failed" | "invalid_input"; status?: "failed" }> {
-  const filePath = request.input.filePath
-  if (typeof filePath !== "string" || !filePath.trim() || filePath.includes("\\") || filePath.startsWith("/")) {
-    return failure("invalid_input", "filePath 必须是工作区内的相对文件路径")
-  }
+  const filePath = normalizeWorkspaceRelativePath(request.input.filePath)
+  if (!filePath) return failure("invalid_input", "filePath 必须是当前会话工作区根目录下的规范化相对文件路径，例如 artifacts/a.md；不能是绝对路径、./ 前缀、路径穿越或目录")
   const title = request.input.title
   if (title !== undefined && typeof title !== "string") return failure("invalid_input", "title 必须是字符串")
   const idempotencyKey = `publish-preview:${createHash("sha256")
@@ -107,6 +105,21 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 
 function failure(errorCode: "tool_failed" | "invalid_input", output: string) {
   return { ok: false, output, errorCode, status: "failed" as const }
+}
+
+function normalizeWorkspaceRelativePath(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const path = value.trim()
+  if (!path || path !== value || path.includes("\\") || path.startsWith("/")
+    || path.startsWith("_sessions/")
+    || isWindowsAbsolute(path) || path.endsWith("/")) return undefined
+  const parts = path.split("/")
+  if (parts.some((part) => !part || part === "." || part === "..")) return undefined
+  return path
+}
+
+function isWindowsAbsolute(path: string): boolean {
+  return path.length >= 3 && /^[A-Za-z]:\//.test(path)
 }
 
 function normalizePlatformBaseUrl(value: string): string {
