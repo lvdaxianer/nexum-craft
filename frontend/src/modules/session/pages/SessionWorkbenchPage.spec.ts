@@ -207,11 +207,22 @@ describe('SessionWorkbenchPage', () => {
 
     await flushPromises()
     expect(sync).not.toHaveBeenCalled()
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    vi.useFakeTimers()
     await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
-    await vi.waitFor(() => expect(sync).toHaveBeenCalledWith('workspace-main'))
     await flushPromises()
+    expect(sync).toHaveBeenCalledWith('workspace-main')
 
-    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+    const banner = wrapper.get('[data-testid="workspace-skill-sync"]')
+    expect(banner.text()).toContain('同步成功')
+    expect(banner.text()).toContain('正在刷新页面')
+    expect(banner.get('button').text()).toContain('立即刷新')
+
+    vi.advanceTimersByTime(1000)
+    expect(reload).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+    wrapper.unmount()
+    reload.mockRestore()
   })
 
   it('keeps chat available when manual Skill sync fails and lets the user retry', async () => {
@@ -244,7 +255,8 @@ describe('SessionWorkbenchPage', () => {
     await wrapper.get('[data-testid="workspace-skill-sync"] button').trigger('click')
     await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2))
     await flushPromises()
-    expect(wrapper.find('[data-testid="workspace-skill-sync"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="workspace-skill-sync"]').text()).toContain('刷新页面')
+    wrapper.unmount()
   })
 
   it('queries the current user version and shows manual sync for a never-synced workspace binding', async () => {

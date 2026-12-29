@@ -13,6 +13,8 @@ import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.st
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/utils/notify'
+import { reloadCurrentPage } from '@/utils/browser'
+import { usePageReloadScheduler } from '../use-page-reload'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -25,6 +27,7 @@ const sessionReloadToken = shallowRef(0)
 type MobilePane = 'tags' | 'list' | 'chat'
 const mobilePane = shallowRef<MobilePane>('list')
 const shareDrawerOpen = shallowRef(false)
+const { scheduleReload: scheduleSkillSyncReload, cancelScheduledReload: cancelSkillSyncReload } = usePageReloadScheduler()
 const personalSkillVersionQueryState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
 let personalSkillVersionQuerySerial = 0
 
@@ -61,7 +64,8 @@ const showPersonalSkillSync = computed(() => Boolean(
   && !archived.value
   && (isPersonalSkillSyncError.value
     || personalSkillVersionMismatch.value
-    || personalSkillSyncState.value.status === 'pending'),
+    || personalSkillSyncState.value.status === 'pending'
+    || personalSkillSyncState.value.status === 'success'),
 ))
 
 /**
@@ -143,8 +147,12 @@ async function refreshPersonalSkillVersion(targetSessionId = activeSessionId.val
 async function syncActiveSessionSkills(): Promise<void> {
   if (!activeSessionId.value || archived.value || personalSkillSyncState.value.status === 'pending') return
   const synced = await sessionStore.syncPersonalSkills(activeSessionId.value)
-  if (synced) ElMessage.success(t('session.personalSkillSyncSuccess'))
-  else ElMessage.error(t('session.personalSkillSyncFailed'))
+  if (synced) {
+    ElMessage.success(t('session.personalSkillSyncSuccess'))
+    scheduleSkillSyncReload()
+  } else {
+    ElMessage.error(t('session.personalSkillSyncFailed'))
+  }
 }
 
 /**
@@ -358,6 +366,7 @@ watch(() => route.query.session, (sessionId) => {
   personalSkillVersionQueryState.value = { status: 'idle', error: '' }
   if (sessionId && !archived.value) void refreshPersonalSkillVersion(String(sessionId))
 })
+watch([activeSessionId, archived], () => cancelSkillSyncReload())
 onMounted(() => {
   if (route.query.session) mobilePane.value = 'chat'
   window.addEventListener('keydown', handleKeydown)
@@ -412,19 +421,22 @@ onBeforeUnmount(() => {
             >↗ {{ t('share.title') }}</button>
           </template>
           <template #notice>
-            <section v-if="showPersonalSkillSync" class="session-skill-sync" :class="{ 'session-skill-sync--error': isPersonalSkillSyncError }" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
+            <section v-if="showPersonalSkillSync" class="session-skill-sync" :class="{ 'session-skill-sync--error': isPersonalSkillSyncError, 'session-skill-sync--success': personalSkillSyncState.status === 'success' }" data-testid="session-skill-sync" role="status" aria-live="polite" :aria-busy="personalSkillSyncState.status === 'pending'">
               <span class="session-skill-sync__icon" aria-hidden="true">✦</span>
               <div class="session-skill-sync__content">
                 <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
                 <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
                 <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
+                <strong v-else-if="personalSkillSyncState.status === 'success'">{{ t('session.personalSkillSyncSuccess') }}</strong>
                 <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
                 <p v-if="personalSkillVersionQueryState.status === 'error'">{{ personalSkillVersionQueryState.error }}</p>
                 <p v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncHint') }}</p>
                 <p v-else-if="personalSkillSyncState.status === 'error'">{{ personalSkillSyncState.error }}</p>
+                <p v-else-if="personalSkillSyncState.status === 'success'">{{ t('session.personalSkillRefreshHint') }}</p>
                 <p v-else>{{ t('session.personalSkillVersionChangedHint') }}</p>
               </div>
               <button v-if="personalSkillVersionQueryState.status === 'error'" type="button" @click="refreshPersonalSkillVersion()">{{ t('session.personalSkillVersionQueryRetry') }}</button>
+              <button v-else-if="personalSkillSyncState.status === 'success'" type="button" data-testid="session-skill-refresh" @click="reloadCurrentPage">↻ {{ t('session.personalSkillRefreshPage') }}</button>
               <button v-else type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="syncActiveSessionSkills">{{ personalSkillSyncState.status === 'pending' ? t('session.personalSkillSyncing') : personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow') }}</button>
             </section>
           </template>
@@ -514,6 +526,8 @@ onBeforeUnmount(() => {
 .session-skill-sync button:disabled { cursor: wait; opacity: 0.65; }
 .session-skill-sync--error { border-color: var(--color-danger-line); background: var(--color-danger-soft); }
 .session-skill-sync--error .session-skill-sync__icon { color: var(--color-danger); }
+.session-skill-sync--success { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
+.session-skill-sync--success .session-skill-sync__icon { color: var(--color-accent); }
 
 @media (max-width: 72rem) {
   .session-mode-page__columns { grid-template-columns: 4.5rem 14.5rem minmax(0, 1fr); }

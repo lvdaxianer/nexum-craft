@@ -219,12 +219,27 @@ describe('SessionModePage', () => {
     await vi.waitFor(() => expect(useSessionStore(pinia).getSessionById('quick-session-1')).toMatchObject({ personalSkillVersion: 1 }))
     expect(wrapper.find('[data-testid="session-skill-sync"]').text()).toContain('版本已变化')
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    vi.useFakeTimers()
     await wrapper.get('[data-testid="session-skill-sync"] button').trigger('click')
     await flushPromises()
 
     expect(sync).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="session-skill-sync"]').exists()).toBe(false)
+    const successBanner = wrapper.get('[data-testid="session-skill-sync"]')
+    expect(successBanner.text()).toContain('同步成功')
+    expect(successBanner.text()).toContain('正在刷新页面')
+    expect(successBanner.classes()).toContain('session-skill-sync--success')
+    expect(successBanner.get('button').text()).toContain('立即刷新')
+
+    await successBanner.get('button').trigger('click')
+    expect(reload).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1000)
+    expect(reload).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+
+    wrapper.unmount()
+    reload.mockRestore()
   })
 
   it('keeps the chat available when manual Skill synchronization fails and can retry', async () => {
@@ -254,6 +269,7 @@ describe('SessionModePage', () => {
     await flushPromises()
     expect(sync).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="session-chat-pane"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('queries the current user version and shows manual sync for a never-synced session', async () => {

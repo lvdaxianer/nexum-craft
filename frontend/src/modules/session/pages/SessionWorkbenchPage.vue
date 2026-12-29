@@ -31,6 +31,8 @@ import {
 } from '../source-preparation'
 import { useI18n } from '@/i18n'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
+import { reloadCurrentPage } from '@/utils/browser'
+import { usePageReloadScheduler } from '../use-page-reload'
 import { sessionRuntime } from '../session-runtime/session-runtime'
 
 const { t } = useI18n()
@@ -47,6 +49,7 @@ const sessionLoading = shallowRef(false)
 const sessionError = shallowRef('')
 const personalSkillSyncState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
 const personalSkillVersionQueryState = shallowRef<{ status: 'idle' | 'pending' | 'success' | 'error'; error: string }>({ status: 'idle', error: '' })
+const { scheduleReload: scheduleSkillSyncReload, cancelScheduledReload: cancelSkillSyncReload } = usePageReloadScheduler()
 const archiveLoading = shallowRef(false)
 const restoreLoading = shallowRef(false)
 const sessionAdapter = shallowRef<ChatProtocolAdapter | null>(null)
@@ -83,7 +86,8 @@ const shouldShowPersonalSkillSync = computed(() => Boolean(
   && (personalSkillVersionQueryState.value.status === 'error'
     || personalSkillVersionMismatch.value
     || personalSkillSyncState.value.status === 'pending'
-    || personalSkillSyncState.value.status === 'error'),
+    || personalSkillSyncState.value.status === 'error'
+    || personalSkillSyncState.value.status === 'success'),
 ))
 
 const RIGHT_PANEL_KEY = 'nexum.session.rightPanel'
@@ -232,6 +236,7 @@ async function syncPersonalSkills(): Promise<void> {
     sessionBinding.value = { ...sessionBinding.value, personalSkillVersion: result.skillVersion }
     marketplaceStore.markPersonalSkillsSynced(result.skillVersion)
     personalSkillSyncState.value = { status: 'success', error: '' }
+    scheduleSkillSyncReload()
   } catch (error) {
     if (targetWorkspaceId === workspaceId.value) {
       personalSkillSyncState.value = {
@@ -458,6 +463,7 @@ async function restoreSession(): Promise<void> {
 }
 
 watch(workspaceId, (id, previousId) => {
+  cancelSkillSyncReload()
   if (!id) return
   if (id !== previousId) {
     shareDrawerOpen.value = false
@@ -557,11 +563,14 @@ async function archiveSession(): Promise<void> {
       <strong v-if="personalSkillVersionQueryState.status === 'error'">{{ t('session.personalSkillVersionQueryFailed') }}</strong>
       <strong v-else-if="personalSkillSyncState.status === 'pending'">{{ t('session.personalSkillSyncing') }}</strong>
       <strong v-else-if="personalSkillSyncState.status === 'error'">{{ t('session.personalSkillSyncFailed') }}</strong>
+      <strong v-else-if="personalSkillSyncState.status === 'success'">{{ t('session.personalSkillSyncSuccess') }}</strong>
       <strong v-else>{{ t('session.personalSkillVersionChanged') }}</strong>
       <span v-if="personalSkillVersionQueryState.status === 'error'">：{{ personalSkillVersionQueryState.error }}</span>
       <span v-else-if="personalSkillSyncState.status === 'error'">：{{ personalSkillSyncState.error }}</span>
+      <span v-else-if="personalSkillSyncState.status === 'success'">：{{ t('session.personalSkillRefreshHint') }}</span>
       <span v-else>{{ t('session.personalSkillVersionChangedHint') }}</span>
-      <button type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="personalSkillVersionQueryState.status === 'error' ? refreshPersonalSkillVersion() : syncPersonalSkills()">
+      <button v-if="personalSkillSyncState.status === 'success' && personalSkillVersionQueryState.status !== 'error'" type="button" data-testid="workspace-skill-refresh" @click="reloadCurrentPage">{{ t('session.personalSkillRefreshPage') }}</button>
+      <button v-else type="button" :disabled="personalSkillSyncState.status === 'pending'" @click="personalSkillVersionQueryState.status === 'error' ? refreshPersonalSkillVersion() : syncPersonalSkills()">
         {{ personalSkillVersionQueryState.status === 'error' ? t('session.personalSkillVersionQueryRetry') : (personalSkillSyncState.status === 'error' ? t('session.personalSkillSyncRetry') : t('session.personalSkillSyncNow')) }}
       </button>
     </section>
