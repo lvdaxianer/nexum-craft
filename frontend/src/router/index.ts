@@ -3,32 +3,34 @@ import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import PlatformLayout from '@/layouts/PlatformLayout.vue'
 import LoginPage from '@/modules/auth/pages/LoginPage.vue'
-import DashboardPage from '@/modules/dashboard/pages/DashboardPage.vue'
-import FeaturePlaceholderPage from '@/pages/FeaturePlaceholderPage.vue'
-import ForbiddenPage from '@/pages/ForbiddenPage.vue'
-import DepartmentManagePage from '@/modules/organization/pages/DepartmentManagePage.vue'
-import UserManagePage from '@/modules/organization/pages/UserManagePage.vue'
-import RoleManagePage from '@/modules/organization/pages/RoleManagePage.vue'
-import ProjectListPage from '@/modules/project/pages/ProjectListPage.vue'
-import ProjectCreatePage from '@/modules/project/pages/ProjectCreatePage.vue'
-import WorkspaceListPage from '@/modules/workspace/pages/WorkspaceListPage.vue'
-import WorkspaceCreatePage from '@/modules/workspace/pages/WorkspaceCreatePage.vue'
-import WorkspaceVersionPage from '@/modules/workspace/pages/WorkspaceVersionPage.vue'
-import SessionWorkbenchPage from '@/modules/session/pages/SessionWorkbenchPage.vue'
 import SessionModePage from '@/modules/session/pages/SessionModePage.vue'
-import DeliveryWorkbenchPage from '@/modules/delivery/pages/DeliveryWorkbenchPage.vue'
-import SkillMarketplacePage from '@/modules/marketplace/pages/SkillMarketplacePage.vue'
-import MySkillsPage from '@/modules/marketplace/pages/MySkillsPage.vue'
-import McpMarketplacePage from '@/modules/marketplace/pages/McpMarketplacePage.vue'
-import ModelMarketplacePage from '@/modules/marketplace/pages/ModelMarketplacePage.vue'
-import PromptMarketplacePage from '@/modules/marketplace/pages/PromptMarketplacePage.vue'
-import ScenarioTemplateMarketplacePage from '@/modules/scenario-template/pages/ScenarioTemplateMarketplacePage.vue'
-import PlatformSettingsPage from '@/modules/settings/pages/PlatformSettingsPage.vue'
-import GitCredentialsPage from '@/modules/account/git-credentials/pages/GitCredentialsPage.vue'
-import AuditLogPage from '@/modules/audit/pages/AuditLogPage.vue'
-import TokenUsagePage from '@/modules/audit/pages/TokenUsagePage.vue'
-import PublicArticleSharePage from '@/pages/PublicArticleSharePage.vue'
-import ProjectMaterialLibraryPage from '@/modules/project-material/pages/ProjectMaterialLibraryPage.vue'
+
+// 非会话核心页面懒加载，避免把广场、组织、审计、资料库、编辑器工作台代码塞进 /sessions 首屏包。
+const DashboardPage = () => import('@/modules/dashboard/pages/DashboardPage.vue')
+const FeaturePlaceholderPage = () => import('@/pages/FeaturePlaceholderPage.vue')
+const ForbiddenPage = () => import('@/pages/ForbiddenPage.vue')
+const DepartmentManagePage = () => import('@/modules/organization/pages/DepartmentManagePage.vue')
+const UserManagePage = () => import('@/modules/organization/pages/UserManagePage.vue')
+const RoleManagePage = () => import('@/modules/organization/pages/RoleManagePage.vue')
+const ProjectListPage = () => import('@/modules/project/pages/ProjectListPage.vue')
+const ProjectCreatePage = () => import('@/modules/project/pages/ProjectCreatePage.vue')
+const WorkspaceListPage = () => import('@/modules/workspace/pages/WorkspaceListPage.vue')
+const WorkspaceCreatePage = () => import('@/modules/workspace/pages/WorkspaceCreatePage.vue')
+const WorkspaceVersionPage = () => import('@/modules/workspace/pages/WorkspaceVersionPage.vue')
+const SessionWorkbenchPage = () => import('@/modules/session/pages/SessionWorkbenchPage.vue')
+const DeliveryWorkbenchPage = () => import('@/modules/delivery/pages/DeliveryWorkbenchPage.vue')
+const SkillMarketplacePage = () => import('@/modules/marketplace/pages/SkillMarketplacePage.vue')
+const MySkillsPage = () => import('@/modules/marketplace/pages/MySkillsPage.vue')
+const McpMarketplacePage = () => import('@/modules/marketplace/pages/McpMarketplacePage.vue')
+const ModelMarketplacePage = () => import('@/modules/marketplace/pages/ModelMarketplacePage.vue')
+const PromptMarketplacePage = () => import('@/modules/marketplace/pages/PromptMarketplacePage.vue')
+const ScenarioTemplateMarketplacePage = () => import('@/modules/scenario-template/pages/ScenarioTemplateMarketplacePage.vue')
+const PlatformSettingsPage = () => import('@/modules/settings/pages/PlatformSettingsPage.vue')
+const GitCredentialsPage = () => import('@/modules/account/git-credentials/pages/GitCredentialsPage.vue')
+const AuditLogPage = () => import('@/modules/audit/pages/AuditLogPage.vue')
+const TokenUsagePage = () => import('@/modules/audit/pages/TokenUsagePage.vue')
+const PublicArticleSharePage = () => import('@/pages/PublicArticleSharePage.vue')
+const ProjectMaterialLibraryPage = () => import('@/modules/project-material/pages/ProjectMaterialLibraryPage.vue')
 import { MENU_PERMISSION, type MenuPermissionCode } from '@/modules/auth/menu-permissions'
 
 declare module 'vue-router' {
