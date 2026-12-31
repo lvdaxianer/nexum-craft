@@ -6,7 +6,7 @@ const packageJson = JSON.parse(
 ) as { dependencies?: Record<string, string> }
 
 describe("runtime dependency versions", () => {
-  test("pins nexum-ai to exact 1.3.5", () => {
-    expect(packageJson.dependencies?.["nexum-ai"]).toBe("1.3.5")
+  test("pins nexum-ai to exact 1.4.0", () => {
+    expect(packageJson.dependencies?.["nexum-ai"]).toBe("1.4.0")
   })
 })

@@ -609,6 +609,7 @@ export const zh: Record<string, string> = {
   'cd.deleteFileAria': '删除文件 {path}',
   'sessionFocus.progressTool': '正在执行 {tool}',
   'sessionFocus.progressStarted': '任务已开始运行',
+  'sessionFocus.progressRecovering': '任务恢复中，正在继续推进',
   'sessionFocus.progressCompleted': '任务已完成',
   'sessionFocus.progressFailed': '任务执行失败',
   'sessionFocus.progressTimeout': '任务执行超时',

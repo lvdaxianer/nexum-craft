@@ -1,6 +1,7 @@
 import type { ChatProtocolAdapter, NexumEvent } from 'nexum-ai/chat-surface'
 import { translate } from '@/i18n'
 import { sendSystemNotification } from './system-notify'
+import { createNexumRunRecoveryTracker } from './nexum-recovery-events'
 
 const ACTIVE_RUN_EVENTS = new Set<NexumEvent['type']>([
   'run.started',
@@ -89,10 +90,11 @@ export function withChatCompletionNotification(
     ...adapter,
     subscribeEvents(input) {
       const activeRunIds = new Set<string>()
+      const recoveryTracker = createNexumRunRecoveryTracker()
       const stream = adapter.subscribeEvents(input)
       return (async function* () {
         for await (const event of stream) {
-          inspectEvent(event, activeRunIds, options)
+          if (!recoveryTracker.observe(event)) inspectEvent(event, activeRunIds, options)
           yield event
         }
       })()

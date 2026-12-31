@@ -12,6 +12,7 @@ import { createMockChatAdapter, type MockChatAdapter } from '../mocks/mock-chat-
 import { useDeliveryStore, DELIVERY_STAGES, type DeliveryArtifactGenerator } from '../stores/delivery.store'
 import { notifyError } from '@/utils/notify'
 import { withChatCompletionNotification } from '@/utils/chat-completion-notify'
+import { createNexumRunRecoveryTracker } from '@/utils/nexum-recovery-events'
 import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
@@ -65,6 +66,7 @@ async function generateArtifactWithNexum(
   if (!sessionID) throw new Error('DELIVERY_NEXUM_SESSION_REQUIRED')
 
   const abortController = new AbortController()
+  const recoveryTracker = createNexumRunRecoveryTracker()
   let content = ''
   const eventStream = adapter.subscribeEvents({
     sessionID,
@@ -77,7 +79,7 @@ async function generateArtifactWithNexum(
         const text = (event.data as { content?: unknown } | undefined)?.content
         if (typeof text === 'string') content += text
       }
-      if (terminalEventTypes.has(event.type)) break
+      if (!recoveryTracker.observe(event) && terminalEventTypes.has(event.type)) break
     }
   })()
 

@@ -1,14 +1,16 @@
 import type { ChatProtocolAdapter, ChatEventSubscription, NexumEvent } from 'nexum-ai/chat-surface'
-import { translate } from '@/i18n'
+import { createNexumRunRecoveryTracker } from '@/utils/nexum-recovery-events'
 import { MAX_LIVE_SSE, MONITOR_STATUS, STREAM_RETRY_COOLDOWN_MS } from './constants'
-import type { SessionMonitorItem, SessionMonitorStatus } from './types'
+import {
+  buildRecoveryProgressPatch,
+  mapProgressEventToPatch,
+  SNAPSHOT_TRIGGER_TYPES,
+  TERMINAL_EVENT_TYPES,
+  type ProgressRowPatch,
+} from './progress-patch'
+import type { SessionMonitorItem } from './types'
 
-export interface ProgressRowPatch {
-  status?: SessionMonitorStatus
-  progressText?: string
-  pendingCount?: number
-  stale?: boolean
-}
+export { mapProgressEventToPatch, type ProgressRowPatch } from './progress-patch'
 
 export interface HubTargetConnection {
   adapter: ChatProtocolAdapter
@@ -34,72 +36,6 @@ export interface SessionProgressHub {
   dispose: () => void
 }
 
-type PatchHandler = (data: Record<string, unknown>) => ProgressRowPatch
-
-const TERMINAL_EVENT_TYPES = new Set<NexumEvent['type']>([
-  'run.settled', 'run.completed', 'run.failed', 'run.cancelled', 'run.timeout',
-  'session.completed', 'session.failed', 'session.cancelled',
-])
-
-const SNAPSHOT_TRIGGER_TYPES = new Set<NexumEvent['type']>([
-  ...TERMINAL_EVENT_TYPES, 'permission.requested', 'question.request', 'question.result', 'question.cancelled',
-])
-
-const RESULT_STATUS_MAP: Record<string, SessionMonitorStatus> = {
-  completed: MONITOR_STATUS.COMPLETED,
-  failed: MONITOR_STATUS.FAILED,
-  cancelled: MONITOR_STATUS.CANCELLED,
-}
-
-const RESULT_TEXT_KEY_MAP: Record<string, string> = {
-  completed: 'sessionFocus.progressCompleted',
-  failed: 'sessionFocus.progressFailed',
-  cancelled: 'sessionFocus.progressCancelled',
-}
-
-function statusHandler(status: SessionMonitorStatus, textKey: string): PatchHandler {
-  return () => ({ status, progressText: translate(textKey), stale: false })
-}
-
-const EVENT_PATCH_HANDLERS = new Map<string, PatchHandler>([
-  ['tool.request', (data) => ({
-    status: MONITOR_STATUS.RUNNING,
-    progressText: translate('sessionFocus.progressTool', {
-      tool: stringField(data, 'toolName') || stringField(data, 'action') || translate('sessionFocus.toolFallback'),
-    }),
-    stale: false,
-  })],
-  ['run.started', statusHandler(MONITOR_STATUS.RUNNING, 'sessionFocus.progressStarted')],
-  ['run.settled', (data) => {
-    const result = stringField(data, 'result')
-    const status = RESULT_STATUS_MAP[result] ?? MONITOR_STATUS.COMPLETED
-    return { status, progressText: translate(RESULT_TEXT_KEY_MAP[result] ?? 'sessionFocus.progressCompleted'), stale: false }
-  }],
-  ['run.completed', statusHandler(MONITOR_STATUS.COMPLETED, 'sessionFocus.progressCompleted')],
-  ['session.completed', statusHandler(MONITOR_STATUS.COMPLETED, 'sessionFocus.progressCompleted')],
-  ['run.failed', statusHandler(MONITOR_STATUS.FAILED, 'sessionFocus.progressFailed')],
-  ['session.failed', statusHandler(MONITOR_STATUS.FAILED, 'sessionFocus.progressFailed')],
-  ['run.timeout', statusHandler(MONITOR_STATUS.FAILED, 'sessionFocus.progressTimeout')],
-  ['run.cancelled', statusHandler(MONITOR_STATUS.CANCELLED, 'sessionFocus.progressCancelled')],
-  ['session.cancelled', statusHandler(MONITOR_STATUS.CANCELLED, 'sessionFocus.progressCancelled')],
-  ['permission.requested', statusHandler(MONITOR_STATUS.WAITING_APPROVAL, 'sessionFocus.progressWaitApproval')],
-  ['question.request', statusHandler(MONITOR_STATUS.WAITING_QUESTION, 'sessionFocus.progressWaitQuestion')],
-])
-
-/**
- * 将单条 Runtime 事件映射为小卡片可展示的诚实状态与进展文本补丁。
- *
- * @param event Runtime 会话事件
- * @returns 状态/进展补丁（不需要改变展示的噪音事件返回 null）
- * @author lvdaxianer@yeah.net
- * @date 2026-12-26
- */
-export function mapProgressEventToPatch(event: NexumEvent): ProgressRowPatch | null {
-  const handler = EVENT_PATCH_HANDLERS.get(event.type)
-  if (!handler) return null
-  return handler(asDataRecord(event.data))
-}
-
 /**
  * 创建有全局持续 SSE 预算约束的进度订阅调度器。
  *
@@ -113,6 +49,7 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   const pendingKeys = new Set<string>()
   const sequences = new Map<string, number>()
   const retryNotBefore = new Map<string, number>()
+  const recoveryTracker = createNexumRunRecoveryTracker()
   let cooldownTimer: ReturnType<typeof setTimeout> | undefined
   let lastItems: SessionMonitorItem[] = []
   let desiredKeys = new Set<string>()
@@ -120,14 +57,27 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
   const maxLiveSse = options.maxLiveSse ?? MAX_LIVE_SSE
 
   function ingest(key: string, event: NexumEvent): void {
-    // 实例销毁后不再接收事件或推送补丁。
-    if (disposed) return
-    // 旁路转发原始事件给授权通知等订阅方（后台 SSE 与抽屉 tap 流均汇入此处）
+    processEvent(key, event)
+  }
+
+  /**
+   * 消费单条事件并返回后台流是否应继续订阅。
+   *
+   * @param key - 监控目标稳定键
+   * @param event - Runtime 会话事件
+   * @returns 非最终恢复过程或未达终态时为 true
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-31
+   */
+  function processEvent(key: string, event: NexumEvent): boolean {
+    if (disposed) return false
     options.onSessionEvent?.(key, event)
     sequences.set(key, Math.max(sequences.get(key) ?? 0, event.sequence))
-    const patch = mapProgressEventToPatch(event)
+    const recovering = recoveryTracker.observe(event)
+    const patch = recovering ? buildRecoveryProgressPatch() : mapProgressEventToPatch(event)
     if (patch) options.onPatch(key, patch)
     if (SNAPSHOT_TRIGGER_TYPES.has(event.type)) options.requestSnapshotRefresh?.()
+    return !(TERMINAL_EVENT_TYPES.has(event.type) && !recovering)
   }
 
   function syncSubscriptions(items: SessionMonitorItem[]): void {
@@ -223,8 +173,7 @@ export function createSessionProgressHub(options: ProgressHubOptions): SessionPr
     try {
       for await (const event of task.connection.adapter.subscribeEvents(input)) {
         if (task.controller.signal.aborted || disposed) break
-        ingest(task.key, event)
-        if (TERMINAL_EVENT_TYPES.has(event.type)) break
+        if (!processEvent(task.key, event)) break
       }
     } catch (error) {
       handleStreamFailure(task, error)
@@ -295,34 +244,6 @@ async function resolveSafely(
     // 解析失败交由快照轮询补齐状态，不影响其它流建立。
     return undefined
   }
-}
-
-/**
- * 从事件 data 中安全读取字符串字段。
- *
- * @param data 事件数据字典
- * @param field 字段名
- * @returns 字符串值（非字符串返回空串）
- * @author lvdaxianer@yeah.net
- * @date 2026-12-26
- */
-function stringField(data: Record<string, unknown>, field: string): string {
-  const value = data[field]
-  return typeof value === 'string' ? value : ''
-}
-
-/**
- * 将未知事件 data 收窄为普通字符串键字典。
- *
- * @param value 事件原始 data
- * @returns 非数组对象字典（否则空对象）
- * @author lvdaxianer@yeah.net
- * @date 2026-12-26
- */
-function asDataRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {}
 }
 
 /**

@@ -609,6 +609,7 @@ export const en: Record<string, string> = {
   'cd.deleteFileAria': 'Delete file {path}',
   'sessionFocus.progressTool': 'Running {tool}',
   'sessionFocus.progressStarted': 'Task started',
+  'sessionFocus.progressRecovering': 'Recovering task and continuing',
   'sessionFocus.progressCompleted': 'Task completed',
   'sessionFocus.progressFailed': 'Task failed',
   'sessionFocus.progressTimeout': 'Task timed out',

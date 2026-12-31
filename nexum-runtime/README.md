@@ -27,12 +27,14 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 运行时要求 Bun `>=1.4.4`。启动会校验模型变量、Runtime token、端口范围、PostgreSQL 连接和 Nexum schema migration；数据库不可用或配置错误会在监听业务端口前快速失败。Runtime 只管理自己的 `nexum_*` 表，不写入 Spring Boot 业务表。
 
-当前安装包为 `nexum-ai@1.3.5`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
+当前安装包为 `nexum-ai@1.4.0`，要求 Bun `>=1.4.4`。Runtime 同时注册本地 Token Usage Plugin 与内置 `requirement-orchestration` Plugin，并显式启用需求编排自动 Loop：复杂需求先分析，简单需求直接进入 Coding Loop。Token 用量 Plugin 通过 `run.usage` Hook 向 Spring 内部端点发送事件；启用统计时配置 `NEXUM_USAGE_SINK_URL`、`NEXUM_USAGE_SINK_TOKEN`，可选配置 `NEXUM_USAGE_SINK_TIMEOUT_MS`。
 
-### Goal 权限与业务验收（1.3.0）
+### Goal 权限与业务验收
 
-- 目标模式权限 Broker 在 `evaluate` 与 `activateGoalMode` 两条路径均先执行显式 `deny` 策略：激活目标模式时存量 pending 请求中只有未命中 `deny` 的请求以 `allow_once` 结算，其余以 `deny` 结算；并发已结算的 `not_found` 回复按幂等成功处理。
-- 1.3.0 要求存在未完成 Goal 时必须配置 `goalVerifier`，否则会把 Goal 阻塞并报 `goal_verifier_missing`。本服务在 `runtime-factory.ts` 为两个 `createLocalRuntime` 分支注入 `createDeliveryGoalVerifier`：每次验收按当前默认模型配置动态解析模型端口（兼容 Spring 启动后同步或切换模型），仅用非 system 最近 24 条截断消息与成功条件做单次 JSON 验收；模型调用超时（默认 60s）或 JSON 非法时返回 `incomplete` 且 `recoverable: true`，由上游最大恢复次数（默认 3 次）兜底终止；调用方主动取消时原样抛出异常。
+- 目标模式权限 Broker 在 `evaluate` 与 `activateGoalMode` 两条路径均先执行显式 `deny` 策略：激活目标模式时存量 pending 请求中只有未命中 `deny` 的请求以 `allow_once` 结算，其余以 `deny` 结算；并发已结算的 `not_found` 回复按幂等成功处理。1.4.0 的全局完全访问规则（`action="*"`, `resource="*"`）会直接放行危险工具与工作区外请求，但显式 `deny` 仍优先。
+- 要求存在未完成 Goal 时必须配置 `goalVerifier`。本服务在 `runtime-factory.ts` 为两个 `createLocalRuntime` 分支注入 `createDeliveryGoalVerifier`：每次验收按当前默认模型配置动态解析模型端口（兼容 Spring 启动后同步或切换模型），仅用非 system 最近 24 条截断消息与成功条件做单次 JSON 验收；模型调用超时（默认 60s）或 JSON 非法时返回 `incomplete` 且 `recoverable: true`；调用方主动取消时原样抛出异常。
+- 1.4.0 引入持久化 GoalRun 与 Goal 监督器：验收未通过或可恢复异常会发出 `session.recovery.pending` 并自动续跑（`run.settled` 可能为 `recovery_waiting` 或伴随瞬态 `run.failed`/`run.timeout`，且均不表示最终失败）。前端监控 Hub、完成通知与交付物生成通过 `frontend/src/utils/nexum-recovery-events.ts` 识别这类非最终恢复信号；不可恢复的监督失败（`reason="unrecoverable_failure"`）仍按真实失败收口。
+- 1.4.0 的 Browser Runtime 双模式与浏览器 Adapter 为显式 opt-in，本服务未传入 `browser` 配置，不会创建 Browser Session 或额外 MCP 连接；ChatSurface 任务进度看板使用现有 `/state` 与 SSE 通道（含 `orchestration.task.updated`），Spring 会话代理白名单无需新增路径。
 
 ## 附件解析与附件磁盘缓存
 
@@ -45,7 +47,7 @@ Spring 与 Runtime 的交互协议见 [`docs/nexum-runtime-springboot-protocol.m
 
 ## 升级依赖与 node_modules 缓存
 
-升级或排查 `nexum-ai` 兼容性时，在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。Runtime 启动前必须执行 `npm ls nexum-ai --depth=0`，确认实际安装为唯一的 `1.3.5` 实例；如果显示旧版本或 empty，禁止直接运行 `bun run start`，先重新执行 `npm ci`。
+升级或排查 `nexum-ai` 兼容性时，在 `frontend` 和 `nexum-runtime` 分别执行 `npm ci`：`npm ci` 会清空整个 `node_modules`（包括 `frontend/node_modules/.vite`、`.vite-temp` 预打包缓存和旧版本残留）并按 `package-lock.json` 重装。Runtime 启动前必须执行 `npm ls nexum-ai --depth=0`，确认实际安装为唯一的 `1.4.0` 实例；如果显示旧版本或 empty，禁止直接运行 `bun run start`，先重新执行 `npm ci`。
 
 ## 校验
 

@@ -48,10 +48,10 @@ function pushableAdapter() {
 }
 
 let seq = 0
-function event(type: NexumEvent['type'], sessionID: string, data: Record<string, unknown> = {}): NexumEvent {
+function event(type: string, sessionID: string, data: Record<string, unknown> = {}): NexumEvent {
   seq += 1
   return {
-    eventID: `ev-${seq}`, runID: `run-${seq}`, type, sessionID, sequence: seq,
+    eventID: `ev-${seq}`, runID: `run-${seq}`, type: type as NexumEvent['type'], sessionID, sequence: seq,
     occurredAt: new Date().toISOString(), data: data as NexumEvent['data'],
   }
 }
@@ -153,6 +153,74 @@ describe('session progress hub', () => {
     await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(0))
     expect(patches.at(-1)?.patch.status).toBe('COMPLETED')
     expect(refresh).toHaveBeenCalled()
+    hub.dispose()
+    await flushPromises()
+  })
+
+  it('maps goal supervisor recovery signals to running instead of completed or failed', () => {
+    expect(mapProgressEventToPatch(event('session.recovery.pending', 's1', {
+      recovery: 'goal_supervisor', reason: 'verification_incomplete',
+    }))?.status).toBe('RUNNING')
+    expect(mapProgressEventToPatch(event('run.settled', 's1', { result: 'recovery_waiting' }))?.status).toBe('RUNNING')
+    expect(mapProgressEventToPatch(event('run.failed', 's1', { recovery: 'goal_mode' }))?.status).toBe('RUNNING')
+  })
+
+  it('keeps background stream open across goal supervisor and goal_mode recovery sequences until final completion', async () => {
+    const { adapter, streams } = pushableAdapter()
+    const patches: ProgressRowPatch[] = []
+    const hub = createSessionProgressHub({
+      resolveConnection: () => ({ adapter, sessionId: 'rt-goal' }),
+      onPatch: (_key, patch) => { patches.push(patch) },
+      maxLiveSse: 1,
+    })
+    const item = runningItem('k-goal', 'ws-goal')
+    hub.syncSubscriptions([item])
+    await vi.waitFor(() => expect(streams).toHaveLength(1))
+
+    const sharedRunID = 'run-goal-shared'
+    const runEvent = (type: string, data: Record<string, unknown> = {}) => ({
+      ...event(type, 'rt-goal', data), runID: sharedRunID,
+    })
+
+    streams[0]?.push(runEvent('run.started'))
+    streams[0]?.push(runEvent('session.recovery.pending', { recovery: 'goal_supervisor', reason: 'verification_incomplete' }))
+    streams[0]?.push(runEvent('run.settled', { result: 'recovery_waiting' }))
+    streams[0]?.push(runEvent('run.started'))
+    streams[0]?.push(runEvent('run.failed', { recovery: 'goal_mode', failureCode: 'NEXUM_MODEL_TIMEOUT' }))
+    streams[0]?.push(runEvent('session.recovery.pending', { recovery: 'goal_mode' }))
+    streams[0]?.push(runEvent('run.settled', { result: 'failed', failureCode: 'NEXUM_MODEL_TIMEOUT' }))
+    streams[0]?.push(runEvent('run.started'))
+    streams[0]?.push(runEvent('run.settled', { result: 'completed' }))
+
+    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(0))
+    expect(patches.map((patch) => patch.status)).toEqual([
+      'RUNNING', 'RUNNING', 'RUNNING',
+      'RUNNING', 'RUNNING', 'RUNNING', 'RUNNING',
+      'RUNNING', 'COMPLETED',
+    ])
+    hub.dispose()
+    await flushPromises()
+  })
+
+  it('still treats unrecoverable goal_supervisor failure as a real terminal failure', async () => {
+    const { adapter, streams } = pushableAdapter()
+    const patches: ProgressRowPatch[] = []
+    const hub = createSessionProgressHub({
+      resolveConnection: () => ({ adapter, sessionId: 'rt-blocked' }),
+      onPatch: (_key, patch) => { patches.push(patch) },
+      maxLiveSse: 1,
+    })
+    hub.syncSubscriptions([runningItem('k-blocked', 'ws-blocked')])
+    await vi.waitFor(() => expect(streams).toHaveLength(1))
+
+    const sharedRunID = 'run-goal-blocked'
+    const blockedData = { recovery: 'goal_supervisor', reason: 'unrecoverable_failure', failureCode: 'NEXUM_GOAL_BLOCKED' }
+    streams[0]?.push({ ...event('run.failed', 'rt-blocked', blockedData), runID: sharedRunID })
+    streams[0]?.push({ ...event('session.failed', 'rt-blocked', blockedData), runID: sharedRunID })
+    streams[0]?.push({ ...event('run.settled', 'rt-blocked', { result: 'failed' }), runID: sharedRunID })
+
+    await vi.waitFor(() => expect(hub.activeBackgroundStreamCount()).toBe(0))
+    expect(patches.at(-1)?.status).toBe('FAILED')
     hub.dispose()
     await flushPromises()
   })

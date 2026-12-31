@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatProtocolAdapter, NexumEvent } from 'nexum-ai/chat-surface'
+import { translate } from '@/i18n'
 import { withChatCompletionNotification } from './chat-completion-notify'
 
 class MockNotification {
@@ -12,12 +13,12 @@ class MockNotification {
   }
 }
 
-function makeEvent(type: NexumEvent['type'], runID: string, data?: Record<string, unknown>): NexumEvent {
+function makeEvent(type: string, runID: string, data?: Record<string, unknown>): NexumEvent {
   return {
     eventID: `${runID}-${type}-${Math.random()}`,
     runID,
     sessionID: 'session-1',
-    type,
+    type: type as NexumEvent['type'],
     sequence: 1,
     occurredAt: '2026-12-25T00:00:00.000Z',
     data: data as NexumEvent['data'],
@@ -101,6 +102,62 @@ describe('withChatCompletionNotification', () => {
     for await (const _e of wrapped.subscribeEvents({ sessionID: 'session-1' })) void _e
 
     expect(MockNotification.instances).toHaveLength(2)
+  })
+
+  it('suppresses transient goal_mode recovery failures and notifies on the eventual completion', async () => {
+    const runId = 'run-goal-recovers'
+    const wrapped = withChatCompletionNotification(
+      makeAdapter([[
+        makeEvent('run.started', runId),
+        makeEvent('run.failed', runId, { recovery: 'goal_mode', failureCode: 'NEXUM_MODEL_TIMEOUT' }),
+        makeEvent('session.recovery.pending', runId, { recovery: 'goal_mode' }),
+        makeEvent('run.settled', runId, { result: 'failed', failureCode: 'NEXUM_MODEL_TIMEOUT' }),
+        makeEvent('run.started', runId),
+        makeEvent('session.recovery.pending', runId, { recovery: 'goal_supervisor', reason: 'verification_incomplete' }),
+        makeEvent('run.settled', runId, { result: 'recovery_waiting' }),
+        makeEvent('run.started', runId),
+        makeEvent('run.settled', runId, { result: 'completed' }),
+        makeEvent('session.completed', runId, { goalVerified: true }),
+      ]]),
+      { title: '目标模式' },
+    )
+    for await (const _e of wrapped.subscribeEvents({ sessionID: 'session-1' })) void _e
+
+    expect(MockNotification.instances).toHaveLength(1)
+    expect(MockNotification.instances[0].options?.body).toBe(translate('notify.taskCompleted'))
+    expect(MockNotification.instances[0].options?.tag).toContain(runId)
+  })
+
+  it('still notifies when a recovered goal eventually reaches an unrecoverable failure', async () => {
+    const runId = 'run-goal-exhausted'
+    let releaseFinal!: () => void
+    const finalGate = new Promise<void>((resolve) => { releaseFinal = resolve })
+    const source = {
+      subscribeEvents: async function* () {
+        yield makeEvent('run.started', runId)
+        yield makeEvent('run.failed', runId, { recovery: 'goal_mode' })
+        yield makeEvent('session.recovery.pending', runId, { recovery: 'goal_mode' })
+        yield makeEvent('run.settled', runId, { result: 'failed' })
+        await finalGate
+        yield makeEvent('run.started', runId)
+        yield makeEvent('run.failed', runId, { failureCode: 'NEXUM_MODEL_UNAVAILABLE' })
+        yield makeEvent('session.failed', runId, { failureCode: 'NEXUM_MODEL_UNAVAILABLE' })
+        yield makeEvent('run.settled', runId, { result: 'failed' })
+      },
+    } as unknown as ChatProtocolAdapter
+    const wrapped = withChatCompletionNotification(source, { title: '目标模式' })
+
+    const consuming = (async () => {
+      for await (const _e of wrapped.subscribeEvents({ sessionID: 'session-1' })) void _e
+    })()
+    await vi.waitFor(() => expect(consuming).toBeInstanceOf(Promise))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(MockNotification.instances).toHaveLength(0)
+
+    releaseFinal()
+    await consuming
+    expect(MockNotification.instances).toHaveLength(1)
+    expect(MockNotification.instances[0].options?.body).toBe(translate('notify.taskFailed'))
   })
 
   it('respects enabled option and preserves non-wrapped adapter methods', async () => {
