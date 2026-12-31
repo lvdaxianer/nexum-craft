@@ -62,6 +62,42 @@ describe('authenticated Nexum adapter', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('keeps the platform session when Runtime is temporarily unavailable', async () => {
+    apiClient.setAccessToken('platform-access-token')
+    const refresh = vi.fn().mockResolvedValue('fresh-access-token')
+    const authenticationLost = vi.fn()
+    apiClient.setRefreshHandler(refresh)
+    apiClient.setAuthenticationLostHandler(authenticationLost)
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 503 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)(
+      'http://localhost:4096/api/nexum/session/session-1/state',
+    )
+
+    expect(response.status).toBe(503)
+    expect(refresh).not.toHaveBeenCalled()
+    expect(authenticationLost).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the platform session for a non-authentication bridge error', async () => {
+    apiClient.setAccessToken('platform-access-token')
+    const refresh = vi.fn().mockResolvedValue('fresh-access-token')
+    const authenticationLost = vi.fn()
+    apiClient.setRefreshHandler(refresh)
+    apiClient.setAuthenticationLostHandler(authenticationLost)
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 403 }))
+
+    const response = await createAuthenticatedFetch(fetchMock)(
+      'http://localhost:4096/api/nexum/session/session-1/state',
+    )
+
+    expect(response.status).toBe(403)
+    expect(refresh).not.toHaveBeenCalled()
+    expect(authenticationLost).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
   it('does not retry again when the refreshed token is rejected', async () => {
     apiClient.setAccessToken('expired-access-token')
     apiClient.setRefreshHandler(vi.fn().mockResolvedValue('fresh-access-token'))
