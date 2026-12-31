@@ -99,6 +99,38 @@ describe('marketplace model store', () => {
   })
 })
 
+describe('marketplace MCP store', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    resetMockApi()
+    mockApiControl.setDelay(0)
+  })
+
+  it('loads MCPs and merges approval by stable resource ID', async () => {
+    const store = useMarketplaceStore()
+    await store.loadMcps()
+    const pending = store.mcpState.find((item) => item.status === 'PENDING')
+    expect(pending).toBeDefined()
+
+    await store.reviewMcp(pending!.id, { decision: 'APPROVE', resourceLockVersion: pending!.resourceLockVersion })
+    expect(store.mcpState.filter((item) => item.id === pending!.id)).toHaveLength(1)
+    expect(store.findMcp(pending!.id)).toMatchObject({ status: 'APPROVED', enabled: true })
+  })
+
+  it('prevents duplicate MCP uploads while the first one is pending', async () => {
+    const store = useMarketplaceStore()
+    let resolveUpload: (value: Awaited<ReturnType<typeof marketplaceApi.uploadMcpResourceRequest>>) => void = () => {}
+    vi.spyOn(marketplaceApi, 'uploadMcpResourceRequest').mockImplementation(() => new Promise((resolve) => { resolveUpload = resolve }))
+    const file = new File(['{}'], 'duplicate.json', { type: 'application/json' })
+    const first = store.uploadMcp(file)
+
+    await expect(store.uploadMcp(file)).rejects.toThrow('MCP 正在上传')
+    resolveUpload({ id: 'mcp-uploaded', name: 'duplicate', description: '', transport: 'HTTP', status: 'PENDING', currentVersion: 1, resourceLockVersion: 0, enabled: false, reviewComment: null, createdAt: '', updatedAt: '' })
+    await first
+    expect(store.findMcp('mcp-uploaded')).toBeDefined()
+  })
+})
+
 describe('marketplace Skill version store', () => {
   it('loads personal Skills and exposes upload or marketplace membership states', async () => {
     const personal = { ...versionedSkill, id: 'personal-1', personal: true, version: 3 }

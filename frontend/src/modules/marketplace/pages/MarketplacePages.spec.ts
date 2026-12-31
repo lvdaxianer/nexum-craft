@@ -97,15 +97,37 @@ describe('marketplace pages', () => {
     expect(wrapper.text()).toContain('MCP')
   })
 
-  it('requires confirmation before revoking MCP authorization', async () => {
+  it('keeps the MCP upload dialog and selected file after an upload failure', async () => {
+    const upload = vi.spyOn(marketplaceApi, 'uploadMcpResourceRequest').mockRejectedValue(new Error('配置校验失败'))
     const wrapper = mount(McpMarketplacePage, {
       global: { plugins: [createPinia()] },
     })
-    const revokeButton = wrapper.findAll('button').find((button) => button.text() === '撤销授权')
+    await flushPromises()
+    await wrapper.get('[data-testid="mcp-upload-button"]').trigger('click')
+    const input = wrapper.get('[data-testid="mcp-upload-input"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['{}'], 'weather.json', { type: 'application/json' })] })
+    await input.trigger('change')
+    await wrapper.get('[data-testid="mcp-upload-form"]').trigger('submit')
+    await flushPromises()
 
-    await revokeButton?.trigger('click')
+    expect(upload).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="mcp-upload-dialog"]').attributes('data-testid')).toBe('mcp-upload-dialog')
+    expect(wrapper.get('[data-testid="mcp-upload-file-summary"]').text()).toContain('weather.json')
+    expect(wrapper.get('[data-testid="mcp-upload-error"]').text()).toContain('配置校验失败')
+  })
 
-    expect(wrapper.text()).toContain('撤销 MCP 授权？')
+  it('approves a pending MCP and shows its platform-global availability', async () => {
+    const wrapper = mount(McpMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="mcp-approve-mcp-repo"]').attributes('data-testid')).toBe('mcp-approve-mcp-repo'))
+
+    await wrapper.get('[data-testid="mcp-approve-mcp-repo"]').trigger('click')
+    await wrapper.get('[data-testid="mcp-review-dialog"] form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="mcp-card-mcp-repo"]').text()).toContain('平台全局可用'))
+
+    expect(wrapper.get('[data-testid="mcp-card-mcp-repo"]').text()).toContain('平台全局可用')
+    expect(wrapper.get('[data-testid="mcp-card-mcp-repo"]').text()).not.toContain('待审核')
   })
 
   it('renders reviewed and pending Skill tabs without project reference controls', async () => {

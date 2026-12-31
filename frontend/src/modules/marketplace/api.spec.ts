@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api'
 import { mockApiControl, resetMockApi } from '@/api/mock-api'
-import { addSkillToPersonalLibraryRequest, createModelRequest, deleteModelRequest, getSkillVersionContentUrl, listModelsRequest, listPersonalSkillsRequest, listSkillVersionsRequest, probeModelRequest, removeSkillFromPersonalLibraryRequest, setCurrentSkillVersionRequest, setModelEnabledRequest, updateModelRequest, uploadPersonalSkillResourceRequest } from './api'
+import { addSkillToPersonalLibraryRequest, createModelRequest, deleteMcpResourceRequest, deleteModelRequest, getSkillVersionContentUrl, listMcpResourcesRequest, listModelsRequest, listPersonalSkillsRequest, listSkillVersionsRequest, probeModelRequest, removeSkillFromPersonalLibraryRequest, reviewMcpResourceRequest, setCurrentSkillVersionRequest, setMcpResourceEnabledRequest, setModelEnabledRequest, updateModelRequest, uploadMcpResourceRequest, uploadPersonalSkillResourceRequest } from './api'
 import { getPromptVersionRequest, listPromptVersionsRequest } from './prompt-api'
 import type { ModelFormValues } from './stores/marketplace.store'
 
@@ -67,6 +67,32 @@ describe('marketplace model API', () => {
     expect(probed.probeLatencyMs).toBe(128)
     expect(probed.apiKeyConfigured).toBe(true)
     expect(probed.apiKeyMasked).toBe('••••••••-key')
+  })
+})
+
+describe('marketplace MCP API', () => {
+  beforeEach(() => {
+    resetMockApi()
+    mockApiControl.setDelay(0)
+  })
+
+  it('runs the upload, review, enablement, and delete lifecycle through real routes', async () => {
+    const uploaded = await uploadMcpResourceRequest(new File(['{"transport":"http"}'], 'weather.json', { type: 'application/json' }))
+    expect(uploaded.status).toBe('PENDING')
+
+    const pending = await listMcpResourcesRequest({ status: 'PENDING' })
+    const created = pending.items.find((item) => item.id === uploaded.id)
+    expect(created?.name).toBe('weather')
+
+    const approved = await reviewMcpResourceRequest(uploaded.id, { decision: 'APPROVE', resourceLockVersion: uploaded.resourceLockVersion })
+    expect(approved).toMatchObject({ status: 'APPROVED', enabled: true })
+
+    const disabled = await setMcpResourceEnabledRequest(uploaded.id, { enabled: false, resourceLockVersion: approved.resourceLockVersion })
+    expect(disabled).toMatchObject({ status: 'DISABLED', enabled: false })
+
+    await deleteMcpResourceRequest(uploaded.id, disabled.resourceLockVersion)
+    const afterDelete = await listMcpResourcesRequest({ keyword: 'weather' })
+    expect(afterDelete.items.some((item) => item.id === uploaded.id)).toBe(false)
   })
 })
 
