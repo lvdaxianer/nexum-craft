@@ -57,7 +57,7 @@ class IdentityOrganizationMigrationTest {
     }
 
     /**
-     * 验证 Flyway 历史记录包含当前身份、审计与 Skill 版本迁移。
+     * 验证 Flyway 历史记录包含当前平台迁移。
      *
      * @author lvdaxianer@yeah.net
      * @date 2026-12-02
@@ -68,7 +68,7 @@ class IdentityOrganizationMigrationTest {
                 "select count(*) from flyway_schema_history "
                         + "where success = true and version is not null", Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(61);
+        assertThat(appliedMigrations).isEqualTo(62);
     }
 
     /** 验证所有平台实体表都使用 UUID 主键，避免新表回退到自增 BIGINT。 */

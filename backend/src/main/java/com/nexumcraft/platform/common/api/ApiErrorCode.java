@@ -193,6 +193,16 @@ public enum ApiErrorCode {
             "SKILL_GLOBAL_RUNTIME_UNAVAILABLE", "Runtime 全局 Skill 操作不可用"),
     /** Skill 资源不存在。 */
     SKILL_NOT_FOUND(HttpStatus.NOT_FOUND, "SKILL_NOT_FOUND", "Skill 资源不存在"),
+    /** MCP 配置或文件不符合安全约束。 */
+    MCP_INVALID_RESOURCE(HttpStatus.BAD_REQUEST, "MCP_INVALID_RESOURCE", "MCP 配置无效"),
+    /** MCP 资源当前状态不允许目标操作。 */
+    MCP_INVALID_STATE(HttpStatus.CONFLICT, "MCP_INVALID_STATE", "MCP 状态不允许当前操作"),
+    /** MCP 资源不存在或不属于当前平台。 */
+    MCP_NOT_FOUND(HttpStatus.NOT_FOUND, "MCP_NOT_FOUND", "MCP 资源不存在"),
+    /** MCP 资源锁版本已过期。 */
+    MCP_VERSION_CONFLICT(HttpStatus.CONFLICT, "MCP_VERSION_CONFLICT", "MCP 资源已发生变化"),
+    /** Runtime 内部 MCP 请求认证或平台范围无效。 */
+    MCP_RUNTIME_UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "MCP_RUNTIME_UNAUTHORIZED", "Runtime 请求未认证"),
     /** Skill 包下发到工作区失败。 */
     SKILL_PROVISION_FAILED(HttpStatus.SERVICE_UNAVAILABLE,
             "SKILL_PROVISION_FAILED", "Skill 包下发失败，请稍后重试"),
