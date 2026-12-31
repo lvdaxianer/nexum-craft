@@ -17,8 +17,8 @@
 
 ## 4. 集成验证与交付审计
 
-- [ ] 4.1 **跨模块闭环验证**：使用真实 Spring API、Runtime 和前端 transport 验证“上传 → 待审核 → 审核通过 → Runtime 同步 → Agent 工具可发现 → 停用移除”；验证 Runtime 不可用时平台保留可恢复状态且不误报成功，并补齐集成测试/验收脚本所需证据。
-- [ ] 4.2 **全量质量与 workflow gates**：执行 `openspec validate mcp-global-integration --strict`、后端/前端/Runtime 全量测试、typecheck/build；完成 REST API documentation、backend reliability、frontend interaction、logging boundaries、code-review-spec、plan-implementation consistency、project-hygiene secret/artifact check 和 per-task/final audit，修复所有发现后再标记完成。
+- [x] 4.1 **跨模块闭环验证**：使用真实 Spring API、Runtime 和前端 transport 验证“上传 → 待审核 → 审核通过 → Runtime 同步 → Agent 工具可发现 → 停用移除”；验证 Runtime 不可用时平台保留可恢复状态且不误报成功，并补齐集成测试/验收脚本所需证据。
+- [x] 4.2 **全量质量与 workflow gates**：执行 `openspec validate mcp-global-integration --strict`、后端/前端/Runtime 全量测试、typecheck/build；完成 REST API documentation、backend reliability、frontend interaction、logging boundaries、code-review-spec、plan-implementation consistency、project-hygiene secret/artifact check 和 per-task/final audit，修复所有发现后再标记完成。
 
 ## Workflow follow-up
 
