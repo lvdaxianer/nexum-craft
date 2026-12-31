@@ -22,8 +22,10 @@ Nexum Craft 是基于 Vue、Spring Boot 和 nexum-ai 的私有化 AI Coding 平�
 本机验收可直接运行 `./scripts/delivery-poc-smoke.sh`。脚本会启动带模型配置的 Nexum Runtime，验证认证、Capabilities、Session 与 PostgreSQL 恢复，再执行 Spring/H2 交付闭环和前端生产构建。
 
 本地 Spring 与 Runtime 必须使用同一套 PostgreSQL 数据库，以便 Runtime 读取平台保存的 Session 绑定。设置
-`SPRING_DATASOURCE_URL`、`NEXUM_DATABASE_URL`、`NEXUM_AUTH_TOKEN` 和 `NEXUM_PORT` 后，执行
-`./scripts/start-local-runtime.sh`；启动前会校验数据库主机、端口和名称，错配时不会监听 Runtime 端口。
+`SPRING_DATASOURCE_URL`、`NEXUM_DATABASE_URL`、`NEXUM_AUTH_TOKEN`、`NEXUM_BRIDGE_TOKEN` 和
+`NEXUM_PORT` 后，执行 `./scripts/start-local-runtime.sh`；`NEXUM_BRIDGE_TOKEN` 必须与
+`NEXUM_AUTH_TOKEN` 完全一致，Backend 缺失或仅包含空白的桥接令牌会在启动阶段拒绝加载配置。
+启动前会校验数据库主机、端口和名称，错配时不会监听 Runtime 端口。不要把真实令牌写入仓库、日志或浏览器配置。
 
 ## Spring Boot SQLite POC
 

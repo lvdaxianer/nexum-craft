@@ -119,6 +119,10 @@ test -n "${NEXUM_AUTH_TOKEN:-}" \
   && echo 'Runtime/Backend token aligned'
 ```
 
+Backend 对 `NEXUM_BRIDGE_TOKEN` 启用启动前非空校验。缺失或仅包含空白的值会使
+`nexum.bridge` 配置绑定失败，Backend 不会进入可服务状态；systemd 发布或重启前必须先完成上述
+不泄露令牌的检查。令牌只能通过受限权限的环境文件或密钥管理系统注入，不能写入 release 目录、Git、浏览器或日志。
+
 本次最典型的坑就是安装脚本为两个变量独立生成 Token。结果是 Runtime 进程看起来是 `active`，但 Backend 调用 Runtime 返回 `401`，页面最终只显示 `Nexum Runtime 暂不可用`，容易误判为 Agent 没有启动。
 
 ### 3.3 Backend 生产配置

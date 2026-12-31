@@ -20,6 +20,8 @@ spring:
 
 nexum:
   platform-id: test-platform
+  bridge:
+    token: test-runtime-bridge-token
   root-directory: ${NEXUM_ROOT_DIRECTORY:${java.io.tmpdir}/nexum-craft-platform-test}
   public-base-url: http://localhost:5173
   article-share:
