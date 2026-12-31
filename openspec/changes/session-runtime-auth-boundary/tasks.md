@@ -3,7 +3,7 @@
 ## 1. Runtime MCP 内部鉴权
 
 - [x] 1.1 将 active-config 改为内部 Runtime 路由并实现服务令牌、平台 scope 和安全错误校验；通过 Backend Controller/Service 测试验证有效令牌成功、缺失/错误令牌拒绝、跨平台 scope 拒绝
-- [ ] 1.2 更新 MCP 管理 API 文档，说明内部调用方、Authorization 与平台 scope 请求头、成功/失败响应和禁止浏览器调用；通过文档自检与 `openspec validate --strict` 验证
+- [x] 1.2 更新 MCP 管理 API 文档，说明内部调用方、Authorization 与平台 scope 请求头、成功/失败响应和禁止浏览器调用；通过文档自检与 `openspec validate --strict` 验证
 
 ## 2. Runtime bridge 错误边界
 
