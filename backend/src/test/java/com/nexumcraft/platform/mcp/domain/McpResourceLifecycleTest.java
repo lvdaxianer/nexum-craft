@@ -45,6 +45,29 @@ class McpResourceLifecycleTest {
         assertThrows(McpDomainException.class, () -> resource.ensureLockVersion(1));
     }
 
+    /**
+     * 重新上传已逻辑删除的资源时恢复资源并回到待审核状态。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Test
+    void restoresDeletedResourceWhenSwitchingToPendingVersion() {
+        McpResource resource = resource();
+
+        resource.approve("reviewer");
+        resource.disable();
+        resource.delete();
+        assertTrue(resource.isDeleted());
+
+        resource.switchToPendingVersion(2);
+
+        assertFalse(resource.isDeleted());
+        assertEquals(McpReviewStatus.PENDING, resource.getReviewStatus());
+        assertFalse(resource.isEnabled());
+        assertEquals(2, resource.getCurrentVersion());
+    }
+
     private McpResource resource() {
         McpConfig config = new McpConfig("weather", "weather tools", McpTransportType.HTTP,
                 "https://example.com/mcp", Map.of(), "", java.util.List.of(), "", Map.of());

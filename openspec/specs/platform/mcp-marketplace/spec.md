@@ -16,6 +16,10 @@
 - **WHEN** 配置格式错误、传输类型与字段不匹配、包含不允许协议或超过大小/参数限制
 - **THEN** 系统返回稳定校验错误且不留下可见资源、版本或成功审计记录
 
+#### Scenario: Re-upload restores a soft-deleted resource
+- **WHEN** 管理员重新上传与已逻辑删除 MCP 同名的合法配置
+- **THEN** 系统复用原平台资源、恢复其可见性并创建递增的 `PENDING` 版本，不因同名唯一约束返回冲突
+
 ### Requirement: MCP lifecycle is guarded by review and platform scope
 系统 SHALL 将 MCP 生命周期限制为 `PENDING`、`APPROVED`、`REJECTED` 和 `DISABLED`；审核通过当前版本后自动成为平台全局有效配置，不提供项目或工作区级授权覆盖。
 

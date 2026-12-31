@@ -35,13 +35,14 @@ public interface McpResourceRepository extends JpaRepository<McpResource, UUID> 
     /** 按平台读取未删除资源。 */
     Optional<McpResource> findByPlatformIdAndIdAndDeletedFalse(String platformId, UUID id);
 
-    /** 按平台和名称锁定资源，防止重复版本竞争。 */
+    /**
+     * 按平台和名称锁定资源，包含软删除记录以支持重新上传恢复。
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select resource from McpResource resource
             where resource.platformId = :platformId
               and resource.normalizedName = :normalizedName
-              and resource.deleted = false
             """)
     Optional<McpResource> findByPlatformIdAndNormalizedNameForUpdate(
             String platformId, String normalizedName);

@@ -146,6 +146,7 @@ public class McpResource extends BasePlatformEntity {
     public void switchToPendingVersion(long version) {
         if (version <= currentVersion) throw invalid();
         currentVersion = version;
+        deleted = false;
         reviewStatus = McpReviewStatus.PENDING;
         enabled = false;
         reviewComment = "";
