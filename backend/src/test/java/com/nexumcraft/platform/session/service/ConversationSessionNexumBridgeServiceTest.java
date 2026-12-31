@@ -24,6 +24,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,51 @@ class ConversationSessionNexumBridgeServiceTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("ready");
         assertThat(lastEventId.get()).isEqualTo("6");
+    }
+
+    /** Runtime 返回 401 时应转换为稳定的不可用错误，不得透传下游响应正文。 */
+    @Test
+    void mapsRuntimeUnauthorizedToStableUnavailable() {
+        runtime.createContext("/api/nexum/session/runtime-1/unauthorized", exchange ->
+                respond(exchange, 401, "runtime-secret", "text/plain"));
+        MockHttpServletRequest request = request(
+                "GET", "/api/nexum/session/runtime-1/unauthorized");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/unauthorized", request, response))
+                .satisfies(this::assertUnavailableWithoutRuntimeBody);
+    }
+
+    /** Runtime 返回 403 时应转换为稳定的不可用错误，不得把内部响应暴露给浏览器。 */
+    @Test
+    void mapsRuntimeForbiddenToStableUnavailable() {
+        runtime.createContext("/api/nexum/session/runtime-1/forbidden", exchange ->
+                respond(exchange, 403, "runtime-forbidden-secret", "application/json"));
+        MockHttpServletRequest request = request(
+                "GET", "/api/nexum/session/runtime-1/forbidden");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/forbidden", request, response))
+                .satisfies(this::assertUnavailableWithoutRuntimeBody);
+    }
+
+    /** Runtime 超时应转换为稳定的不可用错误，并保留线程中断之外的安全响应边界。 */
+    @Test
+    void mapsRuntimeTimeoutToStableUnavailable() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new HttpTimeoutException("runtime-secret-timeout"));
+        service = new ConversationSessionNexumBridgeService(
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository, conversationSessionService,
+                client, "http://127.0.0.1:4317", "runtime-token");
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/state");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/state", request, response))
+                .satisfies(this::assertUnavailableWithoutRuntimeBody);
     }
 
     @Test
@@ -219,6 +265,31 @@ class ConversationSessionNexumBridgeServiceTest {
         assertThat(requestCaptor.getValue().timeout()).isEmpty();
     }
 
+    /** SSE 下游 401 也必须在写入响应前转换为稳定的不可用错误。 */
+    @Test
+    void mapsEventStreamUnauthorizedToStableUnavailable() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<java.io.InputStream> downstream = mock(HttpResponse.class);
+        when(downstream.statusCode()).thenReturn(401);
+        when(downstream.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Content-Type", List.of("application/json")), (name, value) -> true));
+        when(downstream.body()).thenReturn(new ByteArrayInputStream(
+                "runtime-event-secret".getBytes(StandardCharsets.UTF_8)));
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(downstream);
+        service = new ConversationSessionNexumBridgeService(
+                new com.fasterxml.jackson.databind.ObjectMapper(), repository, conversationSessionService, client,
+                "http://127.0.0.1:4317", "runtime-token");
+        MockHttpServletRequest request = request("GET", "/api/nexum/session/runtime-1/events");
+        request.addHeader("Accept", "text/event-stream");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        StreamingResponseBody body = service.proxy(
+                actor, TestIds.id(41L), "api/nexum/session/runtime-1/events", request, response);
+
+        assertThatThrownBy(() -> body.writeTo(response.getOutputStream()))
+                .satisfies(this::assertUnavailableWithoutRuntimeBody);
+    }
+
     @Test
     void rejectsRuntimeSessionIdOutsideThePlatformWhitelist() {
         MockHttpServletRequest request = request("GET", "/api/nexum/session/other/state");
@@ -273,10 +344,25 @@ class ConversationSessionNexumBridgeServiceTest {
         return new MockHttpServletRequest(null, method, path);
     }
 
+    private void assertUnavailableWithoutRuntimeBody(Throwable throwable) {
+        assertThat(throwable)
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
+        assertThat(throwable.getMessage()).doesNotContain("runtime-secret");
+        assertThat(throwable.getMessage()).doesNotContain("forbidden-secret");
+        assertThat(throwable.getMessage()).doesNotContain("event-secret");
+    }
+
     private void respond(HttpExchange exchange, String content, String contentType) throws IOException {
+        respond(exchange, 200, content, contentType);
+    }
+
+    private void respond(HttpExchange exchange, int status, String content, String contentType)
+            throws IOException {
         byte[] body = content.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", contentType);
-        exchange.sendResponseHeaders(200, body.length);
+        exchange.sendResponseHeaders(status, body.length);
         try (var output = exchange.getResponseBody()) {
             output.write(body);
         }

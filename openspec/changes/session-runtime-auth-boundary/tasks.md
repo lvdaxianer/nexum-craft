@@ -8,7 +8,7 @@
 ## 2. Runtime bridge 错误边界
 
 - [x] 2.1 让 Backend 缺失 Runtime bridge token 时 fail-fast，并同步 `.env.example`、本地启动说明和部署文档；通过配置测试和启动配置检查验证
-- [ ] 2.2 将 Runtime 下游 401/403、连接失败和超时映射为稳定的 `DELIVERY_NEXUM_UNAVAILABLE` 响应，保留平台用户认证失败路径；通过 bridge 服务测试验证状态码、错误码、响应脱敏和 traceId
+- [x] 2.2 将 Runtime 下游 401/403、连接失败和超时映射为稳定的 `DELIVERY_NEXUM_UNAVAILABLE` 响应，保留平台用户认证失败路径；通过 bridge 服务测试验证状态码、错误码、响应脱敏和 traceId
 
 ## 3. Runtime MCP 客户端同步
 

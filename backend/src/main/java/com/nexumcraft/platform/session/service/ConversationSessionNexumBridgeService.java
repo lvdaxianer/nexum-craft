@@ -222,6 +222,10 @@ public class ConversationSessionNexumBridgeService {
             if (response.isCommitted()) return;
             throw unavailable("Nexum Runtime 连接失败");
         }
+        if (isRuntimeAuthFailure(result.statusCode())) {
+            closeDownstreamBody(result.body());
+            throw unavailable("Nexum Runtime 下游认证失败");
+        }
         response.setStatus(result.statusCode());
         response.setContentType(result.headers().firstValue("content-type")
                 .orElse("text/event-stream; charset=utf-8"));
@@ -373,9 +377,35 @@ public class ConversationSessionNexumBridgeService {
 
     private void copyResponse(int status, String contentType, byte[] body, HttpServletResponse response)
             throws IOException {
+        // Runtime 的内部认证失败不能透传到浏览器，避免触发错误的用户会话刷新。
+        if (isRuntimeAuthFailure(status)) {
+            throw unavailable("Nexum Runtime 下游认证失败");
+        }
         response.setStatus(status);
         if (contentType != null) response.setContentType(contentType);
         response.getOutputStream().write(body);
+    }
+
+    /**
+     * 判断 Runtime 是否返回了内部服务认证失败。
+     *
+     * @param status Runtime HTTP 状态码
+     * @return 是否属于需要隔离的认证失败
+     */
+    private boolean isRuntimeAuthFailure(int status) {
+        return status == HttpServletResponse.SC_UNAUTHORIZED
+                || status == HttpServletResponse.SC_FORBIDDEN;
+    }
+
+    /**
+     * 释放尚未透传的 Runtime 响应流。
+     *
+     * @param body Runtime 响应流
+     * @throws IOException 关闭响应流失败
+     */
+    private void closeDownstreamBody(InputStream body) throws IOException {
+        // 认证失败正文只用于释放连接，禁止写入平台响应。
+        if (body != null) body.close();
     }
 
     private void rejectPath() {
