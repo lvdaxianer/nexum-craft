@@ -3,7 +3,7 @@ import { createChatProtocolAdapter, summarizePermissionRules } from 'nexum-ai/su
 import type { ChatPermissionMode, ChatProtocolAdapter } from 'nexum-ai/chat-surface'
 import { translate } from '@/i18n'
 
-const AUTHENTICATION_REQUIRED_STATUS = 401
+const PLATFORM_AUTHENTICATION_REQUIRED_STATUS = 401
 
 type PermissionRule = {
   id: string
@@ -29,14 +29,25 @@ export function createAuthenticatedFetch(fetcher: typeof fetch = fetch): typeof 
     const firstInput = cloneRequestInput(input)
     const retryInput = cloneRequestInput(input)
     const response = await fetcher(firstInput, createAuthenticatedInit(input, init, token))
-    if (response.status !== AUTHENTICATION_REQUIRED_STATUS || !token) return response
+    if (!isPlatformAuthenticationFailure(response) || !token) return response
 
     const refreshedToken = await refreshAuthenticatedRequest()
     if (!refreshedToken) return response
     const retriedResponse = await fetcher(retryInput, createAuthenticatedInit(input, init, refreshedToken))
-    if (retriedResponse.status === AUTHENTICATION_REQUIRED_STATUS) apiClient.notifyAuthenticationLost()
+    if (isPlatformAuthenticationFailure(retriedResponse)) apiClient.notifyAuthenticationLost()
     return retriedResponse
   }
+}
+
+/**
+ * 只把平台用户认证边界的 401 视为登录态失效候选。
+ * Runtime 401 已由 Backend bridge 转换为 503，403/5xx 也不能清理平台会话。
+ *
+ * @param response bridge HTTP 响应
+ * @return 是否需要进入平台会话刷新流程
+ */
+function isPlatformAuthenticationFailure(response: Response): boolean {
+  return response.status === PLATFORM_AUTHENTICATION_REQUIRED_STATUS
 }
 
 /**
