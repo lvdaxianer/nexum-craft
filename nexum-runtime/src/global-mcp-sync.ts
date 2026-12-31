@@ -41,10 +41,15 @@ export type GlobalMcpRuntimeOptions = {
   platformApiUrl: string
   authToken: string
   platformId: string
-  fetch?: typeof fetch
+  fetch?: PlatformFetch
   requestTimeoutMs?: number
   syncIntervalMs?: number
 }
+
+type PlatformFetch = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<Response>
 
 export type GlobalMcpSynchronizer = {
   sync: () => Promise<GlobalMcpSyncState>
@@ -63,7 +68,7 @@ export type GlobalMcpSynchronizer = {
  */
 export function createPlatformMcpConfigFetcher(options: GlobalMcpRuntimeOptions): () => Promise<PlatformMcpActiveConfig> {
   const request = options.fetch ?? fetch
-  const endpoint = `${options.platformApiUrl.replace(/\/+$/, "")}/api/v1/runtime/mcps/active`
+  const endpoint = `${options.platformApiUrl.replace(/\/+$/, "")}/api/internal/nexum/mcps/active`
   return async () => {
     const signal = AbortSignal.timeout(options.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS)
     const response = await request(endpoint, {
@@ -166,7 +171,9 @@ export function createGlobalMcpSynchronizer(
 }
 
 function extractData(value: unknown): unknown {
-  if (!isRecord(value) || !("data" in value)) throw new Error("MCP_PLATFORM_INVALID_ENVELOPE")
+  if (!isRecord(value) || value.code !== "OK" || !("data" in value)) {
+    throw new Error("MCP_PLATFORM_INVALID_ENVELOPE")
+  }
   return value.data
 }
 

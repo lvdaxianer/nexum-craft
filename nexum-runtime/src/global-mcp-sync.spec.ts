@@ -1,11 +1,49 @@
 import { describe, expect, test } from "bun:test"
 import type { McpRegistry, McpServer, McpServerConfig } from "nexum-ai/core"
 import {
+  createPlatformMcpConfigFetcher,
   createGlobalMcpSynchronizer,
   type PlatformMcpActiveConfig,
 } from "./global-mcp-sync"
 
 describe("global MCP synchronizer", () => {
+  test("fetches active config through the internal service boundary", async () => {
+    let receivedUrl = ""
+    let receivedHeaders: HeadersInit | undefined
+    const fetcher = createPlatformMcpConfigFetcher({
+      platformApiUrl: "http://backend.internal/",
+      authToken: "runtime-token",
+      platformId: "platform-a",
+      fetch: async (input, init) => {
+        receivedUrl = String(input)
+        receivedHeaders = init?.headers
+        return new Response(JSON.stringify({
+          code: "OK", message: "操作成功", data: activeConfig(1, "weather"),
+        }), { status: 200, headers: { "Content-Type": "application/json" } })
+      },
+    })
+
+    const result = await fetcher()
+
+    expect(result.platformId).toBe("platform-a")
+    expect(receivedUrl).toBe("http://backend.internal/api/internal/nexum/mcps/active")
+    expect(new Headers(receivedHeaders).get("Authorization")).toBe("Bearer runtime-token")
+    expect(new Headers(receivedHeaders).get("X-Nexum-Platform-Id")).toBe("platform-a")
+  })
+
+  test("rejects a non-success envelope before synchronizing", async () => {
+    const fetcher = createPlatformMcpConfigFetcher({
+      platformApiUrl: "http://backend.internal",
+      authToken: "runtime-token",
+      platformId: "platform-a",
+      fetch: async () => new Response(JSON.stringify({
+        code: "DELIVERY_NEXUM_UNAVAILABLE", message: "Runtime 暂不可用", data: {},
+      }), { status: 200 }),
+    })
+
+    await expect(fetcher()).rejects.toThrow("MCP_PLATFORM_INVALID_ENVELOPE")
+  })
+
   test("registers approved servers in the global scope", async () => {
     const registry = fakeRegistry()
     const sync = createGlobalMcpSynchronizer(registry, async () => activeConfig(1, "weather"), 30_000, "platform-a")
@@ -52,6 +90,23 @@ describe("global MCP synchronizer", () => {
 
     expect(state.degraded).toBe(true)
     expect(registry.configs.size).toBe(0)
+  })
+
+  test("keeps last known good servers after an active-config fetch failure", async () => {
+    const registry = fakeRegistry()
+    let shouldFail = false
+    const sync = createGlobalMcpSynchronizer(registry, async () => {
+      if (shouldFail) throw new Error("MCP_PLATFORM_HTTP_503")
+      return activeConfig(1, "weather")
+    }, 30_000, "platform-a")
+
+    await sync.sync()
+    shouldFail = true
+    const state = await sync.sync()
+
+    expect(state.degraded).toBe(true)
+    expect(state.serverIds).toEqual(["weather"])
+    expect(registry.configs.has("weather")).toBe(true)
   })
 })
 

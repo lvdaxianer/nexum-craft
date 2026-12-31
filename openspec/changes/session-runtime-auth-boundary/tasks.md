@@ -12,7 +12,7 @@
 
 ## 3. Runtime MCP 客户端同步
 
-- [ ] 3.1 让 Runtime 使用内部 active-config 路径与服务令牌同步平台 MCP；通过 Runtime 单元测试验证请求路径、请求头、平台 scope、响应校验和失败保留 last-known-good 集合
+- [x] 3.1 让 Runtime 使用内部 active-config 路径与服务令牌同步平台 MCP；通过 Runtime 单元测试验证请求路径、请求头、平台 scope、响应校验和失败保留 last-known-good 集合
 
 ## 4. 前端登录态保护
 
