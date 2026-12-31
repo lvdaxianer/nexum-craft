@@ -68,6 +68,26 @@ class McpResourceLifecycleTest {
         assertEquals(2, resource.getCurrentVersion());
     }
 
+    /**
+     * 创建资源时统一名称的首尾空白和规范化值。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Test
+    void normalizesResourceNameBeforePersistence() {
+        McpConfig config = new McpConfig("  Browser Control  ", "browser tools",
+                McpTransportType.HTTP, "https://example.com/mcp", Map.of(), "",
+                java.util.List.of(), "", Map.of());
+
+        McpResource resource = McpResource.create("platform-a",
+                new McpResourceDraft(config, "browser.json", "application/json", 10,
+                        "sha-browser", "{}"));
+
+        assertEquals("Browser Control", resource.getName());
+        assertEquals("browser control", resource.getNormalizedName());
+    }
+
     private McpResource resource() {
         McpConfig config = new McpConfig("weather", "weather tools", McpTransportType.HTTP,
                 "https://example.com/mcp", Map.of(), "", java.util.List.of(), "", Map.of());
