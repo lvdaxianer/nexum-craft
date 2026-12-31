@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -109,6 +110,8 @@ class McpManagementServiceTest {
         when(versionRepository.findByResourceIdOrderByVersionDesc(null))
                 .thenReturn(List.of(previousVersion));
         when(revisionRepository.findByPlatformId("platform-a")).thenReturn(Optional.empty());
+        when(resourceRepository.saveAndFlush(any(McpResource.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         service.upload(actor, "weather.json", "application/json", """
                 {"name":"weather","description":"tools","transport":"HTTP",
@@ -121,6 +124,43 @@ class McpManagementServiceTest {
                 resource.getReviewStatus());
         assertFalse(resource.isEnabled());
         verify(versionRepository).saveAndFlush(any());
+    }
+
+    /**
+     * 新资源首次持久化后必须继续使用仓储返回的托管实体，避免第二次插入同一资源。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Test
+    void usesManagedResourceReturnedByInitialSave() {
+        McpResource managedResource = org.mockito.Mockito.mock(McpResource.class);
+        UUID managedId = UUID.randomUUID();
+        when(resourceRepository.findByPlatformIdAndNormalizedNameForUpdate(
+                "platform-a", "weather")).thenReturn(Optional.empty());
+        when(resourceRepository.saveAndFlush(any(McpResource.class))).thenReturn(managedResource);
+        when(managedResource.getId()).thenReturn(managedId);
+        when(managedResource.getPlatformId()).thenReturn("platform-a");
+        when(managedResource.getCurrentVersion()).thenReturn(1L);
+        when(managedResource.getName()).thenReturn("weather");
+        when(managedResource.getDescription()).thenReturn("tools");
+        when(managedResource.getTransport()).thenReturn(McpTransportType.HTTP);
+        when(managedResource.getReviewStatus())
+                .thenReturn(com.nexumcraft.platform.mcp.domain.McpReviewStatus.PENDING);
+        when(versionRepository.countByResourceId(any())).thenReturn(0L);
+        when(versionRepository.findByResourceIdOrderByVersionDesc(any()))
+                .thenReturn(List.of());
+        when(revisionRepository.findByPlatformId("platform-a")).thenReturn(Optional.empty());
+
+        service.upload(actor, "weather.json", "application/json", "{\"name\":\"weather\","
+                .concat("\"description\":\"tools\",\"transport\":\"HTTP\","
+                        + "\"url\":\"https://example.com/mcp\"}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        var saves = org.mockito.ArgumentCaptor.forClass(McpResource.class);
+        verify(resourceRepository, times(2)).saveAndFlush(saves.capture());
+        assertEquals(managedResource, saves.getAllValues().get(1));
+        verify(versionRepository).countByResourceId(managedId);
     }
 
     /** 创建待审核 MCP 资源样本。 */
