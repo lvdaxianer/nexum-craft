@@ -7,8 +7,8 @@
 
 ## 2. Nexum Runtime 全局 MCP Registry
 
-- [ ] 2.1 **平台配置同步器**：在 `nexum-runtime/src/**` 增加 Runtime Token/平台 scope 请求、active-config schema 校验、revision 快照、启动加载和有界刷新；只使用 `nexum-ai 1.4.0` 原生 `McpServerConfig`/`NexumMcpRuntime`/`McpRegistry`，不得实现第二套 MCP 协议；验证同步成功、revision 不变跳过重建、无效响应 fail-closed、平台不可用保留 last-known-good 和重启恢复。
-- [ ] 2.2 **连接生命周期与 Agent 工具目录**：实现 HTTP/SSE/Streamable HTTP 与 stdio 配置转换、全局 scope 注册、超时/有限退避/错误分类、单 MCP 隔离、禁用/替换优雅移除和 MCP tool catalog 到 Agent 的可见性；验证慢服务、认证失败、单服务故障、工具名冲突、停用移除和所有 Agent 共享已审核集合。
+- [x] 2.1 **平台配置同步器**：在 `nexum-runtime/src/**` 增加 Runtime Token/平台 scope 请求、active-config schema 校验、revision 快照、启动加载和有界刷新；只使用 `nexum-ai 1.4.0` 原生 `McpServerConfig`/`NexumMcpRuntime`/`McpRegistry`，不得实现第二套 MCP 协议；验证同步成功、revision 不变跳过重建、无效响应 fail-closed、平台不可用保留 last-known-good 和重启恢复。
+- [x] 2.2 **连接生命周期与 Agent 工具目录**：实现 HTTP/SSE/Streamable HTTP 与 stdio 配置转换、全局 scope 注册、超时/有限退避/错误分类、单 MCP 隔离、禁用/替换优雅移除和 MCP tool catalog 到 Agent 的可见性；验证慢服务、认证失败、单服务故障、工具名冲突、停用移除和所有 Agent 共享已审核集合。
 
 ## 3. MCP 广场前端真实闭环
 
