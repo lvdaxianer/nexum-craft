@@ -12,12 +12,16 @@ Nexum Craft 的业务事实由 Spring Boot/PostgreSQL 管理，会话、消息�
 
 模型变量可以作为启动引导配置，也可以全部省略。省略时 Runtime 先启动为 `pending-spring-sync`，由 Spring 在创建项目会话前通过受控模型同步接口写入模型配置；模型配置不再以浏览器或 Runtime 环境变量作为业务事实源。
 
-Spring 与 Runtime 的地址和 token 只通过服务端配置传递：
+Spring 与 Runtime 的地址和 token 只通过服务端配置传递。Backend 启动时要求
+`NEXUM_BRIDGE_TOKEN` 非空；Runtime 启动时要求 `NEXUM_AUTH_TOKEN` 非空，两个变量必须使用同一个值：
 
 ```text
 NEXUM_BRIDGE_URL=http://127.0.0.1:4317
 NEXUM_BRIDGE_TOKEN=<与 NEXUM_AUTH_TOKEN 相同的服务端密钥>
 ```
+
+缺失或仅包含空白的 `NEXUM_BRIDGE_TOKEN` 会导致 Spring 配置绑定失败，Backend 不会进入可服务状态；
+不要通过浏览器、仓库文件或日志传递真实 token。
 
 启动成功后，Runtime 提供 `/health/live`、`/health/ready` 和 `/api/nexum/capabilities`。Spring 启动探针或运维脚本必须先检查 ready，再允许项目初始化进入会话绑定阶段。收到 SIGINT/SIGTERM 时，Runtime 先停止接收请求，再关闭 PostgreSQL 连接池和 Runtime 资源。
 
