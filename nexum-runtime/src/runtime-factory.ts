@@ -4,11 +4,12 @@ import {
   createNexumPluginRegistry,
   type NexumApplicationPluginRegistry,
   type NexumDefaultRuntime,
+  type NexumMcpRuntime,
 } from "nexum-ai/application"
-import type { NexumAttachmentResourcePort, NexumLoopHookPort, NexumToolResolver } from "nexum-ai/core"
+import { createMcpRegistry, type McpConnector, type McpRegistry, type NexumAttachmentResourcePort, type NexumLoopHookPort, type NexumToolResolver } from "nexum-ai/core"
 import { createAttachmentToolResolver } from "nexum-ai/function-calling/attachment"
 import type { AttachmentDataSourcePort } from "nexum-ai/function-calling/ports"
-import { createOpenAICompatibleModelPort } from "nexum-ai/integrations"
+import { createMcpSdkConnector, createOpenAICompatibleModelPort } from "nexum-ai/integrations"
 import { createPostgresPersistence, type PostgresPersistence } from "nexum-ai/persistence/postgres"
 import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
 import { dirname, resolve } from "node:path"
@@ -17,6 +18,13 @@ import { ensureAttachmentReadPolicy } from "./attachment-policy"
 import { createGoalModePermissionBroker } from "./goal-mode-permission-broker"
 import { createDeliveryGoalVerifier } from "./goal-verifier"
 import { withPendingToolRecovery } from "./recovery-safe-coding-loop"
+import {
+  createGlobalMcpRuntime,
+  createGlobalMcpSynchronizer,
+  createPlatformMcpConfigFetcher,
+  type GlobalMcpRuntimeOptions,
+  type GlobalMcpSynchronizer,
+} from "./global-mcp-sync"
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins")
 // 平台自带插件无需用户逐次授权，必须在会话创建时自动激活。
@@ -50,6 +58,7 @@ export type RuntimeBundle = {
   runtime: NexumDefaultRuntime
   persistence: PostgresPersistence
   modelId?: string
+  mcpSynchronizer?: GlobalMcpSynchronizer
 }
 
 export type RuntimeDatabaseConfig = {
@@ -66,6 +75,7 @@ export type RuntimeToolOptions = {
   attachmentDataSource?: AttachmentDataSourcePort
   toolResolvers?: readonly NexumToolResolver[]
   loopHooks?: NexumLoopHookPort
+  globalMcp?: GlobalMcpRuntimeOptions
 }
 
 export async function createDeliveryRuntime(
@@ -85,6 +95,7 @@ export async function createDeliveryRuntime(
     ? [createAttachmentToolResolver({ dataSource: options.attachmentDataSource })]
     : []
   const toolResolvers = [...attachmentToolResolvers, ...(options.toolResolvers ?? [])]
+  const mcpContext = options.globalMcp ? createGlobalMcpContext(options.globalMcp) : undefined
   try {
     await ensureAttachmentReadPolicy(persistence.permissionPolicyStore)
     const permissionBroker = createGoalModePermissionBroker({
@@ -125,13 +136,14 @@ export async function createDeliveryRuntime(
         attachmentResources: options.attachmentResources,
         ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
         ...(options.loopHooks ? { loopHooks: options.loopHooks } : {}),
+        ...(mcpContext ? mcpOptions(mcpContext) : {}),
       })
       Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
         messageStore: runtime.messageStore,
         executionStore: runtime.executionStore,
         sessions: runtime.sessionService,
       }) })
-      return { runtime, persistence, modelId: resolved.id }
+      return finalizeRuntime(runtime, persistence, mcpContext, resolved.id)
     }
     const runtime = createLocalRuntime({
       persistence,
@@ -145,16 +157,63 @@ export async function createDeliveryRuntime(
       attachmentResources: options.attachmentResources,
       ...(toolResolvers.length > 0 ? { toolResolvers } : {}),
       ...(options.loopHooks ? { loopHooks: options.loopHooks } : {}),
+      ...(mcpContext ? mcpOptions(mcpContext) : {}),
     })
     Object.assign(runtime, { codingLoop: withPendingToolRecovery(runtime.codingLoop, {
       messageStore: runtime.messageStore,
       executionStore: runtime.executionStore,
       sessions: runtime.sessionService,
     }) })
-    return { runtime, persistence }
+    return finalizeRuntime(runtime, persistence, mcpContext)
   } catch (error) {
+    await mcpContext?.synchronizer.close().catch(() => undefined)
     await persistence.close()
     throw error
+  }
+}
+
+type GlobalMcpContext = {
+  connector: McpConnector
+  registry: McpRegistry
+  runtime: NexumMcpRuntime
+  synchronizer: GlobalMcpSynchronizer
+}
+
+function createGlobalMcpContext(options: GlobalMcpRuntimeOptions): GlobalMcpContext {
+  const connector = createMcpSdkConnector()
+  const registry = createMcpRegistry({ connector, autoConnect: false })
+  const fetchActive = createPlatformMcpConfigFetcher(options)
+  return {
+    connector,
+    registry,
+    runtime: createGlobalMcpRuntime(registry),
+    synchronizer: createGlobalMcpSynchronizer(
+      registry, fetchActive, options.syncIntervalMs,
+      options.platformId,
+    ),
+  }
+}
+
+function mcpOptions(context: GlobalMcpContext) {
+  return {
+    mcp: context.registry,
+    mcpConnector: context.connector,
+    mcpRuntime: context.runtime,
+  }
+}
+
+async function finalizeRuntime(
+  runtime: NexumDefaultRuntime,
+  persistence: PostgresPersistence,
+  context: GlobalMcpContext | undefined,
+  modelId?: string,
+): Promise<RuntimeBundle> {
+  if (context) await context.synchronizer.start()
+  return {
+    runtime,
+    persistence,
+    ...(modelId ? { modelId } : {}),
+    ...(context ? { mcpSynchronizer: context.synchronizer } : {}),
   }
 }
 

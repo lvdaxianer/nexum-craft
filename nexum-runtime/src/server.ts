@@ -22,6 +22,7 @@ const attachmentRoot = resolveAttachmentRoot()
 const attachmentMaxResourceBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_RESOURCE_BYTES")
 const attachmentMaxChunkBytes = optionalPositiveValue("NEXUM_ATTACHMENT_MAX_CHUNK_BYTES")
 const platformApiUrl = required("NEXUM_PLATFORM_API_URL")
+const platformId = required("NEXUM_PLATFORM_ID")
 const articleShareIntentGate = createArticleShareIntentGate()
 let serverBaseUrl: string | undefined
 const attachmentResources = createLoopbackAttachmentResources({
@@ -40,6 +41,7 @@ const bundle = await createDeliveryRuntime(model, database, {
     isExplicitlyRequested: articleShareIntentGate.isExplicitlyRequested,
   })],
   loopHooks: articleShareIntentGate.loopHooks,
+  globalMcp: { platformApiUrl, authToken, platformId },
 })
 const server = await startNexumServer({
   hostname: process.env.NEXUM_HOST ?? "127.0.0.1",
@@ -67,6 +69,7 @@ const close = async () => {
   if (closing) return
   closing = true
   await server.stop(true)
+  await bundle.mcpSynchronizer?.close()
   await bundle.runtime.close()
   await bundle.persistence.close()
 }

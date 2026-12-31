@@ -56,6 +56,7 @@ async function startWith(overrides: Record<string, string>): Promise<{ code: num
   const environment = { ...process.env }
   for (const name of [
     "NEXUM_AUTH_TOKEN",
+    "NEXUM_PLATFORM_ID",
     "NEXUM_PORT",
     "NEXUM_DATABASE_URL",
     "NEXUM_PLATFORM_DATABASE_URL",
