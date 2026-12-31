@@ -55,7 +55,9 @@ public class McpResource extends BasePlatformEntity {
         if (platformId == null || platformId.isBlank() || draft == null || draft.config() == null) {
             throw invalid();
         }
-        name = draft.config().name();
+        String canonicalName = draft.config().name() == null ? "" : draft.config().name().strip();
+        if (canonicalName.isBlank()) throw invalid();
+        name = canonicalName;
         normalizedName = name.toLowerCase(Locale.ROOT);
         description = draft.config().description();
         transport = draft.config().transport();

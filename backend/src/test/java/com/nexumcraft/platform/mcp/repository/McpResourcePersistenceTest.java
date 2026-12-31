@@ -48,6 +48,26 @@ class McpResourcePersistenceTest {
     }
 
     /**
+     * 逻辑删除后允许同平台重新创建同名 MCP 资源。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Test
+    void allowsSameNameAfterLogicalDelete() {
+        McpResource deleted = repository.saveAndFlush(McpResource.create(
+                "platform-a", draft("Browser Control")));
+        deleted.delete();
+        repository.saveAndFlush(deleted);
+
+        McpResource replacement = repository.saveAndFlush(McpResource.create(
+                "platform-a", draft("Browser Control")));
+
+        assertThat(replacement.isDeleted()).isFalse();
+        assertThat(repository.count()).isEqualTo(2);
+    }
+
+    /**
      * 创建用于持久化测试的浏览器 MCP 配置草稿。
      *
      * @param name MCP 名称

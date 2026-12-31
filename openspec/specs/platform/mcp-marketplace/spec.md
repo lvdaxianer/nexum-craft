@@ -18,7 +18,7 @@
 
 #### Scenario: Re-upload restores a soft-deleted resource
 - **WHEN** 管理员重新上传与已逻辑删除 MCP 同名的合法配置
-- **THEN** 系统复用原平台资源、恢复其可见性并创建递增的 `PENDING` 版本，不因同名唯一约束返回冲突
+- **THEN** 系统复用原平台资源、恢复其可见性并创建递增的 `PENDING` 版本；逻辑删除记录不占用活动名称唯一名额，不因同名唯一约束返回冲突
 
 ### Requirement: MCP lifecycle is guarded by review and platform scope
 系统 SHALL 将 MCP 生命周期限制为 `PENDING`、`APPROVED`、`REJECTED` 和 `DISABLED`；审核通过当前版本后自动成为平台全局有效配置，不提供项目或工作区级授权覆盖。
