@@ -47,7 +47,6 @@ public class ApiAuthorizationPolicyRegistry {
                     "platform:mcp:read", "platform:mcp:manage", "platform:user:manage"),
             policy(null, "/api/v1/mcps/**", MenuPermissionCatalog.MCP,
                     "platform:mcp:manage", "platform:user:manage"),
-            authenticatedOnly(HttpMethod.GET, "/api/v1/runtime/mcps/active"),
             optionReadPolicy("/api/v1/skills/options", MenuPermissionCatalog.SKILLS),
             policy(HttpMethod.GET, "/api/v1/skills/mine/**", MenuPermissionCatalog.SKILLS,
                     "platform:skill:read", "platform:skill:manage", "platform:user:manage"),

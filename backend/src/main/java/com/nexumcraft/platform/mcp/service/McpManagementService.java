@@ -110,21 +110,23 @@ public class McpManagementService {
     /**
      * 返回审核通过且启用的当前版本，供 Runtime 同步全局工具集。
      *
-     * @param actor Runtime 对应的平台主体
+     * @param platformId 已通过内部服务鉴权的平台标识
      * @return 平台级 active-config
      */
     @Transactional(readOnly = true)
     public com.nexumcraft.platform.mcp.web.McpActiveConfigResponse activeConfig(
-            AuthenticatedUser actor) {
-        requireActor(actor);
-        long revision = revisionRepository.findByPlatformId(actor.platformId())
+            String platformId) {
+        if (platformId == null || platformId.isBlank()) {
+            throw new McpDomainException(ApiErrorCode.UNAUTHORIZED);
+        }
+        long revision = revisionRepository.findByPlatformId(platformId)
                 .map(com.nexumcraft.platform.mcp.domain.McpPlatformRevision::getRevision)
                 .orElse(0L);
         List<com.nexumcraft.platform.mcp.web.McpActiveServerResponse> servers =
-                versionRepository.findActiveCurrent(actor.platformId(), McpReviewStatus.APPROVED)
+                versionRepository.findActiveCurrent(platformId, McpReviewStatus.APPROVED)
                         .stream().map(this::activeServer).toList();
         return new com.nexumcraft.platform.mcp.web.McpActiveConfigResponse(
-                actor.platformId(), revision, servers);
+                platformId, revision, servers);
     }
 
     /**
