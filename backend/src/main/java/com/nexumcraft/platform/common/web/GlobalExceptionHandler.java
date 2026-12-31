@@ -11,6 +11,8 @@ import com.nexumcraft.platform.project.service.ProjectException;
 import com.nexumcraft.platform.workspace.service.WorkspaceException;
 import com.nexumcraft.platform.skill.domain.SkillDomainException;
 import com.nexumcraft.platform.skill.domain.SkillErrorCode;
+import com.nexumcraft.platform.mcp.domain.McpDomainException;
+import com.nexumcraft.platform.mcp.service.McpConfigValidationException;
 import com.nexumcraft.platform.prompt.service.PromptDomainException;
 import com.nexumcraft.platform.scenario.service.ScenarioTemplateDomainException;
 import com.nexumcraft.platform.audit.service.TokenUsageException;
@@ -210,6 +212,21 @@ public class GlobalExceptionHandler {
         String message = exception.getUserMessage().isBlank()
                 ? errorCode.message() : exception.getUserMessage();
         return response(errorCode, message, Map.of());
+    }
+
+    /** 处理 MCP 配置和生命周期业务异常。 */
+    @ExceptionHandler(McpDomainException.class)
+    public ResponseEntity<ApiErrorResponse> handleMcpException(McpDomainException exception) {
+        LOG.warn("[MCP拒绝] mcp request rejected errorCode={}", exception.getErrorCode().code());
+        return response(exception.getErrorCode(), Map.of());
+    }
+
+    /** 处理 MCP 配置解析和安全校验异常。 */
+    @ExceptionHandler(McpConfigValidationException.class)
+    public ResponseEntity<ApiErrorResponse> handleMcpConfigException(
+            McpConfigValidationException exception) {
+        LOG.warn("[MCP配置拒绝] mcp config rejected");
+        return response(ApiErrorCode.MCP_INVALID_RESOURCE, Map.of());
     }
 
     /** 处理 Prompt 资源领域异常。 */

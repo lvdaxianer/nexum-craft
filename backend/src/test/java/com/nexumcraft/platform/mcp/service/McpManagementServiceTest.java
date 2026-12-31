@@ -1,0 +1,108 @@
+package com.nexumcraft.platform.mcp.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexumcraft.platform.audit.service.AuditLogWriter;
+import com.nexumcraft.platform.auth.security.AuthenticatedUser;
+import com.nexumcraft.platform.mcp.domain.McpConfig;
+import com.nexumcraft.platform.mcp.domain.McpResource;
+import com.nexumcraft.platform.mcp.domain.McpResourceDraft;
+import com.nexumcraft.platform.mcp.domain.McpResourceVersion;
+import com.nexumcraft.platform.mcp.domain.McpTransportType;
+import com.nexumcraft.platform.mcp.repository.McpPlatformRevisionRepository;
+import com.nexumcraft.platform.mcp.repository.McpResourceRepository;
+import com.nexumcraft.platform.mcp.repository.McpResourceVersionRepository;
+import com.nexumcraft.platform.mcp.web.McpReviewDecision;
+import com.nexumcraft.platform.mcp.web.McpReviewRequest;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+/**
+ * MCP 管理服务的平台范围和审核闭环测试。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+@ExtendWith(MockitoExtension.class)
+class McpManagementServiceTest {
+    @Mock private McpResourceRepository resourceRepository;
+    @Mock private McpResourceVersionRepository versionRepository;
+    @Mock private McpPlatformRevisionRepository revisionRepository;
+    @Mock private AuditLogWriter auditLogWriter;
+
+    private McpManagementService service;
+    private AuthenticatedUser actor;
+    private UUID resourceId;
+
+    /** 准备 MCP 管理服务和平台主体。 */
+    @BeforeEach
+    void setUp() throws Exception {
+        service = new McpManagementService(resourceRepository, versionRepository,
+                revisionRepository, new McpConfigValidator(), new ObjectMapper(), auditLogWriter);
+        actor = new AuthenticatedUser(UUID.randomUUID(), "platform-a", "admin", Set.of(), Set.of());
+        resourceId = UUID.randomUUID();
+    }
+
+    /** 审核通过会自动启用资源，并推进平台 revision。 */
+    @Test
+    void approveMakesResourceGloballyActive() throws Exception {
+        McpResource resource = resource();
+        McpResourceVersion version = version(resource);
+        when(resourceRepository.findByPlatformIdAndIdForUpdate("platform-a", resourceId))
+                .thenReturn(Optional.of(resource));
+        when(versionRepository.findByResourceIdAndVersion(null, 1L))
+                .thenReturn(Optional.of(version));
+        when(revisionRepository.findByPlatformId("platform-a")).thenReturn(Optional.empty());
+
+        service.review(actor, resourceId, new McpReviewRequest(
+                McpReviewDecision.APPROVE, null, 0));
+
+        assertEquals(com.nexumcraft.platform.mcp.domain.McpReviewStatus.APPROVED,
+                resource.getReviewStatus());
+        assertTrue(resource.isEnabled());
+        verify(revisionRepository).saveAndFlush(any());
+    }
+
+    /** 跨平台资源 ID 读取不到时必须按未找到处理。 */
+    @Test
+    void usesActorPlatformWhenLoadingResource() {
+        when(resourceRepository.findByPlatformIdAndIdForUpdate("platform-a", resourceId))
+                .thenReturn(Optional.empty());
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.nexumcraft.platform.mcp.domain.McpDomainException.class,
+                () -> service.review(actor, resourceId,
+                        new McpReviewRequest(McpReviewDecision.APPROVE, null, 0)));
+    }
+
+    /** 创建待审核 MCP 资源样本。 */
+    private McpResource resource() {
+        McpConfig config = new McpConfig("weather", "tools", McpTransportType.HTTP,
+                "https://example.com/mcp", Map.of(), "", List.of(), "", Map.of());
+        McpResourceDraft draft = new McpResourceDraft(config, "mcp.json", "application/json",
+                10, "sha", "{\"name\":\"weather\",\"transport\":\"HTTP\",\"url\":\"https://example.com/mcp\"}");
+        return McpResource.create("platform-a", draft);
+    }
+
+    /** 创建与资源关联的当前版本样本。 */
+    private McpResourceVersion version(McpResource resource) {
+        McpConfig config = new McpConfig("weather", "tools", McpTransportType.HTTP,
+                "https://example.com/mcp", Map.of(), "", List.of(), "", Map.of());
+        McpResourceDraft draft = new McpResourceDraft(config, "mcp.json", "application/json",
+                10, "sha", "{\"name\":\"weather\",\"transport\":\"HTTP\",\"url\":\"https://example.com/mcp\"}");
+        return McpResourceVersion.create(resource, 1, draft);
+    }
+}
