@@ -98,7 +98,7 @@ public class McpManagementService {
                 .findByPlatformIdAndNormalizedNameForUpdate(actor.platformId(), normalize(config.name()))
                 .orElseGet(() -> McpResource.create(actor.platformId(), draft));
         if (resource.getId() == null) {
-            resourceRepository.saveAndFlush(resource);
+            resource = resourceRepository.saveAndFlush(resource);
         }
         McpResourceVersion version = appendVersion(resource, draft);
         saveResource(resource, version);
