@@ -1,6 +1,7 @@
 package com.nexumcraft.platform.mcp.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import com.nexumcraft.platform.mcp.repository.McpResourceRepository;
 import com.nexumcraft.platform.mcp.repository.McpResourceVersionRepository;
 import com.nexumcraft.platform.mcp.web.McpReviewDecision;
 import com.nexumcraft.platform.mcp.web.McpReviewRequest;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -86,6 +88,39 @@ class McpManagementServiceTest {
                 com.nexumcraft.platform.mcp.domain.McpDomainException.class,
                 () -> service.review(actor, resourceId,
                         new McpReviewRequest(McpReviewDecision.APPROVE, null, 0)));
+    }
+
+    /**
+     * 重新上传已删除资源时复用逻辑资源并创建新的待审核版本。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Test
+    void reuploadRestoresDeletedResourceInsteadOfCreatingDuplicateName() {
+        McpResource resource = resource();
+        resource.approve("reviewer");
+        resource.disable();
+        resource.delete();
+        McpResourceVersion previousVersion = version(resource);
+        when(resourceRepository.findByPlatformIdAndNormalizedNameForUpdate(
+                "platform-a", "weather")).thenReturn(Optional.of(resource));
+        when(versionRepository.countByResourceId(null)).thenReturn(1L);
+        when(versionRepository.findByResourceIdOrderByVersionDesc(null))
+                .thenReturn(List.of(previousVersion));
+        when(revisionRepository.findByPlatformId("platform-a")).thenReturn(Optional.empty());
+
+        service.upload(actor, "weather.json", "application/json", """
+                {"name":"weather","description":"tools","transport":"HTTP",
+                 "url":"https://example.com/mcp"}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        assertFalse(resource.isDeleted());
+        assertEquals(2L, resource.getCurrentVersion());
+        assertEquals(com.nexumcraft.platform.mcp.domain.McpReviewStatus.PENDING,
+                resource.getReviewStatus());
+        assertFalse(resource.isEnabled());
+        verify(versionRepository).saveAndFlush(any());
     }
 
     /** 创建待审核 MCP 资源样本。 */
