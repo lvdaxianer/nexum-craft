@@ -104,7 +104,7 @@ describe('marketplace pages', () => {
     })
     await flushPromises()
     await wrapper.get('[data-testid="mcp-upload-button"]').trigger('click')
-    const input = wrapper.get('[data-testid="mcp-upload-input"]')
+    const input = wrapper.get('[data-testid="mcp-upload-upload"] input[type="file"]')
     Object.defineProperty(input.element, 'files', { value: [new File(['{}'], 'weather.json', { type: 'application/json' })] })
     await input.trigger('change')
     await wrapper.get('[data-testid="mcp-upload-form"]').trigger('submit')
@@ -112,6 +112,8 @@ describe('marketplace pages', () => {
 
     expect(upload).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="mcp-upload-dialog"]').attributes('data-testid')).toBe('mcp-upload-dialog')
+    expect(wrapper.findAll('.el-drawer').length).toBeGreaterThan(0)
+    expect(wrapper.find('.el-dialog').exists()).toBe(false)
     expect(wrapper.get('[data-testid="mcp-upload-file-summary"]').text()).toContain('weather.json')
     expect(wrapper.get('[data-testid="mcp-upload-error"]').text()).toContain('配置校验失败')
   })
@@ -122,6 +124,8 @@ describe('marketplace pages', () => {
     await vi.waitFor(() => expect(wrapper.get('[data-testid="mcp-approve-mcp-repo"]').attributes('data-testid')).toBe('mcp-approve-mcp-repo'))
 
     await wrapper.get('[data-testid="mcp-approve-mcp-repo"]').trigger('click')
+    expect(wrapper.findAll('.el-drawer').length).toBeGreaterThan(0)
+    expect(wrapper.find('.el-dialog').exists()).toBe(false)
     await wrapper.get('[data-testid="mcp-review-dialog"] form').trigger('submit')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.get('[data-testid="mcp-card-mcp-repo"]').text()).toContain('平台全局可用'))

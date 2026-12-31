@@ -1066,6 +1066,8 @@ export const en: Record<string, string> = {
   'mk.mcpUploadTitle': 'Upload MCP configuration',
   'mk.mcpUploadHint': 'Upload a JSON, YAML, or YML configuration. It enters platform review and becomes available to every Agent after approval.',
   'mk.mcpChooseFile': 'Choose configuration file',
+  'mk.mcpDropPrefix': 'Drag a JSON or YAML file here, or',
+  'mk.mcpFileTip': 'Supports .json, .yaml, and .yml files up to 256 KB',
   'mk.mcpFileTypeInvalid': 'Only JSON, YAML, or YML configuration files are supported.',
   'mk.mcpFileTooLarge': 'The configuration file cannot exceed 256 KB.',
   'mk.mcpSubmit': 'Submit for review',

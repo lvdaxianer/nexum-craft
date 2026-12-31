@@ -1066,6 +1066,8 @@ export const zh: Record<string, string> = {
   'mk.mcpUploadTitle': '上传 MCP 配置',
   'mk.mcpUploadHint': '上传 JSON、YAML 或 YML 配置文件。提交后进入平台审核，审核通过后自动接入所有 Agent。',
   'mk.mcpChooseFile': '选择配置文件',
+  'mk.mcpDropPrefix': '拖拽 JSON / YAML 文件到这里，或',
+  'mk.mcpFileTip': '支持 .json、.yaml、.yml，文件大小不超过 256 KB',
   'mk.mcpFileTypeInvalid': '仅支持 JSON、YAML 或 YML 配置文件。',
   'mk.mcpFileTooLarge': '配置文件不能超过 256 KB。',
   'mk.mcpSubmit': '提交审核',

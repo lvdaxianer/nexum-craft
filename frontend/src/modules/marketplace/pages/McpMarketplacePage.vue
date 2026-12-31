@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton, ElDialog, ElInput, ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElDrawer, ElForm, ElIcon, ElInput, ElMessage, ElMessageBox, ElUpload } from 'element-plus'
+import { UploadFilled } from '@element-plus/icons-vue'
+import type { UploadFile, UploadRawFile } from 'element-plus'
 import ListEmpty from '@/components/feedback/ListEmpty.vue'
 import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { notifyError } from '@/utils/notify'
@@ -28,6 +30,7 @@ const reviewDecision = shallowRef<McpReviewDecision>('APPROVE')
 const reviewComment = shallowRef('')
 const reviewError = shallowRef('')
 const MAX_MCP_FILE_BYTES = 256 * 1024
+const uploadRef = useTemplateRef<{ clearFiles: () => void; handleStart: (rawFile: UploadRawFile) => void }>('uploadRef')
 const reviewTarget = computed(() => reviewTargetId.value ? store.findMcp(reviewTargetId.value) : undefined)
 const isReviewSubmitting = computed(() => reviewTarget.value ? Boolean(mcpPendingActions.value[reviewTarget.value.id]) : false)
 
@@ -39,15 +42,24 @@ function isGlobalAvailable(resource: McpResource): boolean { return resource.sta
 async function loadCurrentStatus(): Promise<void> { await store.loadMcps(activeStatus.value === 'ALL' ? {} : { status: activeStatus.value }) }
 async function selectStatus(status: StatusFilter): Promise<void> { if (activeStatus.value === status) return; activeStatus.value = status; await loadCurrentStatus() }
 
-function openUpload(): void { uploadError.value = ''; selectedFile.value = null; uploadOpen.value = true }
-function closeUpload(): void { if (mcpUploadPending.value) return; uploadOpen.value = false; selectedFile.value = null; uploadError.value = '' }
-function handleFileChange(event: Event): void {
-  const file = (event.target as HTMLInputElement).files?.[0] ?? null
+function openUpload(): void { uploadError.value = ''; selectedFile.value = null; uploadRef.value?.clearFiles(); uploadOpen.value = true }
+function closeUpload(): void { if (mcpUploadPending.value) return; uploadOpen.value = false; selectedFile.value = null; uploadError.value = ''; uploadRef.value?.clearFiles() }
+function handleFileChange(uploadFile: UploadFile): void {
+  const file = uploadFile.raw ?? null
   const extension = file?.name.toLowerCase().split('.').pop()
-  if (file && !['json', 'yaml', 'yml'].includes(extension ?? '')) { selectedFile.value = null; uploadError.value = t('mk.mcpFileTypeInvalid'); return }
-  if (file && file.size > MAX_MCP_FILE_BYTES) { selectedFile.value = null; uploadError.value = t('mk.mcpFileTooLarge'); return }
+  if (file && !['json', 'yaml', 'yml'].includes(extension ?? '')) { selectedFile.value = null; uploadError.value = t('mk.mcpFileTypeInvalid'); uploadRef.value?.clearFiles(); return }
+  if (file && file.size > MAX_MCP_FILE_BYTES) { selectedFile.value = null; uploadError.value = t('mk.mcpFileTooLarge'); uploadRef.value?.clearFiles(); return }
   selectedFile.value = file
   uploadError.value = ''
+}
+function handleFileExceed(files: File[]): void {
+  uploadRef.value?.clearFiles()
+  if (files[0]) uploadRef.value?.handleStart(files[0] as UploadRawFile)
+}
+function removeSelectedFile(): void { selectedFile.value = null; uploadError.value = ''; uploadRef.value?.clearFiles() }
+function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`
+  return `${Math.max(1, Math.round(size / 1024))} KB`
 }
 
 async function submitUpload(): Promise<void> {
@@ -106,12 +118,37 @@ async function remove(resource: McpResource): Promise<void> {
       </article>
     </div>
 
-    <ElDialog v-model="uploadOpen" :teleported="false" :title="t('mk.mcpUploadTitle')" width="min(92vw, 32rem)" :close-on-click-modal="false" :close-on-press-escape="!mcpUploadPending" :show-close="!mcpUploadPending" :before-close="closeUpload" data-testid="mcp-upload-dialog">
-      <form data-testid="mcp-upload-form" @submit.prevent="submitUpload"><p class="dialog-description">{{ t('mk.mcpUploadHint') }}</p><label class="file-picker"><span>{{ t('mk.mcpChooseFile') }}</span><input data-testid="mcp-upload-input" type="file" accept=".json,.yaml,.yml,application/json,text/yaml" :disabled="mcpUploadPending" @change="handleFileChange"></label><div v-if="selectedFile" class="file-summary" data-testid="mcp-upload-file-summary"><strong>{{ selectedFile.name }}</strong><span>{{ Math.max(1, Math.round(selectedFile.size / 1024)) }} KB</span></div><p v-if="uploadError" class="form-error" role="alert" data-testid="mcp-upload-error">{{ uploadError }}</p><div class="dialog-actions"><ElButton :disabled="mcpUploadPending" @click="closeUpload">{{ t('common.cancel') }}</ElButton><ElButton type="primary" native-type="submit" :loading="mcpUploadPending" :disabled="mcpUploadPending || !selectedFile" data-testid="mcp-upload-submit">{{ mcpUploadPending ? t('mk.mcpUploading') : t('mk.mcpSubmit') }}</ElButton></div></form>
-    </ElDialog>
-    <ElDialog :model-value="Boolean(reviewTarget)" :teleported="false" :title="reviewDecision === 'APPROVE' ? t('mk.mcpReviewApproveTitle') : t('mk.mcpReviewRejectTitle')" width="min(92vw, 32rem)" :close-on-click-modal="false" :show-close="!isReviewSubmitting" :before-close="closeReview" data-testid="mcp-review-dialog" @update:model-value="(open) => { if (!open) closeReview() }">
-      <form @submit.prevent="submitReview"><p class="dialog-description">{{ reviewDecision === 'APPROVE' ? t('mk.mcpReviewApproveDesc') : t('mk.mcpReviewRejectDesc') }}</p><ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="t('mk.mcpReviewCommentPlaceholder')" :disabled="isReviewSubmitting" data-testid="mcp-review-comment" /><p v-if="reviewError" class="form-error" role="alert">{{ reviewError }}</p><div class="dialog-actions"><ElButton :disabled="isReviewSubmitting" @click="closeReview">{{ t('common.cancel') }}</ElButton><ElButton type="primary" native-type="submit" :loading="isReviewSubmitting" :disabled="isReviewSubmitting" data-testid="mcp-review-submit">{{ t('common.confirm') }}</ElButton></div></form>
-    </ElDialog>
+    <ElDrawer v-model="uploadOpen" class="mcp-drawer" :teleported="false" destroy-on-close :title="t('mk.mcpUploadTitle')" size="min(100%, 36rem)" :close-on-click-modal="false" :close-on-press-escape="!mcpUploadPending" :show-close="!mcpUploadPending" :before-close="closeUpload" data-testid="mcp-upload-dialog">
+      <ElForm id="mcp-upload-form" data-testid="mcp-upload-form" label-position="top" @submit.prevent="submitUpload">
+        <p class="dialog-description">{{ t('mk.mcpUploadHint') }}</p>
+        <div class="upload-field">
+          <span class="upload-label">{{ t('mk.mcpChooseFile') }} <em aria-hidden="true">*</em></span>
+          <ElUpload ref="uploadRef" data-testid="mcp-upload-upload" drag :auto-upload="false" :limit="1" accept=".json,.yaml,.yml,application/json,text/yaml" :show-file-list="false" :disabled="mcpUploadPending" :on-change="handleFileChange" :on-exceed="handleFileExceed">
+            <ElIcon class="upload-icon"><UploadFilled /></ElIcon>
+            <div class="upload-copy">{{ t('mk.mcpDropPrefix') }} <em>{{ t('mk.uploadDropClick') }}</em></div>
+            <div class="upload-hint">{{ t('mk.mcpFileTip') }}</div>
+          </ElUpload>
+        </div>
+        <div v-if="selectedFile" class="file-summary" data-testid="mcp-upload-file-summary">
+          <span class="file-summary__meta"><strong>{{ selectedFile.name }}</strong><small>{{ formatFileSize(selectedFile.size) }}</small></span>
+          <ElButton text :disabled="mcpUploadPending" :aria-label="t('mk.removeFileAria')" @click="removeSelectedFile">{{ t('mk.remove') }}</ElButton>
+        </div>
+        <p v-if="uploadError" class="form-error" role="alert" data-testid="mcp-upload-error">{{ uploadError }}</p>
+      </ElForm>
+      <template #footer>
+        <div class="drawer-actions"><ElButton :disabled="mcpUploadPending" @click="closeUpload">{{ t('common.cancel') }}</ElButton><ElButton type="primary" native-type="submit" form="mcp-upload-form" :loading="mcpUploadPending" :disabled="mcpUploadPending || !selectedFile" data-testid="mcp-upload-submit">{{ mcpUploadPending ? t('mk.mcpUploading') : t('mk.mcpSubmit') }}</ElButton></div>
+      </template>
+    </ElDrawer>
+    <ElDrawer :model-value="Boolean(reviewTarget)" class="mcp-drawer" :teleported="false" destroy-on-close :title="reviewDecision === 'APPROVE' ? t('mk.mcpReviewApproveTitle') : t('mk.mcpReviewRejectTitle')" size="min(100%, 28rem)" :close-on-click-modal="false" :close-on-press-escape="!isReviewSubmitting" :show-close="!isReviewSubmitting" :before-close="closeReview" data-testid="mcp-review-dialog" @update:model-value="(open) => { if (!open) closeReview() }">
+      <ElForm id="mcp-review-form" label-position="top" @submit.prevent="submitReview">
+        <p class="dialog-description">{{ reviewDecision === 'APPROVE' ? t('mk.mcpReviewApproveDesc') : t('mk.mcpReviewRejectDesc') }}</p>
+        <ElInput v-model="reviewComment" type="textarea" :rows="4" :placeholder="t('mk.mcpReviewCommentPlaceholder')" :disabled="isReviewSubmitting" data-testid="mcp-review-comment" />
+        <p v-if="reviewError" class="form-error" role="alert">{{ reviewError }}</p>
+      </ElForm>
+      <template #footer>
+        <div class="drawer-actions"><ElButton :disabled="isReviewSubmitting" @click="closeReview">{{ t('common.cancel') }}</ElButton><ElButton type="primary" native-type="submit" form="mcp-review-form" :loading="isReviewSubmitting" :disabled="isReviewSubmitting" data-testid="mcp-review-submit">{{ t('common.confirm') }}</ElButton></div>
+      </template>
+    </ElDrawer>
   </section>
 </template>
 
@@ -142,13 +179,23 @@ async function remove(resource: McpResource): Promise<void> {
 .mcp-meta dt { color: var(--color-text-muted); font-size: 0.65rem; }
 .mcp-meta dd { overflow: hidden; margin: 0; color: var(--color-text-secondary); font-size: 0.64rem; text-overflow: ellipsis; white-space: nowrap; }
 .review-comment { min-height: 0 !important; margin: 0.7rem 0 0 !important; padding: 0.55rem 0.65rem; border-radius: var(--radius-sm); background: var(--color-fill); font-size: 0.68rem !important; }
-.resource-actions, .dialog-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
-.resource-actions :deep(.el-button), .dialog-actions :deep(.el-button) { min-height: 2.2rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
-.dialog-actions { justify-content: flex-end; margin-top: 1rem; padding-top: 1rem; }
+.resource-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border); }
+.resource-actions :deep(.el-button) { min-height: 2.2rem; border-radius: var(--radius-sm); font-size: 0.68rem; font-weight: 800; }
+.drawer-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .dialog-description { margin: 0 0 1rem; color: var(--color-text-secondary); font-size: 0.78rem; line-height: 1.6; }
-.file-picker { display: grid; gap: 0.5rem; padding: 1rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-text-secondary); cursor: pointer; font-size: 0.76rem; }
-.file-picker input { width: 100%; font-size: 0.72rem; }
-.file-summary { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.75rem; padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); background: var(--color-fill); color: var(--color-text-secondary); font-size: 0.72rem; }
+.upload-field { display: grid; gap: 0.5rem; }
+.upload-label { color: var(--color-text-secondary); font-size: 0.78rem; font-weight: 600; }
+.upload-label em { color: var(--color-danger); font-style: normal; }
+.upload-field :deep(.el-upload), .upload-field :deep(.el-upload-dragger) { width: 100%; }
+.upload-field :deep(.el-upload-dragger) { padding: 1.35rem 1rem; border-color: var(--color-border-strong); background: var(--color-surface); }
+.upload-field :deep(.el-upload-dragger:hover) { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.upload-icon { margin-bottom: 0.4rem; color: var(--color-accent); font-size: 1.75rem; }
+.upload-copy { color: var(--color-text-primary); font-size: 0.8rem; }
+.upload-copy em { color: var(--color-accent); font-style: normal; font-weight: 700; }
+.upload-hint { margin-top: 0.35rem; color: var(--color-text-muted); font-size: 0.7rem; }
+.file-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.75rem; padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); background: var(--color-fill); color: var(--color-text-secondary); font-size: 0.72rem; }
+.file-summary__meta { display: grid; min-width: 0; gap: 0.2rem; }
+.file-summary__meta small { color: var(--color-text-muted); font-size: 0.68rem; }
 .file-summary strong { overflow: hidden; color: var(--color-text-primary); text-overflow: ellipsis; white-space: nowrap; }
 .form-error { margin: 0.65rem 0 0; color: var(--color-danger); font-size: 0.72rem; }
 @media (max-width: 40rem) { .resource-view__heading { align-items: stretch; flex-direction: column; } .resource-view__heading-actions { justify-content: space-between; } .resource-grid { grid-template-columns: 1fr; } }
