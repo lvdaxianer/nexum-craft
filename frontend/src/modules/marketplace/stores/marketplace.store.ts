@@ -5,8 +5,10 @@ import {
   addSkillToPersonalLibraryRequest,
   createModelRequest,
   cancelGlobalSkillResourceRequest,
+  deleteMcpResourceRequest,
   deleteModelRequest,
   deleteSkillResourceRequest,
+  listMcpResourcesRequest,
   listModelsRequest,
   listPersonalSkillsRequest,
   listSkillResourcesRequest,
@@ -14,31 +16,25 @@ import {
   probeModelRequest,
   reviewSkillResourceRequest,
   reviewSkillVersionRequest,
+  reviewMcpResourceRequest,
   referenceGlobalSkillResourceRequest,
   setCurrentSkillVersionRequest,
   setModelEnabledRequest,
+  setMcpResourceEnabledRequest,
   setSkillResourceEnabledRequest,
   setSkillResourcePublicationRequest,
   removeSkillFromPersonalLibraryRequest,
   updateModelRequest,
   uploadSkillResourceRequest,
   uploadPersonalSkillResourceRequest,
+  uploadMcpResourceRequest,
 } from '../api'
 import { modelFixtures } from '@/mock/fixtures/marketplace.fixture'
 import type { SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillReviewTab, SkillUploadInput, SkillVersion } from '../skill.types'
+import type { McpEnabledInput, McpListQuery, McpResource, McpReviewInput } from '../mcp.types'
 import { translate } from '@/i18n'
 
 export type MarketplaceTab = 'skill' | 'mcp' | 'model'
-
-export interface McpRecord {
-  id: string
-  name: string
-  description: string
-  endpoint: string
-  authorized: boolean
-  scope: string
-  tools: number
-}
 
 export interface ModelRecord {
   id: string
@@ -118,12 +114,6 @@ interface SkillVersionState {
 const MODEL_CONTEXT_MIN = 1
 const MODEL_OUTPUT_MIN = 1
 
-const seedMcps: McpRecord[] = [
-  { id: 'mcp-git', get name() { return translate('mk.mcpGitName') }, get description() { return translate('mk.mcpGitDesc') }, endpoint: 'mcp://git.internal', authorized: true, get scope() { return translate('mk.mcpScopePlatform') }, tools: 8 },
-  { id: 'mcp-files', get name() { return translate('mk.mcpFilesName') }, get description() { return translate('mk.mcpFilesDesc') }, endpoint: 'mcp://workspace-files', authorized: true, get scope() { return translate('mk.mcpScopeWorkspace') }, tools: 12 },
-  { id: 'mcp-ci', get name() { return translate('mk.mcpCiName') }, get description() { return translate('mk.mcpCiDesc') }, endpoint: 'mcp://ci.internal', authorized: false, get scope() { return translate('mk.mcpScopeProject') }, tools: 6 },
-]
-
 /**
  * 规范化模型表单数据。
  *
@@ -200,12 +190,17 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
   const personalSyncState = shallowRef<'unknown' | 'synced' | 'stale'>('unknown')
   const personalSkillVersion = shallowRef(0)
   const skillVersions = reactive<Record<string, SkillVersionState>>({})
-  const mcpState = shallowRef([...seedMcps])
+  const mcpState = shallowRef<McpResource[]>([])
+  const mcpLoading = shallowRef(false)
+  const mcpError = shallowRef('')
+  const mcpPendingActions = shallowRef<Record<string, boolean>>({})
+  const mcpUploadPending = shallowRef(false)
   const modelState = shallowRef<ModelRecord[]>(isHttpApiMode ? [] : [...modelFixtures])
   const modelLoading = shallowRef(false)
   const modelError = shallowRef('')
   let modelRevision = 0
   let personalSkillsRevision = 0
+  let mcpRevision = 0
   const skillRevision: Record<'reviewed' | 'pending', number> = { reviewed: 0, pending: 0 }
 
   function tabKey(tab: SkillReviewTab): 'reviewed' | 'pending' {
@@ -467,8 +462,76 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     removeSkillRecord(id)
   }
 
-  function setMcpAuthorized(id: string, authorized: boolean) {
-    mcpState.value = mcpState.value.map((mcp) => mcp.id === id ? { ...mcp, authorized } : mcp)
+  function findMcp(id: string): McpResource | undefined {
+    return mcpState.value.find((mcp) => mcp.id === id)
+  }
+
+  function mergeMcpRecord(record: McpResource): void {
+    const existing = mcpState.value.some((mcp) => mcp.id === record.id)
+    mcpState.value = existing
+      ? mcpState.value.map((mcp) => mcp.id === record.id ? record : mcp)
+      : [record, ...mcpState.value]
+  }
+
+  async function loadMcps(query: McpListQuery = {}): Promise<void> {
+    const revision = ++mcpRevision
+    mcpLoading.value = true
+    mcpError.value = ''
+    try {
+      const result = await listMcpResourcesRequest(query)
+      if (revision === mcpRevision) mcpState.value = result.items
+    } catch (error) {
+      if (revision === mcpRevision) mcpError.value = error instanceof Error ? error.message : translate('mk.mcpLoadFailed')
+    } finally {
+      if (revision === mcpRevision) mcpLoading.value = false
+    }
+  }
+
+  async function withMcpAction<T>(id: string, action: () => Promise<T>): Promise<T> {
+    if (mcpPendingActions.value[id]) throw new Error(translate('mk.mcpActionPending'))
+    mcpPendingActions.value = { ...mcpPendingActions.value, [id]: true }
+    try {
+      return await action()
+    } finally {
+      const next = { ...mcpPendingActions.value }
+      delete next[id]
+      mcpPendingActions.value = next
+    }
+  }
+
+  async function uploadMcp(file: File): Promise<McpResource> {
+    if (mcpUploadPending.value) throw new Error(translate('mk.mcpUploadPending'))
+    mcpUploadPending.value = true
+    try {
+      const record = await uploadMcpResourceRequest(file)
+      mergeMcpRecord(record)
+      return record
+    } finally {
+      mcpUploadPending.value = false
+    }
+  }
+
+  async function reviewMcp(id: string, input: McpReviewInput): Promise<McpResource> {
+    const target = findMcp(id)
+    if (!target) throw new Error(translate('mk.mcpNotFound'))
+    const record = await withMcpAction(id, () => reviewMcpResourceRequest(id, input))
+    mergeMcpRecord(record)
+    return record
+  }
+
+  async function setMcpEnabled(id: string, input: McpEnabledInput): Promise<McpResource> {
+    const target = findMcp(id)
+    if (!target) throw new Error(translate('mk.mcpNotFound'))
+    const record = await withMcpAction(id, () => setMcpResourceEnabledRequest(id, input))
+    mergeMcpRecord(record)
+    return record
+  }
+
+  async function removeMcp(id: string): Promise<void> {
+    const target = findMcp(id)
+    if (!target) throw new Error(translate('mk.mcpNotFound'))
+    await withMcpAction(id, () => deleteMcpResourceRequest(id, target.resourceLockVersion))
+    mcpState.value = mcpState.value.filter((mcp) => mcp.id !== id)
   }
 
   async function loadModels(): Promise<void> {
@@ -574,5 +637,5 @@ export const useMarketplaceStore = defineStore('marketplace', () => {
     modelState.value = modelState.value.filter((model) => model.id !== id)
   }
 
-  return { addSkillToPersonalLibrary, advancePersonalSkillVersion, cancelSkillGlobalReference, createModel, findModel, findPersonalSkill, findSkill, isSkillInPersonalLibrary, loadModels, loadPersonalSkills, loadSkillVersions, loadSkills, markPersonalSkillsSynced, mcpState, modelError, modelLoading, modelState, personalSkillVersion, personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending, probeModel, referenceSkillGlobally, removeModel, removeSkill, removeSkillFromPersonalLibrary, reviewSkill, reviewSkillVersion, setMcpAuthorized, setPersonalSkillVersion, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadPersonalSkill, uploadSkill }
+  return { addSkillToPersonalLibrary, advancePersonalSkillVersion, cancelSkillGlobalReference, createModel, findMcp, findModel, findPersonalSkill, findSkill, isSkillInPersonalLibrary, loadMcps, loadModels, loadPersonalSkills, loadSkillVersions, loadSkills, markPersonalSkillsSynced, mcpError, mcpLoading, mcpPendingActions, mcpState, mcpUploadPending, modelError, modelLoading, modelState, personalSkillVersion, personalSkills, personalSkillsError, personalSkillsLoading, personalSyncState, personalUploadPending, probeModel, referenceSkillGlobally, removeMcp, removeModel, removeSkill, removeSkillFromPersonalLibrary, reviewMcp, reviewSkill, reviewSkillVersion, setMcpEnabled, setPersonalSkillVersion, setModelEnabled, setSkillCurrentVersion, setSkillEnabled, setSkillPublication, skillPendingActions, skillTabs, skillVersions, updateModel, uploadMcp, uploadPersonalSkill, uploadSkill }
 })

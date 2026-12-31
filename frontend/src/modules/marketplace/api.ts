@@ -2,6 +2,7 @@ import { apiClient } from '@/api'
 import type { PageResult } from '@/api/pagination'
 import type { ModelFormValues, ModelRecord, ModelType } from './stores/marketplace.store'
 import type { SkillCurrentVersionInput, SkillEnabledInput, SkillGlobalReferenceInput, SkillListQuery, SkillPublicationInput, SkillResource, SkillReviewInput, SkillUploadInput, SkillVersion, SkillVersionListQuery } from './skill.types'
+import type { McpEnabledInput, McpListQuery, McpResource, McpReviewInput } from './mcp.types'
 
 export interface BackendSkillResource extends Omit<SkillResource, 'id' | 'tags'> {
   id: string
@@ -14,6 +15,10 @@ interface BackendSkillVersion extends Omit<SkillVersion, 'id' | 'skillId'> {
 }
 
 interface BackendModelRecord extends Omit<ModelRecord, 'id'> {
+  id: string
+}
+
+interface BackendMcpResource extends Omit<McpResource, 'id'> {
   id: string
 }
 
@@ -56,6 +61,38 @@ function normalizeSkillVersion(version: BackendSkillVersion): SkillVersion {
 
 function normalizeSkillVersionPage(response: PageResult<BackendSkillVersion>): PageResult<SkillVersion> {
   return { ...response, items: response.items.map(normalizeSkillVersion) }
+}
+
+function normalizeMcp(resource: BackendMcpResource): McpResource {
+  return { ...resource, id: String(resource.id), resourceLockVersion: Number(resource.resourceLockVersion) }
+}
+
+function normalizeMcpPage(response: PageResult<BackendMcpResource>): PageResult<McpResource> {
+  return { ...response, items: response.items.map(normalizeMcp) }
+}
+
+export function listMcpResourcesRequest(query: McpListQuery = {}): Promise<PageResult<McpResource>> {
+  return apiClient.get<PageResult<BackendMcpResource>>('/mcps', {
+    query: { status: query.status, keyword: query.keyword, page: query.page ?? 1, pageSize: query.pageSize ?? 20 },
+  }).then(normalizeMcpPage)
+}
+
+export function uploadMcpResourceRequest(file: File): Promise<McpResource> {
+  const form = new FormData()
+  form.set('file', file)
+  return apiClient.post<BackendMcpResource, FormData>('/mcps', form).then(normalizeMcp)
+}
+
+export function reviewMcpResourceRequest(id: string, input: McpReviewInput): Promise<McpResource> {
+  return apiClient.post<BackendMcpResource, McpReviewInput>(`/mcps/${encodeURIComponent(id)}/review`, input).then(normalizeMcp)
+}
+
+export function setMcpResourceEnabledRequest(id: string, input: McpEnabledInput): Promise<McpResource> {
+  return apiClient.post<BackendMcpResource, McpEnabledInput>(`/mcps/${encodeURIComponent(id)}/enabled`, input).then(normalizeMcp)
+}
+
+export function deleteMcpResourceRequest(id: string, resourceLockVersion: number): Promise<null> {
+  return apiClient.delete<null>(`/mcps/${encodeURIComponent(id)}`, { query: { resourceLockVersion } })
 }
 
 export function listSkillResourcesRequest(query: SkillListQuery = {}): Promise<PageResult<SkillResource>> {

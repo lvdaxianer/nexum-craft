@@ -16,12 +16,14 @@ import { dashboardActivityFixtures, dashboardProjectFixtures, dashboardStatsFixt
 import { organizationDepartmentFixtures, organizationRoleFixtures, organizationUserFixtures } from '../fixtures/organization.fixture'
 import { projectFixtures } from '../fixtures/project.fixture'
 import { workspaceFixtures, workspaceSnapshotFixtures } from '../fixtures/workspace.fixture'
-import { modelFixtures } from '../fixtures/marketplace.fixture'
+import { mcpFixtures, modelFixtures } from '../fixtures/marketplace.fixture'
 import { createDashboardHandlers } from './dashboard.handlers'
 import { createOrganizationHandlers } from './organization.handlers'
 import { createAuthHandlers } from './auth.handlers'
 import { createSessionMonitorHandlers } from './session-monitor.handlers'
 import { createAuditHandlers } from './audit.handlers'
+import { paginate } from './pagination'
+import type { McpResource } from '@/modules/marketplace/mcp.types'
 const PROJECT_PATH = /^\/projects$/
 const PROJECT_OPTIONS_PATH = /^\/projects\/options$/
 const PROJECT_SUMMARY_PATH = /^\/projects\/summary$/
@@ -60,6 +62,10 @@ const MODEL_PATH = /^\/models$/
 const MODEL_ID_PATH = /^\/models\/([^/]+)$/
 const MODEL_ENABLED_PATH = /^\/models\/([^/]+)\/enabled$/
 const MODEL_PROBE_PATH = /^\/models\/([^/]+)\/probe$/
+const MCP_PATH = /^\/mcps$/
+const MCP_ID_PATH = /^\/mcps\/([^/]+)$/
+const MCP_REVIEW_PATH = /^\/mcps\/([^/]+)\/review$/
+const MCP_ENABLED_PATH = /^\/mcps\/([^/]+)\/enabled$/
 const PLATFORM_ROOT_STATUS_PATH = /^\/platform\/root-status$/
 const PLATFORM_SETTINGS_PATH = /^\/platform\/settings$/
 const QUICK_SESSION_PATH = /^\/sessions$/
@@ -111,6 +117,7 @@ export interface MockDatabase {
   snapshots: WorkspaceSnapshot[]
   codingFilesByWorkspace: Record<string, CodingFile[]>
   models: ModelRecord[]
+  mcps: McpResource[]
   personalSkills: SkillResource[]
   personalSkillVersion: number
   personalSkillFingerprints: Record<string, string>
@@ -227,6 +234,74 @@ function ensureModelInput(
   }
   const duplicate = database.models.some((model) => model.id !== currentId && model.model.toLowerCase() === input.model.toLowerCase())
   if (duplicate) throw new ApiError(409, 'CONFLICT', '模型标识已存在')
+}
+
+function mcpId(request: ApiRequest, pattern: RegExp): string {
+  return getPathMatch(request.path, pattern)?.[1] ?? ''
+}
+
+function ensureMcp(database: MockDatabase, id: string): McpResource {
+  const mcp = database.mcps.find((item) => item.id === id)
+  if (!mcp) throw new ApiError(404, 'MCP_NOT_FOUND', 'MCP 不存在')
+  return mcp
+}
+
+function handleListMcps(request: ApiRequest, database: MockDatabase) {
+  const status = String(request.query?.status ?? '').trim()
+  const keyword = String(request.query?.keyword ?? '').trim().toLowerCase()
+  const filtered = database.mcps.filter((mcp) => (!status || mcp.status === status)
+    && (!keyword || `${mcp.name} ${mcp.description}`.toLowerCase().includes(keyword)))
+  return paginate(filtered.map(clone), request)
+}
+
+function handleUploadMcp(request: ApiRequest, database: MockDatabase): McpResource {
+  const form = request.body instanceof FormData ? request.body : null
+  const file = form?.get('file') as File | null
+  if (!file) throw new ApiError(400, 'MCP_FILE_REQUIRED', '请选择 MCP 配置文件')
+  const now = new Date().toISOString()
+  const record: McpResource = {
+    id: createId('mcp'), name: file.name.replace(/\.(json|ya?ml)$/i, '') || '未命名 MCP',
+    description: '等待平台管理员审核的 MCP 配置。', transport: file.name.toLowerCase().endsWith('.yaml') || file.name.toLowerCase().endsWith('.yml') ? 'HTTP' : 'HTTP',
+    status: 'PENDING', currentVersion: 1, resourceLockVersion: 0, enabled: false, reviewComment: null,
+    createdAt: now, updatedAt: now,
+  }
+  database.mcps = [record, ...database.mcps]
+  return clone(record)
+}
+
+function handleReviewMcp(request: ApiRequest, database: MockDatabase): McpResource {
+  const mcp = ensureMcp(database, mcpId(request, MCP_REVIEW_PATH))
+  const input = readBody<{ decision?: 'APPROVE' | 'REJECT'; comment?: string; resourceLockVersion?: number }>(request)
+  if (input.resourceLockVersion !== mcp.resourceLockVersion) throw new ApiError(409, 'MCP_VERSION_CONFLICT', 'MCP 已被其他管理员更新，请刷新后重试')
+  if (input.decision !== 'APPROVE' && input.decision !== 'REJECT') throw new ApiError(400, 'MCP_REVIEW_INVALID', '审核决定无效')
+  mcp.status = input.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED'
+  mcp.enabled = input.decision === 'APPROVE'
+  mcp.reviewComment = input.comment?.trim() || null
+  mcp.resourceLockVersion += 1
+  mcp.updatedAt = new Date().toISOString()
+  return clone(mcp)
+}
+
+function handleSetMcpEnabled(request: ApiRequest, database: MockDatabase): McpResource {
+  const mcp = ensureMcp(database, mcpId(request, MCP_ENABLED_PATH))
+  const input = readBody<{ enabled?: boolean; resourceLockVersion?: number }>(request)
+  if (input.resourceLockVersion !== mcp.resourceLockVersion) throw new ApiError(409, 'MCP_VERSION_CONFLICT', 'MCP 已被其他管理员更新，请刷新后重试')
+  if (mcp.status !== 'APPROVED' && mcp.status !== 'DISABLED') throw new ApiError(409, 'MCP_NOT_REVIEWED', '只有审核通过的 MCP 才能启停')
+  mcp.enabled = Boolean(input.enabled)
+  mcp.status = mcp.enabled ? 'APPROVED' : 'DISABLED'
+  mcp.resourceLockVersion += 1
+  mcp.updatedAt = new Date().toISOString()
+  return clone(mcp)
+}
+
+function handleDeleteMcp(request: ApiRequest, database: MockDatabase): null {
+  const id = mcpId(request, MCP_ID_PATH)
+  const mcp = ensureMcp(database, id)
+  const version = Number(request.query?.resourceLockVersion)
+  if (version !== mcp.resourceLockVersion) throw new ApiError(409, 'MCP_VERSION_CONFLICT', 'MCP 已被其他管理员更新，请刷新后重试')
+  if (mcp.enabled) throw new ApiError(409, 'MCP_ENABLED', '请先停用 MCP 再删除')
+  database.mcps = database.mcps.filter((item) => item.id !== id)
+  return null
 }
 
 function handleListModels(request: ApiRequest, database: MockDatabase) {
@@ -376,6 +451,7 @@ export function createMockDatabase(): MockDatabase {
     snapshots: clone(workspaceSnapshotFixtures),
     codingFilesByWorkspace: clone(codingFilesByWorkspace),
     models: clone(modelFixtures),
+    mcps: clone(mcpFixtures),
     personalSkills: [],
     personalSkillVersion: 1,
     personalSkillFingerprints: {},
@@ -1756,6 +1832,11 @@ export function createCoreHandlers(): MockRoute[] {
     { method: 'DELETE', pattern: MODEL_ID_PATH, handler: handleDeleteModel },
     { method: 'POST', pattern: MODEL_ENABLED_PATH, handler: handleSetModelEnabled },
     { method: 'POST', pattern: MODEL_PROBE_PATH, handler: handleProbeModel },
+    { method: 'GET', pattern: MCP_PATH, handler: handleListMcps },
+    { method: 'POST', pattern: MCP_PATH, handler: handleUploadMcp },
+    { method: 'POST', pattern: MCP_REVIEW_PATH, handler: handleReviewMcp },
+    { method: 'POST', pattern: MCP_ENABLED_PATH, handler: handleSetMcpEnabled },
+    { method: 'DELETE', pattern: MCP_ID_PATH, handler: handleDeleteMcp },
     { method: 'GET', pattern: PLATFORM_ROOT_STATUS_PATH, handler: getPlatformRootStatus },
     { method: 'GET', pattern: PLATFORM_SETTINGS_PATH, handler: getPlatformSettings },
     { method: 'PUT', pattern: PLATFORM_SETTINGS_PATH, handler: updatePlatformSettings },
