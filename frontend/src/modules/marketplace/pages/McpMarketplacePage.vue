@@ -9,6 +9,7 @@ import ListSkeleton from '@/components/feedback/ListSkeleton.vue'
 import { notifyError } from '@/utils/notify'
 import { useI18n } from '@/i18n'
 import { useMarketplaceStore } from '../stores/marketplace.store'
+import { buildMcpExamples } from '../mcp-examples'
 import type { McpReviewDecision, McpReviewStatus, McpResource } from '../mcp.types'
 
 const { t } = useI18n()
@@ -31,6 +32,9 @@ const reviewComment = shallowRef('')
 const reviewError = shallowRef('')
 const MAX_MCP_FILE_BYTES = 256 * 1024
 const uploadRef = useTemplateRef<{ clearFiles: () => void; handleStart: (rawFile: UploadRawFile) => void }>('uploadRef')
+const examplePresets = computed(() => buildMcpExamples(t))
+const activeExampleId = shallowRef('playwright-headless')
+const activeExample = computed(() => examplePresets.value.find((item) => item.id === activeExampleId.value) ?? examplePresets.value[0])
 const reviewTarget = computed(() => reviewTargetId.value ? store.findMcp(reviewTargetId.value) : undefined)
 const isReviewSubmitting = computed(() => reviewTarget.value ? Boolean(mcpPendingActions.value[reviewTarget.value.id]) : false)
 
@@ -57,6 +61,21 @@ function handleFileExceed(files: File[]): void {
   if (files[0]) uploadRef.value?.handleStart(files[0] as UploadRawFile)
 }
 function removeSelectedFile(): void { selectedFile.value = null; uploadError.value = ''; uploadRef.value?.clearFiles() }
+function useExample(): void {
+  const example = activeExample.value
+  if (!example) return
+  const file = new File([example.content], example.filename, { type: example.format === 'JSON' ? 'application/json' : 'application/yaml' })
+  uploadRef.value?.clearFiles()
+  selectedFile.value = file
+  uploadError.value = ''
+  ElMessage.success(t('mk.mcpExampleApplied'))
+}
+async function copyExample(): Promise<void> {
+  const example = activeExample.value
+  if (!example) return
+  try { await navigator.clipboard.writeText(example.content); ElMessage.success(t('mk.mcpExampleCopied')) }
+  catch { notifyError(t('mk.copyFailed')) }
+}
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
   return `${Math.max(1, Math.round(size / 1024))} KB`
@@ -129,6 +148,24 @@ async function remove(resource: McpResource): Promise<void> {
             <div class="upload-hint">{{ t('mk.mcpFileTip') }}</div>
           </ElUpload>
         </div>
+        <section class="example-section" data-testid="mcp-example-section">
+          <div class="example-section__heading"><span class="upload-label">{{ t('mk.mcpExamplesLabel') }}</span><span class="example-tip">{{ t('mk.mcpExamplesTip') }}</span></div>
+          <div class="example-tabs" role="tablist" :aria-label="t('mk.mcpExamplesLabel')">
+            <button v-for="item in examplePresets" :key="item.id" type="button" role="tab" :aria-selected="activeExample.id === item.id" :class="{ 'is-active': activeExample.id === item.id }" :data-testid="`mcp-example-tab-${item.id}`" @click="activeExampleId = item.id">{{ item.tab }}</button>
+          </div>
+          <div v-if="activeExample" class="example-panel" data-testid="mcp-example-panel">
+            <div class="example-panel__bar">
+              <span class="example-format">{{ activeExample.format }}</span>
+              <span class="example-filename">{{ activeExample.filename }}</span>
+              <div class="example-panel__actions">
+                <ElButton size="small" :disabled="mcpUploadPending" data-testid="mcp-example-copy" @click="copyExample">{{ t('mk.mcpExampleCopy') }}</ElButton>
+                <ElButton size="small" type="primary" plain :disabled="mcpUploadPending" data-testid="mcp-example-use" @click="useExample">{{ t('mk.mcpExampleUse') }}</ElButton>
+              </div>
+            </div>
+            <p class="example-note">{{ activeExample.note }}</p>
+            <pre class="example-code" data-testid="mcp-example-code"><code>{{ activeExample.content }}</code></pre>
+          </div>
+        </section>
         <div v-if="selectedFile" class="file-summary" data-testid="mcp-upload-file-summary">
           <span class="file-summary__meta"><strong>{{ selectedFile.name }}</strong><small>{{ formatFileSize(selectedFile.size) }}</small></span>
           <ElButton text :disabled="mcpUploadPending" :aria-label="t('mk.removeFileAria')" @click="removeSelectedFile">{{ t('mk.remove') }}</ElButton>
@@ -193,6 +230,19 @@ async function remove(resource: McpResource): Promise<void> {
 .upload-copy { color: var(--color-text-primary); font-size: 0.8rem; }
 .upload-copy em { color: var(--color-accent); font-style: normal; font-weight: 700; }
 .upload-hint { margin-top: 0.35rem; color: var(--color-text-muted); font-size: 0.7rem; }
+.example-section { display: grid; gap: 0.5rem; margin-top: 1.1rem; padding-top: 0.95rem; border-top: 1px solid var(--color-border); }
+.example-section__heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 0.75rem; }
+.example-tip { color: var(--color-text-muted); font-size: 0.68rem; }
+.example-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.example-tabs button { padding: 0.38rem 0.6rem; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-secondary); cursor: pointer; font-size: 0.68rem; font-weight: 700; transition: background 160ms ease, color 160ms ease, border-color 160ms ease; }
+.example-tabs button.is-active { border-color: var(--color-accent-line); background: var(--color-accent-soft); color: var(--color-accent); }
+.example-panel { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.example-panel__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--color-border); background: var(--color-fill); }
+.example-format { padding: 0.12rem 0.38rem; border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-size: 0.62rem; font-weight: 800; }
+.example-filename { overflow: hidden; color: var(--color-text-muted); font-family: var(--font-mono, monospace); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.example-panel__actions { display: flex; gap: 0.3rem; margin-left: auto; }
+.example-note { margin: 0; padding: 0.55rem 0.65rem 0; color: var(--color-text-secondary); font-size: 0.7rem; line-height: 1.55; }
+.example-code { overflow: auto; max-height: 15rem; margin: 0; padding: 0.6rem 0.65rem 0.7rem; color: var(--color-text-primary); font-family: var(--font-mono, monospace); font-size: 0.7rem; line-height: 1.55; white-space: pre; }
 .file-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.75rem; padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); background: var(--color-fill); color: var(--color-text-secondary); font-size: 0.72rem; }
 .file-summary__meta { display: grid; min-width: 0; gap: 0.2rem; }
 .file-summary__meta small { color: var(--color-text-muted); font-size: 0.68rem; }

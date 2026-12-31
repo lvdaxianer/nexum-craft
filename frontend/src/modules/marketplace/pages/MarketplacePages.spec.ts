@@ -118,6 +118,36 @@ describe('marketplace pages', () => {
     expect(wrapper.get('[data-testid="mcp-upload-error"]').text()).toContain('配置校验失败')
   })
 
+  it('shows MCP format examples and applies the selected example as an upload file', async () => {
+    const upload = vi.spyOn(marketplaceApi, 'uploadMcpResourceRequest').mockResolvedValue({
+      id: 'mcp-example', name: '远程工具服务', description: '', transport: 'HTTP', status: 'PENDING',
+      currentVersion: 1, resourceLockVersion: 0, enabled: false, reviewComment: null, createdAt: '', updatedAt: '',
+    })
+    const wrapper = mount(McpMarketplacePage, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+    await wrapper.get('[data-testid="mcp-upload-button"]').trigger('click')
+
+    expect(wrapper.get('[data-testid="mcp-example-code"]').text()).toContain('@playwright/mcp@latest')
+    await wrapper.get('[data-testid="mcp-example-tab-playwright-cdp"]').trigger('click')
+    expect(wrapper.get('[data-testid="mcp-example-code"]').text()).toContain('--cdp-endpoint=http://127.0.0.1:9222')
+    await wrapper.get('[data-testid="mcp-example-tab-stdio-env-yaml"]').trigger('click')
+    expect(wrapper.get('[data-testid="mcp-example-code"]').text()).toContain("${GITHUB_TOKEN}")
+    await wrapper.get('[data-testid="mcp-example-tab-remote-http"]').trigger('click')
+    expect(wrapper.get('[data-testid="mcp-example-code"]').text()).toContain('"transport": "HTTP"')
+
+    await wrapper.get('[data-testid="mcp-example-use"]').trigger('click')
+    expect(wrapper.get('[data-testid="mcp-upload-file-summary"]').text()).toContain('remote-http-mcp.json')
+    await wrapper.get('[data-testid="mcp-upload-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(upload).toHaveBeenCalledOnce()
+    const uploadedFile = upload.mock.calls[0][0]
+    expect(uploadedFile.name).toBe('remote-http-mcp.json')
+    const body = JSON.parse(await uploadedFile.text())
+    expect(body).toMatchObject({ transport: 'HTTP', url: 'https://mcp.example.com/sse', headers: { Authorization: '${MCP_TOKEN}' } })
+    expect(body).not.toHaveProperty('env')
+  })
+
   it('approves a pending MCP and shows its platform-global availability', async () => {
     const wrapper = mount(McpMarketplacePage, { global: { plugins: [createPinia()] } })
     await flushPromises()
