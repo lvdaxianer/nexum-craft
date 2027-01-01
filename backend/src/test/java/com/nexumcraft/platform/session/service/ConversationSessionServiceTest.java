@@ -24,6 +24,7 @@ import com.nexumcraft.platform.session.repository.ConversationSessionWorkspaceRe
 import com.nexumcraft.platform.session.repository.ConversationTagRepository;
 import com.nexumcraft.platform.session.web.ConversationSessionCreateRequest;
 import com.nexumcraft.platform.session.web.ConversationSessionResponse;
+import com.nexumcraft.platform.session.web.ConversationSessionBatchRequest;
 import com.nexumcraft.platform.session.repository.ConversationSessionTagRepository.SessionTagLink;
 import com.nexumcraft.platform.session.domain.ConversationTag;
 import java.util.Optional;
@@ -233,6 +234,90 @@ class ConversationSessionServiceTest {
 
         verify(runtimeProvisioner, never()).cleanup(any(), any(), any());
         verify(sessionRepository, never()).delete(any(ConversationSession.class));
+    }
+
+    @Test
+    void batchArchivesOnlyActiveSessionsInScopeAndReportsMissingItems() {
+        UUID archivedId = TestIds.id(190L);
+        UUID missingId = TestIds.id(191L);
+        ConversationSession active = mock(ConversationSession.class);
+        when(active.getId()).thenReturn(archivedId);
+        when(active.getStatus()).thenReturn(ConversationSessionStatus.ACTIVE);
+        when(sessionRepository.findBatchForUpdate(
+                actor.platformId(), actor.id(), false, List.of(archivedId, missingId)))
+                .thenReturn(List.of(active));
+
+        var result = service.batchArchive(actor,
+                new ConversationSessionBatchRequest(List.of(archivedId, missingId)));
+
+        assertThat(result.successIds()).containsExactly(archivedId);
+        assertThat(result.failed()).singleElement()
+                .extracting("id", "errorCode")
+                .containsExactly(missingId, ApiErrorCode.NOT_FOUND.code());
+        verify(active).archive();
+        verify(sessionRepository).saveAll(List.of(active));
+    }
+
+    @Test
+    void rejectsEmptyAndOverLimitBatchRequestsBeforeReadingRepositories() {
+        assertThatThrownBy(() -> service.batchArchive(actor,
+                new ConversationSessionBatchRequest(List.of())))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.VALIDATION_ERROR);
+
+        List<UUID> overLimit = java.util.stream.IntStream.range(0, 51)
+                .mapToObj(index -> TestIds.id(200L + index)).toList();
+        assertThatThrownBy(() -> service.batchArchive(actor,
+                new ConversationSessionBatchRequest(overLimit)))
+                .isInstanceOf(ConversationSessionException.class)
+                .extracting(error -> ((ConversationSessionException) error).getErrorCode())
+                .isEqualTo(ApiErrorCode.VALIDATION_ERROR);
+
+        verifyNoInteractions(sessionRepository);
+    }
+
+    @Test
+    void batchDeletesSuccessfulRuntimeCleanupAndKeepsFailedMetadata() {
+        UUID successId = TestIds.id(192L);
+        UUID failedId = TestIds.id(193L);
+        UUID successWorkspaceId = TestIds.id(194L);
+        UUID failedWorkspaceId = TestIds.id(195L);
+        ConversationSession success = mock(ConversationSession.class);
+        ConversationSession failed = mock(ConversationSession.class);
+        ConversationSessionWorkspace successWorkspace = mock(ConversationSessionWorkspace.class);
+        ConversationSessionWorkspace failedWorkspace = mock(ConversationSessionWorkspace.class);
+        when(success.getId()).thenReturn(successId);
+        when(success.isArchived()).thenReturn(true);
+        when(success.getWorkspaceId()).thenReturn(successWorkspaceId);
+        when(success.getRuntimeSessionId()).thenReturn("runtime-success");
+        when(failed.getId()).thenReturn(failedId);
+        when(failed.isArchived()).thenReturn(true);
+        when(failed.getWorkspaceId()).thenReturn(failedWorkspaceId);
+        when(failed.getRuntimeSessionId()).thenReturn("runtime-failed");
+        when(successWorkspace.getId()).thenReturn(successWorkspaceId);
+        when(failedWorkspace.getId()).thenReturn(failedWorkspaceId);
+        when(sessionRepository.findBatchByScope(
+                actor.platformId(), actor.id(), false, List.of(successId, failedId)))
+                .thenReturn(List.of(success, failed));
+        when(workspaceRepository.findByPlatformIdAndIdIn(
+                actor.platformId(), List.of(successWorkspaceId, failedWorkspaceId)))
+                .thenReturn(List.of(successWorkspace, failedWorkspace));
+        doThrow(new ConversationSessionException(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE))
+                .when(runtimeProvisioner).cleanup(actor, failedWorkspace, "runtime-failed");
+
+        var result = service.batchDelete(actor,
+                new ConversationSessionBatchRequest(List.of(successId, failedId)));
+
+        assertThat(result.successIds()).containsExactly(successId);
+        assertThat(result.failed()).singleElement()
+                .extracting("id", "errorCode")
+                .containsExactly(failedId, ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE.code());
+        verify(runtimeProvisioner).cleanup(actor, successWorkspace, "runtime-success");
+        verify(runtimeProvisioner).cleanup(actor, failedWorkspace, "runtime-failed");
+        verify(sessionTagRepository).deleteBySessionIdIn(List.of(successId));
+        verify(sessionRepository).deleteAllInBatch(List.of(success));
+        verify(workspaceRepository).deleteAllInBatch(List.of(successWorkspace));
     }
 
     @Test

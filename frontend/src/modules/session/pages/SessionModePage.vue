@@ -7,7 +7,7 @@ import SessionListPane from '../components/SessionListPane.vue'
 import SessionTagRail from '../components/SessionTagRail.vue'
 import SessionShareLinksDrawer from '../components/SessionShareLinksDrawer.vue'
 import type { ArticleShareScope } from '../article-share-api'
-import type { QuickSessionListQuery } from '../quick-session-api'
+import type { BatchSessionActionResult, QuickSessionListQuery } from '../quick-session-api'
 import { useSessionStore } from '../stores/session.store'
 import { useMarketplaceStore } from '@/modules/marketplace/stores/marketplace.store'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
@@ -329,17 +329,55 @@ async function deleteSession(id: string): Promise<void> {
 }
 
 /**
+ * 批量归档选中的活动会话，单个失败不阻塞其余归档。
+ *
+ * @param ids 会话标识集合
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+async function archiveSessions(ids: string[]): Promise<void> {
+  try {
+    const result = await sessionStore.batchArchiveSessions(ids)
+    handleBatchResult(result, 'archive')
+    if (activeSessionId.value && result.successIds.includes(activeSessionId.value)) updateQuery({ session: undefined })
+  } catch (error) {
+    notifyError(error instanceof Error ? error.message : t('session.archiveFailed'))
+  }
+}
+
+/**
  * 批量永久删除选中的归档会话，单个失败不阻塞其余删除。
  * @param ids 会话标识集合
  * @return 无返回值
  */
 async function deleteSessions(ids: string[]): Promise<void> {
-  const results = await Promise.allSettled(ids.map((id) => sessionStore.deleteSession(id)))
-  const failed = results.filter((result) => result.status === 'rejected').length
-  const success = results.length - failed
-  if (activeSessionId.value && ids.includes(activeSessionId.value)) updateQuery({ session: undefined })
-  if (success) ElMessage.success(t('session.batchDeletedToast', { count: success }))
-  if (failed) notifyError(t('session.batchDeleteFailedToast', { count: failed }))
+  try {
+    const result = await sessionStore.batchDeleteSessions(ids)
+    handleBatchResult(result, 'delete')
+    if (activeSessionId.value && result.successIds.includes(activeSessionId.value)) updateQuery({ session: undefined })
+  } catch (error) {
+    notifyError(error instanceof Error ? error.message : t('session.deleteFailed'))
+  }
+}
+
+/**
+ * 显示批量动作的成功和部分失败反馈。
+ *
+ * @param result 批量动作结果
+ * @param action 批量动作类型
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+function handleBatchResult(result: BatchSessionActionResult, action: 'archive' | 'delete'): void {
+  const success = result.successIds.length
+  const failed = result.failed.length
+  if (success) {
+    ElMessage.success(t(action === 'archive' ? 'session.batchArchivedToast' : 'session.batchDeletedToast', { count: success }))
+  }
+  if (failed) {
+    notifyError(t(action === 'archive' ? 'session.batchArchiveFailedToast' : 'session.batchDeleteFailedToast', { count: failed }))
+  }
 }
 
 /**
@@ -412,6 +450,7 @@ onBeforeUnmount(() => {
         @clear-tag="selectTag('')"
         @page-change="changePage"
         @archive="archiveSession"
+        @batch-archive="archiveSessions"
         @restore="restoreSession"
         @delete="deleteSession"
         @batch-delete="deleteSessions"

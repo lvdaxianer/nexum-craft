@@ -2,6 +2,8 @@ import { markRaw, type ShallowRef } from 'vue'
 import {
   archiveQuickSessionRequest,
   attachSessionTagRequest,
+  batchArchiveQuickSessionsRequest,
+  batchDeleteQuickSessionsRequest,
   createQuickSessionRequest,
   deleteQuickSessionRequest,
   detachSessionTagRequest,
@@ -9,6 +11,7 @@ import {
   renameQuickSessionRequest,
   restoreQuickSessionRequest,
   type QuickSessionCreateInput,
+  type BatchSessionActionResult,
   type QuickSessionRecord,
   type SessionTagInput,
   type SessionTagRecord,
@@ -131,6 +134,20 @@ export function createSessionActions(options: SessionActionOptions) {
   }
 
   /**
+   * 一次请求批量归档当前页活动会话，并只移除服务端确认成功的项目。
+   *
+   * @param ids 会话标识集合
+   * @return 批量归档结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-31
+   */
+  async function batchArchiveSessions(ids: string[]): Promise<BatchSessionActionResult> {
+    const result = await runBatchSessionAction('archive', ids, batchArchiveQuickSessionsRequest)
+    commitBatchResult(result)
+    return result
+  }
+
+  /**
    * 恢复会话并从归档列表移除。
    * @param id 会话标识
    * @return 恢复后的会话
@@ -160,6 +177,62 @@ export function createSessionActions(options: SessionActionOptions) {
       listState.value = { ...listState.value, total: Math.max(0, listState.value.total - 1) }
     } finally {
       setPending(id, false)
+    }
+  }
+
+  /**
+   * 一次请求批量删除归档会话，并保留服务端返回的失败项目。
+   *
+   * @param ids 会话标识集合
+   * @return 批量删除结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-31
+   */
+  async function batchDeleteSessions(ids: string[]): Promise<BatchSessionActionResult> {
+    const result = await runBatchSessionAction('delete', ids, batchDeleteQuickSessionsRequest)
+    commitBatchResult(result)
+    return result
+  }
+
+  /**
+   * 仅从当前列表移除服务端确认成功的会话。
+   *
+   * @param result 批量动作结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-31
+   */
+  function commitBatchResult(result: BatchSessionActionResult): void {
+    const successIds = new Set(result.successIds)
+    const removedCount = listState.value.items.filter((item) => successIds.has(item.id)).length
+    listState.value = {
+      ...listState.value,
+      items: listState.value.items.filter((item) => !successIds.has(item.id)),
+      total: Math.max(0, listState.value.total - removedCount),
+    }
+  }
+
+  /**
+   * 执行带重复提交保护的批量会话请求。
+   *
+   * @param action 批量动作类型
+   * @param ids 会话标识集合
+   * @param request 批量请求函数
+   * @return 批量动作结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-31
+   */
+  async function runBatchSessionAction(
+    action: 'archive' | 'delete',
+    ids: string[],
+    request: (sessionIds: string[]) => Promise<BatchSessionActionResult>,
+  ): Promise<BatchSessionActionResult> {
+    const actionId = `batch:${action}`
+    if (pendingActions.value[actionId]) throw new Error(translate('sn.actionPending'))
+    setPending(actionId, true)
+    try {
+      return await request(ids)
+    } finally {
+      setPending(actionId, false)
     }
   }
 
@@ -297,5 +370,18 @@ export function createSessionActions(options: SessionActionOptions) {
     }
   }
 
-  return { archiveSession, attachTag, createSession, deleteSession, deleteTag, detachTag, forkSession, renameSession, restoreSession, updateTag }
+  return {
+    archiveSession,
+    attachTag,
+    batchArchiveSessions,
+    batchDeleteSessions,
+    createSession,
+    deleteSession,
+    deleteTag,
+    detachTag,
+    forkSession,
+    renameSession,
+    restoreSession,
+    updateTag,
+  }
 }

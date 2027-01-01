@@ -123,6 +123,62 @@ describe('quick session store', () => {
     expect(store.pendingActions.archived).toBeUndefined()
   })
 
+  it('uses one batch archive request and removes only confirmed successes', async () => {
+    const first = session('first', '第一个')
+    const second = session('second', '第二个')
+    const store = useSessionStore()
+    store.$patch({ listState: { ...basePage, items: [first, second], loading: false, error: '' } })
+    const archive = vi.spyOn(sessionApi, 'batchArchiveQuickSessionsRequest').mockResolvedValue({
+      action: 'ARCHIVE', requestedCount: 2, successIds: ['first'],
+      failed: [{ id: 'second', errorCode: 'CONFLICT', message: '仅活动会话允许归档' }],
+    })
+
+    const result = await store.batchArchiveSessions(['first', 'second'])
+
+    expect(archive).toHaveBeenCalledOnce()
+    expect(archive).toHaveBeenCalledWith(['first', 'second'])
+    expect(result.failed).toHaveLength(1)
+    expect(store.items.map((item) => item.id)).toEqual(['second'])
+    expect(store.listState.total).toBe(1)
+    expect(store.pendingActions['batch:archive']).toBeUndefined()
+  })
+
+  it('uses one batch delete request and keeps Runtime failures retryable', async () => {
+    const first = { ...session('first', '第一个'), status: 'ARCHIVED' as const }
+    const second = { ...session('second', '第二个'), status: 'ARCHIVED' as const }
+    const store = useSessionStore()
+    store.$patch({ listState: { ...basePage, items: [first, second], loading: false, error: '' } })
+    const remove = vi.spyOn(sessionApi, 'batchDeleteQuickSessionsRequest').mockResolvedValue({
+      action: 'DELETE', requestedCount: 2, successIds: ['first'],
+      failed: [{ id: 'second', errorCode: 'DELIVERY_NEXUM_UNAVAILABLE', message: 'Runtime 暂不可用' }],
+    })
+
+    const result = await store.batchDeleteSessions(['first', 'second'])
+
+    expect(remove).toHaveBeenCalledOnce()
+    expect(store.items.map((item) => item.id)).toEqual(['second'])
+    expect(result.failed[0]?.id).toBe('second')
+    expect(store.pendingActions['batch:delete']).toBeUndefined()
+  })
+
+  it('blocks a duplicate batch action while the first request is pending', async () => {
+    const archived = { ...session('archived', '归档会话'), status: 'ARCHIVED' as const }
+    const store = useSessionStore()
+    store.$patch({ listState: { ...basePage, items: [archived], loading: false, error: '' } })
+    let resolveRequest!: (result: Awaited<ReturnType<typeof sessionApi.batchDeleteQuickSessionsRequest>>) => void
+    const remove = vi.spyOn(sessionApi, 'batchDeleteQuickSessionsRequest').mockReturnValue(new Promise((resolve) => {
+      resolveRequest = resolve
+    }))
+
+    const first = store.batchDeleteSessions(['archived'])
+    await vi.waitFor(() => expect(store.pendingActions['batch:delete']).toBe(true))
+    await expect(store.batchDeleteSessions(['archived'])).rejects.toThrow()
+
+    resolveRequest({ action: 'DELETE', requestedCount: 1, successIds: ['archived'], failed: [] })
+    await first
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
   it('deduplicates concurrent personal Skill synchronization and records the fingerprint', async () => {
     const sync = vi.spyOn(sessionApi, 'syncPersonalSkillsRequest').mockResolvedValue({
       sessionId: 'session-1',

@@ -1,6 +1,8 @@
 package com.nexumcraft.platform.session.repository;
 
 import com.nexumcraft.platform.session.domain.ConversationSessionWorkspace;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,4 +14,7 @@ public interface ConversationSessionWorkspaceRepository
 
     Optional<ConversationSessionWorkspace> findByPlatformIdAndOwnerIdAndId(
             String platformId, UUID ownerId, UUID id);
+
+    List<ConversationSessionWorkspace> findByPlatformIdAndIdIn(
+            String platformId, Collection<UUID> ids);
 }

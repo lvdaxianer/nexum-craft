@@ -53,6 +53,41 @@ export interface PersonalSkillSyncResult {
   skillVersion: number
 }
 
+/**
+ * 批量动作中的单项失败结果。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export interface BatchSessionActionFailure {
+  id: string
+  errorCode: string
+  message: string
+}
+
+/**
+ * 批量动作的服务端结果。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export interface BatchSessionActionResult {
+  action: 'ARCHIVE' | 'DELETE'
+  requestedCount: number
+  successIds: string[]
+  failed: BatchSessionActionFailure[]
+}
+
+/**
+ * 批量动作请求体。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export interface BatchSessionActionInput {
+  sessionIds: string[]
+}
+
 export interface QuickSessionCreateInput {
   name?: string
   type?: QuickSessionWorkspaceType
@@ -73,6 +108,13 @@ interface BackendQuickSessionPage {
   totalElements: number
   totalPages: number
   hasNext: boolean
+}
+
+interface BackendBatchSessionActionResult {
+  action: 'ARCHIVE' | 'DELETE'
+  requestedCount: number
+  successIds: string[]
+  failed: BatchSessionActionFailure[]
 }
 
 type BackendQuickSessionRecord = Omit<QuickSessionRecord, 'id' | 'workspaceId' | 'forkedFromId' | 'tags'> & {
@@ -229,6 +271,58 @@ export function restoreQuickSessionRequest(sessionId: string): Promise<QuickSess
  */
 export function deleteQuickSessionRequest(sessionId: string): Promise<void> {
   return apiClient.delete<null>(`/sessions/${encodeURIComponent(sessionId)}`).then(() => undefined)
+}
+
+/**
+ * 发送统一格式的批量会话动作请求并规范化响应。
+ *
+ * @param action 批量动作类型
+ * @param sessionIds 会话标识集合
+ * @return 批量动作结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+function batchSessionActionRequest(
+  action: 'archive' | 'delete',
+  sessionIds: string[],
+): Promise<BatchSessionActionResult> {
+  return apiClient.post<BackendBatchSessionActionResult, BatchSessionActionInput>(
+    `/sessions/batch/${action}`,
+    { sessionIds: [...new Set(sessionIds)] },
+  ).then((result) => ({
+    action: result.action,
+    requestedCount: Number(result.requestedCount),
+    successIds: result.successIds.map(String),
+    failed: result.failed.map((failure) => ({
+      id: String(failure.id),
+      errorCode: String(failure.errorCode),
+      message: String(failure.message),
+    })),
+  }))
+}
+
+/**
+ * 一次请求批量归档活动会话。
+ *
+ * @param sessionIds 会话标识集合
+ * @return 批量归档结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export function batchArchiveQuickSessionsRequest(sessionIds: string[]): Promise<BatchSessionActionResult> {
+  return batchSessionActionRequest('archive', sessionIds)
+}
+
+/**
+ * 一次请求批量永久删除归档会话。
+ *
+ * @param sessionIds 会话标识集合
+ * @return 批量删除结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export function batchDeleteQuickSessionsRequest(sessionIds: string[]): Promise<BatchSessionActionResult> {
+  return batchSessionActionRequest('delete', sessionIds)
 }
 
 /**
