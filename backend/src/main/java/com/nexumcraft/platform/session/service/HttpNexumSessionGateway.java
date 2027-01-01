@@ -245,6 +245,57 @@ public class HttpNexumSessionGateway implements NexumSessionGateway {
         }
     }
 
+    /**
+     * 取消 Runtime 会话中的活动执行。
+     *
+     * @param sessionId Runtime 会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2027-01-01
+     */
+    @Override
+    public void cancel(String sessionId) {
+        long startedAt = System.nanoTime();
+        LOG.debug("Nexum session cancel started target={} sessionId={}", runtimeUrl, sessionId);
+        try {
+            sendCancelRequest(sessionId, startedAt);
+        } catch (IOException exception) {
+            LOG.warn("Nexum session cancel failed durationMs={}", elapsedMs(startedAt), exception);
+            throw unavailable("Runtime 会话取消失败");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            LOG.warn("Nexum session cancel interrupted durationMs={}", elapsedMs(startedAt));
+            throw unavailable("Runtime 请求被中断");
+        }
+    }
+
+    /**
+     * 发送取消请求并处理 Runtime 的幂等响应。
+     *
+     * @param sessionId Runtime 会话标识
+     * @param startedAt 请求开始时间
+     * @throws IOException Runtime HTTP 请求失败
+     * @throws InterruptedException Runtime 请求被中断
+     * @author lvdaxianer@yeah.net
+     * @date 2027-01-01
+     */
+    private void sendCancelRequest(String sessionId, long startedAt)
+            throws IOException, InterruptedException {
+        HttpResponse<byte[]> response = httpClient.send(
+                buildJsonRequest("POST", "/api/nexum/session/"
+                        + URLEncoder.encode(sessionId, StandardCharsets.UTF_8) + "/cancel", null),
+                HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() == HTTP_NOT_FOUND_STATUS) {
+            LOG.debug("Nexum session cancel already completed sessionId={}", sessionId);
+            return;
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            LOG.warn("Nexum session cancel failed status={} durationMs={}",
+                    response.statusCode(), elapsedMs(startedAt));
+            throw unavailable("Runtime 会话取消失败");
+        }
+        LOG.debug("Nexum session cancel completed durationMs={}", elapsedMs(startedAt));
+    }
+
     @Override
     public void updatePrompt(String sessionId, NexumSessionRequest request) {
         long startedAt = System.nanoTime();

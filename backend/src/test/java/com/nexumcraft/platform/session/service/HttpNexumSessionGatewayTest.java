@@ -42,6 +42,10 @@ class HttpNexumSessionGatewayTest {
     private final AtomicBoolean deleteReturnsNotFound = new AtomicBoolean();
     private final AtomicBoolean sessionReturnsNotFound = new AtomicBoolean();
     private final AtomicBoolean sessionReturnsLegacyUpdateFailure = new AtomicBoolean();
+    private final AtomicBoolean cancelReturnsNotFound = new AtomicBoolean();
+    private final AtomicBoolean cancelReturnsConflict = new AtomicBoolean();
+    private final AtomicReference<String> cancelRequestMethod = new AtomicReference<>();
+    private final AtomicReference<String> cancelAuthorization = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -80,6 +84,26 @@ class HttpNexumSessionGatewayTest {
         });
         runtime.createContext("/api/nexum/session/session-1/fork", exchange -> {
             forkRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange);
+        });
+        runtime.createContext("/api/nexum/session/session-1/cancel", exchange -> {
+            cancelRequestMethod.set(exchange.getRequestMethod());
+            cancelAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            exchange.getRequestBody().readAllBytes();
+            if (cancelReturnsNotFound.get()) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+            if (cancelReturnsConflict.get()) {
+                byte[] body = "{\"errorCode\":\"NEXUM_SESSION_CANCEL_CONFLICT\",\"message\":\"Session 当前状态不允许取消\"}"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(409, body.length);
+                try (var output = exchange.getResponseBody()) {
+                    output.write(body);
+                }
+                return;
+            }
             respond(exchange);
         });
         runtime.createContext("/api/nexum/plugins/token-usage/activate", this::respond);
@@ -299,6 +323,36 @@ class HttpNexumSessionGatewayTest {
                 new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
 
         gateway.delete("session-1");
+    }
+
+    @Test
+    void cancelsRuntimeSessionThroughAuthenticatedPostAndTreatsMissingAsIdempotent() {
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        gateway.cancel("session-1");
+
+        assertThat(cancelRequestMethod.get()).isEqualTo("POST");
+        assertThat(cancelAuthorization.get()).isEqualTo("Bearer runtime-token");
+
+        cancelReturnsNotFound.set(true);
+        gateway.cancel("session-1");
+    }
+
+    @Test
+    void translatesRuntimeCancelConflictToStableRetryableError() {
+        cancelReturnsConflict.set(true);
+        HttpNexumSessionGateway gateway = new HttpNexumSessionGateway(
+                new ObjectMapper(), "http://127.0.0.1:" + runtime.getAddress().getPort(), "runtime-token");
+
+        assertThatThrownBy(() -> gateway.cancel("session-1"))
+                .isInstanceOf(ProjectException.class)
+                .satisfies(error -> {
+                    ProjectException exception = (ProjectException) error;
+                    assertThat(exception.getErrorCode()).isEqualTo(ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE);
+                    assertThat(exception.getDetails().get("reason").toString())
+                            .isEqualTo("Runtime 会话取消失败");
+                });
     }
 
     @Test
