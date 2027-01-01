@@ -309,6 +309,7 @@ describe('SessionListPane', () => {
     await flushPromises()
 
     expect(confirm).toHaveBeenCalled()
+    expect(String(confirm.mock.calls[0]?.[0])).toContain('停止运行中的后台任务')
     expect(wrapper.emitted('batch-delete')).toEqual([[['session-1']]])
     confirm.mockRestore()
   })
@@ -327,6 +328,7 @@ describe('SessionListPane', () => {
     await flushPromises()
 
     expect(confirm).toHaveBeenCalled()
+    expect(String(confirm.mock.calls[0]?.[0])).toContain('停止运行中的后台任务')
     expect(wrapper.emitted('delete')).toEqual([['session-1']])
     confirm.mockRestore()
   })

@@ -12,8 +12,8 @@
 
 ## 3. 删除风险提示
 
-- [ ] 3.1 在 `SessionListPane.spec.ts` 先增加确认内容断言，证明单个与批量永久删除均告知“运行中的后台任务会被停止”，确认测试先失败。
-- [ ] 3.2 更新 `frontend/src/i18n/zh.ts` 与 `frontend/src/i18n/en.ts` 删除确认文案，运行 SessionListPane、SessionModePage 相关测试及前端类型检查。
+- [x] 3.1 在 `SessionListPane.spec.ts` 先增加确认内容断言，证明单个与批量永久删除均告知“运行中的后台任务会被停止”，确认测试先失败。
+- [x] 3.2 更新 `frontend/src/i18n/zh.ts` 与 `frontend/src/i18n/en.ts` 删除确认文案，运行 SessionListPane、SessionModePage 相关测试及前端类型检查。
 
 ## 4. 集成验证
 
