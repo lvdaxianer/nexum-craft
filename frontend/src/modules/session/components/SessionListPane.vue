@@ -25,6 +25,7 @@ const emit = defineEmits<{
   search: [query: string]
   create: []
   archive: [sessionId: string]
+  'batch-archive': [sessionIds: string[]]
   restore: [sessionId: string]
   delete: [sessionId: string]
   'batch-delete': [sessionIds: string[]]
@@ -89,8 +90,13 @@ function toggleSelectionMode(): void {
   selectedIds.value = []
 }
 
+watch(() => props.archived, () => {
+  selectionMode.value = false
+  selectedIds.value = []
+})
+
 /**
- * 切换单个归档会话的选中状态。
+ * 切换单个当前页会话的选中状态。
  * @param id 会话标识
  * @return 无返回值
  */
@@ -101,7 +107,7 @@ function toggleSelectSession(id: string): void {
 }
 
 /**
- * 全选或取消全选当前页的归档会话。
+ * 全选或取消全选当前页的会话。
  * @return 无返回值
  */
 function toggleSelectAll(): void {
@@ -139,6 +145,26 @@ async function confirmBatchDelete(): Promise<void> {
     return
   }
   emit('batch-delete', ids)
+}
+
+/**
+ * 确认后批量归档选中的活动会话。
+ *
+ * @return 无返回值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+async function confirmBatchArchive(): Promise<void> {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(t('session.batchArchiveConfirm', { count: ids.length }), t('session.archiveConfirmTitle'), {
+      type: 'warning', confirmButtonText: t('session.archive'), cancelButtonText: t('session.cancel'),
+    })
+  } catch {
+    return
+  }
+  emit('batch-archive', ids)
 }
 
 /**
@@ -304,15 +330,16 @@ async function renameSession(id: string, title: string): Promise<void> {
           <span class="eyebrow">SESSIONS</span>
           <h1>{{ props.archived ? t('session.titleArchived') : t('session.titleActive') }}</h1>
         </div>
-        <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? t('session.creating') : t('session.createNew') }}</button>
-        <button
-          v-else
+        <div class="session-list-pane__heading-actions">
+          <button v-if="!props.archived" class="create-button" data-testid="create-session" type="button" :disabled="props.createPending" @click="emit('create')">{{ props.createPending ? t('session.creating') : t('session.createNew') }}</button>
+          <button
           class="create-button session-select-toggle"
           :class="{ 'is-active': selectionMode }"
           type="button"
           data-testid="toggle-selection-mode"
           @click="toggleSelectionMode"
-        >{{ selectionMode ? t('session.doneSelect') : t('session.selectMode') }}</button>
+          >{{ selectionMode ? t('session.doneSelect') : t('session.selectMode') }}</button>
+        </div>
       </div>
       <button v-if="selectedTag" class="active-tag-chip" type="button" :style="tagChipStyle(selectedTag)" :aria-label="t('session.tagsOf', { title: selectedTag.name })" data-testid="active-tag-chip" @click="emit('clear-tag')">
         <span :style="{ backgroundColor: selectedTag.color || 'var(--color-text-secondary)' }" aria-hidden="true"></span>
@@ -354,7 +381,7 @@ async function renameSession(id: string, title: string): Promise<void> {
           @mouseleave="scheduleTagMenuHide"
         >
           <input
-            v-if="props.archived && selectionMode"
+            v-if="selectionMode"
             class="session-row__checkbox"
             type="checkbox"
             :checked="selectedIds.includes(session.id)"
@@ -363,7 +390,7 @@ async function renameSession(id: string, title: string): Promise<void> {
             @click.stop
             @change="toggleSelectSession(session.id)"
           >
-          <button class="session-row__select" type="button" @click="props.archived && selectionMode ? toggleSelectSession(session.id) : emit('select', session.id)">
+          <button class="session-row__select" type="button" @click="selectionMode ? toggleSelectSession(session.id) : emit('select', session.id)">
             <span class="session-row__status" :class="`is-${session.status.toLowerCase()}`"></span>
             <span class="session-row__body">
               <strong>{{ session.title }}</strong>
@@ -373,7 +400,7 @@ async function renameSession(id: string, title: string): Promise<void> {
               </span>
             </span>
           </button>
-          <div v-if="!(props.archived && selectionMode)" class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
+          <div v-if="!selectionMode" class="session-row__actions" :class="{ 'is-menu-open': tagMenuSessionId === session.id }">
             <ElDropdown trigger="click" placement="bottom-end" @command="(command: string) => handleSessionCommand(session.id, command)">
               <button
                 class="session-row__more"
@@ -419,15 +446,22 @@ async function renameSession(id: string, title: string): Promise<void> {
       </template>
     </div>
 
-    <div v-if="props.archived && selectionMode" class="session-batch-bar" data-testid="batch-delete-bar">
+    <div v-if="selectionMode" class="session-batch-bar" :data-testid="props.archived ? 'batch-delete-bar' : 'batch-archive-bar'" :aria-busy="sessionStore.pendingActions[props.archived ? 'batch:delete' : 'batch:archive'] || false">
       <label class="session-batch-bar__select-all">
         <input type="checkbox" :checked="allSelected" :aria-label="t('session.selectAll')" data-testid="select-all-sessions" @change="toggleSelectAll">
         <span>{{ t('session.selectAll') }}</span>
       </label>
       <span class="session-batch-bar__count">{{ t('session.selectedCount', { count: selectedCount }) }}</span>
       <button class="session-batch-bar__cancel" type="button" @click="toggleSelectionMode">{{ t('session.doneSelect') }}</button>
-      <button class="session-batch-bar__delete" type="button" :disabled="!selectedCount" data-testid="batch-delete" @click="confirmBatchDelete">
-        {{ t('session.batchDelete', { count: selectedCount }) }}
+      <button
+        class="session-batch-bar__delete"
+        :class="{ 'session-batch-bar__archive': !props.archived }"
+        type="button"
+        :disabled="!selectedCount || sessionStore.pendingActions[props.archived ? 'batch:delete' : 'batch:archive']"
+        :data-testid="props.archived ? 'batch-delete' : 'batch-archive'"
+        @click="props.archived ? confirmBatchDelete() : confirmBatchArchive()"
+      >
+        {{ props.archived ? t('session.batchDelete', { count: selectedCount }) : t('session.batchArchive', { count: selectedCount }) }}
       </button>
     </div>
 
@@ -472,6 +506,12 @@ async function renameSession(id: string, title: string): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.session-list-pane__heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .eyebrow {
@@ -781,6 +821,8 @@ h1 {
 .session-batch-bar__delete:hover:not(:disabled) { filter: brightness(1.06); }
 
 .session-batch-bar__delete:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.session-batch-bar__archive { background: var(--color-accent); }
 
 .session-list-pane__pagination {
   display: grid;

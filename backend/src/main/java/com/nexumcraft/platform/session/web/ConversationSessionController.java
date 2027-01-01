@@ -83,6 +83,22 @@ public class ConversationSessionController {
         return ApiResponse.success(service.archive(actor, id));
     }
 
+    /**
+     * 批量归档当前操作者范围内的活动会话。
+     *
+     * @param actor 当前操作者
+     * @param request 批量会话标识请求
+     * @return 批量归档结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @PostMapping("/batch/archive")
+    public ApiResponse<BatchSessionActionResponse> batchArchive(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody ConversationSessionBatchRequest request) {
+        return ApiResponse.success(service.batchArchive(actor, request));
+    }
+
     @PostMapping("/{id}/restore")
     public ApiResponse<ConversationSessionResponse> restore(
             @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
@@ -110,6 +126,22 @@ public class ConversationSessionController {
             @AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
         service.delete(actor, id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 批量永久删除当前操作者范围内的归档会话。
+     *
+     * @param actor 当前操作者
+     * @param request 批量会话标识请求
+     * @return 批量删除结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @PostMapping("/batch/delete")
+    public ApiResponse<BatchSessionActionResponse> batchDelete(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody ConversationSessionBatchRequest request) {
+        return ApiResponse.success(service.batchDelete(actor, request));
     }
 
     @PostMapping("/{id}/fork")

@@ -273,6 +273,46 @@ describe('SessionListPane', () => {
     wrapper.unmount()
   })
 
+  it('supports current-page batch archive selection in the active list', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [sessionFixture], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const wrapper = mount(SessionListPane, {
+      props: { activeSessionId: '', archived: false, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.get('[data-testid="toggle-selection-mode"]').trigger('click')
+    await wrapper.get('[data-testid="select-session-session-1"]').setValue(true)
+    await wrapper.get('[data-testid="batch-archive"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalled()
+    expect(wrapper.emitted('batch-archive')).toEqual([[['session-1']]])
+    confirm.mockRestore()
+  })
+
+  it('keeps explicit confirmation for batch delete in the archived list', async () => {
+    const pinia = createPinia()
+    const store = useSessionStore(pinia)
+    store.$patch({ listState: { items: [{ ...sessionFixture, status: 'ARCHIVED' }], page: 1, pageSize: 20, total: 1, totalPages: 1, hasNext: false, loading: false, error: '' } })
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const wrapper = mount(SessionListPane, {
+      props: { activeSessionId: '', archived: true, searchQuery: '', hasFilters: false, createPending: false },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.get('[data-testid="toggle-selection-mode"]').trigger('click')
+    await wrapper.get('[data-testid="select-session-session-1"]').setValue(true)
+    await wrapper.get('[data-testid="batch-delete"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalled()
+    expect(wrapper.emitted('batch-delete')).toEqual([[['session-1']]])
+    confirm.mockRestore()
+  })
+
   it('emits a delete request from the archived dropdown without deleting directly', async () => {
     const pinia = createPinia()
     const store = useSessionStore(pinia)

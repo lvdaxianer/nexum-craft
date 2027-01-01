@@ -3,6 +3,8 @@ import { apiClient } from '@/api'
 import { mockApiControl, mockApiTransport, resetMockApi } from '@/api/mock-api'
 import {
   archiveQuickSessionRequest,
+  batchArchiveQuickSessionsRequest,
+  batchDeleteQuickSessionsRequest,
   createQuickSessionRequest,
   deleteQuickSessionRequest,
   getQuickSessionRequest,
@@ -92,6 +94,24 @@ describe('quick session API', () => {
   it('deletes an archived session through the real quick-session endpoint', async () => {
     await expect(deleteQuickSessionRequest('quick-session-2')).resolves.toBeUndefined()
     await expect(restoreQuickSessionRequest('quick-session-2')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+
+  it('sends one bounded request for batch session actions and normalizes item results', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({
+        action: 'ARCHIVE', requestedCount: 2, successIds: ['session-1'],
+        failed: [{ id: 'session-2', errorCode: 'CONFLICT', message: '仅活动会话允许归档' }],
+      })
+      .mockResolvedValueOnce({ action: 'DELETE', requestedCount: 1, successIds: ['session-3'], failed: [] })
+
+    await expect(batchArchiveQuickSessionsRequest(['session-1', 'session-1', 'session-2'])).resolves.toEqual({
+      action: 'ARCHIVE', requestedCount: 2, successIds: ['session-1'],
+      failed: [{ id: 'session-2', errorCode: 'CONFLICT', message: '仅活动会话允许归档' }],
+    })
+    await expect(batchDeleteQuickSessionsRequest(['session-3'])).resolves.toMatchObject({ action: 'DELETE', successIds: ['session-3'] })
+
+    expect(post).toHaveBeenNthCalledWith(1, '/sessions/batch/archive', { sessionIds: ['session-1', 'session-2'] })
+    expect(post).toHaveBeenNthCalledWith(2, '/sessions/batch/delete', { sessionIds: ['session-3'] })
   })
 
   it('normalizes the session id returned by the personal Skill sync endpoint', async () => {

@@ -20,6 +20,7 @@ import com.nexumcraft.platform.session.domain.ConversationSessionStatus;
 import com.nexumcraft.platform.session.service.ConversationSessionService;
 import com.nexumcraft.platform.session.service.PersonalSkillSessionSyncService;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -132,6 +133,53 @@ class ConversationSessionControllerContractTest {
                 .andExpect(status().isNoContent());
 
         verify(service).delete(any(), eq(TestIds.id(44L)));
+    }
+
+    @Test
+    void batchArchivesSelectedSessionsAndReturnsPerItemResult() throws Exception {
+        UUID sessionId = TestIds.id(46L);
+        when(service.batchArchive(any(), any())).thenReturn(
+                new BatchSessionActionResponse("ARCHIVE", 1, List.of(sessionId), List.of()));
+
+        mockMvc.perform(post("/api/v1/sessions/batch/archive")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionIds\":[\"" + sessionId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("ARCHIVE"))
+                .andExpect(jsonPath("$.data.successIds[0]").value(sessionId.toString()))
+                .andExpect(jsonPath("$.data.failed").isEmpty());
+
+        verify(service).batchArchive(any(), any());
+    }
+
+    @Test
+    void batchDeletesSelectedArchivedSessionsAndReturnsFailures() throws Exception {
+        UUID sessionId = TestIds.id(47L);
+        when(service.batchDelete(any(), any())).thenReturn(
+                new BatchSessionActionResponse(
+                        "DELETE", 1, List.of(),
+                        List.of(new BatchSessionActionFailure(sessionId, "DELIVERY_NEXUM_UNAVAILABLE", "Runtime 清理失败"))));
+
+        mockMvc.perform(post("/api/v1/sessions/batch/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionIds\":[\"" + sessionId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("DELETE"))
+                .andExpect(jsonPath("$.data.successIds").isEmpty())
+                .andExpect(jsonPath("$.data.failed[0].id").value(sessionId.toString()))
+                .andExpect(jsonPath("$.data.failed[0].errorCode").value("DELIVERY_NEXUM_UNAVAILABLE"));
+
+        verify(service).batchDelete(any(), any());
+    }
+
+    @Test
+    void rejectsAnEmptyBatchBeforeCallingTheService() throws Exception {
+        mockMvc.perform(post("/api/v1/sessions/batch/archive")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionIds\":[]}"))
+                .andExpect(status().isBadRequest());
+
+        verify(service, org.mockito.Mockito.never()).batchArchive(any(), any());
     }
 
     @Test

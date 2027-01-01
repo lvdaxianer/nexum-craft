@@ -418,14 +418,17 @@ describe('SessionModePage', () => {
     await router.isReady()
     const pinia = createPinia()
     const store = useSessionStore(pinia)
-    const deleteSession = vi.spyOn(store, 'deleteSession').mockResolvedValue(undefined)
+    const deleteSessions = vi.spyOn(store, 'batchDeleteSessions').mockResolvedValue({
+      action: 'DELETE', requestedCount: 2, successIds: ['quick-session-1', 'quick-session-2'], failed: [],
+    })
     const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }) as never)
     const wrapper = mountPageWithPinia(router, pinia)
 
     await wrapper.get('[data-testid="request-batch-delete"]').trigger('click')
     await flushPromises()
 
-    expect(deleteSession).toHaveBeenCalledTimes(2)
+    expect(deleteSessions).toHaveBeenCalledOnce()
+    expect(deleteSessions).toHaveBeenCalledWith(['quick-session-1', 'quick-session-2'])
     expect(success).toHaveBeenCalledWith('已删除 2 个归档会话')
     expect(router.currentRoute.value.query.session).toBeUndefined()
     success.mockRestore()

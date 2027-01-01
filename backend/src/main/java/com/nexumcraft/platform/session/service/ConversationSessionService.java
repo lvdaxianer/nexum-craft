@@ -15,11 +15,15 @@ import com.nexumcraft.platform.session.web.ConversationSessionPageResponse;
 import com.nexumcraft.platform.session.web.ConversationSessionResponse;
 import com.nexumcraft.platform.session.web.ConversationSessionUpdateRequest;
 import com.nexumcraft.platform.session.web.ConversationTagResponse;
+import com.nexumcraft.platform.session.web.BatchSessionActionFailure;
+import com.nexumcraft.platform.session.web.BatchSessionActionResponse;
+import com.nexumcraft.platform.session.web.ConversationSessionBatchRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +36,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 提供快速会话元数据的创建、查询、标题和归档生命周期。 */
@@ -45,6 +50,7 @@ public class ConversationSessionService {
     private final ConversationTagRepository tagRepository;
     private final ConversationSessionTagRepository sessionTagRepository;
     private final ConversationSessionRuntimeProvisioner runtimeProvisioner;
+    private final ConversationSessionBatchPersistenceService batchPersistenceService;
 
     public ConversationSessionService(
             ConversationSessionRepository sessionRepository,
@@ -52,11 +58,25 @@ public class ConversationSessionService {
             ConversationTagRepository tagRepository,
             ConversationSessionTagRepository sessionTagRepository,
             ConversationSessionRuntimeProvisioner runtimeProvisioner) {
+        this(sessionRepository, workspaceRepository, tagRepository, sessionTagRepository,
+                runtimeProvisioner, new ConversationSessionBatchPersistenceService(
+                        sessionRepository, workspaceRepository, sessionTagRepository));
+    }
+
+    @Autowired
+    public ConversationSessionService(
+            ConversationSessionRepository sessionRepository,
+            ConversationSessionWorkspaceRepository workspaceRepository,
+            ConversationTagRepository tagRepository,
+            ConversationSessionTagRepository sessionTagRepository,
+            ConversationSessionRuntimeProvisioner runtimeProvisioner,
+            ConversationSessionBatchPersistenceService batchPersistenceService) {
         this.sessionRepository = sessionRepository;
         this.workspaceRepository = workspaceRepository;
         this.tagRepository = tagRepository;
         this.sessionTagRepository = sessionTagRepository;
         this.runtimeProvisioner = runtimeProvisioner;
+        this.batchPersistenceService = batchPersistenceService;
     }
 
     /**
@@ -318,6 +338,294 @@ public class ConversationSessionService {
         ConversationSession session = required(actor, id);
         session.restore();
         return toDetailedResponse(actor, sessionRepository.saveAndFlush(session));
+    }
+
+    /**
+     * 批量归档当前操作者范围内的活动会话。
+     *
+     * @param actor 当前操作者
+     * @param request 批量会话标识请求
+     * @return 批量归档结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    @Transactional
+    public BatchSessionActionResponse batchArchive(
+            AuthenticatedUser actor, ConversationSessionBatchRequest request) {
+        List<UUID> sessionIds = normalizeBatchIds(request);
+        List<ConversationSession> sessions = sessionRepository.findBatchForUpdate(
+                actor.platformId(), actor.id(), actor.isPlatformAdmin(), sessionIds);
+        return archiveBatch(sessionIds, sessions);
+    }
+
+    /**
+     * 批量永久删除已归档会话；Runtime 清理在数据库事务外逐项执行。
+     *
+     * @param actor 当前操作者
+     * @param request 批量会话标识请求
+     * @return 批量删除结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    public BatchSessionActionResponse batchDelete(
+            AuthenticatedUser actor, ConversationSessionBatchRequest request) {
+        List<UUID> sessionIds = normalizeBatchIds(request);
+        List<ConversationSession> sessions = sessionRepository.findBatchByScope(
+                actor.platformId(), actor.id(), actor.isPlatformAdmin(), sessionIds);
+        BatchDeleteContext context = new BatchDeleteContext(
+                actor, sessionsById(sessions), batchWorkspaces(actor, sessions), sessionIds.size());
+        for (UUID sessionId : sessionIds) {
+            deleteOne(context, sessionId);
+        }
+        batchPersistenceService.deleteBatch(context.deletableSessions, context.deletableWorkspaces);
+        return new BatchSessionActionResponse(
+                "DELETE", sessionIds.size(),
+                context.deletableSessions.stream().map(ConversationSession::getId).toList(), context.failures);
+    }
+
+    /**
+     * 汇总批量归档结果并一次性保存状态变更。
+     *
+     * @param sessionIds 去重后的会话标识
+     * @param sessions 当前操作者范围内的会话
+     * @return 批量归档结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private BatchSessionActionResponse archiveBatch(
+            List<UUID> sessionIds, List<ConversationSession> sessions) {
+        ArchiveBatchContext context = new ArchiveBatchContext(
+                sessionsById(sessions), sessionIds.size());
+        for (UUID sessionId : sessionIds) {
+            archiveOne(context, sessionId);
+        }
+        saveArchivedSessions(sessions, context.successIds);
+        return new BatchSessionActionResponse(
+                "ARCHIVE", sessionIds.size(), context.successIds, context.failures);
+    }
+
+    /**
+     * 处理单个会话的归档状态并记录批量结果。
+     *
+     * @param sessionId 会话标识
+     * @param context 批量归档上下文
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private void archiveOne(ArchiveBatchContext context, UUID sessionId) {
+        ConversationSession session = context.sessionsById.get(sessionId);
+        if (session == null) {
+            context.failures.add(failure(sessionId, ApiErrorCode.NOT_FOUND, "会话不存在或不在当前操作范围内"));
+            return;
+        }
+        if (session.getStatus() != ConversationSessionStatus.ACTIVE) {
+            context.failures.add(failure(sessionId, ApiErrorCode.CONFLICT, "仅活动会话允许归档"));
+            return;
+        }
+        session.archive();
+        context.successIds.add(sessionId);
+    }
+
+    /**
+     * 一次性保存批量归档成功的会话。
+     *
+     * @param sessions 当前操作者范围内的会话
+     * @param successIds 归档成功的会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private void saveArchivedSessions(List<ConversationSession> sessions, List<UUID> successIds) {
+        if (successIds.isEmpty()) {
+            return;
+        }
+        var successIdSet = new HashSet<>(successIds);
+        sessionRepository.saveAll(sessions.stream()
+                .filter(session -> successIdSet.contains(session.getId())).toList());
+    }
+
+    /**
+     * 执行单个会话的外部清理并记录批量结果。
+     *
+     * @param context 批量删除上下文
+     * @param sessionId 会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private void deleteOne(BatchDeleteContext context, UUID sessionId) {
+        ConversationSession session = context.sessionsById.get(sessionId);
+        if (session == null) {
+            context.failures.add(failure(sessionId, ApiErrorCode.NOT_FOUND, "会话不存在或不在当前操作范围内"));
+            return;
+        }
+        if (!session.isArchived()) {
+            context.failures.add(failure(sessionId, ApiErrorCode.CONFLICT, "仅归档会话允许永久删除"));
+            return;
+        }
+        ConversationSessionWorkspace workspace = context.workspacesById.get(session.getWorkspaceId());
+        if (workspace == null) {
+            context.failures.add(failure(sessionId, ApiErrorCode.NOT_FOUND, "会话工作区不存在或不在当前操作范围内"));
+            return;
+        }
+        cleanupDeleteCandidate(context, session, workspace);
+    }
+
+    /**
+     * 清理单个会话的 Runtime 资源并记录失败结果。
+     *
+     * @param context 批量删除上下文
+     * @param session 会话实体
+     * @param workspace 工作区实体
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private void cleanupDeleteCandidate(
+            BatchDeleteContext context,
+            ConversationSession session,
+            ConversationSessionWorkspace workspace) {
+        try {
+            // Runtime 目前仅提供单会话 cleanup；每项结果可独立重试，且不包裹数据库事务。
+            runtimeProvisioner.cleanup(context.actor, workspace, session.getRuntimeSessionId());
+            context.deletableSessions.add(session);
+            context.deletableWorkspaces.add(workspace);
+        } catch (ConversationSessionException exception) {
+            context.failures.add(new BatchSessionActionFailure(
+                    session.getId(), exception.getErrorCode().code(), exception.getMessage()));
+        } catch (RuntimeException exception) {
+            LOG.warn("[快速会话批量删除] Runtime 清理失败, sessionId={}", session.getId(), exception);
+            context.failures.add(failure(session.getId(), ApiErrorCode.DELIVERY_NEXUM_UNAVAILABLE,
+                    "Nexum Runtime 暂不可用"));
+        }
+    }
+
+    /**
+     * 一次性读取本批次会话对应的平台工作区。
+     *
+     * @param actor 当前操作者
+     * @param sessions 批次会话
+     * @return 按工作区标识索引的工作区
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private Map<UUID, ConversationSessionWorkspace> batchWorkspaces(
+            AuthenticatedUser actor, List<ConversationSession> sessions) {
+        List<UUID> workspaceIds = sessions.stream()
+                .map(ConversationSession::getWorkspaceId)
+                .filter(Objects::nonNull)
+                .distinct().toList();
+        if (workspaceIds.isEmpty()) return Map.of();
+        return workspaceRepository.findByPlatformIdAndIdIn(actor.platformId(), workspaceIds)
+                .stream().collect(java.util.stream.Collectors.toMap(
+                        ConversationSessionWorkspace::getId, workspace -> workspace,
+                        (first, ignored) -> first, LinkedHashMap::new));
+    }
+
+    /**
+     * 将会话列表组装为按标识索引的内存映射。
+     *
+     * @param sessions 会话列表
+     * @return 按会话标识索引的会话
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private Map<UUID, ConversationSession> sessionsById(List<ConversationSession> sessions) {
+        return sessions.stream().collect(java.util.stream.Collectors.toMap(
+                ConversationSession::getId, session -> session,
+                (first, ignored) -> first, LinkedHashMap::new));
+    }
+
+    /**
+     * 校验并去重批量会话标识。
+     *
+     * @param request 批量会话标识请求
+     * @return 去重后的会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private List<UUID> normalizeBatchIds(ConversationSessionBatchRequest request) {
+        if (request == null || request.sessionIds() == null || request.sessionIds().isEmpty()) {
+            throw validation("sessionIds", "至少选择一个会话");
+        }
+        if (request.sessionIds().size() > ConversationSessionBatchRequest.MAX_SESSION_IDS) {
+            throw validation("sessionIds", "单次最多操作 50 个会话");
+        }
+        if (request.sessionIds().stream().anyMatch(Objects::isNull)) {
+            throw validation("sessionIds", "sessionId 不能为空");
+        }
+        return List.copyOf(new LinkedHashSet<>(request.sessionIds()));
+    }
+
+    /**
+     * 创建标准化的单项失败结果。
+     *
+     * @param id 会话标识
+     * @param errorCode 失败错误码
+     * @param message 面向用户的失败消息
+     * @return 单项失败结果
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private BatchSessionActionFailure failure(UUID id, ApiErrorCode errorCode, String message) {
+        return new BatchSessionActionFailure(id, errorCode.code(), message);
+    }
+
+    /**
+     * 批量归档过程的内存上下文。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private static final class ArchiveBatchContext {
+        private final Map<UUID, ConversationSession> sessionsById;
+        private final List<UUID> successIds;
+        private final List<BatchSessionActionFailure> failures;
+
+        /**
+         * 创建批量归档上下文。
+         *
+         * @param sessionsById 会话索引
+         * @param expectedSize 批次上限
+         */
+        private ArchiveBatchContext(Map<UUID, ConversationSession> sessionsById, int expectedSize) {
+            this.sessionsById = sessionsById;
+            this.successIds = new ArrayList<>(expectedSize);
+            this.failures = new ArrayList<>(expectedSize);
+        }
+    }
+
+    /**
+     * 批量删除过程的内存上下文。
+     *
+     * @author lvdaxianer@yeah.net
+     * @date 2026-12-31
+     */
+    private static final class BatchDeleteContext {
+        private final AuthenticatedUser actor;
+        private final Map<UUID, ConversationSession> sessionsById;
+        private final Map<UUID, ConversationSessionWorkspace> workspacesById;
+        private final List<ConversationSession> deletableSessions;
+        private final List<ConversationSessionWorkspace> deletableWorkspaces;
+        private final List<BatchSessionActionFailure> failures;
+
+        /**
+         * 创建批量删除上下文。
+         *
+         * @param actor 当前操作者
+         * @param sessionsById 会话索引
+         * @param workspacesById 工作区索引
+         * @param expectedSize 批次上限
+         */
+        private BatchDeleteContext(
+                AuthenticatedUser actor,
+                Map<UUID, ConversationSession> sessionsById,
+                Map<UUID, ConversationSessionWorkspace> workspacesById,
+                int expectedSize) {
+            this.actor = actor;
+            this.sessionsById = sessionsById;
+            this.workspacesById = workspacesById;
+            this.deletableSessions = new ArrayList<>(expectedSize);
+            this.deletableWorkspaces = new ArrayList<>(expectedSize);
+            this.failures = new ArrayList<>(expectedSize);
+        }
     }
 
     /**

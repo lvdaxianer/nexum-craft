@@ -60,6 +60,10 @@ public interface ConversationSessionTagRepository extends Repository<Conversatio
     int deleteBySessionId(UUID sessionId);
 
     @Modifying
+    @Query(value = "DELETE FROM conversation_session_tags WHERE session_id IN (:sessionIds)", nativeQuery = true)
+    int deleteBySessionIdIn(@Param("sessionIds") Collection<UUID> sessionIds);
+
+    @Modifying
     @Query(value = "DELETE FROM conversation_session_tags WHERE tag_id = :tagId", nativeQuery = true)
     int deleteByTagId(UUID tagId);
 }

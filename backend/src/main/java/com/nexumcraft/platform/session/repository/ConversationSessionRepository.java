@@ -7,8 +7,10 @@ import com.nexumcraft.platform.session.monitor.SessionMonitorCandidateQuery;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -65,6 +67,43 @@ public interface ConversationSessionRepository extends JpaRepository<Conversatio
 
     Optional<ConversationSession> findByPlatformIdAndRuntimeSessionId(
             String platformId, String runtimeSessionId);
+
+    /**
+     * 按平台与操作者范围批量读取会话。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 操作者标识
+     * @param platformWide 是否使用平台管理员范围
+     * @param sessionIds 请求的会话标识
+     * @return 当前范围内命中的会话
+     */
+    @Query("select s from ConversationSession s where s.platformId = :platformId "
+            + "and s.id in :sessionIds "
+            + "and (:platformWide = true or s.ownerId = :ownerId)")
+    List<ConversationSession> findBatchByScope(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            @Param("platformWide") boolean platformWide,
+            @Param("sessionIds") List<UUID> sessionIds);
+
+    /**
+     * 按平台与操作者范围批量锁定会话，供批量状态动作使用。
+     *
+     * @param platformId 平台标识
+     * @param ownerId 操作者标识
+     * @param platformWide 是否使用平台管理员范围
+     * @param sessionIds 请求的会话标识
+     * @return 当前范围内命中的会话
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ConversationSession s where s.platformId = :platformId "
+            + "and s.id in :sessionIds "
+            + "and (:platformWide = true or s.ownerId = :ownerId)")
+    List<ConversationSession> findBatchForUpdate(
+            @Param("platformId") String platformId,
+            @Param("ownerId") UUID ownerId,
+            @Param("platformWide") boolean platformWide,
+            @Param("sessionIds") List<UUID> sessionIds);
 
     /**
      * 以条件更新推进 SSE 检查点，避免使用过期实体触发乐观锁冲突。

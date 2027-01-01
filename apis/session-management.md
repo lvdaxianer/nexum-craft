@@ -20,7 +20,9 @@
 | `ConversationSessionController` | `PATCH /api/v1/sessions/{id}` | [手动重命名](#34-手动重命名) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/archive` | [归档和恢复](#35-归档和恢复) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/restore` | [归档和恢复](#35-归档和恢复) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/batch/archive` | [批量归档会话](#361-批量归档会话) | 已覆盖 |
 | `ConversationSessionController` | `DELETE /api/v1/sessions/{id}` | [永久删除已归档会话](#36-永久删除已归档会话) | 已覆盖 |
+| `ConversationSessionController` | `POST /api/v1/sessions/batch/delete` | [批量删除已归档会话](#362-批量删除已归档会话) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/fork` | [Fork 会话](#37-fork-会话) | 已覆盖 |
 | `ConversationSessionController` | `POST /api/v1/sessions/{id}/personal-skills/sync` | [同步个人 Skill](#38-同步个人-skill) | 已覆盖 |
 | `SessionBindingController` | `POST /api/v1/workspaces/{workspaceId}/session/personal-skills/sync` | [同步工作区会话个人 Skill](#39-同步工作区会话个人-skill) | 已覆盖 |
@@ -164,6 +166,90 @@ Accept: application/json
 
 ```http
 HTTP/1.1 204 No Content
+```
+
+### 3.6.1 批量归档会话
+
+`POST /api/v1/sessions/batch/archive`
+
+一次归档当前操作者可见的活动会话。平台管理员可操作当前平台范围内的会话；普通用户只能操作自己的会话。请求中的 ID 会去重，单次最多 50 个；资源不存在、跨平台/跨用户或已经归档的 ID 不会影响其他有效 ID，统一在 `failed` 中返回。该接口只操作会话元数据，不删除 Runtime 历史、工作区或标签。
+
+请求头：`Authorization: Bearer <ACCESS_TOKEN>`、`Content-Type: application/json`、`Accept: application/json`；请求 Cookie：不适用；幂等键：不适用。
+
+请求体：
+
+```json
+{"sessionIds":["<SESSION_ID_1>","<SESSION_ID_2>"]}
+```
+
+| 字段路径 | 类型 | 必填 | 约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `sessionIds` | array<UUID> | 是 | 至少 1 项，最多 50 项；元素不能为 null | 要归档的会话 ID；重复值按一个 ID 处理 |
+
+成功 `200`（包括部分失败）：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "action": "ARCHIVE",
+    "requestedCount": 2,
+    "successIds": ["<SESSION_ID_1>"],
+    "failed": [{
+      "id": "<SESSION_ID_2>",
+      "errorCode": "CONFLICT",
+      "message": "仅活动会话允许归档"
+    }]
+  }
+}
+```
+
+`requestedCount` 是去重后的处理数量；`successIds` 是实际归档成功的 ID；`failed` 是未成功 ID 及稳定错误码。`400 VALIDATION_ERROR` 表示请求体为空、没有 ID、ID 数量超过 50 或元素为 null；`401 UNAUTHORIZED` 表示未认证。响应 Cookie：不适用。
+
+```bash
+curl --request POST 'https://api.example.com/api/v1/sessions/batch/archive' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"sessionIds":["<SESSION_ID_1>","<SESSION_ID_2>"]}'
+```
+
+### 3.6.2 批量删除已归档会话
+
+`POST /api/v1/sessions/batch/delete`
+
+永久删除当前操作者可见且已经归档的会话。调用方必须在提交前展示明确的不可恢复确认。每个会话的 Runtime/工作区清理独立执行，清理失败的会话保留元数据并可通过相同 ID 重试；所有外部清理成功的会话随后在一个短数据库事务中批量删除标签关联、会话元数据和工作区元数据。
+
+请求头、Cookie 和幂等键约定与批量归档相同。请求体结构和 50 项上限也相同，但 `sessionIds` 必须指向已归档会话；活动会话会作为 `CONFLICT` 放入 `failed`，不会被删除。
+
+成功 `200`（包括部分失败）：
+
+```json
+{
+  "code": "OK",
+  "message": "操作成功",
+  "data": {
+    "action": "DELETE",
+    "requestedCount": 2,
+    "successIds": ["<SESSION_ID_1>"],
+    "failed": [{
+      "id": "<SESSION_ID_2>",
+      "errorCode": "DELIVERY_NEXUM_UNAVAILABLE",
+      "message": "Nexum Runtime 暂不可用"
+    }]
+  }
+}
+```
+
+`NOT_FOUND`、`CONFLICT` 和 `DELIVERY_NEXUM_UNAVAILABLE` 等单项错误只影响对应 ID；请求级校验失败仍返回 `400 VALIDATION_ERROR`。`401 UNAUTHORIZED` 表示未认证。响应 Cookie：不适用。
+
+```bash
+curl --request POST 'https://api.example.com/api/v1/sessions/batch/delete' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"sessionIds":["<SESSION_ID_1>","<SESSION_ID_2>"]}'
 ```
 
 ### 3.7 Fork 会话
