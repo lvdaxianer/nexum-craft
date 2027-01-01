@@ -20,7 +20,7 @@
 
 ## 5. 集成验证
 
-- [ ] 5.1 在本地同时启动 Backend 与 Runtime，验证进入“会话”不退出登录、Runtime 配置缺失时显示可恢复错误、配置恢复后原会话可继续；运行后端测试、前端测试、Runtime 测试、生产构建和浏览器 smoke
+- [x] 5.1 在本地同时启动 Backend 与 Runtime，验证进入“会话”不退出登录、Runtime 配置缺失时显示可恢复错误、配置恢复后原会话可继续；运行后端测试、前端测试、Runtime 测试、生产构建和浏览器 smoke
 
 ## Workflow follow-up
 
