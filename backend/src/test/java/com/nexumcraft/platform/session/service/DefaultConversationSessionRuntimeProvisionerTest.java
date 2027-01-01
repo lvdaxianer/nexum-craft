@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class DefaultConversationSessionRuntimeProvisionerTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
@@ -174,7 +177,31 @@ class DefaultConversationSessionRuntimeProvisionerTest {
 
         provisioner.cleanup(actor, workspace, "runtime-cleanup");
 
-        verify(gateway).delete("runtime-cleanup");
+        InOrder calls = inOrder(gateway);
+        calls.verify(gateway).cancel("runtime-cleanup");
+        calls.verify(gateway).delete("runtime-cleanup");
+        assertThat(Files.exists(directory)).isFalse();
+    }
+
+    @Test
+    void cleanupStopsBeforeDeletingWhenRuntimeExecutionIsStillActive(@TempDir Path root) throws Exception {
+        PlatformProperties properties = properties(root);
+        UUID workspaceId = TestIds.id(44L);
+        Path directory = new com.nexumcraft.platform.workspace.service.WorkspacePathBoundary(root.toString())
+                .sessionDirectory(workspaceId.toString());
+        Files.createDirectories(directory);
+        ConversationSessionWorkspace workspace = workspace(workspaceId, "运行中会话");
+        when(workspace.getPath()).thenReturn(directory.toString());
+        doThrow(new IllegalStateException("cancel failed")).when(gateway).cancel("runtime-active");
+
+        DefaultConversationSessionRuntimeProvisioner provisioner = new DefaultConversationSessionRuntimeProvisioner(
+                properties, modelRepository, gateway);
+
+        assertThatThrownBy(() -> provisioner.cleanup(actor, workspace, "runtime-active"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("cancel failed");
+
+        verify(gateway, never()).delete("runtime-active");
         assertThat(Files.exists(directory)).isFalse();
     }
 

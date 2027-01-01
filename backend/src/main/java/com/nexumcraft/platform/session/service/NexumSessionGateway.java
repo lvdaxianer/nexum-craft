@@ -19,6 +19,15 @@ public interface NexumSessionGateway {
 
     void delete(String sessionId);
 
+    /**
+     * 取消 Runtime 会话中仍在运行的执行；不存在的会话按幂等成功处理。
+     *
+     * @param sessionId Runtime 会话标识
+     * @author lvdaxianer@yeah.net
+     * @date 2027-01-01
+     */
+    void cancel(String sessionId);
+
     /** 将已存在会话的服务端渲染提示词同步为最新项目快照。 */
     void updatePrompt(String sessionId, NexumSessionRequest request);
 }

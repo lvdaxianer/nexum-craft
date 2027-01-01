@@ -36,6 +36,11 @@ public class UnavailableNexumSessionGateway {
             }
 
             @Override
+            public void cancel(String sessionId) {
+                throw unavailable();
+            }
+
+            @Override
             public void updatePrompt(String sessionId, NexumSessionRequest request) {
                 throw unavailable();
             }
