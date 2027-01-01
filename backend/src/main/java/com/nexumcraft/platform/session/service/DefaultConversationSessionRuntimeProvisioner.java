@@ -88,6 +88,7 @@ public class DefaultConversationSessionRuntimeProvisioner
         RuntimeException runtimeFailure = null;
         if (runtimeSessionId != null && !runtimeSessionId.isBlank()) {
             try {
+                sessionGateway.cancel(runtimeSessionId);
                 sessionGateway.delete(runtimeSessionId);
             } catch (RuntimeException exception) {
                 runtimeFailure = exception;

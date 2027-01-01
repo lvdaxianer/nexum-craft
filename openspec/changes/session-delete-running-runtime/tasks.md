@@ -7,8 +7,8 @@
 
 ## 2. 会话清理编排
 
-- [ ] 2.1 在 `DefaultConversationSessionRuntimeProvisionerTest` 增加运行中会话删除的 RED 测试，断言调用顺序为 cancel → delete → 本地工作区清理，并断言 cancel 失败时不发送 delete 且保留可重试错误。
-- [ ] 2.2 修改 `DefaultConversationSessionRuntimeProvisioner.cleanup` 以串行执行 cancel、delete 和受控工作区清理；运行 provisioner focused test 与 `ConversationSessionServiceTest`，确认批量服务仍按会话逐项返回失败并保留失败记录。
+- [x] 2.1 在 `DefaultConversationSessionRuntimeProvisionerTest` 增加运行中会话删除的 RED 测试，断言调用顺序为 cancel → delete → 本地工作区清理，并断言 cancel 失败时不发送 delete 且保留可重试错误。
+- [x] 2.2 修改 `DefaultConversationSessionRuntimeProvisioner.cleanup` 以串行执行 cancel、delete 和受控工作区清理；运行 provisioner focused test 与 `ConversationSessionServiceTest`，确认批量服务仍按会话逐项返回失败并保留失败记录。
 
 ## 3. 删除风险提示
 
